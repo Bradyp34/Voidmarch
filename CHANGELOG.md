@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### VOID-24 · Weapon handling and reloads
+
+- Give the six firearm families different stocks, optics, reticles, feed mechanisms and muzzle flashes. Loadout variants share their family’s action.
+- Move the support hand with the removable part, including the Railcaster’s side pull, Rift beam’s twist and Cinderburst’s drum rotation. Teammates see the same reload timing.
+- Trigger four sounds per reload from the active reload timer. Throwing ordnance interrupts a reload and keeps the support hand busy for the cast.
+- Add [paired gameplay footage and interruption checks](Verification/VOID-24.md).
+
 ### VOID-23 · Movement and handling
 
 - Accelerate to sprint sooner, keep momentum over jumps and lower the weapon smoothly after a landing. Step sounds and the gun now follow the same stride.

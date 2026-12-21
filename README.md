@@ -27,6 +27,14 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Weapon preview · VOID-24
+
+![The six first-person reloads, with the magazine, shell carrier, sabot, ampoules, power cell and drum in the support hand](Verification/VOID-24.png)
+
+[Compare six reloads from both sides of the gun](Verification/VOID-24.mp4) · [Grip checks and timings](Verification/VOID-24.md)
+
+The first six entries at the **Armory** are available on a new save. Choose one before launch. On Earth, fire a round, hold **right mouse**, press **R** and watch the sight return as the support hand settles. Try the Railcaster’s side drawer, then the Rift beam’s twist-lock cell. A melee strike, a successful throw or a gun pickup interrupts a reload. The outgoing magazine keeps its current round count.
+
 ## Handling preview · VOID-23
 
 [Watch the same input sequence before and after the change](Verification/VOID-23.mp4) · [Measurements and playtest checklist](Verification/VOID-23.md)
