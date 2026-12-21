@@ -18,7 +18,9 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-23](Verification/VOID-23.md)**
+**Current focus · [VOID-23 handling](Verification/VOID-23.md) and [VOID-24 weapon identity](Verification/VOID-24.md)**
+
+Compare the six starter weapons in first person and from a teammate’s position. Review grip placement, sight clarity, sound timing and how quickly the support hand recovers after each reload. Check interruptions before trying the faster reload modifiers.
 
 Playtest sprint stops, jump momentum, gun handling and the transition to the physical sight first. Follow up with frame captures (VOID-21) and a separate-PC session (VOID-17). Version the checkpoint (VOID-19) before testing full-process recovery (VOID-20). Resolve disconnects (VOID-18) before the four-player campaign test. A release candidate depends on that test, save migration and accessibility checks.
 

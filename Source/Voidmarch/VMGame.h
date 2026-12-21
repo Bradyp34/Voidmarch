@@ -301,6 +301,10 @@ public:
     UPROPERTY(Replicated) FVMKit Kit;
     UPROPERTY(Replicated) float Reload=0;
     UPROPERTY(Replicated) float Grenade=0;
+    // The support hand is busy only for the throw. The ability cooldown can
+    // be reduced by perks or outlive the equipped payload after a pickup.
+    UPROPERTY(Replicated) float ThrowTime=0;
+    float ThrowPhase() const {return ThrowTime>0?1.f-ThrowTime/.55f:0.f;}
     UPROPERTY(Replicated) float Skill=0;
     UPROPERTY(Replicated) float Buff=0;
     UPROPERTY(Replicated) float Guard=0;
@@ -337,6 +341,9 @@ public:
     int32 Rendered=-1,Screen=VM::None,Selected=0,Panel=0,LastRoom=-1,LastStage=-1;
     float Aim=0,RunAlpha=0,Land=0,Kick=0,PitchKick=0,Recovery=0,Stride=0;
     float FireTimer=0,LocalDelay=0,JumpBuffer=0,Grace=0;
+    int32 ReloadGun=-1,NextCue=0;
+    float CuePhase=0,ReloadRetry=0;
+    void ReloadAudio();
     int32 First=0;
     FVector2D Cursor=FVector2D(-1,-1);
     float Sens=.10f,Volume=.72f,FOV=95,Shake=1;

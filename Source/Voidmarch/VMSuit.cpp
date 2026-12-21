@@ -1,5 +1,6 @@
 #include "VMSuit.h"
 #include "VMGame.h"
+#include "VMWeaponPose.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -81,7 +82,7 @@ void Armor(FVMesh& M,FVMesh& Helm,int Op,uint32 Paint,uint32 Accent)
     }
 }
 
-void Limbs(FVMesh& Thigh,FVMesh& Shin,FVMesh& Boot,FVMesh& Upper,FVMesh& Lower,FVMesh& Glove,
+void Limbs(FVMesh& Thigh,FVMesh& Shin,FVMesh& Boot,FVMesh& Upper,FVMesh& Lower,
            uint32 Paint,uint32 Tint,float Bulk)
 {
     // Local +X runs along each limb. Only the longitudinal axis scales during IK.
@@ -109,9 +110,6 @@ void Limbs(FVMesh& Thigh,FVMesh& Shin,FVMesh& Boot,FVMesh& Upper,FVMesh& Lower,F
     Lower.Tube({5,0,0},{18,0,0},7.66,6.21,Paint,10);
     Lower.Tube({18,0,0},{20,0,0},6.47,6.11,Steel,10);
     Lower.Tube({25,0,0},{27,0,0},5.16,5.16,Tint,10);
-    Glove.Oval({-.2,0,-1},{7,5.09,6.18},Cloth);
-    Glove.Box({.2,0,3},{7.1,7,2.64},Steel);
-    for(int J=0;J<4;++J) Glove.Oval({J*2.25-3.42,0,-4},{1.28,4.12,2.16},Carbon);
 }
 
 // Equal-length two-link solve with an explicit pole direction. The fallback
@@ -130,6 +128,31 @@ void Link(UProceduralMeshComponent* Part,V From,V To,double Length)
     V Span=To-From;
     Part->SetRelativeLocationAndRotation(From,Span.Rotation());
     Part->SetRelativeScale3D(V(FMath::Max(.1,Span.Size()/Length),1,1));
+}
+
+// GripModel authors the trigger glove in receiver space and the support
+// glove about the fore-end. End the sleeve at each glove's actual cuff.
+const V Cuff[]={V(-4.07,-4.88,-3.81), V(-7.3,3.82,-20.31)};
+const V Trigger(-4,1.9,-18);
+void PoseArm(UProceduralMeshComponent* Upper,UProceduralMeshComponent* Lower,UProceduralMeshComponent* Hand,
+             V Shoulder,const FTransform& Glove,int32 Index)
+{
+    Hand->SetRelativeTransform(Glove);
+    const V Wrist=Glove.TransformPosition(Cuff[Index]);
+    const V Reach=Wrist-Shoulder;
+    V Axis=Reach.GetSafeNormal();
+    if(Axis.IsNearlyZero()) Axis=V::ForwardVector;
+    // A little movement of the shoulder pad lets the arm extend overhead
+    // without stretching the sleeve or popping through a locked elbow.
+    const double Span=FMath::Clamp(Reach.Size(),6.,59.7);
+    Shoulder=Wrist-Axis*Span;
+    const V Pole(-.55,Index?1.12:-1.12,-1.6);
+    V Bend=(Pole-Axis*(Pole|Axis)).GetSafeNormal();
+    if(Bend.IsNearlyZero()) Bend=(Axis^V::UpVector).GetSafeNormal();
+    const double Along=(31.*31.-29.*29.+Span*Span)/(2.*Span);
+    const V Elbow=Shoulder+Axis*Along+Bend*FMath::Sqrt(FMath::Max(0.,31.*31.-Along*Along));
+    Link(Upper,Shoulder,Elbow,31);
+    Link(Lower,Elbow,Wrist,29);
 }
 }
 
@@ -196,13 +219,15 @@ void AVMPilot::Showcase(float Dt)
         {
             const uint32 C=Finish?VM::Paint[Finish]:Factory[Item];
             const uint32 Glow=0xFF000000|VM::Tints[VM::Guns[VM::Ops[Item].Gun].Element];
-            FVMesh Shell,Head,Thigh,Shin,Boot,Upper,Lower,Glove,Gun,Disk;
+            FVMesh Shell,Head,Thigh,Shin,Boot,Upper,Lower,Gun,Disk;
             Armor(Shell,Head,Item,C,Glow);
-            Limbs(Thigh,Shin,Boot,Upper,Lower,Glove,C,Glow,VM::Ops[Item].HP>130?1.24f:1);
+            Limbs(Thigh,Shin,Boot,Upper,Lower,C,Glow,VM::Ops[Item].HP>130?1.24f:1);
             VMArmory::WorldGun(Gun,VM::Ops[Item].Gun);
+            const auto Rest=VMArmory::SampleWeapon(VM::Guns[VM::Ops[Item].Gun].Family,0.f);
             Attach(Shell); Attach(Head,{0,0,66},R(-4,13,0));
-            const V RifleAt(28,10,49);
-            const R Hold(-17,-23,-6);
+            const V RifleAt(34,10,52);
+            const R Hold(-14,-25,-6);
+            const FTransform GunPose(Hold,RifleAt);
             Attach(Gun,RifleAt,Hold);
             for(double Side:{-1.,1.})
             {
@@ -211,12 +236,10 @@ void AVMPilot::Showcase(float Dt)
                 Link(Attach(Thigh),Hip,Knee,40);
                 Link(Attach(Shin),Knee,Ankle,40);
                 Attach(Boot,Ankle,R(0,Side*10,0));
-                V Shoulder(1,Side*22,48);
-                V Palm=RifleAt+Hold.RotateVector(Side<0?V(24,-1,-12):V(-3,2,-17));
-                V Elbow=Joint(Shoulder,Palm,V(-.55,1.12*Side,-1.6),30.5);
-                Link(Attach(Upper),Shoulder,Elbow,31);
-                Link(Attach(Lower),Elbow,Palm,29);
-                Attach(Glove,Palm,Hold);
+                FVMesh Glove;
+                VMArmory::GripModel(Glove,Side<0,C);
+                PoseArm(Attach(Upper),Attach(Lower),Attach(Glove),V(1,Side*22,48),
+                    Side<0?Rest.Support*GunPose:GunPose,Side<0?0:1);
             }
             Disk.Tube({0,0,-94},{0,0,-90},49,50,Carbon,32);
             Disk.Tube({0,0,-90},{0,0,-89},50,50,Glow,32);
@@ -254,12 +277,12 @@ void AVMPilot::Showcase(float Dt)
 void FVMBody::Refresh(AVMPilot* Pilot)
 {
     using namespace VMSuit;
-    auto Set=[&](FPart& Slot,const FVMesh& Shape)
+    auto Set=[&](FPart& Slot,const FVMesh& Shape,USceneComponent* Parent=nullptr)
     {
         if(Slot.IsValid()) Shape.Apply(Slot.Get());
         else
         {
-            Slot=Shape.Attach(Pilot->GetRootComponent());
+            Slot=Shape.Attach(Parent?Parent:Pilot->GetRootComponent());
             Slot->SetOwnerNoSee(true);
         }
     };
@@ -271,23 +294,30 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         const uint32 Paint=LastCoat?VM::Paint[LastCoat]:Factory[LastOp];
         uint32 Tint=VM::Tints[VM::Guns[VM::Ops[LastOp].Gun].Element]|0xff000000u;
         if(LastOp==1 || LastOp==10) Tint=0xFF36FF95;
-        FVMesh Shell,Head,Thigh,Shin,Boot,Upper,Lower,Glove;
+        FVMesh Shell,Head,Thigh,Shin,Boot,Upper,Lower;
         Armor(Shell,Head,LastOp,Paint,Tint);
-        Limbs(Thigh,Shin,Boot,Upper,Lower,Glove,Paint,Tint,VM::Ops[LastOp].HP>130?1.24f:1.f);
+        Limbs(Thigh,Shin,Boot,Upper,Lower,Paint,Tint,VM::Ops[LastOp].HP>130?1.24f:1.f);
         Set(Torso,Shell);
         Set(Helmet,Head);
-        for(auto& Limb:Side)
+        for(int32 J=0;J<2;++J)
         {
+            auto& Limb=Side[J];
+            FVMesh Glove;
+            VMArmory::GripModel(Glove,J==0,Paint);
             Set(Limb.Thigh,Thigh); Set(Limb.Shin,Shin); Set(Limb.Boot,Boot);
             Set(Limb.Upper,Upper); Set(Limb.Lower,Lower); Set(Limb.Glove,Glove);
         }
     }
     if(LastGun!=Kit.Gun)
     {
-        FVMesh M;
+        FVMesh M,Magazine,Slide;
         LastGun=Kit.Gun;
-        BarrelEnd=VMArmory::WorldGun(M,LastGun);
+        LastShots=Kit.Shots;
+        ReloadClock=Kick=0;
+        BarrelEnd=VMArmory::WorldGun(M,LastGun,&Magazine,&Slide);
         Set(Rifle,M);
+        Set(Cell,Magazine,Rifle.Get());
+        Set(Bolt,Slide,Rifle.Get());
     }
     if(LastBlade!=Kit.Blade)
     {
@@ -310,6 +340,37 @@ FVector FVMBody::Muzzle() const
     return Rifle.IsValid()?Rifle->GetComponentTransform().TransformPosition(BarrelEnd):FVector::ZeroVector;
 }
 
+float FVMBody::ContactError() const
+{
+    using namespace VMSuit;
+    if(!Rifle.IsValid() || !Rifle->GetVisibleFlag() || !Cell.IsValid() || !Bolt.IsValid()) return BIG_NUMBER;
+    const FTransform& Gun=Rifle->GetComponentTransform();
+    FTransform Left=Support*Gun;
+    if(HoldingCell)
+    {
+        // The original catch must stay rigid relative to the actual loose
+        // cell, even when it rotates out of the receiver during a reload.
+        const int32 Family=VM::Guns[LastGun].Family;
+        const auto Catch=VMArmory::SampleWeapon(Family,VMArmory::ReloadBeat(Family,0));
+        Left=Catch.Support.GetRelativeTransform(Catch.Cell)*Cell->GetComponentTransform();
+    }
+    double Error=0;
+    for(int32 J=0;J<2;++J)
+    {
+        const auto& Limb=Side[J];
+        if(!Limb.Glove.IsValid() || !Limb.Lower.IsValid()) return BIG_NUMBER;
+        const FTransform& Hand=Limb.Glove->GetComponentTransform();
+        const FTransform& Expected=J?Gun:Left;
+        const V Grip=J?Trigger:V::ZeroVector;
+        const V Wrist=Hand.TransformPosition(Cuff[J]);
+        const V Sleeve=Limb.Lower->GetComponentTransform().TransformPosition(V(29,0,0));
+        Error=FMath::Max(Error,V::Dist(Hand.TransformPosition(Grip),Expected.TransformPosition(Grip)));
+        Error=FMath::Max(Error,V::Dist(Wrist,Expected.TransformPosition(Cuff[J])));
+        Error=FMath::Max(Error,V::Dist(Wrist,Sleeve));
+    }
+    return float(Error);
+}
+
 void FVMBody::Update(AVMPilot* Pilot,float Dt)
 {
     using namespace VMSuit;
@@ -323,30 +384,54 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     Stance=Smooth(Stance,Pilot->bIsCrouched?1.f:0.f,16);
     Pace=Smooth(Pace,Down||Airborne?0.f:FMath::Min(1.f,Speed/490.f),13);
     Fall=Smooth(Fall,Down?1.f:0.f,12);
-    Aim=Smooth(Aim,Pilot->Scoped&&!Down?1.f:0.f,18);
+    Aim=Smooth(Aim,Pilot->Scoped && !Down && Pilot->Reload<=0 && Pilot->Swing<=0?1.f:0.f,18);
+    Sprint=Smooth(Sprint,Pilot->Sprinting && !Down && !Pilot->Scoped && Pilot->Reload<=0?1.f:0.f,15);
     Gait+=Dt*Pace*(11+Speed*.005f);
     const double FootZ=-Pilot->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
     const float Lift=FMath::Sin(Gait);
     const double H=89.-29.*Stance-3.8*Pace*FMath::Abs(Lift);
     const V Hips(-4.*Stance-12.*Fall,1.85*Lift*Pace,FootZ+FMath::Lerp(H,22.,double(Fall)));
-    R Lean(-11.*Stance-7.*Pace-8.*Fall,0,3.*Pace*Lift);
-    Torso->SetRelativeLocationAndRotation(Hips,Lean);
     const double Pitch=FMath::Clamp(FRotator::NormalizeAxis(Pilot->GetBaseAimRotation().Pitch),-84.,84.);
+    const double Hinge=FMath::Max(0.,Pitch-24.)*.38+FMath::Min(0.,Pitch+24.)*.54;
+    const R Lean(Hinge*(1.-Fall)-11.*Stance-7.*Pace-8.*Fall,0,3.*Pace*Lift);
+    Torso->SetRelativeLocationAndRotation(Hips,Lean);
     const V Head=Hips+Lean.RotateVector(V(2.1+Aim*3.1,4.7*Aim,67.-3.8*Aim));
     Helmet->SetRelativeLocationAndRotation(Head,R(Pitch*.71-28.*Fall,0,Lean.Roll+7.*Aim));
 
     // Bring the stock to the shoulder and rotate the held weapon around the
     // eye instead of pitching the entire body. No camera scale is applied here.
     const double Wave=VMArmory::AnimateProgress(Pilot->Swing>0?1.f-Pilot->Swing/.52f:0.f,SwingClock,Dt,.52f);
-    const float Cast=VMArmory::AnimateProgress(VMArmory::CastProgress(Pilot->Grenade,Kit.Power),CastClock,Dt,.55f);
-    const double Change=Pilot->Reload>0?FMath::Sin(UE_DOUBLE_PI*FMath::Clamp(1.-Pilot->Reload/Kit.ReloadTime(),0.,1.)):0.;
+    const float Cast=VMArmory::AnimateProgress(Pilot->ThrowPhase(),CastClock,Dt,.55f);
+    const float Reload=VMArmory::AnimateProgress(Pilot->Reload>0?1.f-Pilot->Reload/Kit.ReloadTime():0.f,
+        ReloadClock,Dt,Kit.ReloadTime());
+    // Start recoil after the firing pose so the remote trail still originates
+    // at the observed muzzle. A replicated counter can skip multiple shots.
+    const float Impulse=Kick;
+    Kick=!Down && Kit.Shots>LastShots?1.f:Kick*FMath::Exp(-20.f*Dt);
+    LastShots=Kit.Shots;
+    const auto Pose=VMArmory::SampleWeapon(Kit.Arm().Family,Reload,Impulse);
+    const double Recoil=Impulse*(.55+.6*Kit.Arm().Recoil);
     const double Strike=FMath::Sin(UE_DOUBLE_PI*Wave);
-    const double Low=(Pilot->Sprinting?.82:0.)+Fall*.88;
-    const R Orientation(Pitch-16.*Low-18.*Strike+8.*Change,-2.7*(1.-Aim)-9.*Low,24.*Change-22.*Strike);
-    const V Offset(24.5,7.8*(1.-Aim)+7.*Strike,-12.4*(1.-Aim)-6.*Low-14.*Strike+2.7*Change);
-    const V Origin=Head+Orientation.RotateVector(Offset);
-    Rifle->SetRelativeLocationAndRotation(Origin,Orientation);
-    Rifle->SetVisibility(!Down);
+    const double Low=Sprint*.82+Fall*.88;
+    const R Orientation=R(Pitch-16.*Low-18.*Strike+1.7*Recoil,-4.*(1.-Aim)-12.*Low,
+        10.*Sprint-22.*Strike)+Pose.Rotation*.5;
+    const V Offset=V(24.5-1.1*Recoil,8.*(1.-Aim)+4.*Aim+7.*Strike,
+        -12.4*(1.-Aim)-6.*Low-14.*Strike)+Pose.Offset*.6;
+    V Origin=Head+Orientation.RotateVector(Offset);
+    // Give the stock clearance from the vest when looking down. Adjust the
+    // entire assembly so the magazine and both hands retain their sockets.
+    const V Stock=Origin+Orientation.RotateVector(V(-23,0,-11));
+    const V Forward=Lean.Vector();
+    Origin+=Forward*FMath::Max(0.,14.-((Stock-Hips)|Forward));
+    const V Shoulders[]={Hips+Lean.RotateVector(V(1.4,-22,48.5)),Hips+Lean.RotateVector(V(1.4,22,48.5))};
+    const V SupportWrist=Origin+Orientation.RotateVector(Pose.Support.TransformPosition(Cuff[0]));
+    const V Reach=SupportWrist-Shoulders[0];
+    Origin+=Reach.GetClampedToMaxSize(64.)-Reach;
+    const FTransform Gun(Orientation,Origin);
+    Rifle->SetRelativeTransform(Gun);
+    Cell->SetRelativeTransform(Pose.Cell);
+    Bolt->SetRelativeTransform(Pose.Bolt);
+    if(Rifle->GetVisibleFlag()==Down) Rifle->SetVisibility(!Down,true);
     Tool->SetVisibility(!Down && Wave>.11 && Wave<.81);
     Payload->SetVisibility(!Down && Wave<=0 && Cast>.11f && Cast<.62f);
 
@@ -365,11 +450,8 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
         Link(Limb.Shin.Get(),Knee,Ankle,40);
         Limb.Boot->SetRelativeLocationAndRotation(Ankle,R(-Height*.46+Fall*61,S*7.5,0));
 
-        const V Shoulder=Hips+Lean.RotateVector(V(1.4,22.*S,48.5));
-        V Grip=J?V(-3,2,-17):V(24,-1,-12);
-        if(J==0) Grip=FMath::Lerp(Grip,V(8,-4,-23),Change);
-        V Palm=Origin+Orientation.RotateVector(Grip);
-        R Fist=Orientation;
+        const V Shoulder=Shoulders[J];
+        FTransform Hand=J?Gun:Pose.Support*Gun;
         if(!J)
         {
             double T=Wave>0?Wave:double(Cast);
@@ -380,6 +462,7 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
                 const bool Thrust=Kit.Blade==2 || Kit.Blade==3;
                 const bool Slash=Kit.Blade==0 || Kit.Blade==4;
                 V Start(21,-19,10), Finish(53,11,-5);
+                R Fist;
                 if(Wave>0)
                 {
                     Start=V(25,-10,Kit.Blade==1?12:1);
@@ -388,16 +471,20 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
                         Slash?-12.+55.*Through:9.,-35.*Through);
                 }
                 else Fist=R(Pitch+8,18,0);
-                V ToolHand=Shoulder+R(Pitch,0,0).RotateVector(FMath::Lerp(Start,Finish,Through));
-                Palm=FMath::Lerp(Palm,ToolHand,Draw);
-                Tool->SetRelativeLocationAndRotation(Palm,Fist);
-                Payload->SetRelativeLocationAndRotation(Palm+V(0,0,3),R(0,0,17*T));
+                const V ToolHand=Shoulder+R(Pitch,0,0).RotateVector(FMath::Lerp(Start,Finish,Through));
+                Hand.BlendWith(FTransform(Fist,ToolHand),float(Draw));
+                Tool->SetRelativeLocationAndRotation(Hand.GetLocation(),Hand.GetRotation());
+                Payload->SetRelativeLocationAndRotation(Hand.GetLocation()+V(0,0,3),R(0,0,17*T));
             }
+            Support=T>0?Hand.GetRelativeTransform(Gun):Pose.Support;
+            HoldingCell=T<=0 && Reload>=VMArmory::ReloadBeat(Kit.Arm().Family,0)
+                && Reload<=VMArmory::ReloadBeat(Kit.Arm().Family,2);
         }
-        Palm=FMath::Lerp(Palm,Hips+V(26,28.*S,6),double(Fall));
-        const V Elbow=Joint(Shoulder,Palm,V(-.55,1.12*S,-1.6),30.5);
-        Link(Limb.Upper.Get(),Shoulder,Elbow,31);
-        Link(Limb.Lower.Get(),Elbow,Palm,29);
-        Limb.Glove->SetRelativeLocationAndRotation(Palm,Fist);
+        if(Down)
+        {
+            const V Palm=Hips+V(26,28.*S,6);
+            Hand=FTransform(FQuat::Identity,Palm-(J?Trigger:V::ZeroVector));
+        }
+        PoseArm(Limb.Upper.Get(),Limb.Lower.Get(),Limb.Glove.Get(),Shoulder,Hand,J);
     }
 }

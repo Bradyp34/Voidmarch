@@ -9,14 +9,19 @@ struct FVMBody
 {
     void Update(AVMPilot* Pilot,float Dt);
     FVector Muzzle() const;
+    // Largest mismatch in centimetres between weapon, gloves and forearms.
+    float ContactError() const;
 private:
     using FPart=TWeakObjectPtr<UProceduralMeshComponent>;
-    FPart Torso, Helmet, Rifle, Tool, Payload;
+    FPart Torso, Helmet, Rifle, Cell, Bolt, Tool, Payload;
     struct FLimb { FPart Thigh, Shin, Boot, Upper, Lower, Glove; };
     FLimb Side[2];
     int32 LastOp=-1, LastCoat=-1, LastGun=-1, LastBlade=-1, LastPower=-1;
     FVector BarrelEnd=FVector::ZeroVector;
-    float SwingClock=0,CastClock=0;
-    float Gait=0, Stance=0, Pace=0, Aim=0, Fall=0;
+    FTransform Support=FTransform::Identity;
+    bool HoldingCell=false;
+    int32 LastShots=0;
+    float SwingClock=0,CastClock=0,ReloadClock=0,Kick=0;
+    float Gait=0, Stance=0, Pace=0, Aim=0, Fall=0, Sprint=0;
     void Refresh(AVMPilot* Pilot);
 };
