@@ -58,6 +58,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
+    DOREPLIFETIME(AVMPilot,ThrowTime);
     DOREPLIFETIME(AVMPilot,Buff); DOREPLIFETIME(AVMPilot,Guard);
     DOREPLIFETIME(AVMPilot,Energy); DOREPLIFETIME(AVMPilot,Revive);
     DOREPLIFETIME(AVMPilot,Swing); DOREPLIFETIME(AVMPilot,Sprinting);
@@ -225,7 +226,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
         Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,
-        VMArmory::CastProgress(Grenade,Kit.Power),Shake,Kit.ReloadTime(),Stride);
+        ThrowPhase(),Shake,Kit.ReloadTime(),Stride);
 }
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 {
@@ -279,7 +280,7 @@ void AVMPilot::ReloadAudio()
 void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
-    Dec(Grenade); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
+    Dec(Grenade); Dec(ThrowTime); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
     {
@@ -415,14 +416,22 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     AddMovementInput(GetActorRightVector(),Y);
     if(Hub) return;
     FVector D=Eye->GetForwardVector();
-    if(Tap(Binds[VM::ReloadKey])) Act(1,0,D);
+    ReloadRetry=Reload>0 || Kit.Ammo>0?0:FMath::Max(0.f,ReloadRetry-Dt);
+    auto RequestReload=[&]()
+    {
+        if(Reload>0 || Swing>0 || ThrowTime>0 || ReloadRetry>0) return;
+        Act(1,0,D);
+        // Limit repeated reliable requests while waiting for the host's timer.
+        ReloadRetry=.25f;
+    };
+    if(Tap(Binds[VM::ReloadKey])) RequestReload();
     if(State->Run.Countdown>0) return;
     if(Tap(Binds[VM::MeleeKey])) Act(2,0,D);
     if(Tap(Binds[VM::CastKey]) || (!Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
     if(Tap(Binds[VM::SkillKey])) Act(4,0,D);
     if(Fire && (HasAuthority()?FireTimer:LocalDelay)<=0 && Reload<=0 && Swing<=0)
     {
-        if(Kit.Ammo<=0){Act(1,0,D);return;}
+        if(Kit.Ammo<=0){RequestReload();return;}
         Act(0,0,D);
         Kick=1;
         Recovery+=Kit.Arm().Recoil*(1-.38f*VMHandling::Blend(Aim))/Kit.Stability();

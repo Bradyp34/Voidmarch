@@ -401,7 +401,7 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     // Bring the stock to the shoulder and rotate the held weapon around the
     // eye instead of pitching the entire body. No camera scale is applied here.
     const double Wave=VMArmory::AnimateProgress(Pilot->Swing>0?1.f-Pilot->Swing/.52f:0.f,SwingClock,Dt,.52f);
-    const float Cast=VMArmory::AnimateProgress(VMArmory::CastProgress(Pilot->Grenade,Kit.Power),CastClock,Dt,.55f);
+    const float Cast=VMArmory::AnimateProgress(Pilot->ThrowPhase(),CastClock,Dt,.55f);
     const float Reload=VMArmory::AnimateProgress(Pilot->Reload>0?1.f-Pilot->Reload/Kit.ReloadTime():0.f,
         ReloadClock,Dt,Kit.ReloadTime());
     // Start recoil after the firing pose so the remote trail still originates

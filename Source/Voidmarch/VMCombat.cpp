@@ -218,6 +218,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     {
         int I=Kit.Power;
         Reload=0;
+        ThrowTime=.55f;
         Grenade=I==7?18:9;
         if(I==7){Restore(56);return;}
         constexpr int32 E[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};

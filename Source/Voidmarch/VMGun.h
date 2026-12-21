@@ -13,7 +13,7 @@ namespace VMArmory
     void PowerModel(FVMesh& M,int32 Index);
     FVector WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell=nullptr,FVMesh* LooseBolt=nullptr);
     void GripModel(FVMesh& M,bool Left,uint32 Paint);
-    float CastProgress(float Cooldown,int32 Power);
+    // Reconcile a local animation clock against replicated action samples.
     float AnimateProgress(float Phase,float& Clock,float Dt,float Duration);
 }
 
@@ -39,6 +39,7 @@ private:
     FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload;
     FVector BarrelEnd = FVector::ZeroVector;
     FTransform Support=FTransform::Identity;
+    bool HoldingCell=false;
     FVector2D LookLag = FVector2D::ZeroVector, LookVelocity = FVector2D::ZeroVector;
     float Time = 0, PreviousKick = 0, Flare = 0;
     float CastClock = 0, SwingClock = 0, ReloadClock = 0;

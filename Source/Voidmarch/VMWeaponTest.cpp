@@ -15,7 +15,7 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
     TGuardValue<float> Cooldown(P->Grenade,0),Swing(P->Swing,0),Reload(P->Reload,0);
     TGuardValue<int32> AudioGun(P->ReloadGun,-1),NextBeat(P->NextCue,0);
     TGuardValue<float> Phase(P->CuePhase,0);
-    TGuardValue<float> Message(P->MessageTime,0);
+    TGuardValue<float> Message(P->MessageTime,0),Throw(P->ThrowTime,0);
     TGuardValue<FString> Notice(P->Notice,FString());
     const int32 Effects=S->Effects.Num(),Thrown=S->Thrown.Num();
     const FVMKit Original=P->Kit;
@@ -102,6 +102,21 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
         Advance(2,Dt);
         P->Act(1,0,Axis);
         Cast&=P->Reload>0;
+
+        // A long cooldown must not become a second cast when the player
+        // exchanges the Mender glyph for a grenade.
+        P->Grenade=0;
+        K.Power=7;
+        P->Act(3,0,Axis);
+        Cast&=P->ThrowTime>0 && P->Grenade>17 && P->Reload==0;
+        S->Drops.Reset();
+        FVMDrop Payload;
+        Payload.Power=0;
+        S->AddDrop(Payload,P->GetActorLocation());
+        S->TryDrop(P,S->Drops.Last().ID);
+        Advance(34,Dt);
+        P->Act(1,0,Axis);
+        Cast&=K.Power==0 && P->Grenade>16 && P->ThrowPhase()==0 && P->Reload>0;
 
         // A pickup replaces the weapon, preserving the old magazine on
         // the floor. Advancing past the abandoned reload must not fill it.

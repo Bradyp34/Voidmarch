@@ -292,6 +292,12 @@ void Chassis(FVMesh& M,FVMesh& Bolt,FVMesh& Cell,int Frame,uint32 Paint,uint32 T
     case 0: // Curved stack, polymer shoe and capacity witness slots
         Plate(M,{10,0,-14.27},{8.36,6.21,2.22},Black,.42);
         Plate(Cell,{0,0,3},{6.78,4.76,7.2},Alloy,.51);
+        // The exposed spine faces the player as the magazine tilts out.
+        Plate(Cell,{-3.4,0,3.06},{.32,3.2,5.4},Rubber,.14);
+        for(int I=0;I<3;++I)
+            Cell.Box({-3.58,0,1.64+I*1.32},{.12,1.85,.55},I==2?Tint:Steel);
+        for(int S:{-1,1})
+            Cell.Tube({-2.94,1.14*S,6.28},{2.92,1.14*S,6.28},.82,.75,Brass,10);
         Plate(Cell,{.63,0,-2.8},{6.72,4.74,6.28},Rubber,.48,R(11,0,0));
         Plate(Cell,{1.49,0,-6.88},{7.23,5.16,3.42},Paint,.38,R(14,0,0));
         Plate(Cell,{1.94,0,-8.49},{7.58,5.41,.91},Black,.22,R(14,0,0));
@@ -778,11 +784,6 @@ void PowerModel(FVMesh& M,int32 Index)
     }
 }
 
-float CastProgress(float Cooldown,int32 Power)
-{
-    float Elapsed=(Power==7?18.f:9.f)-Cooldown;
-    return Elapsed>0 && Elapsed<.55f ? Elapsed/.55f : 0.f;
-}
 
 // Keep progressing between replicated timer samples. A new action or explicit
 // cancellation snaps the clock, so the old grip never affects subsequent ADS.
@@ -994,6 +995,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
             Payload->SetRelativeScale3D(V(1.-.97*Release));
         }
     }
+    HoldingCell=T<=0 && Reload01>=ReloadBeat(Frame,0) && Reload01<=ReloadBeat(Frame,2);
     if(T>0 && T<1)
         Support=FTransform(Rotation,Left).GetRelativeTransform(Receiver->GetRelativeTransform());
     LeftHand->SetRelativeLocationAndRotation(Left,Rotation);
@@ -1024,7 +1026,16 @@ double FVMGun::ContactError() const
     const auto& Gun=Receiver->GetComponentTransform();
     const auto& Hand=LeftHand->GetComponentTransform();
     const FVector Cuff(-4.07,-4.88,-3.81), End(30,0,0);
-    return FMath::Max3(FVector::Dist(Gun.TransformPosition(Support.GetLocation()),Hand.GetLocation()),
+    FTransform Expected=Support*Gun;
+    if(HoldingCell)
+    {
+        if(!Cell.IsValid()) return BIG_NUMBER;
+        const auto Catch=VMArmory::SampleWeapon(Frame,VMArmory::ReloadBeat(Frame,0));
+        Expected=Catch.Support.GetRelativeTransform(Catch.Cell)*Cell->GetComponentTransform();
+    }
+    const double Gap=FMath::Max(FVector::Dist(Expected.GetLocation(),Hand.GetLocation()),
+        FVector::Dist(Expected.TransformPosition(Cuff),Hand.TransformPosition(Cuff)));
+    return FMath::Max3(Gap,
         FVector::Dist(Hand.TransformPosition(Cuff),LeftSleeve->GetComponentTransform().TransformPosition(End)),
         FVector::Dist(Gun.TransformPosition(FVector(-7.3,3.82,-20.31)),RightSleeve->GetComponentTransform().TransformPosition(End)));
 }

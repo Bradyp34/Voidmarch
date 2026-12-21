@@ -39,9 +39,9 @@ bool VMWeaponReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,flo
     {
         auto* Camera=S->GetWorld()->SpawnActor<ACameraActor>();
         if(!Camera) return false;
-        const FVector Location=Mark+FVector(85,-121,58);
-        Camera->SetActorLocationAndRotation(Location,(Mark+FVector(32,0,45)-Location).Rotation());
-        Camera->GetCameraComponent()->SetFieldOfView(61.f);
+        const FVector Location=Mark+FVector(104,-151,59);
+        Camera->SetActorLocationAndRotation(Location,(Mark+FVector(37,0,38)-Location).Rotation());
+        Camera->GetCameraComponent()->SetFieldOfView(59.f);
         PC->SetViewTarget(Camera);
     }
     if(!Frame)

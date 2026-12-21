@@ -141,7 +141,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->FaceStart();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-    P->Reload=P->Swing=P->Revive=P->FireTimer=0;
+    P->Reload=P->Swing=P->ThrowTime=P->Revive=P->FireTimer=0;
     P->Rescue.Reset();
     P->Kit.Claimed=false;
     P->Kit.Ammo=P->Kit.MaxAmmo();
