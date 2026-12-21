@@ -10,6 +10,8 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMWeaponTest(AVMState* State,AVMPilot* Pilot);
+extern bool VMWeaponReview(AVMState* State,AVMPilot* Pilot,APlayerController* PC,int32 Step,float Dt);
 extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMNavTest(AVMState* State);
 
@@ -35,7 +37,7 @@ void AVMState::Verify(float Dt)
         FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
     };
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
-    if(++Frame>7200 || Step>2400)
+    if(++Frame>7200 || Step>(FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:2400))
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
         FPlatformMisc::RequestExitWithStatus(false,3);
@@ -166,8 +168,20 @@ void AVMState::Verify(float Dt)
             break;
         }
     }
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview")))
+    {
+        if(!VMWeaponReview(this,P,PC,Step,Dt)) ++Errors;
+        if(Step==12*276+1)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM ARMORY COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
+    }
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMHandlingTest")))
     {
+        Check(VMWeaponTest(this,P),TEXT("six weapon reloads, cues, contacts and interruptions"));
         Check(VMHandlingTest(this,P),TEXT("weapon and camera handling matrix"));
         UE_LOG(LogTemp,Display,TEXT("VM HANDLING COMPLETE errors=%d"),Errors);
         Test=false;

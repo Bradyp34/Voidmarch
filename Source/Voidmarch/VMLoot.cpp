@@ -2,6 +2,7 @@
 #include "VMHandling.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
 
 FString FVMDrop::Label() const
 {
@@ -160,7 +161,8 @@ void AVMState::FieldTick()
 void AVMState::Trail_Implementation(AVMPilot* Shooter,FVector_NetQuantize10 End,int32 Tint)
 {
     if(!IsValid(Shooter)) return;
-    bool Local=Shooter->IsLocallyControlled();
+    const auto* Viewer=GetWorld()->GetFirstPlayerController();
+    const bool Local=Shooter->IsLocallyControlled() && (!Viewer || Viewer->GetViewTarget()==Shooter);
     FVector From=Local?Shooter->Origin()+VMHandling::DepthScale*(Shooter->Weapon.Muzzle()-Shooter->Origin()):Shooter->Body.Muzzle();
     if(!Local && FVector::Dist(From,Shooter->GetActorLocation())>260) From=Shooter->GetActorLocation()+FVector(0,0,58);
     FVector Segment=End-From;
