@@ -335,14 +335,16 @@ public:
     int32 PageTabs() const;
 
     int32 Rendered=-1,Screen=VM::None,Selected=0,Panel=0,LastRoom=-1,LastStage=-1;
-    float Aim=0,RunAlpha=0,Land=0,Kick=0,PitchKick=0,Recovery=0,Foot=0,Stride=0;
+    float Aim=0,RunAlpha=0,Land=0,Kick=0,PitchKick=0,Recovery=0,Stride=0;
     float FireTimer=0,LocalDelay=0,JumpBuffer=0,Grace=0;
     int32 First=0;
     FVector2D Cursor=FVector2D(-1,-1);
     float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     bool Crit=false,Auto=false,WantsSprint=false,WantsScope=false,WasDown=false,BlockTrigger=false;
-    float EyeHeightSmooth=68;
+    float EyeHeightSmooth=68,Moving=0,Lean=0,LandingSpeed=0,LandingAge=1,SprintDelay=0;
+    bool HeldTrigger=false;
+    void UpdateEyeHeight(float Dt);
     FString Notice;
     TWeakObjectPtr<AVMPilot> Rescue;
     void ReadInput(float Dt,APlayerController* PC);

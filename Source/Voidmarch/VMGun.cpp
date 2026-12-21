@@ -1,7 +1,6 @@
 #include "VMGun.h"
 #include "VMesh.h"
 #include "VMExtras.h"
-#include "Camera/CameraComponent.h"
 
 namespace VMArmory
 {
@@ -61,6 +60,10 @@ void Ring(FVMesh& M, double X, double Radius, double Width, double Depth, uint32
     }
 }
 
+// Keep the alignment probes on the modeled rings, including the longer rail optic.
+constexpr double RearRingX(int Frame) { return Frame==2 ? -2.17 : -.31; }
+constexpr double FrontRingX(int Frame) { return Frame==2 ? 3.3 : 1.5; }
+
 void Optic(FVMesh& M, FVMesh& Dot, int Frame, uint32 Tint)
 {
     const bool Long = Frame == 2;
@@ -69,11 +72,11 @@ void Optic(FVMesh& M, FVMesh& Dot, int Frame, uint32 Tint)
     Plate(M,{-3.36,0,-4.59},{.06,1.93,.21},Tint,.02);
     Ring(M,.62,3.77,.45,Long?5.5:1.8,Black);
     Ring(M,.47,4.17,.25,Long?4.15:1.43,Alloy);
-    const double End = Long?-2.17:-.31;
+    const double End = RearRingX(Frame);
     Ring(M,End,3.77,.39,.14,Steel);
     Ring(M,End-.04,3.70,.28,.13,Rubber);
     Ring(M,End-.12,3.83,.028,.04,Brass);
-    Ring(M,Long?3.3:1.5,3.69,.46,.14,Rubber);
+    Ring(M,FrontRingX(Frame),3.69,.46,.14,Rubber);
     for(int Sign : {-1,1})
     {
         Plate(M,{.5,4.05*Sign,-1.28},{2.84,.86,1.65},Black);
@@ -566,13 +569,6 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
     Frame = VM::Guns[Gun].Family;
     BladeId = Blade;
     PowerId = Power;
-    if(UCameraComponent* Lens = Cast<UCameraComponent>(Camera))
-    {
-        // Preserve full-size weapon transforms for muzzle effects. Compress only
-        // render depth so even the longest barrel fits inside the player capsule.
-        Lens->SetEnableFirstPersonScale(true);
-        Lens->SetFirstPersonScale(.275f);
-    }
 
     const uint32 Paint = Coat>0?VM::Paint[Coat]:Enamel(Gun);
     const uint32 Tint = VM::Tints[VM::Guns[Gun].Element] | 0xFF000000u;
@@ -618,30 +614,40 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
 
 void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sprint01,
                      float LookYaw,float LookPitch,float Kick01,float Reload01,
-                     float Melee01,float LandSigned,float Cast01)
+                     float Melee01,float LandSigned,float Cast01,float MotionScale,float ReloadSeconds,float GaitPhase)
 {
     using namespace VMArmory;
     if(!Receiver.IsValid()) return;
     Time += Dt;
 
-    auto Damp = [Dt](float Current,float Target,float Speed)
-    {
-        return Target + (Current-Target)*FMath::Exp(-Speed*Dt);
-    };
     auto Ease = [](float Start,float Stop,float Alpha)
     {
         return FMath::SmoothStep(Start,Stop,Alpha);
     };
-    Walk = Damp(Walk,Move01,11);
-    Side = Damp(Side,StrafeSigned,10);
-    Sprint = Damp(Sprint,Sprint01,15);
-    YawLag = Damp(YawLag,FMath::Clamp(LookYaw/185.f,-1.f,1.f),18);
-    PitchLag = Damp(PitchLag,FMath::Clamp(LookPitch/185.f,-1.f,1.f),18);
-    Step += Dt*(7.7f+Walk*2.4f+Sprint*2.35f)*FMath::Min(Walk*3.f,1.f);
-    const float Sway = FMath::Sin(Step)*Walk;
-    const float Bounce = FMath::Cos(Step*2.f)*Walk;
-    const float Breath = FMath::Sin(Time*1.82f);
+    constexpr float KickWeight[] = {1,1.75f,1.68f,.86f,.48f,2};
+    const float Motion = FMath::Clamp(MotionScale,0.f,1.f);
+
+    // Exact critically damped step for a held angular rate. Avoid delaying the
+    // camera, or giving a rapid diagonal flick twice the travel of a pure yaw.
+    const FVector2D TargetLag = (FVector2D(LookYaw,LookPitch)/225.).GetClampedToMaxSize(1.);
+    const double Omega = 46. - 6.*KickWeight[Frame];
+    const double Decay = FMath::Exp(-Omega*Dt);
+    const FVector2D Offset = LookLag-TargetLag;
+    const FVector2D Rate = LookVelocity+Offset*Omega;
+    LookLag = TargetLag+(Offset+Rate*Dt)*Decay;
+    LookVelocity = (LookVelocity-Rate*(Omega*Dt))*Decay;
+    const double YawLag = LookLag.X*Motion, PitchLag = LookLag.Y*Motion;
+
+    // The pilot owns gait and sprint blending. Following those weights directly
+    // keeps the weapon from trailing the run-to-fire transition.
+    const float Walk = FMath::Clamp(Move01,0.f,1.f);
+    const float Side = FMath::Clamp(StrafeSigned,-1.f,1.f)*Motion;
+    const float Sway = FMath::Sin(GaitPhase)*Walk*Motion;
+    const float Bounce = FMath::Cos(GaitPhase*2.f)*Walk*Motion;
+    const float Breath = FMath::Sin(Time*1.82f)*Motion;
     const float Kick = FMath::Clamp(Kick01,0.f,1.f);
+    if(ReloadSeconds>0)
+        Reload01=AnimateProgress(Reload01,ReloadClock,Dt,ReloadSeconds);
     const float Change = Ease(0,.27f,Reload01)*(1-Ease(.72f,1,Reload01));
     const float Pull = Ease(.29f,.49f,Reload01)*(1-Ease(.53f,.73f,Reload01));
     const float Grip = Ease(.04f,.28f,Reload01)*(1-Ease(.74f,.96f,Reload01));
@@ -649,28 +655,29 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     Melee01=AnimateProgress(Melee01,SwingClock,Dt,.52f);
     Cast01=AnimateProgress(Cast01,CastClock,Dt,.55f);
     const float Draw = Ease(0,.24f,Melee01)*(1-Ease(.62f,1,Melee01));
-    const float Run = Sprint*(1-Change)*(1-Draw);
-    constexpr float KickWeight[] = {1,1.75f,1.68f,.86f,.48f,2};
-    const float Impulse = Kick*KickWeight[Frame];
+    const float Run = Sprint01*(1-Change)*(1-Draw);
+    const float Impulse = Kick*KickWeight[Frame]*Motion;
 
     // Only axial translation survives at full aim. Recoil rotates both sight and shot.
     V Hip(32,13.5,-7.35);
-    Hip += V(.34*Bounce-1.63*Impulse, .27*Breath+.82*Sway-.64*Side-.85*YawLag,
-             .21*Breath-.38*Bounce-.8*PitchLag-1.27*LandSigned);
-    R Rest(3.78+.24*Bounce-1.31*PitchLag+Impulse*2.41,
-           -7.9-1.82*YawLag+.53*Sway, -3.8+3.46*Side+1.36*Sway+1.89*YawLag);
-    Hip += V(-3.6,-1.55+.7*Sway,-3.14-.68*Bounce)*Run;
-    Rest += R(-13.5,-19.2,21.3+3.21*Sway)*Run;
-    Hip += V(3,1.22,3.8)*Change + V(.54,-.25,1.3)*Seat;
-    Rest += R(7.2,-11.1,52.1)*Change + R(-2.2,1.1,-3.4)*Seat;
+    const float Land = LandSigned*Motion;
+    Hip += V(.25*Bounce-1.35*Impulse, .14*Breath+.53*Sway-.52*Side-.74*YawLag,
+             .15*Breath-.28*Bounce-.65*PitchLag-1.08*Land);
+    R Rest(3.6+.22*Bounce-1.2*PitchLag+Impulse*2.04-.9*Land,
+           -7.9-1.68*YawLag+.41*Sway, -3.8+2.9*Side+1.05*Sway+1.55*YawLag);
+    Hip += V(-2.9,-1.4+.53*Sway,-2.65-.44*Bounce)*Run;
+    Rest += R(-11.8,-16,17.2+2.4*Sway)*Run;
+    // Keep the barrel below the target during the magazine exchange.
+    Hip += V(3,1.22,3.15)*Change + V(.54,-.25,.85)*(Seat*Motion);
+    Rest += R(2.2,-9.3,47)*Change + R(-2.2,1.1,-3.4)*(Seat*Motion);
     Hip += V(-3.72,6.51,-11.22)*Draw;
     Rest += R(-26,7,-36)*Draw;
     const float A = FMath::Clamp(Aim*(1-Change)*(1-Draw),0.f,1.f);
-    const V EyeRelief((Frame==2?26.7:24.7)-1.18*Impulse+.09*Bounce,0,0);
+    const V EyeRelief((Frame==2?26.7:24.7)-.87*Impulse,0,0);
     const V Center = FMath::Lerp(Hip,EyeRelief,double(A));
-    const R Pose = Rest*(1.-A)+R(1.7,0,5.8)*(4.*A*(1.-A));
+    const R Pose = Rest*(1.-A)+R(.62,0,2.85)*(Motion*4.*A*(1.-A));
     Receiver->SetRelativeLocationAndRotation(Center,Pose);
-    Dot->SetVisibility(A>.997f);
+    Dot->SetVisibility(A>=1.f);
 
     const V MagPosition = V(10,0,-19.5)+V(-4.8,-2.8,-24.3)*Pull;
     const R MagRotation = R(-11,5,-10)*Pull;
@@ -768,11 +775,15 @@ FVector FVMGun::Muzzle() const
 {
     return Receiver.IsValid()?Receiver->GetComponentTransform().TransformPosition(BarrelEnd):FVector::ZeroVector;
 }
+bool FVMGun::SightVisible() const
+{
+    return Dot.IsValid() && Dot->IsVisible();
+}
 FVector FVMGun::Sight() const
 {
-    return Receiver.IsValid()?Receiver->GetComponentLocation():FVector::ZeroVector;
+    return Receiver.IsValid()?Receiver->GetComponentTransform().TransformPosition(FVector(VMArmory::RearRingX(Frame),0,0)):FVector::ZeroVector;
 }
 FVector FVMGun::SightFront() const
 {
-    return Receiver.IsValid()?Receiver->GetComponentTransform().TransformPosition(FVector(1.5,0,0)):FVector::ZeroVector;
+    return Receiver.IsValid()?Receiver->GetComponentTransform().TransformPosition(FVector(VMArmory::FrontRingX(Frame),0,0)):FVector::ZeroVector;
 }

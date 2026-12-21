@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMHandling.h"
 #include "Camera/CameraComponent.h"
 
 void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
@@ -145,7 +146,8 @@ void AVMPilot::Shoot(FVector D)
     if(FireTimer>(IsLocallyControlled()?0.f:.03f) || Reload>0 || Swing>0 || Kit.Ammo<=0) return;
     const auto& Arm=Kit.Arm();
     const bool Settled=FireTimer<-.080f || Kit.Ammo==Kit.MaxAmmo();
-    FireTimer=FMath::Max(-.014f,FireTimer)+Kit.Period()*(Buff>0?.77f:1);
+    const bool Continuous=IsLocallyControlled()?HeldTrigger:!Settled;
+    FireTimer=VMHandling::AfterShot(FireTimer,Kit.Period()*(Buff>0?.77f:1),Continuous);
     Kit.Shots++;
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
     Kit.Ammo--;

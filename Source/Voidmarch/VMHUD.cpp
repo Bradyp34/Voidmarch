@@ -105,7 +105,7 @@ void AVMHUD::DrawHUD()
             bool Threatened=false;
             int32 Inspected=INDEX_NONE;
             double AimScore=.97;
-            const FVector Forward=PC->GetControlRotation().Vector();
+            const FVector Forward=P->Eye->GetForwardVector();
             for(int I=0;I<S->Foes.Num();I++)
             {
                 const auto& F=S->Foes[I];
@@ -254,13 +254,15 @@ void AVMHUD::DrawHUD()
         }
         if(P->Revive>0) Bar(X-120,Y+90,240,P->Revive/1.6f,Mint);
         if(K.HP<=0) Label(TEXT("DOWNED   /   Awaiting revival"),X,Y+67,27,Red,.5);
-        if(Fade<.94f && P->Reload<=0 && K.HP>0 && !BaseNow)
+        if(!P->Weapon.SightVisible() && P->Reload<=0 && K.HP>0 && !BaseNow)
         {
-            float G=7+P->Kick*11+float(P->GetVelocity().Size2D())*.004f;
+            // Fade the brackets, but never drop the center point before the optic takes over.
+            const float Open=1.f-FMath::SmoothStep(.15f,.88f,Fade);
+            const float G=(7+P->Kick*11+float(P->GetVelocity().Size2D())*.004f)*Open;
             for(int I:{-1,1})
             {
-                Line(X+G*I,Y,X+(G+6)*I,Y,Paper,2);
-                Line(X,Y+G*I,X,Y+(G+6)*I,Paper,2);
+                Line(X+G*I,Y,X+(G+6)*I,Y,Paper,2,Open);
+                Line(X,Y+G*I,X,Y+(G+6)*I,Paper,2,Open);
             }
             Rect(X-1,Y-1,2,2,Paper);
         }

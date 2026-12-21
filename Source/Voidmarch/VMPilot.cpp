@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMHandling.h"
 #include "VMesh.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
@@ -20,6 +21,11 @@ AVMPilot::AVMPilot()
     Eye->SetRelativeLocation(FVector(0,0,68));
     Eye->SetFieldOfView(95);
     Eye->bConstrainAspectRatio=false;
+    Eye->SetAspectRatio(16.f/9.f);
+    Eye->bOverrideAspectRatioAxisConstraint=true;
+    Eye->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
+    Eye->SetEnableFirstPersonScale(true);
+    Eye->SetFirstPersonScale(VMHandling::DepthScale);
     Eye->PostProcessSettings.bOverride_MotionBlurAmount=true;
     Eye->PostProcessSettings.MotionBlurAmount=0;
     Eye->PostProcessSettings.bOverride_VignetteIntensity=true;
@@ -28,9 +34,14 @@ AVMPilot::AVMPilot()
     Eye->PostProcessSettings.BloomIntensity=.32f;
     auto* M=GetCharacterMovement();
     M->MaxWalkSpeed=600;
-    M->MaxAcceleration=5100;
-    M->BrakingDecelerationWalking=3600;
-    M->GroundFriction=7.2f;
+    M->MaxAcceleration=6200;
+    M->BrakingDecelerationWalking=4800;
+    // Use each movement mode's friction. A fixed braking coefficient also
+    // brakes midair when the player releases W or pulls up the sights.
+    M->bUseSeparateBrakingFriction=false;
+    M->BrakingFrictionFactor=.5f;
+    M->BrakingSubStepTime=1.f/75.f;
+    M->GroundFriction=8.f;
     M->AirControl=.58f;
     M->AirControlBoostMultiplier=1;
     M->JumpZVelocity=575;
@@ -60,7 +71,11 @@ void AVMPilot::FaceStart_Implementation()
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
     PitchKick=Recovery=Aim=Kick=LocalDelay=RunAlpha=Land=0;
-    WantsSprint=WantsScope=false;
+    Moving=Lean=Stride=LandingSpeed=SprintDelay=JumpBuffer=Grace=0;
+    EyeHeightSmooth=bIsCrouched?40.f:68.f;
+    WasDown=bIsCrouched;
+    HeldTrigger=WantsSprint=WantsScope=false;
+    StopJumping();
     BlockTrigger=true;
     Harm=MessageTime=HitMark=0;
     UnCrouch();
@@ -68,14 +83,15 @@ void AVMPilot::FaceStart_Implementation()
 }
 void AVMPilot::Landed(const FHitResult& HitResult)
 {
-    Land=FMath::Clamp(-GetVelocity().Z/730.f,.2f,1.f);
-    if(IsLocallyControlled() && State) State->Sound(12,.37f);
+    LandingSpeed=FMath::Clamp(float(-GetVelocity().Z-110.)/530.f,0.f,1.f);
+    LandingAge=0;
+    if(LandingSpeed>.1f && IsLocallyControlled() && State) State->Sound(12,.17f+.2f*LandingSpeed);
     Super::Landed(HitResult);
 }
 FVector AVMPilot::Origin() const
 {
     if(IsLocallyControlled()) return Eye->GetComponentLocation();
-    return GetActorLocation()+FVector(0,0,bIsCrouched?40:68);
+    return GetActorLocation()+FVector(0,0,HasAuthority()?EyeHeightSmooth:bIsCrouched?40.f:68.f);
 }
 void AVMPilot::Tick(float Dt)
 {
@@ -85,6 +101,7 @@ void AVMPilot::Tick(float Dt)
     if(!IsLocallyControlled()) Body.Update(this,Dt);
     Dt=FMath::Min(Dt,.08f);
     const bool bFreeze=IsLocallyControlled() && GetNetMode()==NM_Standalone && Screen!=VM::None;
+    if(HasAuthority() && !IsLocallyControlled()) UpdateEyeHeight(Dt);
     if(HasAuthority() && !bFreeze) Drive(Dt);
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);
@@ -141,53 +158,71 @@ void AVMPilot::Tick(float Dt)
     MessageTime-=Dt;
     Harm=FMath::Max(0.f,Harm-Dt*2.5f);
     HitMark=FMath::Max(0.f,HitMark-Dt*4.f);
-    LocalDelay=FMath::Max(-.009f,LocalDelay-Dt);
+    LocalDelay=FMath::Max(-Dt,LocalDelay-Dt);
+    SprintDelay=FMath::Max(0.f,SprintDelay-Dt);
     if(!Auto) ReadInput(Dt,PC); else View(Dt,0,0);
     Showcase(Dt);
 }
-void AVMPilot::View(float Dt,float DX,float DY)
+void AVMPilot::UpdateEyeHeight(float Dt)
 {
-    auto Ease=[Dt](float V,float Target,float Rate){return FMath::Lerp(V,Target,1.f-FMath::Exp(-Dt*Rate));};
-    const bool bAds=WantsScope && Reload<=0 && Swing<=0 && Screen==VM::None && Kit.HP>0;
-    Aim=FMath::Clamp(Aim+Dt*(bAds?(Kit.Arm().Family==2?4.6f:5.75f):-7.f),0.f,1.f);
-    const float Blend=Aim*Aim*(3-2*Aim);
-    const bool bGround=GetCharacterMovement()->IsMovingOnGround();
-    const float Walk=FMath::Min(1.f,float(GetVelocity().Size2D())/570.f);
-    RunAlpha=Ease(RunAlpha,WantsSprint && bGround && !bAds?Walk:0,13);
-    Land=Ease(Land,0,13);
-    PitchKick=Ease(PitchKick,Recovery,35);
-    Recovery=Ease(Recovery,0,9);
-    Kick=Ease(Kick,0,19);
-    const float Zoom=Kit.Arm().Family==2?53:71;
-    const float Factor=FMath::Lerp(1.f,Zoom/FOV*.91f,Blend);
-    auto Control=Controller->GetControlRotation().GetNormalized();
-    Control.Yaw+=DX*Sens*Factor;
-    Control.Pitch=FMath::Clamp(Control.Pitch+DY*Sens*Factor,-86.,86.);
-    Control.Roll=0;
-    Controller->SetControlRotation(Control);
-    SetActorRotation(FRotator(0,Control.Yaw,0));
-    const float Side=FVector::DotProduct(GetActorRightVector(),GetVelocity())/670;
-    const float Bob=(1-Blend)*Shake*(bGround?Walk:0);
-    Stride+=Dt*(8+RunAlpha*3)*Walk;
-    // Cancel the instant capsule resize, then move the camera continuously.
+    // The capsule moves its center 32 cm on crouch. Cancel that step before
+    // easing to the new height. The host runs the same filter for guest shots.
     if(WasDown!=bool(bIsCrouched))
     {
         EyeHeightSmooth+=bIsCrouched?32:-32;
         WasDown=bIsCrouched;
     }
-    EyeHeightSmooth=Ease(EyeHeightSmooth,Kit.HP<=0?-42.f:bIsCrouched?40.f:68.f,16);
-    FVector V(0,0,EyeHeightSmooth);
-    V.Z+=.12f*Bob*FMath::Sin(2*Stride)-Land*.7f*Shake*(1-Blend);
-    Eye->SetRelativeLocation(V);
-    Eye->SetWorldRotation(FRotator(Control.Pitch+PitchKick,Control.Yaw,Side*-.83f*(1-Blend)*Shake));
-    Eye->SetFieldOfView(FMath::Lerp(FOV+RunAlpha*5.f*Shake,Zoom,Blend));
-    Weapon.Animate(Dt,Blend,bGround?Walk:0,Side,RunAlpha,DX*Sens/Dt,DY*Sens/Dt,Kick,
-        Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,VMArmory::CastProgress(Grenade,Kit.Power));
-    if(bGround && Walk>.33f)
-    {
-        Foot-=Dt;
-        if(Foot<=0){State->Sound(12,.135f,FMath::FRandRange(.87f,1.14f)); Foot=.346f-.085f*RunAlpha;}
-    }
+    const float Target=Kit.HP<=0?-42.f:bIsCrouched?40.f:68.f;
+    EyeHeightSmooth=Target+(EyeHeightSmooth-Target)*FMath::Exp(-Dt*19.f);
+}
+void AVMPilot::View(float Dt,float DX,float DY)
+{
+    if(Dt<=0) return;
+    auto Ease=[Dt](float V,float Target,float Rate){return Target+(V-Target)*FMath::Exp(-Dt*Rate);};
+    const auto& Sight=VMHandling::Sights[Kit.Arm().Family];
+    const bool bAds=WantsScope && Reload<=0 && Swing<=0 && Screen==VM::None && Kit.HP>0;
+    Aim=FMath::Clamp(Aim+(bAds?Dt/Sight.RaiseSeconds:-Dt/Sight.LowerSeconds),0.f,1.f);
+    // Exact frame boundaries (e.g. rail at 120 Hz) can land one float short.
+    // Keep the input state, physical sight and HUD on the same endpoint.
+    if(Aim>1.f-1.e-6f) Aim=1;
+    else if(Aim<1.e-6f) Aim=0;
+    const float Blend=VMHandling::Blend(Aim);
+    const bool bGround=GetCharacterMovement()->IsMovingOnGround();
+    const float Speed=GetVelocity().Size2D();
+    const float Walk=bGround?FMath::Min(1.f,Speed/600.f):0.f;
+    Moving=Ease(Moving,Walk,18.f);
+    const bool Running=WantsSprint && !bAds && !bIsCrouched && bGround && Kit.HP>0 && Swing<=0 && Reload<=0;
+    RunAlpha=Ease(RunAlpha,Running?Walk:0.f,Running?13.f:24.f);
+    // Derive landing compression and the smaller rebound from the impact time.
+    LandingAge=FMath::Min(1.f,LandingAge+Dt);
+    Land=LandingSpeed*1.94f*FMath::Exp(-14.f*LandingAge)*FMath::Sin(28.f*LandingAge);
+    VMHandling::AdvanceRecoil(PitchKick,Recovery,Dt);
+    Kick=Ease(Kick,0,18);
+    const float HipFOV=FMath::Clamp(FOV,80.f,110.f);
+    const float Lens=FMath::Lerp(HipFOV,Sight.TargetFOV,Blend);
+    const float Factor=VMHandling::LookScale(HipFOV,Lens);
+    const float YawDelta=DX*Sens*Factor,PitchDelta=DY*Sens*Factor;
+    auto Control=Controller->GetControlRotation().GetNormalized();
+    Control.Yaw+=YawDelta;
+    Control.Pitch=FMath::Clamp(Control.Pitch+PitchDelta,-86.,86.);
+    Control.Roll=0;
+    Controller->SetControlRotation(Control);
+    SetActorRotation(FRotator(0,Control.Yaw,0));
+    const float Side=FMath::Clamp(float(GetActorRightVector()|GetVelocity())/670.f,-1.f,1.f);
+    Lean=Ease(Lean,Side,16.f);
+    const float Motion=(1-Blend)*Shake;
+    const float LastStride=Stride;
+    Stride=FMath::Fmod(Stride+Dt*(9.1f*Moving+2.5f*RunAlpha),UE_TWO_PI);
+    if(bGround && Walk>.33f && ((LastStride<UE_PI && Stride>=UE_PI) || Stride<LastStride))
+        State->Sound(12,.135f,FMath::FRandRange(.87f,1.14f));
+    UpdateEyeHeight(Dt);
+    const float Lift=(.12f*Moving*FMath::Sin(2*Stride)-Land*.85f)*Motion;
+    Eye->SetRelativeLocation(FVector(0,0,EyeHeightSmooth+Lift));
+    Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+PitchKick),Control.Yaw,-Lean*.62f*Motion));
+    Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
+    Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
+        Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,
+        VMArmory::CastProgress(Grenade,Kit.Power),Shake,Kit.ReloadTime(),Stride);
 }
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 {
@@ -198,7 +233,8 @@ void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
     if(Kit.HP<=0 || State->Run.Stage>=VM::Lost) Speed=0;
     const int32 Planet=State->Run.World;
     M->GravityScale=Planet==1?1.05f:Planet==4?1.23f:1.64f;
-    M->GroundFriction=Planet==3?4.65f:7.2f;
+    M->GroundFriction=Planet==3?4.65f:8.f;
+    M->BrakingDecelerationWalking=Planet==3?3500.f:4800.f;
     M->MaxWalkSpeed=Speed*(Aiming?349.f:Running?926.f:620.f);
     M->MaxWalkSpeedCrouched=Speed*(Aiming?221.f:330.f);
 }
@@ -317,8 +353,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     float Y=float(Down(Binds[VM::Right]))-float(Down(Binds[VM::Left]));
     if(!Down(Binds[VM::FireKey])) BlockTrigger=false;
     bool Fire=!Hub && !BlockTrigger && (Down(Binds[VM::FireKey])||Tap(Binds[VM::FireKey]));
-    bool AimHeld=Down(Binds[VM::AimKey]) && Reload<=0 && Swing<=0;
-    bool Fast=(Down(Binds[VM::SprintKey])||(!Binds.Contains(EKeys::RightShift) && Down(EKeys::RightShift))) && X>.1f && !Fire && !AimHeld && Energy>(WantsSprint?.002f:.22f) && !bIsCrouched;
+    const bool CrouchHeld=(!Binds.Contains(EKeys::LeftControl) && Down(EKeys::LeftControl))||Down(Binds[VM::CrouchKey]);
+    const bool AimDown=Down(Binds[VM::AimKey]);
+    const bool AimHeld=AimDown && Reload<=0 && Swing<=0;
+    if(Fire) SprintDelay=.14f;
+    if(!Fire || Reload>0 || Swing>0) HeldTrigger=false;
+    bool Fast=(Down(Binds[VM::SprintKey])||(!Binds.Contains(EKeys::RightShift) && Down(EKeys::RightShift))) && X>.1f
+        && SprintDelay<=0 && !AimDown && !CrouchHeld && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
     if(Fast!=WantsSprint || AimHeld!=WantsScope)
     {
         WantsSprint=Fast;
@@ -326,7 +367,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         Stance(Fast,AimHeld);
     }
     Motion(Dt,Fast,AimHeld);
-    if((!Binds.Contains(EKeys::LeftControl) && Down(EKeys::LeftControl))||Down(Binds[VM::CrouchKey])) Crouch(); else UnCrouch();
+    if(CrouchHeld) Crouch(); else UnCrouch();
     if(GetCharacterMovement()->IsMovingOnGround()) Grace=.085f; else Grace-=Dt;
     if(Tap(Binds[VM::JumpKey])) JumpBuffer=.12f; else JumpBuffer-=Dt;
     if(JumpBuffer>0 && Grace>0)
@@ -348,13 +389,14 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     if(Tap(Binds[VM::MeleeKey])) Act(2,0,D);
     if(Tap(Binds[VM::CastKey]) || (!Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
     if(Tap(Binds[VM::SkillKey])) Act(4,0,D);
-    if(Fire && LocalDelay<=0 && Reload<=0 && Swing<=0)
+    if(Fire && (HasAuthority()?FireTimer:LocalDelay)<=0 && Reload<=0 && Swing<=0)
     {
         if(Kit.Ammo<=0){Act(1,0,D);return;}
         Act(0,0,D);
         Kick=1;
-        Recovery+=Kit.Arm().Recoil*(1-.38f*Aim)/Kit.Stability();
-        LocalDelay+=Kit.Period()*(Buff>0?.77f:1);
+        Recovery+=Kit.Arm().Recoil*(1-.38f*VMHandling::Blend(Aim))/Kit.Stability();
+        LocalDelay=VMHandling::AfterShot(LocalDelay,Kit.Period()*(Buff>0?.77f:1),HeldTrigger);
+        HeldTrigger=true;
         State->Sound(Kit.Arm().Family,.54f,FMath::FRandRange(.94f,1.04f));
     }
 }

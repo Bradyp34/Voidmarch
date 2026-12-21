@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMHandling.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
 
@@ -160,7 +161,7 @@ void AVMState::Trail_Implementation(AVMPilot* Shooter,FVector_NetQuantize10 End,
 {
     if(!IsValid(Shooter)) return;
     bool Local=Shooter->IsLocallyControlled();
-    FVector From=Local?Shooter->Origin()+.275*(Shooter->Weapon.Muzzle()-Shooter->Origin()):Shooter->Body.Muzzle();
+    FVector From=Local?Shooter->Origin()+VMHandling::DepthScale*(Shooter->Weapon.Muzzle()-Shooter->Origin()):Shooter->Body.Muzzle();
     if(!Local && FVector::Dist(From,Shooter->GetActorLocation())>260) From=Shooter->GetActorLocation()+FVector(0,0,58);
     FVector Segment=End-From;
     float Dist=Segment.Size();

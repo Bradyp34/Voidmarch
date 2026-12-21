@@ -46,7 +46,9 @@ void AVMPilot::Menu(int32 Id)
     if(Id!=VM::None)
     {
         if(State) State->Sound(6,.42f);
-        WantsSprint=WantsScope=false;
+        HeldTrigger=WantsSprint=WantsScope=false;
+        Grace=JumpBuffer=SprintDelay=0;
+        StopJumping();
         if(Controller) Stance(false,false);
         if(GetNetMode()==NM_Standalone) GetCharacterMovement()->StopMovementImmediately();
     }

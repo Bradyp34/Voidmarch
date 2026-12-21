@@ -25,8 +25,10 @@ public:
     void Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat=0);
     void Animate(float Dt, float Aim, float Move01, float StrafeSigned, float Sprint01,
                  float LookYaw, float LookPitch, float Kick01, float Reload01,
-                 float Melee01, float LandSigned, float Cast01=0);
+                 float Melee01, float LandSigned, float Cast01=0, float MotionScale=1,
+                 float ReloadSeconds=0, float GaitPhase=0);
     FVector Muzzle() const;
+    bool SightVisible() const;
     FVector Sight() const;
     FVector SightFront() const;
 
@@ -34,8 +36,8 @@ private:
     using FPart = TWeakObjectPtr<UProceduralMeshComponent>;
     FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload;
     FVector BarrelEnd = FVector::ZeroVector;
-    float Time = 0, Step = 0, YawLag = 0, PitchLag = 0;
-    float Walk = 0, Side = 0, Sprint = 0, PreviousKick = 0, Flare = 0;
-    float CastClock = 0, SwingClock = 0;
+    FVector2D LookLag = FVector2D::ZeroVector, LookVelocity = FVector2D::ZeroVector;
+    float Time = 0, PreviousKick = 0, Flare = 0;
+    float CastClock = 0, SwingClock = 0, ReloadClock = 0;
     int32 Frame = 0, BladeId = 0, PowerId = 0;
 };
