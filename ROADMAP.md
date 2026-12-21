@@ -1,0 +1,95 @@
+# Voidmarch roadmap
+
+## Goal · VOID-6
+
+Take a returning four-player squad from Earth through the Outer Ruins. Aim through the physical sight, survive a different layout each run, build distinct kits and resume together after quitting. The campaign test requires four separate PCs, no wave skips, a restart at a checkpoint and a record of the route, gear, revives and final extraction.
+
+[Playable prototype](README.md) · [Release history](CHANGELOG.md) · [How changes land](CONTRIBUTING.md)
+
+## Delivery plan
+
+The issue keys match the project’s Jira board. The dates below are proposed planning windows. They can move as testing reveals the amount of work. The first row records the review of an existing prototype. The rest describe future outcomes.
+
+| Epic | Window | Completion evidence |
+| --- | --- | --- |
+| VOID-1 · Windows prototype | 21 Dec 2026 | Tagged source, original content, reproducible tools and [test evidence](Verification/) |
+| VOID-2 · Co-op and saves | 22 Dec 2026 – 31 Jan 2027 | A returning squad can resume on separate PCs without losing kits or blocking progress |
+| VOID-3 · FPS feel and performance | 4 Jan – 28 Feb 2027 | Frame captures and player feedback on handling, visibility and hits under load |
+| VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
+| VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
+
+**Start here.** Run the separate-PC test (VOID-17) and take frame captures (VOID-21) in parallel. Version the checkpoint (VOID-19) before testing full-process recovery (VOID-20). Resolve disconnects (VOID-18) before the four-player campaign test. A release candidate depends on that test, save migration and accessibility checks.
+
+## Prototype history
+
+| Work | What changed | Evidence |
+| --- | --- | --- |
+| VOID-8 | Original Unreal project, map, procedural surfaces and sounds | [Authoring code](Tools/Author.py) |
+| VOID-9 | Walkable base, operator choice and equipment stations | [Operators](Verification/01-Operators.png) |
+| VOID-10 | Movement, physical sights and reloads | [ADS](Verification/04-ADS.png) · [Reload](Verification/05-Reload.png) |
+| VOID-11 | Close-range hits use the camera ray. The local tracer stays clear of the sight. | [Combat](Source/Voidmarch/VMCombat.cpp) |
+| VOID-12 | Seeded rooms, connectivity checks, spawn lanes and enemy entry countdown | [Generator checks](Source/Voidmarch/VMMapTest.cpp) |
+| VOID-13 | Attack warnings, elemental defenses and mandatory bosses | [Boss encounter](Verification/06-Boss.png) |
+| VOID-14 | Run loot, salvage, permanent unlocks and extraction | [Upgrade screen](Verification/09-Upgrades.png) |
+| VOID-15 | Host-owned checkpoints and individual squad kits | [Loopback evidence](<Verification/Squad check.txt>) |
+| VOID-16 | Editor, packaged route, squad and archive checks | [Verification](Verification/) |
+| VOID-7 | Versioned project, portable build tools and working agreement | [Development workflow](CONTRIBUTING.md) |
+
+## Implemented in this build
+
+- **Movement and aim.** Accelerated movement, sprint stamina, air control, buffered jumps, crouch and landing smoothing, configurable motion, recoil and return. The physical rear and front optic points line up with the camera at full aim. Weapon geometry moves with both hand positions. Other players have a separate body and weapon rig.
+- **Starting choices.** Fourteen operators, each with stats, a passive, tactical and default equipment. Five start unlocked. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Operators share several ability behaviors.
+- **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The final stop extracts and banks the kit for the next planet. A wipe ends the run. XP, unlock points, records and the farthest available destination persist.
+- **Generation.** Eight plan types include two boss configurations, relay defense, a recovery depot and four general combat layouts. Dimensions, entrances, obstacles and cover are seeded. The core walk surface is flat. Plants, rocks, structures and sky change by destination.
+- **Encounters.** Three monster body types have regional variants and selected attack sets. Twelve attack patterns include moving projectiles, slams, charges, falling strikes and pulls. Bosses have three health phases. The map distinguishes enemy roles and teammates. Shields, armor and flesh respond differently to damage types.
+- **Run economy.** End-of-room rewards are personal. Floor drops are shared. Swapping preserves the old gun's magazine, tier and modifier. Mystery relics and fixed-price fabricator purchases compete for salvage. Twelve relics affect survival, attacks, currency and cooldowns.
+- **Saving.** The host records crew identities, kits, individual ability timers, floor items and room state. A returning subset commits the smaller roster. The client identity is a locally generated installation ID. Server admission closes once a run starts.
+- **Controls and UI.** The title leads to the walkable base. Operators, Armory, Archive, Mission launch, Records and Settings are physical stations. Controls support keyboard and mouse reassignment. The inventory, expanded map and results screens show information during and after a run.
+
+## Verification and limits
+
+The packaged test uses the actual controller for movement, aim and several interactions. It measures sight alignment during motion, fires at a weak spot, checks close-range shield damage, walks the reward flow, serializes a save in memory, restores floor loot, purchases a relic and a permanent unlock, and carries a kit from Earth to Luna. The test also samples other planets and forces a wipe. Later waves are accelerated, the player has temporary protection, and positions are advanced for interaction tests. This exercises state transitions without proving balance or uninterrupted human play.
+
+The map check validates 1,200 seeded layouts for deterministic generation, connectivity and spawn clearance. The packaged regression ran 132 checks on each of four seeds, including the grenade release and flight. The navigation check exercises actual collision traces in the opening arena on each seed and samples attacks across roles and phases. The separate squad script uses one host and one guest on one PC. It reorders saved IDs and simulates a missing third profile and an unfamiliar ID. No four-PC network trial or long-session performance benchmark has been completed.
+
+## Planned work
+
+### VOID-2 · Co-op and saves
+
+| Key | Outcome | How to check |
+| --- | --- | --- |
+| VOID-17 | Run a two- and four-PC LAN test with latency and packet loss | Compare two- and four-PC results under delay and loss. |
+| VOID-18 | Allow a squad to continue when someone leaves during a reward or revive | Drop a guest during a chest, revive and gate. Quit as host. |
+| VOID-19 | Version checkpoints and preserve the last good save after interrupted writes | Test old, corrupt and interrupted saves without losing the last valid copy. |
+| VOID-20 | Restore a returning squad after a full restart and explain roster changes | Rejoin in a different order and confirm a smaller roster deliberately. |
+
+### VOID-3 · FPS feel and performance
+
+| Key | Outcome | How to check |
+| --- | --- | --- |
+| VOID-21 | Profile generation, enemy arrivals and sustained fire on repeatable seeds | Record median, tail and worst frame times, CPU, GPU and peak memory. |
+| VOID-22 | Reduce measured frame spikes and check memory over repeated rooms | Compare identical runs before and after each optimization. |
+| VOID-23 | Tune sprint, landing, recoil and true ADS across frame rates and FOVs | Check six families at 30, 60 and 120 fps, ultrawide, near walls and at 56 cm. |
+| VOID-24 | Differentiate weapon silhouettes, reloads and first-person hand contact | Inspect hand contact, muzzle, canceled swaps and ammo timing from both views. |
+| VOID-25 | Make grenades, spells and operator tacticals readable in co-op | Check fuse and impact behavior, cue overlap and reduced motion. |
+
+### VOID-4 · Campaign variety
+
+| Key | Outcome | How to check |
+| --- | --- | --- |
+| VOID-26 | Automate Easy, Hard and mixed gate routes across every planet | Log route decisions, rewards and mandatory stops per seed. |
+| VOID-27 | Generate connected multi-height rooms with ramps and safe entrances | Check 10,000 layouts, then test player and enemy traversal in game. |
+| VOID-28 | Give each planet a distinct objective and boss arena mechanic | Verify objectives, warnings, restore and extraction solo and in a squad. |
+| VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | Compare income, spending, stacking and clear times across full runs. |
+| VOID-30 | Show earned finishes and richer expedition history in the base | Check preview, guest visibility and retained records after migration. |
+
+### VOID-5 · Distribution and extensibility
+
+| Key | Outcome | How to check |
+| --- | --- | --- |
+| VOID-31 | Review accessibility, remapping and controller navigation end to end | Check readable cues and menu navigation after changing devices. |
+| VOID-32 | Qualify a Shipping build on a clean Windows installation | Install, host, join and migrate a save on a PC without Unreal. |
+| VOID-33 | Evaluate trusted online identity and session discovery before matchmaking | Review provider support, privacy, ownership and failure cases. |
+| VOID-34 | Prototype a versioned content format and decide mod support scope | Exercise invalid data, legacy saves and mismatched client catalogs. |
+
+Online play and public mod distribution each require a separate decision after the prototype evaluation. The current build supports trusted LAN sessions.

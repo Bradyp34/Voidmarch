@@ -1,0 +1,60 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "VMData.h"
+#include "InputCoreTypes.h"
+
+namespace VM
+{
+struct FArtifact
+{
+    const TCHAR* Name;
+    const TCHAR* Benefit;
+    uint32 Color;
+};
+inline constexpr FArtifact Artifacts[]={
+ {TEXT("Siphon"),TEXT("Recover 5 HP on a kill"),0xFE7089},
+ {TEXT("Arc web"),TEXT("Weak hits arc to a second enemy"),0x6FE4FF},
+ {TEXT("Spare fuse"),TEXT("Kills recharge ordnance by 1.2s"),0xFFC273},
+ {TEXT("Flash frost"),TEXT("Fresh magazines freeze the first target"),0x99EEFF},
+ {TEXT("Starling"),TEXT("Gain a burst of speed after a kill"),0xFFE575},
+ {TEXT("Second heart"),TEXT("Survive one lethal hit with 35 HP"),0xFA6376},
+ {TEXT("Reactor"),TEXT("Every fifth kill triggers a blast"),0xFF723C},
+ {TEXT("Bounty"),TEXT("Earn 3 more salvage per kill"),0xFAE343},
+ {TEXT("Carapace"),TEXT("Take 15% less damage"),0x8BF9CA},
+ {TEXT("Split core"),TEXT("Weak hits deal 30% extra damage"),0xBC9DF8},
+ {TEXT("Rewind"),TEXT("A melee kill instantly readies your tactical"),0xADD0FC},
+ {TEXT("Ion leech"),TEXT("Breaking a shield grants two seconds of guard"),0x72F3EC}
+};
+inline constexpr const TCHAR* Traits[]={
+ TEXT("Plated kit   /   16% less damage"),TEXT("Field medic   /   double room healing"),
+ TEXT("Light frame   /   faster sprint recovery"),TEXT("Heat sink   /   stronger incendiary hits"),
+ TEXT("Rift core   /   void siphons tactical time"),TEXT("Reactive plate   /   16% less damage"),
+ TEXT("Hard shell   /   shock breaks shields faster"),TEXT("Insulated   /   frost lasts longer"),
+ TEXT("Null cloak   /   brief guard on void kills"),TEXT("Synchronized   /   melee restores ammo"),
+ TEXT("Field graft   /   heal on kill"),TEXT("Eagle eye   /   tighter spread"),
+ TEXT("Momentum   /   energy on kill"),TEXT("Heavy rig   /   16% less damage")
+};
+inline constexpr const TCHAR* Augments[]={TEXT("Prospector   /   Start with 45 salvage"),TEXT("Combat rig   /   12% more damage"),TEXT("Bandolier   /   20% more rounds"),TEXT("Flux relay   /   25% stronger ordnance")};
+inline constexpr const TCHAR* Coats[]={TEXT("Factory"),TEXT("Solar brass"),TEXT("Ice glass"),TEXT("Orchid")};
+inline constexpr uint32 Paint[]={0,0xEAAA3F,0x74E7DD,0xAF86FF};
+enum EBind { Forward,Backward,Left,Right,JumpKey,SprintKey,CrouchKey,FireKey,AimKey,ReloadKey,UseKey,MeleeKey,CastKey,SkillKey,MapKey,BindCount };
+inline constexpr const TCHAR* BindLabels[]={TEXT("Forward"),TEXT("Back"),TEXT("Left"),TEXT("Right"),TEXT("Jump"),TEXT("Sprint"),TEXT("Crouch"),TEXT("Shoot"),TEXT("Aim"),TEXT("Reload"),TEXT("Interact"),TEXT("Melee"),TEXT("Ordnance"),TEXT("Tactical"),TEXT("Field map")};
+inline TArray<FKey> Defaults()
+{
+    return {EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::LeftShift,EKeys::C,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::R,EKeys::E,EKeys::F,EKeys::Q,EKeys::V,EKeys::Tab};
+}
+inline int32 Price(int32 Panel,int32 ID)
+{
+    if(Panel==0) return 2+ID/4;
+    if(Panel==1) return 1+ID/8;
+    return Panel==3?2:1;
+}
+inline FString UnlockName(int32 P,int32 I)
+{
+    if(P==0)return Ops[I+5].Name;
+    if(P==1)return Guns[I+6].Name;
+    if(P==2)return I<2?Blades[I+3]:Powers[I+1];
+    if(P==3)return Augments[I];
+    return Coats[I+1];
+}
+}

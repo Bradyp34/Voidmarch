@@ -1,0 +1,361 @@
+#include "VMGame.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameUserSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "GameFramework/PlayerController.h"
+
+void AVMPilot::Show_Implementation(int32 Page){Menu(Page);}
+void AVMPilot::Menu(int32 Id)
+{
+    if(Id==VM::Settings && Screen!=VM::Keys)
+        FromPage=(Screen==VM::Title || Screen==VM::Pause)?Screen:VM::None;
+    if(Id!=VM::Keys) {Rebinding=-1;AwaitRelease=false;}
+    if(Id!=Screen && IsLocallyControlled())
+    {
+        if(auto* PC=Cast<APlayerController>(Controller))
+        {
+            PC->bShowMouseCursor=Id!=VM::None;
+            if(Id!=VM::None)
+            {
+                FInputModeGameAndUI UI;
+                UI.SetHideCursorDuringCapture(false);
+                UI.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+                PC->SetInputMode(UI);
+            }
+            else
+            {
+                PC->SetInputMode(FInputModeGameOnly());
+                BlockTrigger=true;
+            }
+        }
+    }
+    const int32 Previous=Screen;
+    Screen=Id;
+    Cursor=FVector2D(-1,-1);
+    First=0;
+    Panel=0;
+    Selected=0;
+    if(Id==VM::Settings && Previous==VM::Keys) Selected=6;
+    if(Id==VM::Launch && State)
+    {
+        const auto& R=State->Run;
+        Selected=R.CanResume?6:FMath::Clamp(R.NextWorld,0,FMath::Clamp(R.Furthest,0,5));
+    }
+    if(Id!=VM::None)
+    {
+        if(State) State->Sound(6,.42f);
+        WantsSprint=WantsScope=false;
+        if(Controller) Stance(false,false);
+        if(GetNetMode()==NM_Standalone) GetCharacterMovement()->StopMovementImmediately();
+    }
+}
+int32 AVMPilot::Count() const
+{
+    constexpr int ArchiveRows[]={9,18,6,4,3};
+    switch(Screen)
+    {
+        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):8;
+        case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
+        case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::Launch:return 6+int(State && State->Run.CanResume);
+        case VM::Loot:return State->Run.Route==2?5:4;
+        case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
+        case VM::Settings:return 7;
+        case VM::Keys:return VM::BindCount+1;
+        case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
+        case VM::Pause:return 4;
+        case VM::Title:return 3;
+        default:return 1;
+    }
+}
+void AVMPilot::Choose(int32 Slot)
+{
+    if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::Title || Screen==VM::Pause)
+    {
+        if(Slot==0) Menu(VM::None);
+        else if(Slot==1) Menu(VM::Settings);
+        else if(Screen==VM::Pause && Slot==2)
+        {
+            if(State->Run.Stage==VM::Base) Menu(VM::Title);
+            else {Menu(VM::None); Act(90,0,FVector::ForwardVector);}
+        }
+        else UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(Controller),EQuitPreference::Quit,false);
+        return;
+    }
+    if(Screen==VM::Records){Menu(VM::None);return;}
+    if(Screen==VM::Backpack)
+    {
+        const auto& Relic=VM::Artifacts[Slot];
+        Tell(Kit.Has(Slot)?FString(Relic.Benefit):FString(TEXT("Find this relic in a mystery cache")),6);
+        return;
+    }
+    if(Screen==VM::Keys)
+    {
+        if(Slot==VM::BindCount)
+        {
+            Binds=VM::Defaults(); SaveKeys();
+            Rebinding=-1;
+            State->Sound(7,.35f);
+        }
+        else Rebinding=Slot;
+        AwaitRelease=true;
+        return;
+    }
+    if(Screen==VM::Settings)
+    {
+        if(Slot==6){Menu(VM::Keys);return;}
+        if(Slot>=4)
+        {
+            if(auto* Settings=UGameUserSettings::GetGameUserSettings())
+            {
+                if(Slot==4)
+                {
+                    const int32 Quality=Settings->GetOverallScalabilityLevel();
+                    Settings->SetOverallScalabilityLevel(Quality<0?2:(Quality+1)%4);
+                }
+                else
+                {
+                    const float Current=Settings->GetFrameRateLimit();
+                    float Next=0;
+                    for(float Cap:{60.f,90.f,120.f,144.f,165.f,240.f})
+                        if(Cap>Current+.01f){Next=Cap;break;}
+                    Settings->SetFrameRateLimit(Next);
+                }
+                Settings->ApplyNonResolutionSettings();
+                Settings->SaveSettings();
+                if(Slot==5)
+                {
+                    GConfig->SetBool(TEXT("Voidmarch"),TEXT("CustomRate"),true,GGameUserSettingsIni);
+                    GConfig->Flush(false,GGameUserSettingsIni);
+                    if(auto* Cap=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
+                        Cap->Set(Settings->GetFrameRateLimit(),ECVF_SetByCode);
+                }
+            }
+        }
+        else
+        {
+            if(Slot==0) Sens=Sens>=.195f?.035f:Sens+.015f;
+            if(Slot==1) FOV=FOV>=110?80:FOV+5;
+            if(Slot==2) Volume=Volume>.94f?0:FMath::Min(Volume+.1f,1.f);
+            if(Slot==3) Shake=Shake>.9f?0:Shake+.5f;
+            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Sensitivity"),Sens,GGameUserSettingsIni);
+            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Sound"),Volume,GGameUserSettingsIni);
+            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("FieldOfView"),FOV,GGameUserSettingsIni);
+            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Motion"),Shake,GGameUserSettingsIni);
+            GConfig->Flush(false,GGameUserSettingsIni);
+        }
+        State->Sound(7,.3f);
+        return;
+    }
+    Act(10+Screen,Slot+Panel*100,Eye->GetForwardVector());
+}
+bool AVMPilot::Near(int32 I) const
+{
+    if(!State || !State->Level.Stations.IsValidIndex(I)) return false;
+    FVector Point=State->Level.Stations[I]+FVector(0,0,94);
+    return FVector::Dist(GetActorLocation(),Point)<295 && State->Clear(Origin(),Point);
+}
+int32 AVMPilot::Focus() const
+{
+    const auto& R=State->Run;
+    int32 Best=-1;
+    float Score=-1;
+    for(int32 I=0;I<State->Level.Stations.Num();I++)
+    {
+        if(!Near(I)) continue;
+        if(R.Stage==VM::Reward && (I!=0 || Kit.Claimed)) continue;
+        if(R.Stage==VM::Gate && ((I==0 && !R.Cache()) || (I>0 && R.Path(I-1)>2 && I!=2))) continue;
+        if(R.Stage!=VM::Reward && R.Stage!=VM::Base && R.Stage!=VM::Gate) continue;
+        FVector To=State->Level.Stations[I]+FVector(0,0,100)-Origin();
+        float Dot=To.GetSafeNormal()|Eye->GetForwardVector();
+        if(Dot<.36f && To.Size2D()>123) continue;
+        float Value=1.f+Dot-To.Size()/350;
+        if(Value>Score){Score=Value;Best=I;}
+    }
+    return Best;
+}
+void AVMPilot::Interact()
+{
+    for(auto* P:State->Team()) if(P!=this && P->Kit.HP<=0 && FVector::Dist(P->GetActorLocation(),GetActorLocation())<230)
+    {Act(7,0,FVector::ForwardVector);return;}
+    int32 I=Focus();
+    if(I<0)
+    {
+        int32 Id=NearestDrop();
+        if(Id>=0) Act(9,Id,FVector::ForwardVector);
+        return;
+    }
+    if(State->Run.Stage==VM::Base) Menu(I+1);
+    else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
+    else if(I==0) Menu(VM::Shop);
+    else Act(6,I,FVector::ForwardVector);
+}
+void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir)
+{
+    if(!State || !Controller) return;
+    auto& R=State->Run;
+    if(Action==90)
+    {
+        if(!IsLocallyControlled()){Tell(TEXT("Host controls return to base"),6);return;}
+        if(R.Stage==VM::Base) return;
+        State->EnterBase();
+        return;
+    }
+    if(Kit.HP<=0 || R.Stage>=VM::Lost) return;
+    if(Action==8){Rescue.Reset(); Revive=0;return;}
+    if(Action==7)
+    {
+        for(auto* P:State->Team()) if(P!=this && P->Kit.HP<=0 && FVector::Dist(P->GetActorLocation(),GetActorLocation())<235)
+        {Rescue=P;Revive=0;return;}
+        return;
+    }
+    if(Action==9)
+    {
+        if(Value>0 && R.Stage!=VM::Base) State->TryDrop(this,Value);
+        return;
+    }
+    if(Action<5)
+    {
+        if(R.Stage==VM::Base || Action<0 || (R.Countdown>0 && Action!=1)) return;
+        FVector D=Dir.GetSafeNormal();
+        if(D.IsNearlyZero() || (!IsLocallyControlled() && (D|GetControlRotation().Vector())<.80)) return;
+        if(Action==0) Shoot(D);
+        if(Action==1 && Kit.Ammo<Kit.MaxAmmo() && Reload<=0 && Swing<=0)
+        {
+            Reload=Kit.ReloadTime();
+            Scoped=false;
+            Tell(TEXT(""),14);
+        }
+        if(Action>=2) UseSkill(Action,D);
+        return;
+    }
+    if(Action==6 && R.Stage==VM::Gate && Value>=1 && Value<=3 && Near(Value))
+    {
+        int32 Route=R.Path(Value-1);
+        if(Route>2 && Value!=2) return;
+        for(auto* P:State->Team()) if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),State->Level.Stations[Value])>520)
+        {Tell(TEXT("Gather your squad at this gate"),6);return;}
+        if(Route==5) State->Finish(true);
+        else
+        {
+            if(R.Boss()) R.Points+=R.Leg==11?2:1;
+            State->SetRoom(R.Leg+1,Route);
+        }
+        return;
+    }
+    if(Value<0 || Value>499 || Action<10 || Action>10+VM::Shop) return;
+    const int32 Page=Action-10;
+    if(Page==VM::Loot && R.Stage==VM::Reward && Near(0) && !Kit.Claimed)
+    {
+        const int32 N=R.Route==2?4:3;
+        if(Value>N) return;
+        if(Value<N)
+        {
+            FVMOffer U=State->Offer(Value);
+            State->DiscardGun(this);
+            Kit.Gun=U.Gun; Kit.Tier=U.Tier; Kit.Mod=U.Mod;
+        }
+        else Kit.Money+=25;
+        Kit.Damage+=.065f;
+        Kit.Ammo=Kit.MaxAmmo();
+        Kit.Claimed=true;
+        Reload=0;
+        Show(VM::None);
+        Tell(TEXT("Cache claimed"),7);
+        return;
+    }
+    if(Page==VM::Shop && R.Stage==VM::Gate && R.Cache() && Near(0) && Value<8)
+    {
+        if(Value==6 && Kit.HP>=Kit.MaxHP()){Tell(TEXT("Already at full health"),6);return;}
+        if(Value==7 && Skill<=0 && Grenade<=0 && Swing<=0){Tell(TEXT("Abilities already ready"),6);return;}
+        if(Kit.Money<VM::Prices[Value]){Tell(TEXT("More salvage required"),6);return;}
+        Kit.Money-=VM::Prices[Value];
+        switch(Value)
+        {
+            case 0: Kit.Mag+=.2f; Kit.Ammo=Kit.MaxAmmo();break;
+            case 1: Kit.Handling+=.2f;break;
+            case 2: Kit.Loading+=.18f;break;
+            case 3: Kit.Cycle+=.12f;break;
+            case 4: Kit.Damage+=.14f;break;
+            case 5: Kit.Payload+=.25f;break;
+            case 6: Kit.Heal(60);break;
+            case 7: Skill=Grenade=Swing=0;break;
+        }
+        State->Save(true);
+        Tell(TEXT("Upgrade applied"),7);
+        return;
+    }
+    if(R.Stage!=VM::Base || Page<VM::Roster || Page>VM::Launch) return;
+    if(!Near(Page-1))
+    {
+        Tell(Page==VM::Launch?TEXT("Move closer to Mission launch"):TEXT("Move closer to the terminal"),6);
+        return;
+    }
+    if(Page==VM::Launch)
+    {
+        if(!IsLocallyControlled()){Tell(TEXT("Host controls deployment"),6);return;}
+        if(Value>6 || (Value==6 && !R.CanResume)) return;
+        if(Value>0 && Value<6 && Value>R.Furthest)
+        {
+            Tell(FString::Printf(TEXT("Extract from %s to unlock"),VM::Worlds[Value-1]),6);
+            return;
+        }
+        State->Launch(Value,Value==6);
+        return;
+    }
+    if(Page==VM::Roster)
+    {
+        if(Value<int32(UE_ARRAY_COUNT(VM::Ops)))
+        {
+            if((R.Unlocked&(1<<Value))==0){Tell(TEXT("Unlock this operator in the Archive"),6);return;}
+            const auto& Op=VM::Ops[Value];
+            Kit.Op=Value; Kit.Gun=Op.Gun; Kit.Power=Op.Power; Kit.Blade=Op.Blade; Kit.HP=Op.HP;
+            Kit.Ammo=Kit.MaxAmmo();
+            Show(VM::None);
+            Tell(Op.Name,7);
+        }
+        else if(Value>=100 && Value<104)
+        {
+            const int32 I=Value-100;
+            if(!(R.PerkMask&(1<<I))){Tell(TEXT("Unlock this augment in the Archive"),6);return;}
+            Kit.Perk=Kit.Perk==I?-1:I;
+            Tell(Kit.Perk<0?TEXT("Augment removed"):TEXT("Augment equipped"),7);
+        }
+        else if(Value>=104 && Value<108)
+        {
+            const int32 I=Value-104;
+            if(!(R.CoatMask&(1<<I))){Tell(TEXT("Unlock this finish in the Archive"),6);return;}
+            Kit.Coat=I;
+            Tell(VM::Coats[I],7);
+        }
+        return;
+    }
+    if(Page==VM::Bench)
+    {
+        const auto& Op=VM::Ops[Kit.Op];
+        if(Value<int32(UE_ARRAY_COUNT(VM::Guns)))
+        {
+            if(!R.GunAllowed(Value) && Op.Gun!=Value){Tell(TEXT("Unlock this gun in the Archive"),6);return;}
+            Kit.Gun=Value; Kit.Ammo=Kit.MaxAmmo();
+        }
+        else if(Value>=100 && Value<105)
+        {
+            const int32 I=Value-100;
+            if(!(R.BladeMask&(1<<I)) && Op.Blade!=I){Tell(TEXT("Unlock this weapon in the Archive"),6);return;}
+            Kit.Blade=I;
+        }
+        else if(Value>=200 && Value<208)
+        {
+            const int32 I=Value-200;
+            if(!(R.PowerMask&(1<<I)) && Op.Power!=I){Tell(TEXT("Unlock this ordnance in the Archive"),6);return;}
+            Kit.Power=I;
+        }
+        else return;
+        Tell(TEXT("Loadout updated"),7);
+        return;
+    }
+    if(Page==VM::Archive) Buy(Value/100,Value%100);
+}

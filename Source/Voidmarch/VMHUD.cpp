@@ -1,0 +1,774 @@
+#include "VMGame.h"
+#include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "Styling/CoreStyle.h"
+#include "Engine/Engine.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/GameUserSettings.h"
+
+void AVMHUD::DrawHUD()
+{
+    Super::DrawHUD();
+    using namespace VM;
+    auto* PC=GetOwningPlayerController();
+    auto* P=PC?Cast<AVMPilot>(PC->GetPawn()):nullptr;
+    if(!P || !P->State || !Canvas || P->State->Seen<0) return;
+    auto* S=P->State.Get();
+    const auto& R=S->Run; const auto& K=P->Kit;
+    if(S->Seen!=R.Serial) return;
+    const bool BaseNow=R.Stage==Base;
+    float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
+    if(U<.05f) return;
+    float W=Canvas->SizeX/U,H=Canvas->SizeY/U,X=W/2,Y=H/2;
+    auto Color=[](uint32 C,float A=1){
+        FLinearColor Out=FLinearColor::FromSRGBColor(FColor(uint8(C>>16),uint8(C>>8),uint8(C),255));
+        Out.A=A;
+        return Out;
+    };
+    auto Rect=[&](float L,float T,float B,float D,uint32 C,float A=1){
+        DrawRect(Color(C,A),L*U,T*U,B*U,D*U);
+    };
+    auto Line=[&](float A,float B,float C,float D,uint32 Tint,float Thickness=2,float Opacity=1){
+        DrawLine(A*U,B*U,C*U,D*U,Color(Tint,Opacity),Thickness*U);
+    };
+    auto Diamond=[&](float A,float B,float D,uint32 C){
+        Line(A,B-D,A+D,B,C); Line(A+D,B,A,B+D,C);
+        Line(A,B+D,A-D,B,C); Line(A-D,B,A,B-D,C);
+    };
+    // Rasterize glyphs at the display size. Upscaling the canvas font makes
+    // large headings and the ammo counter blurry at high resolutions.
+    struct FLabelItem final : FCanvasTextStringViewItem
+    {
+        using FCanvasTextStringViewItem::FCanvasTextStringViewItem;
+        float Width() const {return float(GetTextSize(1.f).X);}
+    };
+    auto Label=[&](const FString& Text,float L,float T,float Size,uint32 C=Paper,float Align=0,float MaxWidth=0){
+        if(Text.IsEmpty()) return;
+        const auto Face=FCoreStyle::GetDefaultFontStyle(Size>=22?TEXT("Bold"):TEXT("Regular"),FMath::Max(7,FMath::RoundToInt(Size*U*.625f)));
+        // The canvas still asks UFont for cache and blend mode when Slate
+        // supplies a composite typeface. Keep the runtime UFont on the item.
+        UFont* Font=GEngine->GetLargeFont();
+        if(!Font) return;
+        FLabelItem Item(FVector2D::ZeroVector,FStringView(Text),Font,Color(C));
+        Item.SlateFontInfo=Face;
+        float A=Item.Width();
+        if(MaxWidth>0 && A>MaxWidth*U){Item.Scale=FVector2D(MaxWidth*U/A); A=MaxWidth*U;}
+        Item.Position=FVector2D(FMath::RoundToFloat(L*U-Align*A),FMath::RoundToFloat(T*U));
+        Item.EnableShadow(Color(0x020713,.7f),FVector2D(0,FMath::Max(1.f,U)));
+        Canvas->DrawItem(Item);
+    };
+    auto Bar=[&](float A,float B,float Length,float Frac,uint32 C,float Depth=6){
+        Rect(A,B,Length,Depth,0x233245,.9f);
+        Rect(A,B,Length*FMath::Clamp(Frac,0.f,1.f),Depth,C);
+    };
+    auto Mark=[&](float A,float B,float F){
+        for(int I:{-1,1})
+        {
+            Line(A+I*19*F,B-13*F,A,B+15*F,Ice,5*F);
+            Line(A+I*10*F,B-14*F,A,B+1*F,Paper,3*F);
+        }
+    };
+    auto Point=[&](FVector V,FVector2D& Q){
+        if(!PC->ProjectWorldLocationToScreen(V,Q,true)) return false;
+        Q/=U;
+        return true;
+    };
+    auto N=[](int I){return FString::FromInt(I);};
+    const auto& Op=Ops[K.Op];
+    const int Focus=P->Focus();
+    if(P->Harm>0)
+    {
+        for(int I=0;I<26;I++)
+        {
+            float A=.38f*P->Harm*(1-I/26.f);
+            Rect(I*5,0,5,H,Red,A);
+            Rect(W-(I+1)*5,0,5,H,Red,A);
+        }
+    }
+    if(R.Stage>=Lost)
+    {
+        Rect(0,0,W,H,Ink,.83f);
+        Mark(X,Y-184,1.45f);
+        Label(R.Stage==Lost?TEXT("SQUAD LOST"):TEXT("SECTOR SECURED"),X,Y-117,62,R.Stage==Lost?Red:Mint,.5f);
+        Label(FString::Printf(TEXT("%s    /    Room %d of 9    /    %d kills    /    %d salvage    /    %02d:%02d"),Worlds[R.World],R.Depth(),R.Kills,K.Money,R.Elapsed/60,R.Elapsed%60),X,Y-20,25,Paper,.5f);
+        Label(FString::Printf(TEXT("%d unlock points available at the base"),R.Points),X,Y+39,22,Gold,.5f);
+        Label(FString::Printf(TEXT("%d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f);
+        Label(P->HasAuthority()?TEXT("[ ENTER ]    Return to base       [ M ]    Main menu"):TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
+        return;
+    }
+    if(P->Screen==None)
+    {
+        const float Fade=P->Aim;
+        if(R.Stage==Fight)
+        {
+            bool Threatened=false;
+            int32 Inspected=INDEX_NONE;
+            double AimScore=.97;
+            const FVector Forward=PC->GetControlRotation().Vector();
+            for(int I=0;I<S->Foes.Num();I++)
+            {
+                const auto& F=S->Foes[I];
+                if(F.HP<=0) continue;
+                if(F.Attack>0)
+                {
+                    const FVMStrikes Zones=F.Strikes();
+                    for(int J=0;J<Zones.Num();J++)
+                    {
+                        const auto& Zone=Zones[J];
+                        if((F.Spent & (1<<J)) || F.Attack>=Zone.At) continue;
+                        const float Progress=F.Attack/Zone.At;
+                        const FVector Along=(Zone.B-Zone.A).GetSafeNormal2D();
+                        const FVector Across=Along.IsNearlyZero()?FVector::RightVector:FVector(-Along.Y,Along.X,0);
+                        const FVector Center=Zone.Closest(P->GetActorLocation());
+                        const bool Danger=FVector::Dist2D(P->GetActorLocation(),Center)<Zone.Radius;
+                        Threatened|=Danger;
+                        const uint32 Tone=Danger || Progress>.77f ? Red : Gold;
+                        // Two semicircles joined on both sides also cover
+                        // long charge lanes and the three-way ground attack.
+                        FVector2D Last(0,0);
+                        bool Valid=false;
+                        auto Segment=[&](FVector V)
+                        {
+                            FVector2D Q;
+                            const bool On=Point(V+FVector(0,0,5),Q);
+                            if(Valid && On && FVector2D::Distance(Q,Last)<610)
+                                Line(Last.X,Last.Y,Q.X,Q.Y,Tone,1.2f+Progress*2.1f,.82f);
+                            if(On) Last=Q;
+                            Valid=On;
+                        };
+                        for(int Step=0;Step<=16;Step++)
+                            Segment(Zone.A+Across.RotateAngleAxis(180.f*Step/16,FVector::UpVector)*Zone.Radius);
+                        for(int Step=0;Step<=8;Step++)
+                            Segment(FMath::Lerp(Zone.A,Zone.B,Step/8.)-Across*Zone.Radius);
+                        for(int Step=0;Step<=16;Step++)
+                            Segment(Zone.B-Across.RotateAngleAxis(180.f*Step/16,FVector::UpVector)*Zone.Radius);
+                        for(int Step=0;Step<=8;Step++)
+                            Segment(FMath::Lerp(Zone.B,Zone.A,Step/8.)+Across*Zone.Radius);
+                    }
+                }
+                const TCHAR* Defense=F.Shield>0 ? TEXT("SHIELD") : F.Type==1 ? TEXT("ARMOR") : TEXT("FLESH");
+                const uint32 Tone=F.Shield>0 ? Ice : F.Type==1 ? Gold : Red;
+                if(F.Boss)
+                {
+                    Rect(X-202,24,404,81,Ink,.84f);
+                    Label(F.Name(R.World),X-189,31,23,Paper,0,268);
+                    Label(Defense,X+189,35,16,Tone,1);
+                    Bar(X-190,65,380,F.HP/F.MaxHP,Red,7);
+                    if(F.Shield>0) Bar(X-190,59,380,F.Shield/F.MaxShield,Ice,4);
+                    for(int J=1;J<=2;J++) Rect(X-191+126.7f*J,64,2,9,Ink);
+                    Label(FString::Printf(TEXT("PHASE  %d / 3"),F.Phase()+1),X-189,78,16,Muted);
+                    if(F.Attack>0) Label(FString(F.SkillName()).ToUpper(),X+189,78,16,Gold,1);
+                    continue;
+                }
+                const FVector Body=F.Pos+FVector(0,0,F.Type==0?50:F.Type==1?120:125);
+                const double Score=(Body-P->Origin()).GetSafeNormal()|Forward;
+                if(Score>AimScore && S->Clear(P->Origin(),Body))
+                {
+                    Inspected=I;
+                    AimScore=Score;
+                }
+            }
+            if(Inspected!=INDEX_NONE)
+            {
+                const auto& F=S->Foes[Inspected];
+                FVector2D Q;
+                if(Point(F.Pos+FVector(0,0,F.Type==0?121:242),Q) && Q.Y>150 && Q.Y<H-98)
+                {
+                    if(FMath::Abs(Q.X-X)<111 && Q.Y>Y-40 && Q.Y<Y+74) Q.Y=Y-53;
+                    const TCHAR* Defense=F.Shield>0 ? TEXT("SHIELD") : F.Type==1 ? TEXT("ARMOR") : TEXT("FLESH");
+                    const uint32 Tone=F.Shield>0 ? Ice : F.Type==1 ? Gold : Red;
+                    Rect(Q.X-94,Q.Y-29,188,27,Ink,.84f);
+                    Label(F.Name(R.World),Q.X-88,Q.Y-26,16,Paper,0,116);
+                    Label(Defense,Q.X+88,Q.Y-25,14,Tone,1);
+                    Bar(Q.X-94,Q.Y-2,188,F.HP/F.MaxHP,Red,4);
+                    if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
+                }
+            }
+            if(Threatened) Label(TEXT("EVADE"),X,Y+103,21,Red,.5f);
+        }
+        for(int I=0;I<S->Level.Stations.Num();I++)
+        {
+            uint32 C=Ice; FString Name;
+            if(BaseNow){C=StationColors[I];Name=Stations[I];}
+            else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=TEXT("Reward cache");}
+            else if(R.Stage==Fight && R.Hold() && I==0 && R.Charge<1){Name=TEXT("Hold the relay");}
+            else if(R.Stage==Gate && I==0 && R.Cache()){Name=TEXT("Fabricator");C=Mint;}
+            else if(R.Stage==Gate && I>0)
+            {
+                int J=R.Path(I-1);
+                if(J>2 && I!=2) continue;
+                C=PathColors[J];Name=Paths[J];
+            }
+            else continue;
+            FVector2D Q;
+            FVector Pos=S->Level.Stations[I];
+            float Distance=FVector::Dist2D(P->GetActorLocation(),Pos);
+            if(BaseNow && Distance>495) continue;
+            if(Distance<230 && Focus==I) continue;
+            if(!Point(Pos+FVector(0,0,BaseNow?(I==3?310:211):268),Q) || Q.X<45 || Q.X>W-45 || Q.Y<70 || Q.Y>H-80) continue;
+            float A=Q.X,B=Q.Y;
+            if(BaseNow && (I==1 || I==4)) B-=53;
+            if(!BaseNow && I==0 && R.Stage==Gate) B+=55;
+            float BoxWidth=FMath::Clamp(float(Name.Len()*9+32),88.f,182.f);
+            Rect(A-BoxWidth*.5f,B-39,BoxWidth,27,Ink,.86f);
+            Label(Name.ToUpper(),A,B-36,17,C,.5f,BoxWidth-10);
+            Diamond(A,B,7,C);
+            Line(A,B+9,A,B+23,C,1.35,.75f);
+        }
+        for(auto* Friend:S->Team()) if(Friend!=P)
+        {
+            FVector2D Q;
+            if(Point(Friend->GetActorLocation()+FVector(0,0,121),Q))
+            {
+                Label(Friend->Kit.HP>0?FString(Ops[Friend->Kit.Op].Name):TEXT("HOLD ")+P->Button(UseKey)+TEXT("   /   REVIVE"),Q.X,Q.Y,19,Friend->Kit.HP>0?Mint:Red,.5);
+                Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
+            }
+        }
+        if(R.Countdown>0)
+        {
+            Rect(X-144,46,288,52,Ink,.81f);
+            Label(FString::Printf(TEXT("FIRST CONTACT     %02d"),FMath::CeilToInt(R.Countdown)),X,57,21,Ice,.5f);
+            Bar(X-144,95,288,R.Countdown/5.f,Ice,3);
+        }
+        int Pickup=Focus<0?P->NearestDrop():-1;
+        for(const auto& D:S->Drops)
+        {
+            bool CacheItem=D.Cost>0;
+            float Range=FVector::Dist2D(P->GetActorLocation(),D.Pos);
+            if(Pickup==D.ID && K.HP>0)
+            {
+                Rect(X-228,Y+131,456,44,Ink,.9f);
+                Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+D.Label(),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
+                continue;
+            }
+            FVector2D Q;
+            const FVector Pin=D.Pos+FVector(0,0,118);
+            if(Fade>.3f || Range>(CacheItem?1350:670) || !Point(Pin,Q) || !S->Clear(P->Origin(),Pin)) continue;
+            Diamond(Q.X,Q.Y,6,CacheItem?Gold:Mint);
+            if(Range<380)
+            {
+                Rect(Q.X-111,Q.Y-39,222,24,Ink,.79f);
+                Label(D.Label(),Q.X,Q.Y-36,16,Paper,.5f,209);
+            }
+        }
+        if(P->Revive>0) Bar(X-120,Y+90,240,P->Revive/1.6f,Mint);
+        if(K.HP<=0) Label(TEXT("DOWNED   /   Awaiting revival"),X,Y+67,27,Red,.5);
+        if(Fade<.94f && P->Reload<=0 && K.HP>0 && !BaseNow)
+        {
+            float G=7+P->Kick*11+float(P->GetVelocity().Size2D())*.004f;
+            for(int I:{-1,1})
+            {
+                Line(X+G*I,Y,X+(G+6)*I,Y,Paper,2);
+                Line(X,Y+G*I,X,Y+(G+6)*I,Paper,2);
+            }
+            Rect(X-1,Y-1,2,2,Paper);
+        }
+        if(P->HitMark>0)
+        {
+            for(int A:{-1,1}) for(int B:{-1,1}) Line(X+10*A,Y+10*B,X+17*A,Y+17*B,P->Crit?Gold:Paper,2.1f);
+            Label(N(FMath::CeilToInt(P->ShownDamage)),X+28,Y-48,19,P->Crit?Gold:Paper);
+        }
+        if(P->Reload>0)
+        {
+            Label(TEXT("RELOADING"),X,Y+85,15,Paper,.5f);
+            Bar(X-60,Y+108,120,1-P->Reload/K.ReloadTime(),Gold,4);
+        }
+        if(Fade<.98f || BaseNow)
+        {
+            Rect(32,31,291,71,Ink,.81f);
+            Rect(32,31,3,71,Ice);
+            Mark(65,66,.88f);
+            Label(BaseNow?TEXT("V O I D M A R C H"):FString(Worlds[R.World]).ToUpper(),99,41,23);
+            FString Sub=BaseNow?TEXT("ORBITAL BASE   /   01"):FString::Printf(TEXT("%s   /   %02d   +   %d threat"),R.Cache()?TEXT("CACHE"):R.Boss()?TEXT("BOSS"):TEXT("ROOM"),R.Depth(),R.Threat());
+            Label(Sub,99,73,15,Ice);
+            if(BaseNow)
+            {
+                Rect(W-291,31,259,71,Ink,.79f);
+                Label(TEXT("Mission launch ahead"),W-47,38,21,Paper,1);
+                Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+TEXT("   Map     P   Menu"),W-47,71,16,Ice,1,228);
+            }
+            else
+            {
+                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(R.Leg==12?TEXT("Extract"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):R.Remaining>0?FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")):TEXT("Secure relay");
+                Label(Objective,37,115,20,Paper);
+                if(R.Stage==Fight && R.Hold()) {Label(TEXT("Hold the relay"),37,145,17,Ice);Bar(37,169,194,R.Charge,Ice);}
+                Rect(W-253,24,228,71,Ink,.78f);
+                Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),R.Elapsed/60,R.Elapsed%60,K.Money),W-36,34,21,Gold,1);
+                Label(P->Button(MapKey)+TEXT("    Map       I    Relics      P    Menu"),W-36,66,16,Paper,1,205);
+            }
+            Rect(32,H-113,269,81,Ink,.83f);
+            Rect(32,H-113,4,81,K.HP<40?Red:Mint);
+            Label(N(FMath::CeilToInt(K.HP)),50,H-110,36);
+            Label(FString(Op.Name).ToUpper(),279,H-98,18,Paper,1);
+            Bar(51,H-67,229,K.HP/K.MaxHP(),K.HP<40?Red:Mint,9);
+            Bar(51,H-51,229,P->Energy,Ice,4);
+            if(!BaseNow)
+            {
+                Label(FString::Printf(TEXT("%s    %s     %s"),*P->Button(CastKey),Powers[K.Power],P->Grenade>0?*N(FMath::CeilToInt(P->Grenade)):TEXT("")),38,H-174,17,P->Grenade>0?Muted:Paper);
+                Label(FString::Printf(TEXT("%s    %s     %s"),*P->Button(SkillKey),Op.Skill,P->Skill>0?*N(FMath::CeilToInt(P->Skill)):TEXT("")),38,H-147,17,P->Skill>0?Muted:Paper);
+                if(P->Buff>0 || P->Guard>1.6f) Label(P->Buff>0?TEXT("OVERDRIVE"):TEXT("GUARDED"),38,H-201,16,Gold);
+            }
+            Rect(W-339,H-113,307,81,Ink,.83f);
+            Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
+            Label(K.Arm().Name,W-319,H-101,23,Paper,0,185);
+            Label(FString::Printf(TEXT("%s   /   %s"),Elements[K.Arm().Element],K.Mod?Prefix[K.Mod]:Families[K.Arm().Family]),W-319,H-66,16,Tints[K.Arm().Element],0,188);
+            Label(N(K.Ammo),W-58,H-110,39,K.Ammo<1?Red:Paper,1);
+            Label(FString::Printf(TEXT("/ %d"),K.MaxAmmo()),W-58,H-63,17,Muted,1);
+        }
+        if(Focus>=0)
+        {
+            FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Paths[R.Path(Focus-1)];
+            Rect(X-153,Y+131,306,44,Ink,.9f);
+            Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt,X,Y+140,21,Ice,.5f);
+        }
+        if(BaseNow && Focus<0)
+        {
+            Rect(X-221,H-88,442,41,Ink,.79f);
+            Label(P->Button(VM::Forward)+P->Button(VM::Left)+P->Button(Backward)+P->Button(VM::Right)+TEXT("   Move      /      ")+P->Button(SprintKey)+TEXT("   Sprint      /      ")+P->Button(AimKey)+TEXT("   Aim"),X,H-78,18,Paper,.5,420);
+        }
+        const bool Large=PC->IsInputKeyDown(P->Binds[MapKey]);
+        if(Large || (!BaseNow && Fade<.45f))
+        {
+            const float CX=Large?X:W-136, CY=Large?Y+15:206;
+            if(Large)
+            {
+                Rect(X-413,Y-312,826,624,Ink,.96f);
+                Label(BaseNow?TEXT("ORBITAL BASE"):FString::Printf(TEXT("%s    /    SEED  %d"),Worlds[R.World],R.Seed),X,Y-288,22,Ice,.5f);
+            }
+            else
+            {
+                Rect(CX-111,CY-100,222,200,Ink,.71f);
+                Line(CX-111,CY-100,CX-84,CY-100,Ice,2,.66f);
+                Line(CX+111,CY+100,CX+84,CY+100,Ice,2,.66f);
+            }
+            const auto B=S->Level.Bounds;
+            float Scale=FMath::Min((Large?715.f:202.f)/float(B.GetSize().Y),(Large?470.f:181.f)/float(B.GetSize().X));
+            auto Map=[&](FVector A){return FVector2D(CX+A.Y*Scale,CY-A.X*Scale);};
+            for(const auto& Box:S->Level.Solids)
+            {
+                auto Q=Map(Box.Min);
+                Rect(Q.X,Q.Y-Box.GetSize().X*Scale,Box.GetSize().Y*Scale,Box.GetSize().X*Scale,0x486273);
+            }
+            for(const auto& D:S->Drops)
+            {
+                auto Q=Map(D.Pos); float Size=Large?4:2;
+                Rect(Q.X-Size,Q.Y-Size,Size*2,Size*2,D.Cost?Gold:0xCE9FFF);
+                if(Large && D.Cost) Label(N(D.Cost),Q.X+9,Q.Y-8,14,Gold);
+            }
+            for(const auto& F:S->Foes) if(F.HP>0)
+            {
+                auto Q=Map(F.Pos);
+                float Size=Large?6:3;
+                if(F.Boss) Diamond(Q.X,Q.Y,Size+4,Gold);
+                if(F.Type==0) Diamond(Q.X,Q.Y,Size,Red);
+                else if(F.Type==1) Rect(Q.X-Size,Q.Y-Size,Size*2,Size*2,0xFF9058);
+                else
+                {
+                    Line(Q.X-Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
+                    Line(Q.X+Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
+                    Line(Q.X-Size,Q.Y+Size,Q.X+Size,Q.Y+Size,0xFF7DC0);
+                }
+                if(Large) Label(F.Name(R.World),Q.X,Q.Y+9,14,Paper,.5f,104);
+            }
+            for(int I=0;I<S->Level.Stations.Num();I++)
+            {
+                auto Q=Map(S->Level.Stations[I]);
+                if(BaseNow) Label(Stations[I],Q.X,Q.Y,15,StationColors[I],.5f);
+                else if(I==0 && (R.Stage==Reward || (R.Stage==Gate && R.Cache()) || (R.Stage==Fight && R.Hold()))) Diamond(Q.X,Q.Y,Large?9:5,Gold);
+                else if(R.Stage==Gate && I>0 && (I==2 || R.Path(I-1)<3)) Diamond(Q.X,Q.Y,Large?9:5,PathColors[R.Path(I-1)]);
+            }
+            for(auto* A:S->Team())
+            {
+                auto Q=Map(A->GetActorLocation()),D=Map(A->GetActorLocation()+A->GetActorForwardVector()*((Large?18:10)/Scale));
+                uint32 Tone=A==P?Ice:A->Kit.HP>0?Mint:Red;
+                Diamond(Q.X,Q.Y,Large?7:4,Tone);
+                Line(Q.X,Q.Y,D.X,D.Y,Tone,2.5f);
+                if(Large || A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+8,Large?16:12,Tone,.5f,Large?106:57);
+            }
+            if(Large) Label(BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Mint    Squad       Red    Hostile       Gold    Cache or objective       Violet    Gear"),X,Y+267,17,Paper,.5);
+        }
+    }
+    else
+    {
+        const int Page=P->Screen, Rows=P->Count();
+        const int Section=P->Panel;
+        const int Start=P->First;
+        const int Selected=FMath::Clamp(P->Selected,0,FMath::Max(0,Rows-1));
+        const bool Splash=Page==Title;
+        constexpr const TCHAR* Titles[]={
+            TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
+            TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
+            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Artifacts")
+        };
+        constexpr const TCHAR* Terrain[]={TEXT("Overgrown foothills"),TEXT("Lunar highlands"),TEXT("Basalt canyons"),TEXT("Glacial shelf"),TEXT("Orbital refinery"),TEXT("Lost citadel")};
+        constexpr uint32 Orbits[]={0x65E8AC,0xD4E4EE,0xFF936A,0x86D6FF,0xFFD080,0xC699FF};
+        auto Dot=[&](float L,float T,float Radius,uint32 Tint)
+        {
+            for(int I=-int(Radius);I<=int(Radius);++I)
+            {
+                const float Half=FMath::Sqrt(FMath::Max(0.f,Radius*Radius-I*I));
+                Rect(L-Half,T+I,Half*2,1.25f,Tint);
+            }
+        };
+
+        // Preserve the live scene on the right. The title treatment fades
+        // into the orbital view. Terminals use a straight edge and a rail.
+        Rect(0,0,W,H,0x010711,Splash?.12f:.38f);
+        Rect(0,0,Splash?507:694,H,Ink,Splash?.97f:.96f);
+        if(Splash)
+        {
+            for(int I=0;I<86;++I)
+                Rect(507+4*I,0,4.5f,H,Ink,.97f*(1-FMath::SmoothStep(0.f,85.f,float(I))));
+            Rect(49,53,70,3,Ice);
+            Label(TEXT("S O L A R    E X P E D I T I O N"),136,43,17,Ice);
+            Mark(99,129,2.52f);
+            Label(TEXT("VOIDMARCH"),176,77,88,Paper,0,462);
+            Line(49,182,644,182,Ice,1,.32f);
+        }
+        else
+        {
+            Rect(692,0,2,H,Ice,.32f);
+            Mark(66,55,.81f);
+            Label(TEXT("V O I D M A R C H"),100,44,17,Ice);
+            if(Page==Archive || Page==Roster)
+                Label(N(R.Points)+TEXT("  POINTS"),643,44,17,Gold,1);
+            else if(Page==Loot || Page==Shop || Page==Backpack)
+                Label(N(K.Money)+TEXT("  SALVAGE"),643,44,17,Gold,1);
+            else if(Page==Launch || Page==Pause)
+                Label(FString::Printf(TEXT("SQUAD     %d / 4"),S->Team().Num()),643,44,17,Muted,1);
+            if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
+        }
+        FString Hint;
+        if(Page==Launch) Hint=TEXT("Extract to unlock the next planet.");
+        if(Page==Shop) Hint=TEXT("Spend salvage on upgrades for this run.");
+        if(Page==Loot) Hint=FString::Printf(TEXT("Equipped    /    %s%s    T%d"),Prefix[K.Mod],K.Arm().Name,K.Tier);
+        if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
+        if(Page==Keys) Hint=P->Rebinding>=0?TEXT("Press a key or mouse button. Esc cancels."):TEXT("Select an action to assign a different input.");
+        if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
+        if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d points     /     %d extractions"),R.XP,R.Points,R.Victories);
+        if(Page==Backpack)
+        {
+            int Found=0;
+            for(int I=0; I<int(UE_ARRAY_COUNT(Artifacts)); ++I) Found+=int(K.Has(I));
+            Hint=FString::Printf(TEXT("%d of %d active     /     Effects last for this run"),Found,int(UE_ARRAY_COUNT(Artifacts)));
+        }
+        if(P->PageTabs()>1)
+        {
+            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes")};
+            constexpr const TCHAR* Slots[]={TEXT("Primary"),TEXT("Melee"),TEXT("Ordnance")};
+            constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes")};
+            const int Tabs=P->PageTabs();
+            const float Span=595.f/Tabs;
+            for(int I=0; I<Tabs; ++I)
+            {
+                const TCHAR* Name=Page==Archive?Books[I]:Page==Bench?Slots[I]:Panels[I];
+                const float L=48+Span*I;
+                Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
+                if(Section==I) Rect(L,185,Span-3,2,Ice);
+                Label(Name,L+Span*.5f,156,18,Section==I?Ice:Muted,.5f,Span-12);
+            }
+        }
+        else if(!Hint.IsEmpty()) Label(Hint,49,154,20,Muted,0,595);
+
+        FString Caption,Heading,Line1,Line2,Line3;
+        uint32 Accent=Ice;
+        UGameUserSettings* UserSettings=Page==Settings?UGameUserSettings::GetGameUserSettings():nullptr;
+        for(int I=Start;I<FMath::Min(Start+9,Rows);I++)
+        {
+            const float Top=209+(I-Start)*52;
+            const bool On=Selected==I;
+            FString Main,Detail;
+            bool Locked=false,Equipped=false;
+            uint32 Tint=Ice;
+            float MainSpace=264;
+            if(Splash)
+            {
+                constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Quit")};
+                Main=Options[I];
+                Detail=I==0?TEXT("Enter orbital base"):I==1?TEXT("Video, sound & controls"):TEXT("Exit to desktop");
+            }
+            if(Page==Roster && Section==0)
+            {
+                const auto& Candidate=Ops[I];
+                Main=Candidate.Name;
+                Locked=(R.Unlocked&(1<<I))==0;
+                Equipped=I==K.Op;
+                Detail=FString::Printf(TEXT("%.0f HP    /    %s"),Candidate.HP,Candidate.Skill);
+                if(On)
+                {
+                    Caption=Locked?TEXT("LOCKED    /    ARCHIVE"):TEXT("OPERATOR TRAIT");
+                    Heading=Candidate.Name;
+                    Line1=Traits[I];
+                    Line2=FString::Printf(TEXT("%s    /    %s"),Guns[Candidate.Gun].Name,Blades[Candidate.Blade]);
+                    Line3=FString::Printf(TEXT("%s    /    %s"),Powers[Candidate.Power],Candidate.Skill);
+                }
+            }
+            if(Page==Roster && Section==1)
+            {
+                const bool IsPerk=I<4;
+                Main=IsPerk?Augments[I]:Coats[I-4];
+                MainSpace=364;
+                Locked=IsPerk?!(R.PerkMask&(1<<I)):!(R.CoatMask&(1<<(I-4)));
+                Equipped=IsPerk?K.Perk==I:K.Coat==I-4;
+                Detail=IsPerk?TEXT("Augment"):TEXT("Finish");
+                if(!IsPerk && I>4) Tint=Paint[I-4];
+            }
+            if(Page==Bench)
+            {
+                if(Section==0)
+                {
+                    const auto& Arm=Guns[I];
+                    Main=Arm.Name;
+                    Detail=FString::Printf(TEXT("%s    /    %d rounds"),Elements[Arm.Element],Arm.Clip);
+                    Tint=Tints[Arm.Element];
+                    Locked=!R.GunAllowed(I) && Op.Gun!=I;
+                    if(On)
+                    {
+                        Caption=Locked?TEXT("LOCKED    /    ARCHIVE"):TEXT("WEAPON PROFILE");
+                        Heading=Arm.Name;
+                        Line1=FString::Printf(TEXT("%s    /    %s"),Families[Arm.Family],Elements[Arm.Element]);
+                        Line2=FString::Printf(TEXT("%.0f damage  x  %d    /    %.0f RPM"),Arm.Impact,Arm.Lanes,60.f/Arm.Period);
+                        Line3=FString::Printf(TEXT("%d rounds    /    %.2f s reload"),Arm.Clip,Arm.Load);
+                        Accent=Tint;
+                    }
+                }
+                else
+                {
+                    Main=Section==1?Blades[I]:Powers[I];
+                    Locked=!((Section==1?R.BladeMask:R.PowerMask)&(1<<I)) && I!=(Section==1?Op.Blade:Op.Power);
+                    Detail=Section==1?TEXT("Melee"):TEXT("Ordnance");
+                }
+                Equipped=I==(Section==0?K.Gun:Section==1?K.Blade:K.Power);
+                if(Equipped) Locked=false;
+            }
+            if(Page==Archive)
+            {
+                Main=UnlockName(Section,I);
+                MainSpace=Section==3?359:288;
+                const bool Owned=R.HasUnlock(Section,I);
+                const int Cost=Price(Section,I);
+                Equipped=(Section==3 && K.Perk==I)||(Section==4 && K.Coat==I+1);
+                Detail=Owned?TEXT("Unlocked"):N(Cost)+(Cost==1?TEXT(" point"):TEXT(" points"));
+                Tint=Owned?Mint:R.Points>=Cost?Gold:Muted;
+                if(On)
+                {
+                    Caption=Owned?TEXT("SQUAD UNLOCK"):TEXT("ARCHIVE    /    PERMANENT");
+                    Heading=Main;
+                    Line1=Owned?(Section<3?TEXT("Available to your squad."):TEXT("Select to equip or remove.")):TEXT("Earn points from bosses and XP.");
+                    Line2=FString::Printf(TEXT("%d XP until the next point"),150-R.XP%150);
+                    Line3=FString::Printf(TEXT("%d points available"),R.Points);
+                    Accent=Tint;
+                }
+            }
+            if(Page==Launch)
+            {
+                if(I==6)
+                {
+                    Main=TEXT("Continue expedition");
+                    Detail=R.SavedWorld>=0 && R.SavedWorld<6 ? FString::Printf(TEXT("%s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg) : FString(TEXT("Resume checkpoint"));
+                    Tint=Mint;
+                }
+                else
+                {
+                    Main=Worlds[I]; Detail=Terrain[I]; Locked=I>R.Furthest; Tint=Orbits[I];
+                }
+                if(On)
+                {
+                    Caption=I==6?TEXT("CHECKPOINT"):Locked?TEXT("UNEXPLORED"):TEXT("NEW EXPEDITION");
+                    Heading=Main;
+                    Line1=I==6?TEXT("Return with members of the saved squad."):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
+                    Line2=I==6?Detail:TEXT("9 combat rooms    /    3 boss gates");
+                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("%s    /    %s"),Op.Name,K.Arm().Name);
+                    Accent=Tint;
+                }
+            }
+            if(Page==Shop)
+            {
+                Main=Upgrades[I];
+                MainSpace=306;
+                Detail=N(Prices[I])+TEXT(" salvage");
+                Tint=K.Money>=Prices[I]?Gold:Muted;
+            }
+            if(Page==Settings)
+            {
+                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("Controls")};
+                constexpr const TCHAR* Grades[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
+                Main=Options[I];
+                if(I==0) Detail=FString::Printf(TEXT("%.3f"),P->Sens);
+                if(I==1) Detail=N(FMath::RoundToInt(P->FOV))+TEXT(" degrees");
+                if(I==2 || I==3) Detail=N(FMath::RoundToInt(100*(I==2?P->Volume:P->Shake)))+TEXT("%");
+                if(I==4)
+                {
+                    const int Quality=UserSettings?UserSettings->GetOverallScalabilityLevel():-1;
+                    Detail=Quality>=0 && Quality<5?Grades[Quality]:TEXT("Custom");
+                }
+                if(I==5)
+                {
+                    const int Limit=UserSettings?FMath::RoundToInt(UserSettings->GetFrameRateLimit()):0;
+                    Detail=Limit>0?N(Limit)+TEXT(" FPS"):FString(TEXT("Unlimited"));
+                }
+                if(I==6) Detail=TEXT("Keyboard & mouse");
+            }
+            if(Page==Keys)
+            {
+                Main=I==BindCount?TEXT("Restore defaults"):BindLabels[I];
+                if(I<BindCount) Detail=P->Rebinding==I?FString(TEXT("Listening...")):P->Button(I);
+                else Detail=TEXT("All controls");
+                if(P->Rebinding==I || I==BindCount) Tint=Gold;
+            }
+            if(Page==Backpack)
+            {
+                const auto& A=Artifacts[I];
+                Main=A.Name;
+                Detail=A.Benefit;
+                Locked=!K.Has(I);
+                Tint=A.Color;
+                MainSpace=172;
+                if(On)
+                {
+                    Caption=Locked?TEXT("ARTIFACT    /    NOT FOUND"):TEXT("ARTIFACT    /    ACTIVE");
+                    Heading=A.Name;
+                    Line1=A.Benefit;
+                    Line2=FString::Printf(TEXT("%d kills    /    %d weak hits"),K.Frags,K.WeakHits);
+                    Line3=FString::Printf(TEXT("%d damage dealt    /    %d taken"),K.DamageDone,K.DamageTaken);
+                    Accent=Tint;
+                }
+            }
+            if(Page==Loot)
+            {
+                Tint=Gold;
+                MainSpace=302;
+                if(I==Rows-1)
+                {
+                    Main=TEXT("Keep current weapon");
+                    Detail=TEXT("+25 salvage");
+                }
+                else
+                {
+                    const auto Offer=S->Offer(I);
+                    const auto& Arm=Guns[Offer.Gun];
+                    Main=FString(Prefix[Offer.Mod])+Arm.Name;
+                    FVMKit Preview=K;
+                    Preview.Gun=Offer.Gun; Preview.Tier=Offer.Tier; Preview.Mod=Offer.Mod;
+                    Detail=FString::Printf(TEXT("T%d    %s    %.0f x %d"),Offer.Tier,Elements[Arm.Element],Arm.Impact*Preview.Strength(),Arm.Lanes);
+                    if(On)
+                    {
+                        Caption=TEXT("WEAPON COMPARISON");
+                        Heading=Main;
+                        Line1=FString::Printf(TEXT("Damage per shot    %.0f    >    %.0f"),K.Arm().Impact*K.Strength()*K.Arm().Lanes,Arm.Impact*Preview.Strength()*Arm.Lanes);
+                        Line2=FString::Printf(TEXT("Magazine    %d    >    %d"),K.MaxAmmo(),Preview.MaxAmmo());
+                        Line3=FString::Printf(TEXT("Reload    %.2f s    >    %.2f s"),K.ReloadTime(),Preview.ReloadTime());
+                        Accent=Tints[Arm.Element];
+                    }
+                }
+            }
+            if(Page==Records) Main=TEXT("Close");
+            if(Page==Pause)
+            {
+                const TCHAR* Options[]={TEXT("Resume"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
+                Main=Options[I];
+                if(I==2 && !BaseNow && R.CanResume) Detail=TEXT("Checkpoint saved");
+                if(I==3) Detail=TEXT("Exit to desktop");
+            }
+            if(Locked && Page!=Backpack && Page!=Launch) Detail=TEXT("Locked    /    Archive");
+            if(Locked && Page==Launch) Detail=TEXT("Locked");
+            if(Equipped) Detail=TEXT("Equipped");
+            const uint32 Light=Locked?0x768999:Equipped?Mint:Tint;
+            Rect(48,Top,595,46,On?0x1C3E51:0x122536,On?.98f:.81f);
+            if(On) Rect(48,Top,4,46,Light);
+            if(Splash)
+            {
+                if(On)
+                {
+                    Line(71,Top+16,80,Top+23,Ice,2.5);
+                    Line(80,Top+23,71,Top+30,Ice,2.5);
+                }
+                else Diamond(75,Top+23,4,Muted);
+            }
+            else if(Equipped || (Page==Backpack && !Locked) || (Page==Launch && I<6 && !Locked))
+                Dot(77,Top+23,5,Light);
+            else Label(FString::Printf(TEXT("%02d"),I-Start+1),77,Top+13,17,On?Light:Muted,.5);
+            Label(Main,111,Top+10,Splash?24:22,Locked?0x8695A4:On?Paper:0xC9D9E5,0,MainSpace);
+            Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,495-MainSpace);
+        }
+        if(Rows>9)
+        {
+            Rect(658,209,3,462,Muted,.25);
+            const float Step=462.f/Rows;
+            Rect(658,209+Step*Start,3,9*Step,Ice,.86f);
+            Label(FString::Printf(TEXT("%d / %d"),Selected+1,Rows),643,681,17,Muted,1);
+        }
+        if(Splash)
+        {
+            Label(TEXT("EXPEDITION ROUTE"),49,453,17,Ice);
+            const float A=77;
+            const float Span=103;
+            const float Mid=528;
+            for(int I=0;I<5;++I)
+                Line(A+Span*I+15,Mid,A+Span*(I+1)-15,Mid,I<R.Furthest?Mint:0x416074,1.5f);
+            for(int I=0;I<6;++I)
+            {
+                const float L=A+Span*I;
+                const bool Open=I<=R.Furthest;
+                const uint32 Tone=Open?Orbits[I]:0x4A6176;
+                if(I==R.Furthest) Diamond(L,Mid,20,Ice);
+                Dot(L,Mid,I==1?5:I==5?7:9,Tone);
+                if(I==4) Line(L-14,Mid+4,L+14,Mid-4,Open?Gold:Muted,1.4f);
+                Label(Worlds[I],L,561,16,Open?Paper:Muted,.5f,95);
+            }
+            if(R.CanResume && R.SavedWorld>=0 && R.SavedWorld<6)
+                Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
+            else Label(TEXT("Choose a loadout at the base. Survive three boss gates to extract."),49,614,19,Paper,0,578);
+        }
+        if(!Heading.IsEmpty() && W>=1170)
+        {
+            const float L=W-477;
+            const float T=H-321;
+            Rect(L,T,428,202,Ink,.94f);
+            Rect(L,T,4,202,Accent);
+            Label(Caption,L+23,T+17,16,Accent,0,380);
+            Label(Heading,L+22,T+45,31,Paper,0,380);
+            Line(L+23,T+91,L+405,T+91,Muted,1,.32f);
+            Label(Line1,L+23,T+104,18,Paper,0,378);
+            Label(Line2,L+23,T+134,18,Paper,0,378);
+            Label(Line3,L+23,T+164,18,Muted,0,378);
+        }
+        if(Page==Records)
+        {
+            Label(FString::Printf(TEXT("%d kills     /     %d best run     /     %d revives"),R.TotalKills,R.Best,R.LifetimeRevives),50,287,20,Paper,0,590);
+            Label(FString::Printf(TEXT("%d lifetime damage     /     %s unlocked"),R.LifetimeDamage,Worlds[FMath::Clamp(R.Furthest,0,5)]),50,323,19,Muted,0,590);
+            Label(TEXT("RECENT EXPEDITIONS"),50,380,16,Ice);
+            if(S->History.IsEmpty()) Label(TEXT("No completed runs yet"),51,420,20,Muted);
+            for(int I=0;I<FMath::Min(7,S->History.Num());I++) Label(S->History[I],51,416+I*39,20,Paper,0,586);
+        }
+        if(Page==Pause)
+        {
+            Label(TEXT("FIELD CONTROLS"),51,458,16,Ice);
+            constexpr int Order[]={FireKey,AimKey,ReloadKey,MeleeKey,CastKey,SkillKey,UseKey,MapKey,SprintKey};
+            for(int I=0;I<9;++I)
+            {
+                const float L=51+I%3*201,T=501+I/3*33;
+                Label(P->Button(Order[I]),L,T,17,Ice,0,70);
+                Label(BindLabels[Order[I]],L+76,T,17,Paper,0,112);
+            }
+            Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,636,19,Muted,0,590);
+        }
+        if(Page==Launch)
+        {
+            Label(FString::Printf(TEXT("%s     /     %s     /     %s"),Op.Name,K.Arm().Name,Powers[K.Power]),51,619,20,Paper,0,590);
+            if(R.CanResume) Label(TEXT("Starting a new run replaces your checkpoint."),51,662,17,Gold);
+        }
+        Line(48,H-93,644,H-93,Muted,1,.30f);
+        FString Footer=TEXT("W / S   Navigate       ENTER   Select");
+        if(P->PageTabs()>1) Footer+=TEXT("       TAB   Next tab");
+        if(!Splash) Footer+=TEXT("       P   Back");
+        Label(Footer,51,H-65,18,Ice,0,588);
+    }
+    if(P->MessageTime>0 && !P->Notice.IsEmpty())
+    {
+        float MX=P->Screen?W-264:X, MY=P->Screen?H-90:H-175;
+        Rect(MX-226,MY,452,37,Ink,.91f);
+        Label(P->Notice,MX,MY+7,19,Gold,.5f,430);
+    }
+}

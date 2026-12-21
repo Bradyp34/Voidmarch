@@ -1,0 +1,483 @@
+#include "VMGame.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "ProceduralMeshComponent.h"
+#include "UnrealClient.h"
+#include "Sound/SoundWave.h"
+#include "Kismet/GameplayStatics.h"
+
+extern bool VMMapTest();
+extern bool VMNavTest(AVMState* State);
+
+// -VMVerify drives a disposable profile. Input actions use the default
+// bindings in memory and never overwrite player controls or save data.
+void AVMState::Verify(float Dt)
+{
+    static int Frame=0,Errors=0,Stage=0,Step=0,Index=0;
+    static bool Snaps=FParse::Param(FCommandLine::Get(),TEXT("VMPictures"));
+    static bool SawGate=false,SawAttack=false,SawBoss=false;
+    static float Time=0;
+    static FVMKit Prior,Acquired,Banked;
+    auto Check=[&](bool Passed,const TCHAR* Name){
+        if(!Passed){ Errors++; UE_LOG(LogTemp,Error,TEXT("VM FAIL %s (stage=%d leg=%d step=%d)"),Name,Stage,Run.Leg,Step); }
+        else UE_LOG(LogTemp,Display,TEXT("VM PASS %s"),Name);
+    };
+    auto Next=[&](){Stage++; Step=0;Time=0;};
+    auto Photo=[&](FString Name){
+        if(!Snaps) return;
+        FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Review"));
+        IFileManager::Get().MakeDirectory(*Dir,true);
+        FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
+    };
+    // Run at a fixed 60 Hz. Fail fast on a stalled transition.
+    if(++Frame>7200 || Step>2400)
+    {
+        UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
+        FPlatformMisc::RequestExitWithStatus(false,3);
+        return;
+    }
+    auto Party=Team();
+    if(Party.IsEmpty()) return;
+    auto* P=Party[0];
+    auto* PC=Cast<APlayerController>(P->GetController());
+    if(!PC || !P->State || !P->Eye) return;
+    Step++; Time+=Dt;
+    P->Auto=true;
+    auto Key=[&](FKey K,bool Down){
+        P->Auto=false;
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));
+    };
+    auto StandAt=[&](int I){
+        P->GetCharacterMovement()->StopMovementImmediately();
+        P->SetActorLocation(Level.Stations[I]+FVector(-147,0,92));
+        PC->SetControlRotation(FRotator::ZeroRotator);
+        P->View(.016f,0,0);
+    };
+    auto LookAtDrop=[&](const FVMDrop& D){
+        P->GetCharacterMovement()->StopMovementImmediately();
+        P->SetActorLocation(D.Pos+FVector(-45,0,92));
+        PC->SetControlRotation((D.Pos+FVector(0,0,52)-P->Origin()).Rotation());
+        P->View(.017f,0,0);
+        Check(P->NearestDrop()==D.ID,TEXT("loot focus resolves the intended item"));
+    };
+    auto SameWeapon=[](const FVMKit& A,const FVMKit& B){
+        return A.Gun==B.Gun && A.Mod==B.Mod && A.Tier==B.Tier;
+    };
+    if(Stage==0)
+    {
+        P->Auto=false;
+        if(Step==2) P->Binds=VM::Defaults();
+        if(Step==9)
+        {
+            Check(P->Screen==VM::Title,TEXT("opening title"));
+            Photo(TEXT("00-Title"));
+        }
+        if(Step==12) Key(EKeys::Enter,true);
+        if(Step==14) Key(EKeys::Enter,false);
+        if(Step==18)
+        {
+            Check(P->Screen==VM::None && Run.Stage==VM::Base,TEXT("Enter leaves title for physical base"));
+            Key(EKeys::P,true);
+        }
+        if(Step==20) Key(EKeys::P,false);
+        if(Step==23){Check(P->Screen==VM::Pause,TEXT("P opens field menu")); Key(EKeys::P,true);}
+        if(Step==25) Key(EKeys::P,false);
+        if(Step==28){Check(P->Screen==VM::None,TEXT("P closes field menu"));Key(EKeys::W,true);}
+        if(Step==39)
+        {
+            Check(P->GetVelocity().Size2D()>0,TEXT("W via PlayerController"));
+            Key(EKeys::W,false);
+        }
+        if(Step==43){Place(P,0); P->Auto=true;}
+        if(Step>=48)
+        {
+            Check(VMMapTest(),TEXT("seeded layout validation"));
+            Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
+            Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
+            Photo(TEXT("01-Base"));
+            Next();
+        }
+        return;
+    }
+    if(Stage==1)
+    {
+        if(Step==1){StandAt(0); P->Interact(); P->Selected=2;}
+        if(Step==4){Check(P->Screen==VM::Roster && P->Stand.IsValid(),TEXT("operator station and suit preview")); Photo(TEXT("01-Operators"));}
+        if(Step==7)
+        {
+            P->Choose(2);
+            Check(P->Kit.Op==2,TEXT("equip Strider"));
+            P->Menu(VM::Roster); P->Choose(0); P->Menu(VM::None);
+            StandAt(1); P->Interact();
+            Check(P->Screen==VM::Bench,TEXT("armory station"));
+            P->Selected=2;
+        }
+        if(Step==10){Check(P->Stand.IsValid(),TEXT("armory weapon preview")); Photo(TEXT("01-Armory"));}
+        if(Step==13)
+        {
+            P->Choose(0); P->Menu(VM::None);
+            Check(P->Kit.Gun==0 && P->Kit.Op==0,TEXT("Vanguard starter kit"));
+            StandAt(3);
+        }
+        if(Step>=14) P->Auto=false;
+        if(Step==15) Key(EKeys::E,true);
+        if(Step==17) Key(EKeys::E,false);
+        if(Step==20)
+        {
+            Check(P->Screen==VM::Launch,TEXT("E opens launch console via PlayerController"));
+            Photo(TEXT("02-Deploy")); Next();
+        }
+        return;
+    }
+    if(Stage==2 && Step>5)
+    {
+        P->Choose(0);
+        Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && Run.Countdown>=4.9f,TEXT("deploy Earth with countdown"));
+        if(Run.Stage!=VM::Fight){FPlatformMisc::RequestExitWithStatus(false,2);return;}
+        Check(VMNavTest(this),TEXT("world traces and AI routes"));
+        P->Guard=120;
+        Next();return;
+    }
+    if(Stage==3)
+    {
+        if(Step==115) Check(Foes.IsEmpty() && Run.Countdown>2,TEXT("safe entry buffer before hostile gates"));
+        if(Time<4.9f || Run.Countdown>0 || Foes.IsEmpty() || Puppets.IsEmpty() || !Puppets[0].Actor.IsValid()) return;
+        if(!SawGate && Foes[0].Arrival>.31f && Puppets[0].Gate.IsValid())
+        {
+            SawGate=true;
+            Photo(TEXT("03-Gate"));
+        }
+        if(Foes[0].Arrival<1 || Foes[0].Wait>0) return;
+        Check(SawGate && Foes[0].HP>0,TEXT("first encounter emerges from individual gate"));
+        Photo(TEXT("03-Earth"));
+        Next();return;
+    }
+    if(Stage>=4 && Stage<=7 && !SawAttack)
+    {
+        for(const auto& F:Foes) if(F.Attack>.06f && F.Attack<.48f && !F.Strikes().IsEmpty())
+        {
+            SawAttack=true;
+            if(Stage==6 || Stage==7) Photo(TEXT("06-Telegraph"));
+            break;
+        }
+    }
+    if(Stage==4)
+    {
+        P->Auto=false;
+        if(Step==4) Key(EKeys::RightMouseButton,true);
+        if(Step==11) Check(P->WantsScope && P->Aim>0,TEXT("right mouse via PlayerController"));
+        PC->SetControlRotation((Puppets[0].Model.WeakSpot()-P->Origin()).Rotation());
+        if(Step>=26 && P->Aim>=1)
+        {
+            Photo(TEXT("04-ADS"));
+            Next();
+        }
+        return;
+    }
+    if(Stage==5 && Step>4)
+    {
+        FVector D=(Puppets[0].Model.WeakSpot()-P->Origin()).GetSafeNormal();
+        PC->SetControlRotation(D.Rotation()); P->View(.017f,0,0);
+        const float HP=Foes[0].HP+Foes[0].Shield;
+        P->Act(0,0,P->Eye->GetForwardVector());
+        Check(Foes[0].HP+Foes[0].Shield<HP && P->Kit.Ammo==P->Kit.MaxAmmo()-1,TEXT("sighted shot connects"));
+        if(!Foes.IsEmpty() && Foes[0].HP>0)
+        {
+            const FVector Where=P->Eye->GetComponentLocation();
+            const float Shield=Foes[0].Shield;
+            Foes[0].Shield=100;
+            P->Eye->SetWorldLocation(Puppets[0].Model.WeakSpot()-D*56);
+            P->FireTimer=0;
+            int WasWeak=P->Kit.WeakHits;
+            P->Act(0,0,D);
+            Check(P->Kit.WeakHits==WasWeak+1 && Foes[0].Shield<100 && Foes[0].Shield>0,TEXT("56cm camera shot lands on weak point and shield absorbs it"));
+            P->Eye->SetWorldLocation(Where);
+            Foes[0].Shield=Shield;
+        }
+        Key(EKeys::RightMouseButton,false);
+        P->Act(1,0,D);
+        Check(P->Reload>0,TEXT("manual reload initiated"));
+        P->WantsScope=false;
+        Next();return;
+    }
+    if(Stage==6)
+    {
+        if(Time>=.65f && Time-Dt<.65f) Photo(TEXT("05-Reload"));
+        if(Time>2.1)
+        {
+            Check(P->Kit.Ammo==32 && P->Reload<=0,TEXT("reload finished"));
+            P->WantsScope=true; P->Stance(false,true);
+            Next();
+        }
+        return;
+    }
+    if(Stage==7)
+    {
+        if(Step==1) P->Kit.Gun=Index;
+        if(Index==5 && !SawAttack && Time<6.f) return;
+        if(Time>.4 && Step>10)
+        {
+            P->Kick=.79f; P->Land=1;
+            P->View(.016f,21,-7);
+            FVector Axis=P->Eye->GetForwardVector(), O=P->Origin();
+            float A=((P->Weapon.Sight()-O)^Axis).Size();
+            float B=((P->Weapon.SightFront()-O)^Axis).Size();
+            UE_LOG(LogTemp,Display,TEXT("VM ADS family=%d center_cm=%.6f front_cm=%.6f fov=%.1f"),Index,A,B,P->Eye->FieldOfView);
+            Check(A<.01 && B<.01 && (Axis|(P->Weapon.SightFront()-P->Weapon.Sight()))>1,TEXT("physical ADS during kick and turn"));
+            if(Index==2) Photo(TEXT("06-Rail"));
+            Step=0; Time=0;
+            if(++Index==6)
+            {
+                Check(SawAttack,TEXT("live attack wind-up telegraphs damage"));
+                P->WantsScope=false; P->Stance(true,false);
+                P->Kit.Gun=0;
+                PC->SetControlRotation(FRotator::ZeroRotator);
+                Next();
+            }
+        }
+        return;
+    }
+    if(Stage==8)
+    {
+        P->AddMovementInput(FVector::ForwardVector);
+        if(Time>.42)
+        {
+            Check(P->GetVelocity().Size2D()>640 && P->GetActorLocation().X>Level.Start.X+120,TEXT("sprint acceleration"));
+            P->Jump(); Next();
+        }
+        return;
+    }
+    if(Stage==9 && Time>.21)
+    {
+        static bool Used=false;
+        if(Used)
+        {
+            if(!Thrown.IsEmpty() && Time<1.65f) return;
+            Check(Thrown.IsEmpty() && Time>.48f,TEXT("live grenade resolves after release and swept flight"));
+            Next();return;
+        }
+        Used=true;
+        Check(P->GetActorLocation().Z>135,TEXT("jump"));
+        P->StopJumping();P->Stance(false,false);
+        P->Act(2,0,FVector::ForwardVector); P->Act(3,0,FVector::ForwardVector); P->Act(4,0,FVector::ForwardVector);
+        Check(P->Swing>0 && P->Grenade>0 && P->Skill>0,TEXT("melee ordnance and tactical"));
+        Check(Thrown.Num()==1 && Thrown[0].Age<0,TEXT("grenade waits for throw animation"));
+        P->GetCharacterMovement()->StopMovementImmediately();
+        return;
+    }
+
+    if(Stage==10)
+    {
+        // Real ADS and a live attack were exercised above. Only accelerate
+        // combat, leaving the reward, gate, shop and save flows intact.
+        static int RewardStep=0,GateStep=0;
+        static int CrewXP=0;
+        P->Guard=120;
+        if(Run.Stage==VM::Fight)
+        {
+            RewardStep=GateStep=0;
+            Run.Countdown=0;
+            WaveClock=0;
+            if(Run.Hold()){StandAt(0); Run.Charge=FMath::Max(Run.Charge,.98f);}
+            for(int I=0;I<Foes.Num();I++)
+            {
+                if(Foes[I].HP<=0) continue;
+                if(Foes[I].Boss && !SawBoss)
+                {
+                    if(Foes[I].Arrival<.68f || !Puppets.IsValidIndex(I) || !Puppets[I].Actor.IsValid()) continue;
+                    SawBoss=true;
+                    Check(FVector::Dist2D(Foes[I].Pos,Level.Spawns[0])<600,TEXT("boss enters through reserved open spawn"));
+                    Photo(TEXT("06-Boss"));
+                    continue;
+                }
+                DamageFoe(I,1.e4f,VM::Kinetic,P);
+            }
+            return;
+        }
+        if(Run.Stage==VM::Reward && !P->Kit.Claimed)
+        {
+            // Avoid stale stage transitions closing the menu on the next
+            // player tick. Allow the opening melee animation to complete.
+            if(P->LastStage!=VM::Reward || P->Swing>0) return;
+            ++RewardStep;
+            if(RewardStep==1)
+            {
+                StandAt(0);
+                Prior=P->Kit;
+                Check(P->Focus()==0,TEXT("chest focus"));
+                if(Run.Leg>1) P->Interact();
+            }
+            if(Run.Leg==1)
+            {
+                P->Auto=false;
+                if(RewardStep==2) Key(EKeys::E,true);
+                if(RewardStep==4) Key(EKeys::E,false);
+                if(RewardStep==6) Photo(TEXT("07-Loot"));
+                if(RewardStep<9) return;
+                P->Auto=true;
+            }
+            Check(P->Screen==VM::Loot,TEXT("open chest with interact"));
+            if(P->Screen!=VM::Loot){FPlatformMisc::RequestExitWithStatus(false,2);return;}
+            const auto Pick=Offer(0);
+            P->Choose(Run.Leg==1?0:P->Count()-1);
+            Check(P->Kit.Claimed && P->Screen==VM::None,TEXT("claim once and release menu input"));
+            if(Run.Leg==1)
+            {
+                Acquired=P->Kit;
+                Check(Acquired.Gun==Pick.Gun && Acquired.Mod==Pick.Mod && Acquired.Tier==Pick.Tier,TEXT("offered weapon keeps modifier and tier"));
+            }
+            return;
+        }
+        if(Run.Stage==VM::Gate)
+        {
+            if(Displayed!=VM::Gate || P->LastStage!=VM::Gate) return;
+            ++GateStep;
+            if(GateStep==1)
+            {
+                Check(Run.XP>CrewXP && Run.CanResume && Run.SavedLeg==Run.Leg,TEXT("cleared room grants XP and snapshots the gate"));
+                CrewXP=Run.XP;
+            }
+            if(Run.Leg==1 && GateStep<=11)
+            {
+                P->Auto=false;
+                if(GateStep==1)
+                {
+                    const bool Dropped=!Drops.IsEmpty() && Drops.Last().Gun==Prior.Gun && Drops.Last().Ammo==Prior.Ammo;
+                    Check(Dropped,TEXT("previous gun and magazine discarded"));
+                    if(Dropped) LookAtDrop(Drops.Last());
+                }
+                if(GateStep==2) Key(EKeys::E,true);
+                if(GateStep==4) Key(EKeys::E,false);
+                if(GateStep==6)
+                {
+                    Check(SameWeapon(P->Kit,Prior) && P->Kit.Ammo==Prior.Ammo,TEXT("E swaps back to floor weapon"));
+                    if(!Drops.IsEmpty())
+                    {
+                        LookAtDrop(Drops.Last());
+                        P->Interact();
+                    }
+                    Check(SameWeapon(P->Kit,Acquired),TEXT("swapping twice retains weapon roll"));
+                    P->Menu(VM::None);
+                }
+                if(GateStep==9)
+                {
+                    const auto Before=Drops;
+                    TArray<uint8> Bytes;
+                    bool Wrote=UGameplayStatics::SaveGameToMemory(Profile,Bytes);
+                    auto* Loaded=Wrote?Cast<UVMProfile>(UGameplayStatics::LoadGameFromMemory(Bytes)):nullptr;
+                    Check(Loaded && Loaded->Crew.Num()==1 && Loaded->Kits.Num()==1 && Loaded->Field.Num()==Before.Num(),TEXT("engine save serialization retains crew, kits and pickups"));
+                    if(Loaded) Profile=Loaded;
+                    EnterBase(); Launch(0,true);
+                    bool Restored=Before.Num()==Drops.Num();
+                    if(Restored) for(int I=0;I<Drops.Num();I++)
+                        Restored&=Before[I].ID==Drops[I].ID && Before[I].Pos==Drops[I].Pos && Before[I].Gun==Drops[I].Gun;
+                    Check(Run.Stage==VM::Gate && Run.XP==CrewXP && SameWeapon(P->Kit,Acquired) && Restored,TEXT("restore cleared checkpoint and floor inventory without duplicate XP"));
+                }
+                return;
+            }
+            if(Run.Leg==2 && GateStep<=6)
+            {
+                const FVMDrop* Crate=Drops.FindByPredicate([](const FVMDrop& D){return D.Cost>0;});
+                if(GateStep==1)
+                {
+                    Check(Crate!=nullptr,TEXT("seeded mystery relic present"));
+                    if(Crate) LookAtDrop(*Crate);
+                }
+                if(GateStep==3) Photo(TEXT("08-Relic"));
+                if(GateStep==5 && Crate)
+                {
+                    const int Cost=Crate->Cost,Old=P->Kit.Money,ID=Crate->ID;
+                    P->Interact();
+                    Check(P->Kit.Relics!=0 && P->Kit.Money==Old-Cost &&
+                        !Drops.ContainsByPredicate([ID](const auto& D){return D.ID==ID;}),TEXT("buy one relic and remove its crate"));
+                }
+                return;
+            }
+            if(Run.Leg==4)
+            {
+                StandAt(0); P->Interact(); P->Choose(0);
+                Check(P->Kit.Mag>1,TEXT("cache purchase"));
+                P->Menu(VM::None);
+            }
+            const int Old=Run.Leg;
+            StandAt(2);
+            Check(P->Focus()==2,TEXT("focused exit portal"));
+            P->Interact();
+            Check(Run.Leg==Old+1 || (Old==12 && Run.Stage==VM::Extracted),TEXT("gate advances"));
+            if(Run.Leg==2 && Old==1)
+            {
+                const int Seed=Run.Layout();
+                EnterBase(); Launch(0,true);
+                Check(Run.Stage==VM::Fight && Run.Leg==2 && Run.Layout()==Seed && SameWeapon(P->Kit,Acquired),TEXT("restore checkpoint and weapon"));
+            }
+            return;
+        }
+        if(Run.Stage==VM::Extracted)
+        {
+            Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && Run.CanResume && Run.SavedWorld==1 &&
+                Run.SavedLeg==1 && Run.NextWorld==1,TEXT("three boss gates and extraction to saved Luna run"));
+            Banked=P->Kit;
+            Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0,TEXT("extraction retains relics, upgrades and lifetime stats"));
+            Photo(TEXT("08-Extraction"));
+            Next();
+        }
+        return;
+    }
+    if(Stage==11)
+    {
+        if(Step==4) EnterBase();
+        if(Step==9)
+        {
+            StandAt(2); P->Interact();
+            Check(P->Screen==VM::Archive,TEXT("upgrade station"));
+            const int Points=Run.Points;
+            P->Choose(0);
+            Check(Run.HasUnlock(0,0) && Run.Points==Points-VM::Price(0,0),TEXT("operator unlock applies correct point cost"));
+        }
+        if(Step==12) Photo(TEXT("09-Upgrades"));
+        if(Step==16)
+        {
+            P->Menu(VM::None);
+            StandAt(3); P->Interact();
+            Check(P->Screen==VM::Launch && P->Count()>=7,TEXT("resume option at physical launch station"));
+            P->Selected=6;
+        }
+        if(Step==20) Photo(TEXT("10-Continue"));
+        if(Step==24)
+        {
+            P->Choose(6);
+            Check(Run.Stage==VM::Fight && Run.World==1 && Run.Leg==1 && Run.SavedWorld==1 && Run.Kills==0 &&
+                P->Kit.HP==P->Kit.MaxHP() && P->Kit.Ammo==P->Kit.MaxAmmo() && P->Kit.Relics==Banked.Relics &&
+                P->Kit.Mag==Banked.Mag && SameWeapon(P->Kit,Banked) && Run.HasUnlock(0,0),TEXT("continue Luna with earned kit and account unlock"));
+            Index=1; Next();
+        }
+        return;
+    }
+    if(Stage==12)
+    {
+        if(Step==2 && Index>1) Launch(Index,false);
+        if(Step==5) Run.Countdown=0;
+        if(Step==16) Photo(FString::Printf(TEXT("Planet-%d"),Index));
+        if(Step>=21)
+        {
+            // A carried Second Heart can legitimately rescue the first hit.
+            P->Guard=0;P->Wound(1000);
+            if(P->Kit.HP<=0 || Step>23) Next();
+        }
+        return;
+    }
+    if(Stage==13 && Step>2)
+    {
+        Check(Run.Stage==VM::Lost && !Run.CanResume,TEXT("death clears the checkpoint and opens debrief"));
+        if(++Index==6)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM VERIFY COMPLETE errors=%d"),Errors);
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+            Test=false;
+        }
+        else {EnterBase();Step=0;Time=0;Stage=12;}
+    }
+}

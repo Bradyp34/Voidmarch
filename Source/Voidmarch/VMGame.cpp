@@ -1,0 +1,460 @@
+#include "VMGame.h"
+#include "VMesh.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerState.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
+#include "Sound/SoundWave.h"
+#include "EngineUtils.h"
+
+namespace
+{
+AActor* Layer(UWorld* World)
+{
+    AActor* A=World->SpawnActor<AActor>();
+    auto* Root=NewObject<USceneComponent>(A);
+    A->SetRootComponent(Root);
+    Root->RegisterComponent();
+    return A;
+}
+void RemoveLayer(TWeakObjectPtr<AActor>& LayerActor)
+{
+    if(LayerActor.IsValid()) LayerActor->Destroy();
+    LayerActor.Reset();
+}
+}
+AVMMode::AVMMode()
+{
+    DefaultPawnClass=AVMPilot::StaticClass();
+    GameStateClass=AVMState::StaticClass();
+    HUDClass=AVMHUD::StaticClass();
+}
+FString AVMMode::PreLoginCheck(const FString& Options) const
+{
+    auto* S=GetGameState<AVMState>();
+    if(S && S->Run.Stage!=VM::Base) return TEXT("Squad already deployed");
+    if(S && S->PlayerArray.Num()>=4) return TEXT("Squad full");
+    return FString();
+}
+void AVMMode::PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage)
+{
+    Super::PreLogin(Options,Address,UniqueId,ErrorMessage);
+    if(ErrorMessage.IsEmpty()) ErrorMessage=PreLoginCheck(Options);
+}
+void AVMMode::RestartPlayer(AController* Player)
+{
+    Super::RestartPlayer(Player);
+    auto* S=GetGameState<AVMState>();
+    if(S && S->Seen>=0 && Player)
+        if(auto* P=Cast<AVMPilot>(Player->GetPawn())) S->Place(P,FMath::Max(0,S->Team().Num()-1));
+}
+AVMState::AVMState()
+{
+    PrimaryActorTick.bCanEverTick=true;
+    PrimaryActorTick.bStartWithTickEnabled=true;
+    SetNetUpdateFrequency(30);
+}
+void AVMState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AVMState,Run);
+    DOREPLIFETIME(AVMState,Drops);
+    DOREPLIFETIME(AVMState,Foes);
+    DOREPLIFETIME(AVMState,History);
+}
+TArray<AVMPilot*> AVMState::Team() const
+{
+    TArray<AVMPilot*> Result;
+    for(TActorIterator<AVMPilot> It(GetWorld());It;++It)
+        if(!HasAuthority() || It->GetController()) Result.Add(*It);
+    return Result;
+}
+void AVMState::BeginPlay()
+{
+    Super::BeginPlay();
+    Test=FParse::Param(FCommandLine::Get(),TEXT("VMVerify"));
+    for(auto Name:{TEXT("Pulse"),TEXT("Split"),TEXT("Rail"),TEXT("Spore"),TEXT("Rift"),TEXT("Cinder"),TEXT("Click"),TEXT("Confirm"),TEXT("Alert"),TEXT("Hit"),TEXT("Break"),TEXT("Blast"),TEXT("Step"),TEXT("Rise"),TEXT("Rack"),TEXT("Snarl")})
+        Audio.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/%s.%s"),Name,Name)));
+    if(HasAuthority())
+    {
+        if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
+            Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
+        if(!Profile) Profile=NewObject<UVMProfile>(this);
+        Run=Profile->Account;
+        History=Profile->History;
+        EnterBase();
+    }
+}
+void AVMState::Sound(int32 Id,float Volume,float Pitch)
+{
+    if(!Audio.IsValidIndex(Id) || !Audio[Id]) return;
+    auto* P=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0));
+    UGameplayStatics::PlaySound2D(this,Audio[Id],Volume*(P?P->Volume:.7f),Pitch);
+}
+void AVMState::Save(bool bSnapshot)
+{
+    if(!Profile) return;
+    if(bSnapshot) Snapshot();
+    Profile->Account=Run;
+    Profile->History=History;
+    if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
+        for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
+}
+void AVMState::Place(AVMPilot* P,int32 Index)
+{
+    const int32 Offset[]={0,-1,1,2};
+    if(P->IsLocallyControlled()) P->Participant=TEXT("Captain");
+    P->GetCharacterMovement()->StopMovementImmediately();
+    P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+    P->FaceStart();
+    P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    P->Reload=P->Swing=P->Revive=P->FireTimer=0;
+    P->Rescue.Reset();
+    P->Kit.Claimed=false;
+    P->Kit.Ammo=P->Kit.MaxAmmo();
+    P->Energy=1; P->Rush=0;
+    P->Guard=1.5f;
+    P->Sprinting=P->Scoped=false;
+    if(Run.Cache()) P->Kit.HP=FMath::Max(P->Kit.HP,P->Kit.MaxHP()*.4f);
+    if(Run.Stage==VM::Base || Run.Leg==1)
+    {
+        P->Skill=P->Grenade=P->Buff=0;
+        P->Kit.HP=P->Kit.MaxHP();
+    }
+    if(P->Kit.HP<=0) P->Kit.HP=P->Kit.MaxHP()*.45f;
+}
+void AVMState::EnterBase()
+{
+    Drops.Reset();
+    Run.Countdown=0;
+    Run.Stage=VM::Base;
+    Run.World=-1;
+    Run.Leg=0;
+    Run.Remaining=Run.Kills=Run.Elapsed=0;
+    Run.Serial++;
+    Run.Route=1;
+    Foes.Reset();
+    Rebuild();
+    int32 I=0;
+    for(auto* P:Team())
+    {
+        int32 Op=P->Kit.Op,Perk=P->Kit.Perk,Coat=P->Kit.Coat;
+        P->Kit=FVMKit();
+        P->Kit.Perk=Perk;
+        P->Kit.Coat=Coat;
+        P->Kit.Op=Op;
+        P->Kit.Gun=VM::Ops[Op].Gun;
+        P->Kit.Blade=VM::Ops[Op].Blade;
+        P->Kit.Power=VM::Ops[Op].Power;
+        Place(P,I++);
+    }
+}
+void AVMState::Launch(int32 World,bool bResume)
+{
+    if(Run.Stage!=VM::Base) return;
+    TSet<FString> Known;
+    for(auto* P:Team())
+    {
+        if(P->Participant.IsEmpty() || Known.Contains(P->Participant))
+        {
+            for(auto* A:Team()) A->Tell(TEXT("Waiting for distinct crew profiles"),6);
+            return;
+        }
+        Known.Add(P->Participant);
+    }
+    if(bResume) Resume();
+    else
+    {
+        Run.CanResume=false;
+        Run.World=FMath::Clamp(World,0,5);
+        Run.Seed=FMath::RandRange(100000,999999);
+        FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
+        RunClock=0;
+        Run.Kills=Run.Elapsed=0;
+        for(auto* P:Team())
+        {
+            auto& K=P->Kit;
+            K.Money=(K.Perk==0 || Run.Banked==0)?45:0;
+            if(K.Perk==1) K.Damage+=.12f;
+            if(K.Perk==2) K.Mag+=.2f;
+            if(K.Perk==3) K.Payload+=.25f;
+        }
+        SetRoom(1,1);
+    }
+}
+void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
+{
+    Run.Leg=Leg;
+    Run.Route=Route;
+    Run.Serial++;
+    Drops.Reset();
+    Run.Countdown=5;
+    Run.Charge=0;
+    Run.Stage=VM::Fight;
+    Dice.Initialize(Run.Layout());
+    Foes.Reset();
+    int32 Allies=FMath::Max(0,Team().Num()-1);
+    Pending=Run.Cache()?2+Allies:3+Run.Depth()/2+Run.Threat()+Allies*2+(Route==2?3:Route==0?-1:1);
+    if(Run.Boss()) Pending+=Leg==11?2:0;
+    if(!Run.Cache()) Pending+=Run.World/2;
+    Run.Remaining=Pending;
+    WaveClock=.04f;
+    SpawnIndex=0;
+    Rebuild();
+    int32 I=0;
+    for(auto* P:Team()) Place(P,I++);
+    if(!Run.Cache() && Level.Spawns.Num()>2)
+    {
+        FVMDrop Crate;
+        Crate.Cost=27+Run.World*5+Run.Depth()*2;
+        Crate.Seed=Run.Layout();
+        AddDrop(Crate,Level.Spawns[1+Dice.RandRange(0,Level.Spawns.Num()-2)]);
+    }
+    if(NewCheckpoint) Save(true);
+    Sound(13,.45f);
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("VM DEPLOY planet=%d seed=%d leg=%d layout=%d obstacles=%d threats=%d"),Run.World,Run.Seed,Run.Leg,Run.Layout(),Level.Solids.Num(),Pending);
+}
+void AVMState::Rebuild()
+{
+    for(auto& Shot:Thrown) RemoveLayer(Shot.Visual);
+    Thrown.Reset();
+    for(auto& Pair:FieldModels) RemoveLayer(Pair.Value);
+    FieldModels.Reset();
+    for(auto& Part:Puppets) RemoveLayer(Part.Actor);
+    Puppets.Reset();
+    for(auto& Effect:Effects) RemoveLayer(Effect.Actor);
+    Effects.Reset();
+    RemoveLayer(Arena); RemoveLayer(Lighting); RemoveLayer(Props);
+    Arena=Layer(GetWorld());
+    FVMesh Art;
+    Level=FVMLevel();
+    Level.Leg=Run.Leg; Level.Route=Run.Route;
+    Level.Generate(Run.Layout(),Run.World,&Art);
+    Art.Attach(Arena->GetRootComponent());
+    // Character movement refers to the floor by network ID. Use the replicated
+    // game state as the outer and derive component names from replicated data.
+    TInlineComponentArray<UBoxComponent*> OldColliders(this);
+    for(UBoxComponent* C:OldColliders) C->DestroyComponent();
+    int32 Collider=0;
+    auto Block=[&](FBox B){
+        FName Key(*FString::Printf(TEXT("Surface_%d_%d"),Run.Serial,Collider++));
+        auto* Box=NewObject<UBoxComponent>(this,Key);
+        Box->SetNetAddressable();
+        Box->SetMobility(EComponentMobility::Static);
+        Box->SetCanEverAffectNavigation(false);
+        Box->SetGenerateOverlapEvents(false);
+        Box->InitBoxExtent(B.GetExtent());
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->SetRelativeLocation(B.GetCenter());
+        Box->RegisterComponent();
+    };
+    Block(FBox(FVector(Level.Bounds.Min.X-200,Level.Bounds.Min.Y-200,-100),FVector(Level.Bounds.Max.X+200,Level.Bounds.Max.Y+200,0)));
+    for(auto B:Level.Solids) Block(B);
+    Lighting=Layer(GetWorld());
+    Light();
+    Seen=Run.Serial;
+    Displayed=-1;
+}
+FVMOffer AVMState::Offer(int32 Slot) const
+{
+    FRandomStream R(int32(uint32(Run.Layout())+17u));
+    TArray<int32> List;
+    for(int I=0;I<int32(UE_ARRAY_COUNT(VM::Guns));I++) if(Run.GunAllowed(I)) List.Add(I);
+    for(int I=0;I<List.Num();I++) List.Swap(I,R.RandRange(I,List.Num()-1));
+    int32 ID=List[Slot%List.Num()];
+    int32 Rare=Run.Boss()?2:Run.Route==2?1:0;
+    return {ID,1+(ID+Run.Leg)%5,1+Rare+Run.Depth()/4+(ID%3==1)+Run.World};
+}
+void AVMState::Grant()
+{
+    Run.Stage=VM::Reward;
+    // Boss points are paid on gate entry so replaying a checkpoint cannot duplicate them.
+    for(auto* P:Team())
+    {
+        if(P->Kit.HP<=0) P->Kit.HP=35;
+        P->Kit.Heal(P->Kit.Op==1?36:17);
+        P->Kit.Money+=Run.Cache()?12:Run.Boss()?37:13+Run.Route*7;
+        P->Tell(TEXT("Area clear   /   Recover the cache"),13);
+    }
+}
+void AVMState::Finish(bool Win)
+{
+    Run.Stage=Win?VM::Extracted:VM::Lost;
+    Run.CanResume=false;
+    Run.TotalKills+=Run.Kills;
+    Run.Best=FMath::Max(Run.Best,Run.Kills);
+    for(auto* P:Team())
+    {
+        Run.LifetimeDamage+=P->Kit.DamageDone;
+        Run.LifetimeRevives+=P->Kit.Rescues;
+    }
+    if(Win)
+    {
+        Run.Victories++; Run.Points+=3; Run.NextWorld=(Run.World+1)%6;
+        Run.Furthest=FMath::Max(Run.Furthest,Run.NextWorld);
+        BankSector();
+    }
+    History.Insert(FString::Printf(TEXT("%s    /    %s    /    %d kills    /    %02d:%02d"),VM::Worlds[Run.World],Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60),0);
+    if(History.Num()>7) History.SetNum(7);
+    Save(false);
+    Sound(Win?13:8);
+}
+void AVMState::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    if(Run.Serial<=0) return;
+    if(Seen!=Run.Serial) Rebuild();
+    FieldTick();
+    if(Displayed!=Run.Stage)
+    {
+        RemoveLayer(Props);
+        Props=Layer(GetWorld());
+        RefreshProps();
+        Displayed=Run.Stage;
+    }
+    if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
+    {
+        bool Paused=false,Alive=false,Claimed=true;
+        auto T=Team();
+        for(auto* P:T)
+        {
+            if(T.Num()==1 && P->IsLocallyControlled() && P->Screen!=VM::None) Paused=true;
+            Alive|=P->Kit.HP>0;
+            if(P->Kit.HP>0) Claimed&=P->Kit.Claimed;
+        }
+        if(!Alive) Finish(false);
+        else if(!Paused)
+        {
+            RunClock+=Dt;
+            Run.Elapsed=int32(RunClock);
+            if(Run.Stage==VM::Fight)
+            {
+                if(Run.Countdown>0) Run.Countdown=FMath::Max(0.f,Run.Countdown-FMath::Min(Dt,.1f));
+                else Simulate(FMath::Min(Dt,.075f));
+                if(Run.Hold() && Run.Countdown<=0)
+                {
+                    for(auto* P:T) if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),Level.Stations[0])<400)
+                    { Run.Charge=FMath::Min(1.f,Run.Charge+Dt/6); break; }
+                }
+                if(Run.Remaining<=0 && (!Run.Hold() || Run.Charge>=1)) Grant();
+            }
+            else if(Run.Stage==VM::Reward && Claimed)
+            {
+                Run.Stage=VM::Gate;
+                Run.Earn((Run.Boss()?100:Run.Cache()?22:35+12*Run.Route)+Run.World*4);
+                Save(true);
+            }
+        }
+    }
+    if(!Thrown.IsEmpty())
+    {
+        const auto Pilots=Team();
+        const bool Frozen=GetNetMode()==NM_Standalone && Pilots.Num()==1 && Pilots[0]->Screen!=VM::None;
+        if(!Frozen) Flight(Dt);
+    }
+    Visuals(Dt);
+    for(int32 I=Effects.Num()-1;I>=0;I--)
+    {
+        auto& E=Effects[I];
+        E.Time+=Dt;
+        if(E.Time>=E.Life || !E.Actor.IsValid()){RemoveLayer(E.Actor); Effects.RemoveAtSwap(I); continue;}
+        if(E.Radial) E.Actor->SetActorScale3D(FVector(.1f+.9f*FMath::Sqrt(E.Time/E.Life)));
+    }
+    if(Test && HasAuthority()) Verify(Dt);
+    static const bool bSquadCheck=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
+    if(bSquadCheck)
+    {
+        if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Fight && Team().Num()==2)
+        {
+            AmbientClock-=Dt;
+            if(AmbientClock<-2.8f)
+            {
+                AmbientClock=0;
+                const auto Players=Team();
+                AVMPilot* Host=Players[0]->IsLocallyControlled()?Players[0]:Players[1];
+                AVMPilot* Guest=Players[0]==Host?Players[1]:Players[0];
+                Host->Kit.Relics=17; Host->Kit.Gun=1; Host->Kit.Money=137;
+                Guest->Kit.Relics=32; Guest->Kit.Gun=2; Guest->Kit.Money=19;
+                Guest->Kit.Ammo=3; Guest->Kit.Mod=4; Guest->Skill=12.f;
+                Run.Stage=VM::Gate;
+                Save(true);
+                EnterBase();
+                // Reorder the save and add an absent third member. Exercise both
+                // rejection and a successful two-person continuation over LAN.
+                Profile->Crew.Swap(0,1); Profile->Kits.Swap(0,1); Profile->Timers.Swap(0,1);
+                Profile->Crew.Add(TEXT("absent")); Profile->Kits.AddDefaulted(); Profile->Timers.Add(FVector::ZeroVector);
+                TArray<int32> Slots;
+                const FString Original=Guest->Participant;
+                Guest->Participant=TEXT("newcomer");
+                const bool Rejected=!MatchCrew(Slots);
+                Guest->Participant=Original;
+                Launch(0,true);
+                if(Rejected && Run.Stage==VM::Gate && Profile->Crew.Num()==2 && !Profile->Crew.Contains(TEXT("absent")) &&
+                    Host->Kit.Relics==17 && Host->Kit.Gun==1 && Host->Kit.Money==137 &&
+                    Guest->Kit.Relics==32 && Guest->Kit.Gun==2 && Guest->Kit.Money==19 &&
+                    Guest->Kit.Ammo==3 && Guest->Kit.Mod==4 && Guest->Skill==12.f)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("VM CREW PASS rejected newcomer, restored both kits by ID, removed absent profile"));
+                }
+                else { UE_LOG(LogTemp,Error,TEXT("VM CREW FAIL resume")); }
+            }
+        }
+        if(HasAuthority() && Run.Stage==VM::Base && Team().Num()==2)
+        {
+            AmbientClock+=Dt;
+            if(AmbientClock>1.2f) Launch(0,false);
+        }
+        if(Run.Stage==VM::Fight)
+        {
+            for(auto* P:Team())
+            {
+                if(HasAuthority()) P->Guard=60;
+                if(HasAuthority() && !P->IsLocallyControlled() && P->Grenade>0 && AmbientClock>0)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("VM SQUAD PASS host received client ordnance in layout %d"),Run.Layout());
+                    AmbientClock=-1;
+                }
+                if(!HasAuthority() && P->IsLocallyControlled() && !Foes.IsEmpty())
+                {
+                    if(AmbientClock==0)
+                    {
+                        P->Act(3,0,FVector::ForwardVector);
+                        AmbientClock=1;
+                    }
+                    else if(AmbientClock==1 && P->Grenade>0 && P->GetMovementBase()!=nullptr)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("VM SQUAD PASS client grounded, received wave and cooldown in layout %d"),Run.Layout());
+                        AmbientClock=2;
+                    }
+                }
+            }
+        }
+    }
+}
+void AVMState::FX_Implementation(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue)
+{
+    if(Cue>=0) Sound(Cue,.44f,FMath::FRandRange(.89f,1.08f));
+    FVMesh M;
+    const uint32 C=uint32(Tint)|0xff000000u;
+    if(Radius>0)
+    {
+        for(int I=0;I<24;I++)
+        {
+            FVector D=FVector::ForwardVector.RotateAngleAxis(15*I,FVector::UpVector);
+            if(I%3) M.Tube(D*Radius,D.RotateAngleAxis(15,FVector::UpVector)*Radius,2,1,C,4);
+            if(I%2==0) M.Tube(D*Radius*.36,D*Radius*.81+FVector(0,0,FMath::FRandRange(.04f,.8f)*Radius),2.6f,.1f,C,4);
+        }
+    }
+    else
+    {
+        if(FVector::DistSquared(A,B)>225) M.Tube((A-B)*.88,FVector::ZeroVector,.47,.95,C,5);
+        for(int I=0;I<6;I++) M.Tube(FVector::ZeroVector,FMath::VRand()*FMath::RandRange(8,32),1.4,0,C,4);
+    }
+    AActor* V=Layer(GetWorld());
+    V->SetActorLocation(B);
+    M.Attach(V->GetRootComponent(),false);
+    Effects.Add(FVMEffect{V,Radius>0?.28f:.065f,0,Radius>0});
+}

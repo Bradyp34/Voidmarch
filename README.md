@@ -1,1 +1,124 @@
 # Voidmarch
+
+**A first-person roguelite for Windows · Unreal Engine 5.7.4 · v0.1.0 prototype**
+
+Choose an operator at an orbital base, gear up and take a squad from Earth to the Outer Ruins. Each gate changes the fight ahead. Spend salvage on a reliable upgrade or gamble on a relic, then extract with the kit you earned. A squad wipe ends the expedition.
+
+[Roadmap](ROADMAP.md) · [Development workflow](CONTRIBUTING.md) · [Test evidence](Verification/) · [Change log](CHANGELOG.md)
+
+![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
+
+## Build from source
+
+Use Windows x64, Unreal Engine 5.7.4, Visual Studio 2022 with **Game development with C++**, MSVC v143, a Windows SDK, PowerShell 7 and a Git client with SHA-256 repository support. This checkout was tested with Git for Windows 2.54. The engine, compiled binaries and player profiles are excluded. Native content is checked in directly and needs no separate asset download.
+
+Run these commands in PowerShell. Close any running editor or game before rebuilding.
+
+~~~powershell
+git clone https://github.com/Bradyp34/Voidmarch.git
+Set-Location Voidmarch
+.\Tools\CheckRepository.ps1
+.\Build.ps1
+.\Tools\Verify.ps1
+& ".\Play Voidmarch.cmd"
+~~~
+
+If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` to the folder containing `Engine` before building. The scripts also accept `UE_ROOT`. The version-specific variable takes precedence. To inspect or edit the project, open [Voidmarch.uproject](Voidmarch.uproject) in Unreal after the build.
+
+**Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
+
+## Start playing
+
+1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
+2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
+3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators. A relay also needs six seconds of occupation, which can be split across visits.
+4. On clear, press **E** at the reward chest. Choose a firearm or keep your current one for 25 salvage. A replacement leaves the old gun with its ammunition and modifier on the ground. Look toward a drop and press **E** to swap.
+5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies, currency and a fourth weapon choice. Boss encounters are mandatory in rooms 3, 6 and 9. Each leads to a recovery depot with a short fight, a cache and a fabricator. Use the last gate to extract.
+6. A successful Earth extraction unlocks Luna. Use **Continue** at Mission launch to take the earned kit forward. A **new** run replaces the checkpoint and starts from your lobby loadout.
+
+## Lobby and progression
+
+| Station | Purpose |
+| --- | --- |
+| Operators | Choose a named operator with fixed passive, tactical and starting stats. The second tab equips a permanent augment and suit finish. |
+| Armory | Change firearm, melee and ordnance independently. Choose the operator first, since this resets the starting kit. |
+| Archive | Spend points to add operators, equipment, augments or finishes. Every 150 XP gives one point, and bosses and extraction also award points. The host owns the unlocks. |
+| Mission launch | Choose a visited world for a new expedition or resume the stored room with the saved inventory. |
+| Records | View lifetime totals and the seven most recent debriefs. |
+| Settings | Change look sensitivity, field of view, volume, motion, graphics, frame cap and bindings. Also available at the title and pause screens. |
+
+Five of the fourteen operators are open initially. Six firearm designs enter the initial drop pool. There are 24 variants in six families, five melee weapons, eight powers, four augments and four suit finishes including Factory. Operators may use their signature equipment before it enters the general pool.
+
+**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. The fabricator after a boss lists guaranteed improvements, a heal and a cooldown reset. The host can return to the lobby from the pause menu. A checkpoint stores the start of each area, then the cleared state when all living players have taken their rewards. Shop and ground purchases at the gate update that save. Quitting mid-fight restarts that room. A squad wipe removes Continue.
+
+## Controls
+
+| Default | Action |
+| --- | --- |
+| Mouse and WASD | Look and move |
+| Hold Shift while moving forward | Sprint |
+| Space, hold C or left Ctrl | Jump, crouch |
+| Left mouse, hold right mouse | Shoot, aim down the actual sight |
+| R | Reload from unlimited reserve |
+| F, Q or G, V | Melee, ordnance, operator tactical |
+| E | Interact or swap gear. Hold near a downed ally to revive. |
+| I, hold Tab | Inspect relics, expand the map |
+| P or Escape | Pause or close a panel. Use P in the editor. |
+| W/S, arrows, wheel | Move through a list |
+| Click, Enter, E or 1–9 | Choose a visible row |
+| Tab, left/right arrows or click a tab | Change equipment or unlock category |
+| Enter or M at debrief | Return to the base or main menu as host |
+
+Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra projectiles. The rail and beam families pierce monsters until they hit cover. Shock is strong against shields, corrosive and cold work on armor, heat burns and void slows. Shatter and Arc grenades have a release delay and fly to the selected point under local gravity. Spells resolve on activation. Time raises threat every four active minutes. The minimap distinguishes melee, armored and caster enemies. Hold the map key for names and the seed.
+
+## Co-op
+
+After bundling, the host can run **Play/Windows/Host LAN.cmd** or **Host LAN.cmd** in the extracted ZIP. The script in the project root starts a host in editor game mode. For a packaged listen server, launch `Play\Windows\Voidmarch.exe /Game/Maps/Relay?listen`. On another PC with the same build, open the game console with the tilde key and enter `open HOST_ADDRESS` using the host's LAN address. Join in the lobby. The listen server supports a host and up to three guests. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
+
+The host keeps the run. Guests have a local profile ID in their game settings. Gather the original squad or a subset before selecting Continue. Resuming commits that smaller roster. A missing member can't return to that expedition. Changing computers or resetting a guest profile can prevent recognition. This is a trusted LAN design, with no platform identity, matchmaking or host migration.
+
+## Working in Unreal
+
+Open **Voidmarch.uproject** and press Play, or use **Play Voidmarch.cmd** for editor game mode. Select **Layout preview** in the Outliner on the Relay map to preview a planet and raw layout seed. To replay the tested expedition launch `"Play Voidmarch.cmd" -VMSeed=481537` and choose the same route. Encounter decisions also respond to player position and time.
+
+| File under Source/Voidmarch | Responsibility |
+| --- | --- |
+| VMData.h, VMExtras.h | Operators, guns, relics, unlock prices and bindings |
+| VMGame.cpp, VMInteraction.cpp, VMProgress.cpp | Server run state, input validation, save and squad rules |
+| VMLevel.cpp, VMArt.cpp, VMesh.cpp | Seeded geometry, collision anchors, scenery, station models and lighting |
+| VMPilot.cpp, VMGun.cpp, VMSuit.cpp | Locomotion, first-person rig, preview and teammate models |
+| VMCombat.cpp, VMFlight.cpp, VMLoot.cpp | Camera traces, elemental effects, equipment, pickups and tracers |
+| VMAI.cpp, VMCreature.cpp | Behavior, attacks, meshes and procedural animations |
+| VMHUD.cpp | Menus, minimap and attack indicators |
+| VMVerify.cpp, VMNavTest.cpp, VMMapTest.cpp | Automated input, encounter and generation tests |
+
+[Author.py](Tools/Author.py) contains the original Unreal authoring code for the map, materials and synthesized sound. The authored assets are included in [Content](Content/). Running the script can rewrite assets and is optional.
+
+## Package and verify
+
+After the editor target builds, run the following from the project root in PowerShell. Stop on any failure. Packaging creates a Windows Development build.
+
+~~~powershell
+.\Tools\Package.ps1
+.\Tools\Verify.ps1 -Packaged
+.\Tools\TestRoutes.ps1
+.\Tools\TestSquad.ps1
+.\Tools\Bundle.ps1
+~~~
+
+- **Package** writes `Play/Windows/Voidmarch.exe`. **Bundle** adds the LAN launcher and produces `Play/Voidmarch-Windows.zip` without local IDs, saves or logs. Extract the whole folder to play on another PC.
+- **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
+- **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
+- Later waves are accelerated and some locations are reached directly. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
+
+## Evidence from the baseline
+
+| Check | Result |
+| --- | --- |
+| [Editor game mode](<Verification/Test results.txt>) | 132 checks on the reference route |
+| [Packaged game](<Verification/Standalone results.txt>) and [additional routes](<Verification/Route checks.txt>) | 132 checks per seed for 481537, 734129, 212903 and 501867 |
+| [Squad](<Verification/Squad check.txt>) | Local host and guest shared a layout. Simulated roster changes restored individual kits. |
+| [Clean archive](<Verification/Bundle check.txt>) | Extracted build launched and passed the route |
+| [Gameplay gallery](<Verification/Field review.html>) | Open the HTML file locally to view 22 captures with captions |
+
+[Operator selection](Verification/01-Operators.png) · [Orbital base](Verification/01-Base.png) · [Boss](Verification/06-Boss.png) · [Extraction](Verification/08-Extraction.png)

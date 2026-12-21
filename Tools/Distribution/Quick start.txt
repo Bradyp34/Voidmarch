@@ -1,0 +1,31 @@
+VOIDMARCH    /    Windows development build    /    Unreal Engine 5.7.4
+
+Extract this entire folder before playing and leave the Engine and Voidmarch subdirectories together.
+
+SOLO
+Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
+
+LOCAL NETWORK
+The host opens Host LAN.cmd. Stay in the lobby while the other players join.
+Guests open Voidmarch.exe, press the tilde key and enter open followed by a space and the host's LAN address. Use a separate installation on each computer.
+The host controls deployment and saves. Continue can restore the same squad or a subset. Anyone left out must wait until a new run starts.
+
+CONTROLS
+WASD and mouse     Move and look
+Shift              Sprint forward
+Space and C        Jump and crouch
+Left mouse         Fire
+Hold right mouse   Aim down sights
+R                  Reload
+F                  Melee
+Q or G             Grenade or spell
+V                  Tactical
+E                  Interact, swap equipment or hold to revive
+I                  Relics
+Hold Tab           Map and seed
+P or Escape        Pause or close a panel
+
+In a menu, use click or W/S and Enter. Change tabs with Tab, arrows or click. Change key bindings under Settings.
+
+CLEARING A SECTOR
+Enemies appear after a five-second countdown. Shoot glowing cores and dodge attack markers. Hold the relay in marked defense rooms. Use E to open the reward chest. Keep your gun for 25 salvage or choose a replacement and drop the old gun. Spend salvage at mystery crates and recovery depots. Boss gates are mandatory on rooms 3, 6 and 9. Extract through the last recovery gate. Choose Continue at the base to keep earned gear for the next planet.

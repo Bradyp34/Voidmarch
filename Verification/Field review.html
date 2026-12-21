@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voidmarch | Gameplay review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f19;color:#f5f8fd;font:16px/1.55 'Segoe UI',sans-serif}main{max-width:1280px;margin:auto;padding:38px 5% 72px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header{border-bottom:1px solid #25383f;padding-bottom:21px}h1{font-size:17px;letter-spacing:.25em;margin:0}
+header span,small{color:#76e5e6;letter-spacing:.1em;font-weight:600;font-size:12px}h2{margin:42px 0 6px;font-size:clamp(24px,4vw,36px);letter-spacing:-.025em}
+p{margin:0 0 22px;max-width:890px;color:#afbed2}nav{justify-content:flex-start;gap:8px;margin:19px 0}
+button,a{font:inherit;color:#c6d6e0}button{background:#142432;border:1px solid #33485b;cursor:pointer;padding:7px 15px;border-radius:3px;font-size:14px}
+button[aria-pressed=true],button:hover{background:#77efde;color:#081421;border-color:#77efde}
+img{width:100%;display:block;aspect-ratio:16/9;background:#111c29;border-radius:3px}figure{margin:0}a:hover img{outline:2px solid #77efde}
+figcaption{margin:8px 0;color:#aec1cb;font-size:14px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+footer{font-size:14px;margin-top:42px;padding-top:22px;border-top:1px solid #263543}a{color:#79eee0}
+</style>
+</head><body><main>
+<header><h1>VOIDMARCH</h1><span>UE 5.7.4  &nbsp; / &nbsp;  SEED 481537</span></header>
+<h2>Through the sights</h2>
+<p>Switch between views of the packaged game. Open any capture to see the original 1440 × 810 frame.</p>
+<nav id="views" aria-label="Combat frames"></nav><figure><a id="large" href="04-ADS.png"><img id="main" src="04-ADS.png" alt="Aiming through the pulse rifle sight"></a><figcaption id="caption" aria-live="polite"></figcaption></figure>
+<h2>At the base</h2><p>Start a run at the orbital globe. The Operators and Armory stations let you inspect the suit and gear before deployment.</p>
+<section id="base"></section>
+<h2>Rewards and progression</h2><p>Each operator claims a weapon or salvage. Use that currency on mystery relics and fabricator upgrades. Spend permanent points at the Archive after returning to base.</p>
+<section id="rewards"></section>
+<h2>From Earth to the outer system</h2><p>The seed, planet, room and gate choice determine the arena. The test visits each destination directly after checking Earth extraction and the saved transition to Luna.</p>
+<section id="worlds"></section>
+<h2>What the test covers</h2>
+<p>The map check validates 1,200 seeds. The handling check measures two points along the optic against the camera ray during movement of each weapon family. The test fires at close range, reloads, exchanges weapons, opens a relic crate and serializes a checkpoint. Later fights are accelerated to check the gates and extraction. The co-op check uses two processes on one PC.</p>
+<footer><a href="Standalone results.txt">Packaged tests</a><a href="Test results.txt">Editor</a><a href="Bundle check.txt">ZIP check</a><a href="Route checks.txt">Other seeds</a><a href="Squad check.txt">Squad check</a><a href="../README.md">Controls and project guide</a><a href="../ROADMAP.md">Design and roadmap</a></footer>
+<script>
+const views=[['Hip fire','03-Earth','Earth entry lane with the pulse rifle.'],['Aim down sights','04-ADS','The centered sight lines up with the bright core.'],['Reload','05-Reload','The support hand moves from the fore-end to the magazine.'],['Railcaster','06-Rail','The precision optic has a narrower field of view.'],['Hostile gate','03-Gate','The first enemy appears after the safe entry period.'],['Attack warning','06-Telegraph','An enemy telegraphs its attack before dealing damage.'],['Boss arena','06-Boss','A dedicated lane gives the boss enough clearance to enter.']];
+const el=id=>document.getElementById(id);
+for(const [name,file,cap] of views){
+ const b=document.createElement('button');b.textContent=name;
+ b.onclick=()=>{document.querySelectorAll('button').forEach(t=>t.setAttribute('aria-pressed',t===b));el('main').src=file+'.png';el('main').alt=cap;el('large').href=file+'.png';el('caption').textContent=cap;};
+ el('views').append(b);
+}
+el('views').children[1].click();
+const groups={
+ base:[['Title','00-Title'],['Orbital base','01-Base'],['Strider','01-Operators'],['Armory','01-Armory'],['Mission launch','02-Deploy'],['Permanent unlocks','09-Upgrades']],
+ rewards:[['Personal reward','07-Loot'],['Mystery relic','08-Relic'],['Sector secured','08-Extraction'],['Continue with saved gear','10-Continue']],
+ worlds:[['Earth','03-Earth'],['Luna','Planet-1'],['Mars','Planet-2'],['Europa','Planet-3'],['Asteroid Belt','Planet-4'],['Outer Ruins','Planet-5']]
+};
+for(const [section,frames] of Object.entries(groups)){
+ for(const [name,id] of frames){
+  const f=document.createElement('figure');f.innerHTML='<a href="'+id+'.png"><img loading="lazy" src="'+id+'.png" alt="'+name+'"></a><figcaption>'+name+'</figcaption>';el(section).append(f);
+ }
+}
+</script></main></body></html>
