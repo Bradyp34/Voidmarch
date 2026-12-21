@@ -1,5 +1,14 @@
 # Change log
 
+## Unreleased
+
+### VOID-23 · Movement and handling
+
+- Accelerate to sprint sooner, keep momentum over jumps and lower the weapon smoothly after a landing. Step sounds and the gun now follow the same stride.
+- Raise each weapon family at its own speed. The HUD keeps a center point until both physical sight rings align. Close walls leave room for the player’s weapon.
+- Match sensitivity to zoom, recover from recoil consistently across timesteps and retain fractional shot intervals during sustained fire.
+- Add a [repeatable handling replay](Verification/VOID-23.md) and a LAN check for a guest's view, muzzle and camera-directed impact.
+
 ## v0.1.0 · 21 December 2026
 
 First tracked Windows Development prototype on Unreal Engine 5.7.4. This entry records the imported baseline. [VOID-1](ROADMAP.md#prototype-history) covers the work that led to it.

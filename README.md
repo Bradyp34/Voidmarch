@@ -27,6 +27,14 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Handling preview · VOID-23
+
+[Watch the same input sequence before and after the change](Verification/VOID-23.mp4) · [Measurements and playtest checklist](Verification/VOID-23.md)
+
+Hold **Shift + W**, then hold **right mouse** without letting go of Shift. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. A brief delay after firing keeps the gun up between shots.
+
+The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil still affects the direction of fire. Aim sensitivity changes with the lens so a small correction near the reticle covers a similar screen distance at different zoom levels.
+
 ## Start playing
 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
@@ -109,6 +117,7 @@ After the editor target builds, run the following from the project root in Power
 - **Package** writes `Play/Windows/Voidmarch.exe`. **Bundle** adds the LAN launcher and produces `Play/Voidmarch-Windows.zip` without local IDs, saves or logs. Extract the whole folder to play on another PC.
 - **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
+- **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
 - Later waves are accelerated and some locations are reached directly. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
 
 ## Evidence from the baseline

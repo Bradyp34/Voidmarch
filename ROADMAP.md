@@ -14,11 +14,13 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | --- | --- | --- |
 | VOID-1 · Windows prototype | 21 Dec 2026 | Tagged source, original content, reproducible tools and [test evidence](Verification/) |
 | VOID-2 · Co-op and saves | 22 Dec 2026 – 31 Jan 2027 | A returning squad can resume on separate PCs without losing kits or blocking progress |
-| VOID-3 · FPS feel and performance | 4 Jan – 28 Feb 2027 | Frame captures and player feedback on handling, visibility and hits under load |
+| VOID-3 · FPS feel and performance | 21 Dec 2026 – 28 Feb 2027 | Frame captures and player feedback on handling, visibility and hits under load |
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Start here.** Run the separate-PC test (VOID-17) and take frame captures (VOID-21) in parallel. Version the checkpoint (VOID-19) before testing full-process recovery (VOID-20). Resolve disconnects (VOID-18) before the four-player campaign test. A release candidate depends on that test, save migration and accessibility checks.
+**Current focus · [VOID-23](Verification/VOID-23.md)**
+
+Playtest sprint stops, jump momentum, gun handling and the transition to the physical sight first. Follow up with frame captures (VOID-21) and a separate-PC session (VOID-17). Version the checkpoint (VOID-19) before testing full-process recovery (VOID-20). Resolve disconnects (VOID-18) before the four-player campaign test. A release candidate depends on that test, save migration and accessibility checks.
 
 ## Prototype history
 
