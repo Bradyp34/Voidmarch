@@ -11,7 +11,8 @@ namespace VMArmory
 {
     void BladeModel(FVMesh& M,int32 Index);
     void PowerModel(FVMesh& M,int32 Index);
-    FVector WorldGun(FVMesh& M,int32 Index);
+    FVector WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell=nullptr,FVMesh* LooseBolt=nullptr);
+    void GripModel(FVMesh& M,bool Left,uint32 Paint);
     float CastProgress(float Cooldown,int32 Power);
     float AnimateProgress(float Phase,float& Clock,float Dt,float Duration);
 }
@@ -28,6 +29,7 @@ public:
                  float Melee01, float LandSigned, float Cast01=0, float MotionScale=1,
                  float ReloadSeconds=0, float GaitPhase=0);
     FVector Muzzle() const;
+    double ContactError() const;
     bool SightVisible() const;
     FVector Sight() const;
     FVector SightFront() const;
@@ -36,6 +38,7 @@ private:
     using FPart = TWeakObjectPtr<UProceduralMeshComponent>;
     FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload;
     FVector BarrelEnd = FVector::ZeroVector;
+    FTransform Support=FTransform::Identity;
     FVector2D LookLag = FVector2D::ZeroVector, LookVelocity = FVector2D::ZeroVector;
     float Time = 0, PreviousKick = 0, Flare = 0;
     float CastClock = 0, SwingClock = 0, ReloadClock = 0;

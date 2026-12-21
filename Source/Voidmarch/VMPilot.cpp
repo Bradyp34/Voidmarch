@@ -1,5 +1,7 @@
 #include "VMGame.h"
 #include "VMHandling.h"
+#include "VMWeaponPose.h"
+#include "VMReloadAudio.h"
 #include "VMesh.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
@@ -103,6 +105,7 @@ void AVMPilot::Tick(float Dt)
     const bool bFreeze=IsLocallyControlled() && GetNetMode()==NM_Standalone && Screen!=VM::None;
     if(HasAuthority() && !IsLocallyControlled()) UpdateEyeHeight(Dt);
     if(HasAuthority() && !bFreeze) Drive(Dt);
+    if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);
     if(!PC) return;
@@ -243,6 +246,36 @@ void AVMPilot::Stance_Implementation(bool Fast,bool Ads)
     Scoped=Ads && Reload<=0 && Swing<=0;
     Sprinting=Fast && Energy>.03f && !Scoped;
 }
+void AVMPilot::ReloadAudio()
+{
+    if(Reload<=0)
+    {
+        ReloadGun=-1;
+        return;
+    }
+    const float Phase=1.f-Reload/Kit.ReloadTime();
+    if(ReloadGun!=Kit.Gun || Phase+.45f<CuePhase)
+    {
+        NextCue=0;
+        ReloadGun=Kit.Gun;
+    }
+    CuePhase=Phase;
+    const int32 Family=Kit.Arm().Family;
+    // On a delayed replication sample skip stale beats instead of playing
+    // several transients at once. Do not re-trigger on small corrections.
+    int32 Beat=-1;
+    while(NextCue<4 && Phase>=VMArmory::ReloadBeat(Family,NextCue)) Beat=NextCue++;
+    if(Beat<0 || Phase-VMArmory::ReloadBeat(Family,Beat)>.16f) return;
+    float Gain=.6f;
+    if(!IsLocallyControlled())
+    {
+        const APawn* Listener=UGameplayStatics::GetPlayerPawn(this,0);
+        if(!Listener) return;
+        Gain=.29f*FMath::Clamp(1.f-GetDistanceTo(Listener)/1500.f,0.f,1.f);
+    }
+    if(Gain>0) VMArmory::PlayReloadCue(State,Family,Beat,Gain);
+}
+
 void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
@@ -250,10 +283,8 @@ void AVMPilot::Drive(float Dt)
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
     {
-        const float Old=Reload;
         Dec(Reload);
         if(Reload<=0) Kit.Ammo=Kit.MaxAmmo();
-        if(Old>Kit.ReloadTime()*.24f && Reload<=Kit.ReloadTime()*.24f) Tell(TEXT(""),14);
     }
     if(Sprinting && GetVelocity().Size2D()>300)
     {

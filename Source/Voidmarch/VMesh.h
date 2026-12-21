@@ -14,6 +14,7 @@ struct FVMesh
     // Creates and attaches a new non-colliding mesh component. Does not consume geometry.
     UProceduralMeshComponent* Attach(USceneComponent* Parent,bool bShadow=true) const;
     void Apply(UProceduralMeshComponent* Mesh) const;
+    void Append(const FVMesh& Other,const FTransform& Transform=FTransform::Identity);
 private:
     TArray<FVector> Vertices,Normals;
     TArray<int32> Indices;

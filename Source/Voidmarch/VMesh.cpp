@@ -1,4 +1,17 @@
 #include "VMesh.h"
+
+void FVMesh::Append(const FVMesh& Other,const FTransform& Transform)
+{
+    check(&Other!=this);
+    const int32 Base=Vertices.Num();
+    Vertices.Reserve(Base+Other.Vertices.Num());
+    Normals.Reserve(Base+Other.Normals.Num());
+    for(const FVector& V:Other.Vertices) Vertices.Add(Transform.TransformPosition(V));
+    for(const FVector& N:Other.Normals) Normals.Add(Transform.TransformVectorNoScale(N));
+    Colors.Append(Other.Colors);
+    Indices.Reserve(Indices.Num()+Other.Indices.Num());
+    for(int32 I:Other.Indices) Indices.Add(Base+I);
+}
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 

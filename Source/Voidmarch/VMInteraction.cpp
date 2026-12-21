@@ -225,11 +225,11 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         FVector D=Dir.GetSafeNormal();
         if(D.IsNearlyZero() || (!IsLocallyControlled() && (D|GetControlRotation().Vector())<.80)) return;
         if(Action==0) Shoot(D);
-        if(Action==1 && Kit.Ammo<Kit.MaxAmmo() && Reload<=0 && Swing<=0)
+        if(Action==1 && Kit.Ammo<Kit.MaxAmmo() && Reload<=0 && Swing<=0 && Grenade<=(Kit.Power==7?18.f:9.f)-.55f)
         {
             Reload=Kit.ReloadTime();
             Scoped=false;
-            Tell(TEXT(""),14);
+            ReloadGun=-1;
         }
         if(Action>=2) UseSkill(Action,D);
         return;
