@@ -1,0 +1,45 @@
+# Unreal Engine-generated files
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/Play/
+/Build/**/FileOpenOrder/
+/Build/**/Log*.txt
+*.log
+*.pdb
+*.dmp
+*.pak
+*.ucas
+*.utoc
+*.zip
+
+# Local projects, editors and tooling
+.vs/
+.vscode/
+.idea/
+.cache/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+*.VC.opendb
+*.user
+*.opensdf
+*.sdf
+*.opendb
+__pycache__/
+*.pyc
+Thumbs.db
+.DS_Store
+
+# Machine-specific credentials and settings
+.env
+.env.*
+*.pem
+*.pfx
+*.key
+*.keystore
+/Config/DefaultCrypto.ini
+/Config/User*.ini
+/Config/DefaultEditorPerProjectUserSettings.ini

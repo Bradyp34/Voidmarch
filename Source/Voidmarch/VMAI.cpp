@@ -1,0 +1,700 @@
+#include "VMGame.h"
+#include "VMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/World.h"
+
+namespace VMNav
+{
+    // The generated obstacles are axis-aligned in world space. One slab
+    // query powers hitscan, ground navigation and telegraph line of sight.
+    double HitBoxes(const TArray<FBox>& Solids, FVector A, FVector D, double Limit, double Margin)
+    {
+        double Best = Limit;
+        for (const FBox& B : Solids)
+        {
+            double Lo=0, Hi=Best;
+            for (int32 Axis=0; Axis<3; ++Axis)
+            {
+                const double Min=B.Min[Axis]-Margin-A[Axis];
+                const double Max=B.Max[Axis]+Margin-A[Axis];
+                if (FMath::Abs(D[Axis])<1.e-9)
+                {
+                    if (Min>0 || Max<0) { Hi=-1; break; }
+                }
+                else
+                {
+                    double NearT=Min/D[Axis], FarT=Max/D[Axis];
+                    if (NearT>FarT) Swap(NearT,FarT);
+                    Lo=FMath::Max(Lo,NearT);
+                    Hi=FMath::Min(Hi,FarT);
+                    if (Hi<Lo) break;
+                }
+            }
+            if (Hi>=Lo && Hi>1.e-6)
+            {
+                Best=Lo;
+                if (Best<=0) break;
+            }
+        }
+        return Best;
+    }
+
+    FVector Ground(FVector P) { P.Z=0; return P; }
+    constexpr float Heights[] = {44,105,125};
+    constexpr float Avoid[] = {36,53,40};
+    constexpr float Radius[] = {118,255,185};
+    constexpr float Cadence[] = {1.02f,1.12f,1.05f};
+    constexpr float Rest[] = {.92f,1.45f,1.86f};
+    constexpr float Damage[] = {10,21,13};
+    constexpr float Speed[] = {342,184,224};
+    constexpr float HP[] = {66,196,102};
+    constexpr int32 Light[] = {0xFF6238,0xFFA325,0xAEFF52};
+
+    // Resolve separation pushes and gravity-well pulls against walls as
+    // well as normal movement. Smallest correction allows wall sliding.
+    FVector Project(FVector P, const TArray<FBox>& Boxes, float Extent)
+    {
+        P.Z=0;
+        for (const FBox& B : Boxes)
+        {
+            const double L=B.Min.X-Extent-P.X, R=B.Max.X+Extent-P.X;
+            const double D=B.Min.Y-Extent-P.Y, U=B.Max.Y+Extent-P.Y;
+            if (L>=0 || D>=0 || R<=0 || U<=0) continue;
+            const double X=-L<R ? L : R, Y=-D<U ? D : U;
+            if (FMath::Abs(X)<FMath::Abs(Y)) P.X+=X;
+            else P.Y+=Y;
+        }
+        return P;
+    }
+    enum EMove : int32 { Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter };
+    constexpr const TCHAR* MoveNames[]={
+        TEXT("Bite"),TEXT("Ground slam"),TEXT("Spore bolt"),TEXT("Pounce"),
+        TEXT("Charge"),TEXT("Fault line"),TEXT("Fan volley"),TEXT("Gravity well"),
+        TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire")
+    };
+    constexpr int32 Signature[]={
+        Leap, Quake, Volley, Rush, Gravity, Gravity, Trail, Rush, Star, Gravity, Trail, Scatter
+    };
+    // The six habitats have different boss pools. The next boss in the
+    // sector advances through the pool so a run never repeats a boss.
+    constexpr int32 BossPools[][4]={
+        {0,2,1,6}, {3,7,5,9}, {10,8,6,4}, {9,5,7,11}, {4,3,8,10}, {11,5,3,1}
+    };
+    constexpr float LaunchTime=.20f;
+    bool Shoots(int32 Pattern)
+    {
+        return Pattern==Dart || Pattern==Volley || Pattern==Star || Pattern==Lance || Pattern==Scatter;
+    }
+
+    int32 Choose(const FVMFoe& F,float Distance,bool ChargingLane)
+    {
+        const int32 Skin=F.Variant%6;
+        const int32 Principal=F.Type==0 ? Bite : F.Type==1 ? Slam : Dart;
+        if (F.Boss)
+        {
+            const int32 Special=Signature[F.Type+3*(F.Variant%4)];
+            if (F.Sequence%3==0 && (ChargingLane || (Special!=Rush && Special!=Leap))) return Special;
+            if (F.Phase()>0 && F.Sequence%3==2)
+                return F.Type==2 ? Star : F.Type==1 ? Quake : ChargingLane ? Leap : Trail;
+            if (F.Phase()==2 && Distance>800) return F.Type==2 ? Scatter : Trail;
+        }
+        if (F.Type==0 && Distance>245 && ChargingLane && (Skin==1 || Skin==4 || F.Boss))
+            return Leap;
+        if (F.Type==1 && Distance>320)
+        {
+            if (Skin==2 || Skin==3) return Quake;
+            if (ChargingLane && (Skin==0 || Skin==5 || F.Boss)) return Rush;
+        }
+        if (F.Type==2 && F.Sequence%2==0)
+            return Skin==0 || Skin==4 ? Volley : Skin==3 ? Lance : Skin==5 ? Scatter : Dart;
+        return Principal;
+    }
+
+    FVector LaunchPoint(const FVMFoe& F)
+    {
+        const FVector Along=(F.Target-F.Source).GetSafeNormal2D();
+        return F.Source+(FVector(0,0,Heights[F.Type])+Along*36)*F.Size();
+    }
+    FVector Orb(const FVMFoe& F,const FVMStrike& Shot,float Progress)
+    {
+        const float U=FMath::Clamp((Progress-LaunchTime)/(Shot.At-LaunchTime),0.f,1.f);
+        const float Loft=F.Pattern==Lance ? 0 : F.Pattern==Star ? 260 : 69;
+        return FMath::Lerp(LaunchPoint(F),Shot.B+FVector(0,0,14),U)+FVector(0,0,4*Loft*U*(1-U));
+    }
+
+    // Each portal is built in its summon's local dimensions and frozen
+    // in world space. A separate iris opens and collapses at every arrival.
+    UProceduralMeshComponent* MakeGate(USceneComponent* Scene,const FVMFoe& F)
+    {
+        FVMesh M;
+        const uint32 C=0xff000000u|(F.Boss ? 0xFF3F1C : Light[F.Type]);
+        auto Arc=[](float A,float GateSize)
+        {
+            return FVector(0,FMath::Cos(A),FMath::Sin(A))*GateSize;
+        };
+        for(int32 I=0; I<40; ++I)
+        {
+            const float A=UE_TWO_PI*I/40;
+            const float B=UE_TWO_PI*(I+1)/40;
+            const FVector P=Arc(A,1),Q=Arc(B,1);
+            M.Tube(P,Q,.051f,.051f,0x2C193F,5);
+            M.Tube(P*.948,Q*.948,.025f,.025f,C,5);
+            M.Tri(FVector(-.20,0,0),P*.93,Q*.93,0x1B102B);
+            M.Tri(FVector(-.20,0,0),Q*.93,P*.93,0x1B102B);
+            if(I%4!=0) M.Tube(P*1.07,Q*1.07,.014f,.014f,C,5);
+            if(I%5==0)
+            {
+                M.Tube(P*.85,P*1.13,.041f,.055f,0x49345B,5);
+                M.Tube(P*1.1,P*1.19,.036f,.003f,C,4);
+            }
+            if(I%2==0) M.Tube(P*.93,Arc(B,.68f)+FVector(-.05,0,0),.017f,.001f,C,4);
+        }
+        UProceduralMeshComponent* Gate=M.Attach(Scene,false);
+        Gate->SetAbsolute(true,true,true);
+        const FRotator Facing(0,F.Yaw,0);
+        const float Lift=F.Type==0?62.f:F.Type==1?115.f:112.f;
+        Gate->SetWorldLocationAndRotation(F.Pos+Facing.RotateVector(FVector(-63,0,Lift)*F.Size()),Facing);
+        return Gate;
+    }
+
+    void RenderAttacks(FVMPuppet& Puppet,const FVMFoe& F)
+    {
+        USceneComponent* Scene=Puppet.Actor->GetRootComponent();
+        if(F.Arrival<1)
+        {
+            if(!Puppet.Gate.IsValid()) Puppet.Gate=MakeGate(Scene,F);
+            const float Grow=.025f+.975f*FMath::SmoothStep(0.f,.21f,F.Arrival)*(1-FMath::SmoothStep(.58f,1.f,F.Arrival));
+            const float W=F.Type==0?78.f:F.Type==1?111.f:98.f;
+            const float H=F.Type==0?62.f:F.Type==1?115.f:112.f;
+            Puppet.Gate->SetWorldScale3D(FVector(W*Grow,W*Grow,H*FMath::Sqrt(Grow))*F.Size());
+        }
+        else if(Puppet.Gate.IsValid())
+        {
+            Puppet.Gate->DestroyComponent();
+            Puppet.Gate.Reset();
+        }
+        FVMStrikes Shots;
+        if (F.Attack>=LaunchTime && Shoots(F.Pattern)) Shots=F.Strikes();
+        for (int32 I=0; I<5; ++I)
+        {
+            auto& OrbMesh=Puppet.Orbs[I];
+            if (Shots.IsValidIndex(I) && F.Attack<Shots[I].At && !(F.Spent & (1<<I)))
+            {
+                if (!OrbMesh.IsValid())
+                {
+                    FVMesh M;
+                    const uint32 Tint=F.Boss ? 0xFFFF3D24 : 0xFFB3FD35;
+                    M.Oval(FVector::ZeroVector,FVector(16,11,11),Tint);
+                    M.Oval(FVector(9,0,0),FVector(10,9,9),0xFFFFF6BD);
+                    for (int32 J=0; J<4; ++J)
+                    {
+                        const FVector Offset=FVector(0,10,0).RotateAngleAxis(J*90,FVector::ForwardVector);
+                        M.Tube(Offset,FVector(-60-J*6,0,0)+Offset*.5,4,.1f,Tint,6);
+                    }
+                    OrbMesh=M.Attach(Scene,false);
+                    OrbMesh->SetAbsolute(true,true,true);
+                }
+                OrbMesh->SetVisibility(true);
+                const FVector Here=Orb(F,Shots[I],F.Attack);
+                const FRotator Look=(Here-Orb(F,Shots[I],F.Attack-.005f)).Rotation();
+                OrbMesh->SetWorldTransform(FTransform(Look,Here,FVector(F.Size())));
+            }
+            else if (OrbMesh.IsValid() && OrbMesh->IsVisible()) OrbMesh->SetVisibility(false);
+        }
+    }
+}
+
+FString FVMFoe::Name(int32 World) const
+{
+    if (Boss) return VM::Bosses[Type+3*(Variant%4)];
+    static const TCHAR* Region[][6]={
+        {TEXT("Tunnel"),TEXT("Mire"),TEXT("Briar"),TEXT("Root"),TEXT("Canebrake"),TEXT("Fen")},
+        {TEXT("Crater"),TEXT("Eclipse"),TEXT("Lunar"),TEXT("Basalt"),TEXT("Crescent"),TEXT("Dust")},
+        {TEXT("Sirocco"),TEXT("Cinder"),TEXT("Duneplate"),TEXT("Rust"),TEXT("Ash"),TEXT("Mesa")},
+        {TEXT("Rimeglass"),TEXT("Glacier"),TEXT("Brine"),TEXT("Shiver"),TEXT("Whiteout"),TEXT("Floe")},
+        {TEXT("Orbit"),TEXT("Ion"),TEXT("Cobalt"),TEXT("Alloy"),TEXT("Debris"),TEXT("Solar")},
+        {TEXT("Null"),TEXT("Eclipse"),TEXT("Rift"),TEXT("Void"),TEXT("Dusk"),TEXT("Chasm")}
+    };
+    static const TCHAR* Form[][3]={
+        {TEXT("Skitter"),TEXT("Prowler"),TEXT("Scourge")},
+        {TEXT("Bulwark"),TEXT("Breaker"),TEXT("Warden")},
+        {TEXT("Caster"),TEXT("Harrier"),TEXT("Lens")}
+    };
+    return FString::Printf(TEXT("%s %s"),Region[FMath::Clamp(World,0,5)][Variant%6],Form[Type][Variant/6]);
+}
+
+const TCHAR* FVMFoe::SkillName() const
+{
+    return VMNav::MoveNames[Pattern];
+}
+
+FVMStrikes FVMFoe::Strikes() const
+{
+    using namespace VMNav;
+    FVMStrikes Out;
+    const FVector Along=(Target-Source).GetSafeNormal2D();
+    const FVector Across(-Along.Y,Along.X,0);
+    auto Disk=[&](FVector P,float R,float When=.75f){Out.Add(FVMStrike{P,P,R,When});};
+    switch (Pattern)
+    {
+        case Rush: Out.Add(FVMStrike{Source,Target,86*Size(),.70f}); break;
+        case Leap: Disk(Target,136*Size()); break;
+        case Gravity: Disk(Target,265); break;
+        case Volley:
+            Disk(Target,135,.71f);
+            for(int S : {-1,1}) Disk(Target+Across*(235*S),125,.84f);
+            break;
+        case Lance: Disk(Target,106,.65f); break;
+        case Scatter:
+            Disk(Target,145,.63f);
+            for(int S : {-1,1}) Disk(Target+Along*(214*S),132,.83f);
+            break;
+        case Star:
+            Disk(Target,155,.63f);
+            for(int I=0;I<4;++I) Disk(Target+Across.RotateAngleAxis(I*90,FVector::UpVector)*312,148,.86f);
+            break;
+        case Trail:
+            for(int I=0;I<5;++I) Disk(FMath::Lerp(FVector(Source),FVector(Target),.20*(I+1)),157,.49f+.10f*I);
+            break;
+        case Quake:
+            for(int I=-1;I<=1;++I)
+                Out.Add(FVMStrike{Source,Source+Along.RotateAngleAxis(I*26,FVector::UpVector)*980,75.f*Size(),.75f});
+            break;
+        default: Disk(Target,Radius[Type]*Size()); break;
+    }
+    return Out;
+}
+
+bool AVMState::Clear(FVector A,FVector B,float Margin) const
+{
+    return VMNav::HitBoxes(Level.Solids,A,B-A,1,Margin)>=1.-1.e-6;
+}
+
+float AVMState::Trace(FVector A,FVector D,float Range) const
+{
+    D=D.GetSafeNormal();
+    if (D.Z<-1.e-6 && A.Z>=0)
+        Range=FMath::Min(Range,float(-A.Z/D.Z));
+    return float(VMNav::HitBoxes(Level.Solids,A,D,Range,0));
+}
+
+FVector AVMState::Waypoint(FVector From,FVector End) const
+{
+    // Floor cells sit between obstacles enlarged for shoulder clearance.
+    // Stamp rectangles directly instead of tracing once per cell. This
+    // runs only when occluded, at a staggered rate per creature.
+    From.Z=End.Z=0;
+    if (Clear(From,End,62)) return End;
+    constexpr double Cell=70, Margin=74;
+    const FVector Extent=Level.Bounds.GetSize();
+    const int32 W=FMath::CeilToInt(Extent.X/Cell), H=FMath::CeilToInt(Extent.Y/Cell);
+    if (W<1 || H<1) return End;
+    const FVector Origin=Level.Bounds.Min+FVector(Cell*.5,Cell*.5,0);
+    constexpr int32 Unseen=-1, Wall=-2;
+    TArray<int32> Prev, Queue;
+    Prev.Init(Unseen,W*H);
+    Queue.Reserve(W*H);
+    for (const FBox& B : Level.Solids)
+    {
+        const int32 X0=FMath::Max(0,FMath::CeilToInt((B.Min.X-Margin-Origin.X)/Cell));
+        const int32 Y0=FMath::Max(0,FMath::CeilToInt((B.Min.Y-Margin-Origin.Y)/Cell));
+        const int32 X1=FMath::Min(W-1,FMath::FloorToInt((B.Max.X+Margin-Origin.X)/Cell));
+        const int32 Y1=FMath::Min(H-1,FMath::FloorToInt((B.Max.Y+Margin-Origin.Y)/Cell));
+        for (int32 Y=Y0; Y<=Y1; ++Y)
+            for (int32 X=X0; X<=X1; ++X) Prev[Y*W+X]=Wall;
+    }
+    auto Point=[&](int32 I){return Origin+FVector((I%W)*Cell,(I/W)*Cell,0);};
+    int32 Start=INDEX_NONE;
+    double Nearest=DBL_MAX;
+    for (int32 I=0; I<W*H; ++I)
+    {
+        if (Prev[I]==Wall) continue;
+        const double Error=FVector::DistSquared2D(Point(I),From);
+        if (Error<Nearest) { Start=I; Nearest=Error; }
+    }
+    if (Start==INDEX_NONE) return From;
+    Prev[Start]=Start;
+    Queue.Add(Start);
+    int32 Goal=Start;
+    Nearest=DBL_MAX;
+    for (int32 Head=0; Head<Queue.Num(); ++Head)
+    {
+        const int32 At=Queue[Head];
+        const double Error=FVector::DistSquared2D(Point(At),End);
+        if (Error<Nearest) { Goal=At; Nearest=Error; }
+        if (Error<=Cell*Cell*.5) break;
+        auto Push=[&](int32 I)
+        {
+            if (Prev[I]==Unseen) { Prev[I]=At; Queue.Add(I); }
+        };
+        if (At%W>0) Push(At-1);
+        if (At%W<W-1) Push(At+1);
+        if (At>=W) Push(At-W);
+        if (At<W*(H-1)) Push(At+W);
+    }
+    // String pull the path to avoid grid-aligned movement. A lighter
+    // margin lets a creature already touching cover walk back out.
+    const float Sweep=Clear(From,From,69) ? 69.f : 34.f;
+    for (int32 I=Goal; I!=Start; I=Prev[I])
+        if (Clear(From,Point(I),Sweep))
+            return Point(I);
+    return Point(Start);
+}
+
+void AVMState::SpawnFoe(bool Boss)
+{
+    if (Pending<=0 || Level.Spawns.IsEmpty()) return;
+    FRandomStream Roll(int32(uint32(Run.Layout()) ^ (uint32(SpawnIndex)+1u)*0x86e19975u));
+    const TArray<AVMPilot*> Party=Team();
+    FVMFoe F;
+    F.Boss=Boss;
+    F.Variant=Roll.RandRange(0,17);
+    const int32 Pick=Roll.RandRange(0,99);
+    if (Boss)
+    {
+        const int32 ID=VMNav::BossPools[FMath::Clamp(Run.World,0,5)][(uint32(Run.Seed)+Run.Leg/4)%4];
+        F.Type=ID%3;
+        F.Variant=ID/3+4*Roll.RandRange(0,3);
+    }
+    else if (Run.Leg==1 && SpawnIndex<3)
+    {
+        constexpr int32 Intro[]={0,2,1};
+        F.Type=Intro[SpawnIndex];
+    }
+    else if (Run.Route==0) F.Type=Pick<66 ? 0 : Pick<81 ? 1 : 2;
+    else if (Run.Route==2) F.Type=Pick<30 ? 0 : Pick<65 ? 1 : 2;
+    else F.Type=Pick<47 ? 0 : Pick<71 ? 1 : 2;
+
+    float Best=-FLT_MAX;
+    FVector Facing=Level.Start;
+    for (int32 I=0; I<Level.Spawns.Num(); ++I)
+    {
+        if (Boss && I!=0) continue;
+        if (I==0 && SpawnIndex!=0) continue;
+        if (Level.SpawnMasks.IsValidIndex(I) && !(Level.SpawnMasks[I] & (1<<F.Type))) continue;
+        const FVector P=Level.Spawns[I];
+        float Distance=FLT_MAX;
+        FVector Target=Level.Start;
+        for (AVMPilot* Pilot : Party)
+        {
+            if (Pilot->Kit.HP<=0) continue;
+            const float Dist=float(FVector::Dist2D(P,Pilot->GetActorLocation()));
+            if (Dist<Distance) { Distance=Dist; Target=Pilot->GetActorLocation(); }
+        }
+        // Open with a clear target down the entry lane. Later arrivals can
+        // flank, but the distance floor avoids spawning on top of players.
+        float Score=Roll.FRandRange(0,640)-FMath::Abs(Distance-(F.Type==2?1610.f:1360.f))*.56f;
+        if (Distance<980) Score-=(980-Distance)*9;
+        if (Clear(P+FVector(0,0,65),Target)) Score+=230;
+        if (SpawnIndex==0 && I==0) Score+=1700;
+        for (const FVMFoe& Other : Foes)
+            if (Other.HP>0 && FVector::DistSquared2D(Other.Pos,P)<420*420) Score-=2600;
+        if (Score>Best) {Best=Score; F.Pos=P; Facing=Target;}
+    }
+    F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
+    const float Health=Boss ? (F.Type==1 ? 1150.f : 920.f) : VMNav::HP[F.Type];
+    const float Scaling=1+.066f*FMath::Max(0,Run.Depth()-1)+.044f*Run.Threat()+
+        .29f*FMath::Max(0,Party.Num()-1)+(Run.Route==2?.12f:0.f);
+    F.MaxHP=F.HP=Health*Scaling*(.94f+.024f*(F.Variant%6))*(1+.071f*Run.World);
+    if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
+    F.Wait=Boss ? 1.6f : 1.22f;
+    Foes.Add(F);
+    ++SpawnIndex;
+    --Pending;
+    FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Light[F.Type],73*F.Size(),Boss?15:-1);
+}
+
+void AVMState::Simulate(float Dt)
+{
+    using namespace VMNav;
+    const TArray<AVMPilot*> Party=Team();
+    if (Pending>0)
+    {
+        const int32 Active=Run.Remaining-Pending;
+        const int32 Cap=FMath::Clamp(3+Run.Depth()/3+Party.Num()-1,3,8);
+        WaveClock-=Dt;
+        if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.43f);
+        if (WaveClock<=0 && Active<Cap)
+        {
+            const bool Leader=SpawnIndex==0 && Run.Boss();
+            SpawnFoe(Leader);
+            WaveClock=Leader ? 2.5f : SpawnIndex%3==0 ? 2.6f : Run.Leg==1 ? 1.38f : .83f;
+        }
+    }
+
+    for (int32 Index=0;Index<Foes.Num();++Index)
+    {
+        FVMFoe& F=Foes[Index];
+        if (F.HP<=0) continue;
+        const int32 T=F.Type;
+        const float Scale=F.Size();
+        const float Clearance=FMath::Min(70.f,Avoid[T]*Scale);
+        F.Pos=Project(F.Pos,Level.Solids,Clearance);
+        F.Wait=FMath::Max(0.f,F.Wait-Dt);
+        F.Arrival=FMath::Min(1.f,F.Arrival+Dt/1.12f);
+        if(F.Freeze>0){F.Freeze-=Dt;continue;}
+        F.Slow=FMath::Max(0.f,F.Slow-Dt);
+        F.Flinch=FMath::Max(0.f,F.Flinch-6*Dt);
+        F.PathTime-=Dt;
+        if (F.Burn>0)
+        {
+            const int32 Previous=FMath::CeilToInt(4*F.Burn);
+            F.Burn=FMath::Max(0.f,F.Burn-Dt);
+            if (Previous>FMath::CeilToInt(4*F.Burn))
+                DamageFoe(Index,3.f,VM::Kinetic,F.Instigator.Get());
+            if (F.HP<=0) continue;
+        }
+
+        AVMPilot* Victim=nullptr;
+        float Distance=FLT_MAX;
+        for (AVMPilot* P : Party)
+        {
+            if (P->Kit.HP<=0) continue;
+            const float D=float(FVector::Dist2D(F.Pos,P->GetActorLocation()));
+            if (D<Distance) { Distance=D; Victim=P; }
+        }
+        if (!Victim) break;
+        const FVector Aim=Victim->GetActorLocation();
+        const FVector Feet=Ground(Aim);
+        const FVector Muzzle=F.Pos+FVector(0,0,Heights[T]*Scale);
+        if(F.Arrival<.26f) continue;
+        const int32 Phase=F.Phase();
+        if (Phase>F.LastPhase)
+        {
+            F.LastPhase=Phase;
+            F.Sequence=0;
+            WaveClock=FMath::Min(WaveClock,.32f);
+            FX(Muzzle,Muzzle,0xFF401F,177,15);
+        }
+        const float Tempo=(1+.12f*Phase)*(F.Slow>0?.62f:1.f);
+        const bool Visible=Clear(Muzzle,Aim,2);
+        const bool CanStrike=Visible && (T!=2 || Clear(Muzzle,Feet+FVector(0,0,14),2));
+        const int32 Tint=Phase==2 ? 0xFF2444 : VMNav::Light[T];
+        FVector Face=Feet-F.Pos;
+
+        if (F.Attack<=0 && F.Wait<=0 && F.Arrival>=1 && CanStrike)
+        {
+            const bool Open=Clear(F.Pos,Feet,Clearance-.5f);
+            int32 Move=Choose(F,Distance,Open);
+            float Limit=F.Range()*.96f;
+            if(Move==Leap) Limit=F.Boss?1020:580;
+            if(Move==Rush || Move==Quake) Limit=958;
+            if(Move==VMNav::Trail) Limit=1210;
+            if(Move==Gravity || Move==Star || Move==Scatter) Limit=1710*Scale;
+            if(Move==Lance) Limit=2350;
+            if(Distance<Limit)
+            {
+                F.Target=Move==Slam?FVector(F.Pos):Feet;
+                F.Source=F.Pos;
+                F.Pattern=Move;
+                F.Spent=0;
+                F.Attack=.001f;
+                F.Duration=(Move==Bite || Move==Slam) ? Cadence[T] : Move==Leap ? 1.06f : Move==Rush ? 1.15f : 1.34f;
+                if(Shoots(Move))
+                {
+                    // Reserve flight time even for the caster's fastest bolt.
+                    const float SpeedFactor=Move==Lance ? 1.21f : 1.f;
+                    F.Duration=FMath::Clamp(Distance/(1160.f*SpeedFactor),1.11f,2.32f);
+                }
+                ++F.Sequence;
+                FX(Muzzle,Muzzle,Tint,27*Scale,T==2 ? 8 : 15);
+            }
+        }
+
+        if (F.Attack>0)
+        {
+            F.Speed=0;
+            F.PathTime=0;
+            if (F.Pattern!=Slam) Face=F.Target-F.Source;
+            const float Last=F.Attack;
+            // Telegraph for at least a full second, including late boss phases.
+            const float Lead=Shoots(F.Pattern)?LaunchTime:F.Strikes()[0].At;
+            const float Pace=Tempo/F.Duration;
+            F.Attack+=Dt*(Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace);
+            if (F.Pattern==Rush || F.Pattern==Leap)
+            {
+                const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
+                FVector To=F.Target-F.Source;
+                const FVector At=F.Source+(To-To.GetSafeNormal2D()*FMath::Min(82.f,float(To.Size()*.34)))*U;
+                F.Pos=Project(At,Level.Solids,Clearance);
+                F.Speed=(U>0 && U<1)?1:0;
+            }
+            if(F.Pattern==Gravity && Last<.62f)
+            {
+                for(AVMPilot* P:Party)
+                {
+                    if(P->Kit.HP<=0 || P->Guard>0) continue;
+                    const FVector Delta=F.Target-P->GetActorLocation();
+                    if(Delta.Size2D()<500 && Clear(Muzzle,P->GetActorLocation()))
+                        P->GetCharacterMovement()->AddForce(Delta.GetSafeNormal2D()*92000);
+                }
+            }
+
+            const FVMStrikes Zones=F.Strikes();
+            for(int32 J=0;J<Zones.Num();++J)
+            {
+                if((F.Spent & (1<<J))!=0) continue;
+                const FVMStrike& Zone=Zones[J];
+                const bool Projectile=Shoots(F.Pattern);
+                FVector Impact=Zone.B+FVector(0,0,14);
+                bool Resolve=F.Attack>=Zone.At;
+                if(Projectile && F.Attack>=LaunchTime)
+                {
+                    // Swept motion keeps fast bolts from tunneling through
+                    // thin cover. Intercepting one detonates it only once.
+                    const FVector Begin=Orb(F,Zone,Last);
+                    const FVector End=Orb(F,Zone,F.Attack);
+                    const FVector Ray=End-Begin;
+                    const float Travel=float(Ray.Size());
+                    const FVector Dir=Ray.GetSafeNormal();
+                    float Contact=Trace(Begin,Dir,Travel);
+                    for (AVMPilot* P:Party)
+                    {
+                        if(P->Kit.HP<=0) continue;
+                        const FVector Now=P->GetActorLocation();
+                        const float T0=FMath::Clamp(float((Now-Begin)|Dir),0.f,Contact);
+                        const FVector Point=Begin+Dir*T0;
+                        if(FVector::DistSquared2D(Now,Point)<42*42 && FMath::Abs(Now.Z-Point.Z)<89)
+                            Contact=T0;
+                    }
+                    if(Contact<Travel)
+                    {
+                        Impact=Begin+Dir*FMath::Max(0.f,Contact-1.f);
+                        Resolve=true;
+                    }
+                }
+                if(!Resolve) continue;
+                F.Spent|=(1<<J);
+                const bool LineAttack=Zone.A!=Zone.B;
+                if(LineAttack) FX(Zone.A+FVector(0,0,14),Impact,Tint,0,-1);
+                FX(Impact,Impact,Tint,Zone.Radius,T==0 || J>0 ? -1 : 11);
+                for (AVMPilot* P : Party)
+                {
+                    if (P->Kit.HP<=0) continue;
+                    const FVector Now=P->GetActorLocation();
+                    const FVector Center=Projectile?Impact:Zone.Closest(Now);
+                    if(FVector::DistSquared2D(Now,Center)>Zone.Radius*Zone.Radius) continue;
+                    if(Now.Z>Center.Z+190+45*(Scale-1)) continue;
+                    if(!Clear(Projectile?Impact:Muzzle,Now)) continue;
+                    if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
+                    const float Pressure=1+.035f*Run.Depth()+.03f*Run.Threat()+.035f*Run.World;
+                    const float Power=F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
+                    const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush);
+                    P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f));
+                    if(Push && P->Kit.HP>0)
+                        P->LaunchCharacter((Now-F.Source).GetSafeNormal2D()*380+FVector(0,0,154),false,false);
+                }
+            }
+            if (F.Attack>=1)
+            {
+                F.Attack=0;
+                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:1.f);
+            }
+        }
+        else
+        {
+            const FVector ToVictim=(Feet-F.Pos).GetSafeNormal2D();
+            const FVector Across(-ToVictim.Y,ToVictim.X,0);
+            const bool Straight=Clear(F.Pos,Feet,Clearance-.5f);
+            FVector Desired=ToVictim;
+            if (T==2 && CanStrike && Distance<1280)
+            {
+                const float Retreat=FMath::Clamp((Distance-924.f)/256.f,-1.f,1.f);
+                Desired=ToVictim*Retreat+Across*(.72*FMath::Sin(RunClock*1.67f+Index));
+            }
+            else if (!Straight)
+            {
+                if (F.PathTime<=0 || (F.PathTime<.18f && FVector::DistSquared2D(F.Pos,F.Goal)<38*38))
+                {
+                    F.PathTime=.27f+.027f*(Index%5);
+                    F.Goal=Waypoint(F.Pos,Feet);
+                }
+                Desired=(F.Goal-F.Pos).GetSafeNormal2D();
+                if (!Visible) Face=Desired;
+            }
+            else if (T!=2 && Distance<F.Range()*.62f)
+            {
+                Desired=Distance<Clearance+33 ? ToVictim*-.65 : FVector::ZeroVector;
+            }
+            else if (T==0 && Distance>420)
+            {
+                Desired+=Across*(.28*FMath::Sin(RunClock*2.65f+Index*2.f));
+            }
+
+            // Short-range separation. Clamp the influence so a group can
+            // still file around the same corner without getting stuck.
+            FVector Push=FVector::ZeroVector;
+            for (int32 J=0; J<Foes.Num(); ++J)
+            {
+                if (J==Index || Foes[J].HP<=0) continue;
+                const FVMFoe& Other=Foes[J];
+                const FVector Delta=F.Pos-Other.Pos;
+                const float Spread=Clearance+Avoid[Other.Type]*Other.Size()+43;
+                const float Gap=float(Delta.Size2D());
+                if (Gap<Spread) Push+=Delta.GetSafeNormal2D()*(1-Gap/Spread)*1.75;
+            }
+            Desired+=Push.GetClampedToMaxSize(.88);
+            const float ReloadRush=(T==0 && Victim->Reload>0) ? 1.20f : 1.f;
+            const float Rate=VMNav::Speed[T]*(1+.016f*Run.World+.015f*Run.Depth()+.021f*(F.Variant%3-1))*Tempo*ReloadRush;
+            const FVector Step=Desired.GetClampedToMaxSize(1)*Rate*Dt;
+            const FVector Next=Project(F.Pos+Step,Level.Solids,Clearance);
+            F.Speed=FMath::Clamp(float(FVector::Dist2D(Next,F.Pos))/FMath::Max(.01f,Dt*VMNav::Speed[T]),0.f,1.f);
+            F.Pos=Next;
+        }
+        if (!Face.IsNearlyZero())
+            F.Yaw=FMath::FixedTurn(F.Yaw,float(Face.Rotation().Yaw),Dt*(T==1?335.f:630.f));
+    }
+}
+
+void AVMState::Visuals(float Dt)
+{
+    // Replicate gameplay poses only. The clients reconstruct all mesh
+    // sections locally and interpolate network samples between updates.
+    for (int32 I=Puppets.Num()-1; I>=Foes.Num(); --I)
+    {
+        if (Puppets[I].Actor.IsValid()) Puppets[I].Actor->Destroy();
+    }
+    Puppets.SetNum(Foes.Num());
+    for (int32 I=0; I<Foes.Num(); ++I)
+    {
+        const FVMFoe& F=Foes[I];
+        FVMPuppet& Puppet=Puppets[I];
+        if (F.HP<=0 || Run.Stage==VM::Base)
+        {
+            if (Puppet.Actor.IsValid()) Puppet.Actor->Destroy();
+            Puppet.Actor.Reset();
+            continue;
+        }
+        FVector Position=F.Pos;
+        if(F.Attack>0 && F.Pattern==VMNav::Leap)
+        {
+            const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
+            Position.Z+=4*U*(1-U)*112*F.Size();
+        }
+        FRotator Rotation(0,F.Yaw,0);
+        if (!Puppet.Actor.IsValid())
+        {
+            AActor* A=GetWorld()->SpawnActor<AActor>();
+            if (!A) continue;
+            USceneComponent* Scene=NewObject<USceneComponent>(A);
+            A->SetRootComponent(Scene);
+            Scene->RegisterComponent();
+            A->SetActorTransform(FTransform(Rotation,Position,FVector(F.Size())));
+            Puppet.Actor=A;
+            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss);
+        }
+        else
+        {
+            AActor* A=Puppet.Actor.Get();
+            if (!HasAuthority())
+            {
+                Position=FMath::VInterpTo(A->GetActorLocation(),Position,Dt,27);
+                Rotation=FMath::RInterpTo(A->GetActorRotation(),Rotation,Dt,27);
+            }
+            A->SetActorLocationAndRotation(Position,Rotation);
+        }
+        VMNav::RenderAttacks(Puppet,F);
+        Puppet.Model.Animate(Dt,F.Speed,F.Attack,F.Flinch,GetWorld()->GetTimeSeconds());
+    }
+}

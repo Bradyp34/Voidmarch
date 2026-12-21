@@ -1,0 +1,13 @@
+{
+ "FileVersion": 3,
+ "EngineAssociation": "5.7",
+ "Category": "Games",
+ "Description": "Voidmarch | Planetary expedition FPS",
+ "Modules": [{"Name":"Voidmarch","Type":"Runtime","LoadingPhase":"Default"}],
+ "Plugins": [
+  {"Name":"AndroidFileServer","Enabled":false},
+  {"Name":"ProceduralMeshComponent","Enabled":true},
+  {"Name":"PythonScriptPlugin","Enabled":true,"TargetAllowList":["Editor"]},
+  {"Name":"EditorScriptingUtilities","Enabled":true,"TargetAllowList":["Editor"]}
+ ]
+}

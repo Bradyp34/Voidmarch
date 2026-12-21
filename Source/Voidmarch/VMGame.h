@@ -1,0 +1,377 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/SaveGame.h"
+#include "VMExtras.h"
+#include "VMSuit.h"
+#include "VMLevel.h"
+#include "VMGun.h"
+#include "VMCreature.h"
+#include "VMGame.generated.h"
+
+class UCameraComponent;
+class UProceduralMeshComponent;
+class USoundWave;
+class AVMPilot;
+
+USTRUCT()
+struct FVMKit
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Op=0;
+    UPROPERTY() int32 Perk=-1;
+    UPROPERTY() int32 Coat=0;
+    UPROPERTY() int32 Relics=0;
+    UPROPERTY() int32 Shots=0;
+    UPROPERTY() int32 WeakHits=0;
+    UPROPERTY() int32 DamageDone=0;
+    UPROPERTY() int32 DamageTaken=0;
+    UPROPERTY() int32 Rescues=0;
+    bool Has(int32 I) const {return (Relics&(1<<I))!=0;}
+    UPROPERTY() int32 Gun=0;
+    UPROPERTY() int32 Blade=0;
+    UPROPERTY() int32 Power=0;
+    UPROPERTY() int32 Mod=0;
+    UPROPERTY() int32 Tier=0;
+    UPROPERTY() int32 Money=0;
+    UPROPERTY() int32 Frags=0;
+    UPROPERTY() int32 Ammo=32;
+    UPROPERTY() float HP=140;
+    UPROPERTY() float Damage=1;
+    UPROPERTY() float Mag=1;
+    UPROPERTY() float Handling=1;
+    UPROPERTY() float Loading=1;
+    UPROPERTY() float Cycle=1;
+    UPROPERTY() float Payload=1;
+    UPROPERTY() bool Claimed=false;
+    const VM::FArm& Arm() const {return VM::Guns[Gun];}
+    float MaxHP() const {return VM::Ops[Op].HP;}
+    float Strength() const {return Damage*(1+.13f*Tier)*(Mod==4?1.23f:1.f);}
+    int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f));}
+    float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f));}
+    float Period() const {return Arm().Period/(Cycle*(Mod==1?1.22f:1.f));}
+    float Stability() const {return Handling*(Mod==2?1.9f:1.f);}
+    void Heal(float Amount){HP=FMath::Min(MaxHP(),HP+Amount);}
+};
+
+USTRUCT()
+struct FVMRun
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Stage=VM::Base;
+    UPROPERTY() float Countdown=0;
+    UPROPERTY() int32 XP=0;
+    UPROPERTY() int32 Furthest=0;
+    UPROPERTY() int32 GunMask=63;
+    UPROPERTY() int32 BladeMask=7;
+    UPROPERTY() int32 PowerMask=135;
+    UPROPERTY() int32 PerkMask=0;
+    UPROPERTY() int32 CoatMask=1;
+    UPROPERTY() int32 LifetimeDamage=0;
+    UPROPERTY() int32 LifetimeRevives=0;
+    UPROPERTY() int32 SavedWorld=-1;
+    UPROPERTY() int32 SavedLeg=0;
+    UPROPERTY() int32 SavedCount=0;
+    bool HasUnlock(int32 P,int32 I) const
+    {
+        if(P==0) return (Unlocked&(1<<(5+I)))!=0;
+        if(P==1) return (GunMask&(1<<(6+I)))!=0;
+        if(P==2) return I<2?(BladeMask&(1<<(3+I)))!=0:(PowerMask&(1<<(I+1)))!=0;
+        if(P==3) return (PerkMask&(1<<I))!=0;
+        return (CoatMask&(1<<(I+1)))!=0;
+    }
+    bool GunAllowed(int I) const {return (GunMask&(1<<I))!=0;}
+    void Earn(int Reward){ Points+=(XP+Reward)/150-XP/150; XP+=Reward; }
+    UPROPERTY() int32 Seed=1;
+    UPROPERTY() int32 World=-1;
+    UPROPERTY() int32 Leg=0;
+    UPROPERTY() int32 Route=1;
+    UPROPERTY() int32 Serial=0;
+    UPROPERTY() int32 Remaining=0;
+    UPROPERTY() int32 Kills=0;
+    UPROPERTY() int32 Elapsed=0;
+    UPROPERTY() int32 Points=0;
+    UPROPERTY() int32 Unlocked=31;
+    UPROPERTY() int32 Best=0;
+    UPROPERTY() int32 Victories=0;
+    UPROPERTY() int32 TotalKills=0;
+    UPROPERTY() int32 Banked=-1;
+    UPROPERTY() int32 NextWorld=0;
+    UPROPERTY() bool CanResume=false;
+    UPROPERTY() float Charge=0;
+    bool Cache() const {return Leg>0 && Leg%4==0;}
+    bool Boss() const {return Leg%4==3;}
+    bool Hold() const {return Leg%4==2 && Route!=0;}
+    int32 Depth() const {return Leg-Leg/4;}
+    int32 Threat() const {return FMath::Min(8,Elapsed/240);}
+    int32 Layout() const {return int32(uint32(Seed)^uint32(World+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
+    int32 Path(int32 I) const {return Leg==12?5:Boss()?4:Leg%4==2?3:I;}
+};
+
+USTRUCT()
+struct FVMDrop
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector Pos=FVector::ZeroVector;
+    UPROPERTY() int32 ID=0;
+    UPROPERTY() int32 Gun=-1;
+    UPROPERTY() int32 Mod=0;
+    UPROPERTY() int32 Tier=0;
+    UPROPERTY() int32 Ammo=0;
+    UPROPERTY() int32 Cost=0;
+    UPROPERTY() int32 Power=-1;
+    UPROPERTY() int32 Blade=-1;
+    UPROPERTY() int32 Seed=0;
+    FString Label() const;
+};
+
+UCLASS()
+class UVMProfile : public USaveGame
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY() FVMRun Checkpoint;
+    UPROPERTY() FVMKit Inventory;
+    UPROPERTY() TArray<FString> Crew;
+    UPROPERTY() TArray<FVMKit> Kits;
+    UPROPERTY() TArray<FVMDrop> Field;
+    UPROPERTY() TArray<FVector> Timers;
+    UPROPERTY() FVMRun Account;
+    UPROPERTY() TArray<FString> History;
+};
+
+// Ground disks and swept lines use the same geometry on the server and HUD.
+struct FVMStrike
+{
+    FVector A, B;
+    float Radius, At;
+    FVector Closest(FVector Point) const
+    {
+        const FVector AB=B-A;
+        return A+AB*FMath::Clamp(((Point-A)|AB)/FMath::Max(1.,AB.SizeSquared()),0.,1.);
+    }
+};
+using FVMStrikes = TArray<FVMStrike,TInlineAllocator<5>>;
+
+USTRUCT()
+struct FVMFoe
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector_NetQuantize10 Pos=FVector::ZeroVector;
+    UPROPERTY() float Yaw=180;
+    UPROPERTY() int32 Type=0;
+    UPROPERTY() int32 Variant=0;
+    UPROPERTY() bool Boss=false;
+    UPROPERTY() float HP=0;
+    UPROPERTY() float MaxHP=0;
+    UPROPERTY() float Shield=0;
+    UPROPERTY() float MaxShield=0;
+    UPROPERTY() float Attack=0;
+    UPROPERTY() float Flinch=0;
+    UPROPERTY() float Speed=0;
+    UPROPERTY() FVector_NetQuantize10 Target=FVector::ZeroVector;
+    UPROPERTY() FVector_NetQuantize10 Source=FVector::ZeroVector;
+    UPROPERTY() float Arrival=0;
+    UPROPERTY() int32 Pattern=0;
+    UPROPERTY() int32 Spent=0;
+    TWeakObjectPtr<AVMPilot> Instigator;
+    float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
+    float Duration=1;
+    int32 Sequence=0, LastPhase=0;
+    int32 Phase() const {return !Boss || HP>MaxHP*.67f ? 0 : HP>MaxHP*.34f ? 1 : 2;}
+    FVMStrikes Strikes() const;
+    const TCHAR* SkillName() const;
+    FString Name(int32 World) const;
+    FVector Goal=FVector::ZeroVector;
+    float Size() const {return Boss?1.55f:1.f;}
+    float Range() const {return (Type==0?145:Type==1?255:1700)*Size();}
+};
+struct FVMPuppet
+{
+    TWeakObjectPtr<AActor> Actor;
+    FVMCreature Model;
+    TWeakObjectPtr<UProceduralMeshComponent> Gate;
+    TWeakObjectPtr<UProceduralMeshComponent> Orbs[5];
+};
+struct FVMEffect
+{
+    TWeakObjectPtr<AActor> Actor;
+    float Life=0,Time=0;
+    bool Radial=false;
+};
+struct FVMThrown
+{
+    TWeakObjectPtr<AVMPilot> Pilot;
+    TWeakObjectPtr<AActor> Visual;
+    FVector At=FVector::ZeroVector, Velocity=FVector::ZeroVector;
+    float Age=-.265f, Gravity=0, Duration=0, Factor=1;
+    int32 Type=0;
+};
+struct FVMOffer {int32 Gun,Mod,Tier;};
+UCLASS()
+class AVMMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AVMMode();
+    virtual FString PreLoginCheck(const FString& Options) const;
+    virtual void PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage) override;
+    virtual void RestartPlayer(AController* Player) override;
+};
+
+UCLASS()
+class AVMState : public AGameStateBase
+{
+    GENERATED_BODY()
+public:
+    AVMState();
+    virtual void BeginPlay() override;
+    virtual void Tick(float Dt) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+
+    UPROPERTY(Replicated) FVMRun Run;
+    UPROPERTY(Replicated) TArray<FVMDrop> Drops;
+    TMap<int32,TWeakObjectPtr<AActor>> FieldModels;
+    int32 DropId=0;
+    void FieldTick();
+    void AddDrop(FVMDrop D,FVector At);
+    void DiscardGun(AVMPilot* P);
+    void TryDrop(AVMPilot* P,int32 Id);
+    void RollDrop(FVMFoe& F);
+    bool MatchCrew(TArray<int32>& Indices) const;
+    void Snapshot();
+    void Resume();
+    void BankSector();
+    UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,FVector_NetQuantize10 End,int32 Tint);
+    UPROPERTY(Replicated) TArray<FVMFoe> Foes;
+    UPROPERTY(Replicated) TArray<FString> History;
+    UPROPERTY() TObjectPtr<UVMProfile> Profile;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
+    FVMLevel Level;
+    TWeakObjectPtr<AActor> Arena,Props,Lighting;
+    TArray<FVMPuppet> Puppets;
+    TArray<FVMEffect> Effects;
+    TArray<FVMThrown> Thrown;
+    UFUNCTION(NetMulticast,Reliable) void Toss(AVMPilot* Pilot,FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Type,int32 Room);
+    void Flight(float Dt);
+    int32 Seen=-1,Displayed=-1;
+    float RunClock=0,WaveClock=0,AmbientClock=0;
+    int32 Pending=0,SpawnIndex=0;
+    FRandomStream Dice;
+    bool Test=false;
+    TArray<AVMPilot*> Team() const;
+    void SetRoom(int32 Leg,int32 Route,bool NewCheckpoint=true);
+    void Place(AVMPilot* P,int32 Index);
+    void EnterBase();
+    void Launch(int32 World,bool bResume);
+    void Save(bool bSnapshot);
+    void Finish(bool Win);
+    void Rebuild();
+    void RefreshProps();
+    void Light();
+    void Simulate(float Dt);
+    void Visuals(float Dt);
+    void SpawnFoe(bool Boss);
+    void Grant();
+    void DamageFoe(int32 Index,float Amount,int32 Element,AVMPilot* P,bool Critical=false);
+    void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false);
+    FVMOffer Offer(int32 Slot) const;
+    FVector Waypoint(FVector From,FVector End) const;
+    bool Clear(FVector A,FVector B,float Margin=0) const;
+    float Trace(FVector A,FVector D,float Range) const;
+    void Sound(int32 Id,float Volume=1,float Pitch=1);
+    UFUNCTION(NetMulticast,Unreliable) void FX(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue);
+    void Verify(float Dt);
+};
+
+UCLASS()
+class AVMPilot : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    AVMPilot();
+    virtual void BeginPlay() override;
+    virtual void Tick(float Dt) override;
+    virtual void Landed(const FHitResult& Hit) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
+    UPROPERTY(Replicated) FVMKit Kit;
+    UPROPERTY(Replicated) float Reload=0;
+    UPROPERTY(Replicated) float Grenade=0;
+    UPROPERTY(Replicated) float Skill=0;
+    UPROPERTY(Replicated) float Buff=0;
+    UPROPERTY(Replicated) float Guard=0;
+    UPROPERTY(Replicated) float Energy=1;
+    UPROPERTY(Replicated) float Revive=0;
+    UPROPERTY(Replicated) float Swing=0;
+    UPROPERTY(Replicated) bool Sprinting=false;
+    UPROPERTY(Replicated) bool Scoped=false;
+    UPROPERTY() TObjectPtr<AVMState> State;
+    FVMGun Weapon;
+    FVMBody Body;
+    TWeakObjectPtr<USceneComponent> Stand;
+    int32 StandId=-1;
+    float StandSize=1, InspectTime=0;
+    bool WasHidden=false;
+    void Showcase(float Dt);
+    bool SawTitle=false;
+    bool IsMelee=false;
+    bool Proc=false;
+    bool FirstShot=false;
+    UPROPERTY(Replicated) float Rush=0;
+    FString Participant;
+    UFUNCTION(Server,Reliable) void Identify(const FString& Id);
+    TArray<FKey> Binds=VM::Defaults();
+    int32 Rebinding=-1,FromPage=VM::None;
+    bool AwaitRelease=false;
+    void SaveKeys();
+    bool ReadBind(APlayerController* PC);
+    FString Button(int I) const;
+    int32 NearestDrop() const;
+    void Buy(int32 P,int32 Slot);
+    int32 PageTabs() const;
+
+    int32 Rendered=-1,Screen=VM::None,Selected=0,Panel=0,LastRoom=-1,LastStage=-1;
+    float Aim=0,RunAlpha=0,Land=0,Kick=0,PitchKick=0,Recovery=0,Foot=0,Stride=0;
+    float FireTimer=0,LocalDelay=0,JumpBuffer=0,Grace=0;
+    int32 First=0;
+    FVector2D Cursor=FVector2D(-1,-1);
+    float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
+    float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
+    bool Crit=false,Auto=false,WantsSprint=false,WantsScope=false,WasDown=false,BlockTrigger=false;
+    float EyeHeightSmooth=68;
+    FString Notice;
+    TWeakObjectPtr<AVMPilot> Rescue;
+    void ReadInput(float Dt,APlayerController* PC);
+    void View(float Dt,float DX,float DY);
+    void Motion(float Dt,bool Running,bool Aiming);
+    void Drive(float Dt);
+    void Menu(int32 Id);
+    void Choose(int32 Slot);
+    int32 Count() const;
+    int32 Focus() const;
+    void Interact();
+    bool Near(int32 I) const;
+    void Wound(float Damage);
+    void Shoot(FVector D);
+    void UseSkill(int32 Which,FVector D);
+
+    FVector Origin() const;
+    UFUNCTION(Server,Reliable) void Act(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir);
+    UFUNCTION(Server,Reliable) void Stance(bool Fast,bool Ads);
+    UFUNCTION(Client,Reliable) void Tell(const FString& Text,int32 Cue);
+    UFUNCTION(Client,Unreliable) void Confirm(float Amount,bool Critical,bool Kill);
+    UFUNCTION(Client,Reliable) void FaceStart();
+    UFUNCTION(Client,Reliable) void Show(int32 Page);
+};
+
+UCLASS()
+class AVMHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+};

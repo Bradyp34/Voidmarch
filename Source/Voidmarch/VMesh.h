@@ -1,0 +1,21 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "ProceduralMeshComponent.h"
+
+// Centimetres. Colors are sRGB 0xRRGGBB, 0xFFRRGGBB for luminous surfaces.
+// Triangles use outward right-hand cross product. Box size and Oval radii are full, half respectively.
+struct FVMesh
+{
+    void Tri(FVector A,FVector B,FVector C,uint32 Color);
+    void Quad(FVector A,FVector B,FVector C,FVector D,uint32 Color);
+    void Box(FVector Center,FVector Size,uint32 Color,FRotator Rot=FRotator::ZeroRotator);
+    void Tube(FVector A,FVector B,float RadiusA,float RadiusB,uint32 Color,int32 Sides=10);
+    void Oval(FVector Center,FVector Radii,uint32 Color,FRotator Rot=FRotator::ZeroRotator,int32 Sides=12,int32 Rings=7);
+    // Creates and attaches a new non-colliding mesh component. Does not consume geometry.
+    UProceduralMeshComponent* Attach(USceneComponent* Parent,bool bShadow=true) const;
+    void Apply(UProceduralMeshComponent* Mesh) const;
+private:
+    TArray<FVector> Vertices,Normals;
+    TArray<int32> Indices;
+    TArray<FLinearColor> Colors;
+};
