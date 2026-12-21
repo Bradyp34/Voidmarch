@@ -271,12 +271,7 @@ void AVMHUD::DrawHUD()
             for(int A:{-1,1}) for(int B:{-1,1}) Line(X+10*A,Y+10*B,X+17*A,Y+17*B,P->Crit?Gold:Paper,2.1f);
             Label(N(FMath::CeilToInt(P->ShownDamage)),X+28,Y-48,19,P->Crit?Gold:Paper);
         }
-        if(P->Reload>0)
-        {
-            Label(TEXT("RELOADING"),X,Y+85,15,Paper,.5f);
-            Bar(X-60,Y+108,120,1-P->Reload/K.ReloadTime(),Gold,4);
-        }
-        if(Fade<.98f || BaseNow)
+        if(Fade<.98f || BaseNow || P->Reload>0)
         {
             Rect(32,31,291,71,Ink,.81f);
             Rect(32,31,3,71,Ice);
@@ -314,7 +309,13 @@ void AVMHUD::DrawHUD()
             Rect(W-339,H-113,307,81,Ink,.83f);
             Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
             Label(K.Arm().Name,W-319,H-101,23,Paper,0,185);
-            Label(FString::Printf(TEXT("%s   /   %s"),Elements[K.Arm().Element],K.Mod?Prefix[K.Mod]:Families[K.Arm().Family]),W-319,H-66,16,Tints[K.Arm().Element],0,188);
+            // Keep the center clear for attack warnings during a magazine change.
+            if(P->Reload>0)
+            {
+                Label(TEXT("RELOADING"),W-319,H-73,15,Gold);
+                Bar(W-319,H-48,181,1-P->Reload/K.ReloadTime(),Gold,4);
+            }
+            else Label(FString::Printf(TEXT("%s   /   %s"),Elements[K.Arm().Element],K.Mod?Prefix[K.Mod]:Families[K.Arm().Family]),W-319,H-66,16,Tints[K.Arm().Element],0,188);
             Label(N(K.Ammo),W-58,H-110,39,K.Ammo<1?Red:Paper,1);
             Label(FString::Printf(TEXT("/ %d"),K.MaxAmmo()),W-58,H-63,17,Muted,1);
         }
