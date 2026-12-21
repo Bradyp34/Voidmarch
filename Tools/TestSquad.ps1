@@ -4,20 +4,32 @@ $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 [IO.Directory]::CreateDirectory("$Root\Saved") | Out-Null
 [IO.Directory]::CreateDirectory("$Root\Verification") | Out-Null
 $Game="$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe"
-$Stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+$Stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $ServerLog="$Root\Saved\Host-$Stamp.log"
 $ClientLog="$Root\Saved\Guest-$Stamp.log"
 $Flags='-game -nullrhi -nosound -NoSplash -unattended -NoP4 -multihome=127.0.0.1 -NoSteam -VMNetCheck -VMSeed=481537'
-$Server=Start-Process -FilePath $Game -ArgumentList "/Game/Maps/Relay?listen -port=17991 -seconds=30 $Flags -abslog=""$ServerLog""" -WindowStyle Hidden -PassThru
-$Limit=(Get-Date).AddSeconds(90)
+$Server=Start-Process -FilePath $Game -ArgumentList "/Game/Maps/Relay?listen -port=17991 -seconds=45 $Flags -UserDir=""$Root\Saved\SquadHost"" -abslog=""$ServerLog""" -WindowStyle Hidden -PassThru
+$Limit=(Get-Date).AddSeconds(150)
 while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'listening on port 17991|listening on 127.0.0.1:17991|Load map complete /Game/Maps/Relay' -Quiet)){
     if($Server.HasExited -or (Get-Date) -gt $Limit){throw "Host did not start, see $ServerLog"}
     Start-Sleep 1
 }
-$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=16 $Flags -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
-if(!$Guest.WaitForExit(90000) -or !$Server.WaitForExit(90000)){throw 'Local squad check timed out'}
-$Lines=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD|VM CREW|Welcomed by server|Error:|Fatal error|LogExit: Exiting'
-$Report=$Lines | ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
-if($Report){$Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8}
+$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
+if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW) FAIL' -Quiet)){
+    throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
+}
+foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM CREW PASS'){
+    if(!(Select-String -Path $ServerLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ServerLog"}
+}
+foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client'){
+    if(!(Select-String -Path $ClientLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ClientLog"}
+}
+$Layouts=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD PASS .* layout (-?\d+)' |
+    ForEach-Object { $_.Matches[0].Groups[1].Value }
+if($Layouts.Count -ne 2 -or $Layouts[0] -ne $Layouts[1]){throw "Expected one matching layout per process. Inspect $ClientLog and $ServerLog"}
+# Refresh the checked-in summary only on success. Keep full diagnostics local.
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW) PASS|Welcomed by server|LogExit: Exiting' |
+    ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
+$Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report
-if(!(Select-String -Path $ServerLog -SimpleMatch "VM CREW PASS" -Quiet) -or !((Select-String -Path $ServerLog,$ClientLog -SimpleMatch "VM SQUAD PASS").Count -eq 2) -or $Guest.ExitCode -or $Server.ExitCode -or !(Select-String -Path $ServerLog -Pattern 'Join succeeded' -Quiet) -or ($Lines | Where-Object {$_.Line -match 'Fatal error|Error:'})){throw "Inspect $ClientLog and $ServerLog"}

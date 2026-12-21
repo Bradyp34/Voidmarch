@@ -10,6 +10,7 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMNavTest(AVMState* State);
 
 // -VMVerify drives a disposable profile. Input actions use the default
@@ -27,8 +28,9 @@ void AVMState::Verify(float Dt)
     };
     auto Next=[&](){Stage++; Step=0;Time=0;};
     auto Photo=[&](FString Name){
-        if(!Snaps) return;
-        FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Review"));
+        const bool Take=FParse::Param(FCommandLine::Get(),TEXT("VMHandlingCapture"));
+        if(!Snaps || (Take && !Name.StartsWith(TEXT("Take-")))) return;
+        FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/(Take?TEXT("Handling"):TEXT("Review")));
         IFileManager::Get().MakeDirectory(*Dir,true);
         FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
     };
@@ -164,6 +166,46 @@ void AVMState::Verify(float Dt)
             break;
         }
     }
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMHandlingTest")))
+    {
+        Check(VMHandlingTest(this,P),TEXT("weapon and camera handling matrix"));
+        UE_LOG(LogTemp,Display,TEXT("VM HANDLING COMPLETE errors=%d"),Errors);
+        Test=false;
+        FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        return;
+    }
+    // A repeatable input take for first-person presentation reviews (fixed 60 Hz).
+    // Keep the interval identical across revisions and use normal game controls.
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMHandlingCapture")))
+    {
+        P->Auto=false;
+        P->FOV=95; P->Shake=1; P->Sens=.10f;
+        if(Step==6) {Key(EKeys::W,true); Key(EKeys::LeftShift,true);}
+        if(Step==36) Key(EKeys::RightMouseButton,true);
+        if(Step==41) {Key(EKeys::W,false); Key(EKeys::LeftShift,false);}
+        if(Step==58) Key(EKeys::LeftMouseButton,true);
+        if(Step==88) Key(EKeys::LeftMouseButton,false);
+        if(Step==102) Key(EKeys::R,true);
+        if(Step==105) Key(EKeys::R,false);
+        if(Step==213) Key(EKeys::RightMouseButton,false);
+        if(Step==228) Key(EKeys::SpaceBar,true);
+        if(Step==233) Key(EKeys::SpaceBar,false);
+        if(Step==266) Key(EKeys::RightMouseButton,true);
+        if(Step<=300)
+        {
+            if(Step%2==0) Photo(FString::Printf(TEXT("Take-%03d"),Step/2));
+            UE_LOG(LogTemp,Display,TEXT("VM TAKE frame=%d speed=%.2f aim=%.4f pitch=%.4f fov=%.2f ammo=%d reload=%.3f"),
+                Step,P->GetVelocity().Size2D(),P->Aim,P->PitchKick,P->Eye->FieldOfView,P->Kit.Ammo,P->Reload);
+        }
+        if(Step==303)
+        {
+            Check(P->Aim==1 && P->Scoped && P->Weapon.SightVisible() && P->Kit.Shots>0 && P->Kit.Ammo==P->Kit.MaxAmmo(),TEXT("capture ends in ADS with reloaded magazine"));
+            UE_LOG(LogTemp,Display,TEXT("VM TAKE COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
+    }
     if(Stage==4)
     {
         P->Auto=false;
@@ -261,6 +303,7 @@ void AVMState::Verify(float Dt)
         }
         Used=true;
         Check(P->GetActorLocation().Z>135,TEXT("jump"));
+        Check(P->GetVelocity().Size2D()>600,TEXT("release forward mid-jump retains sprint momentum"));
         P->StopJumping();P->Stance(false,false);
         P->Act(2,0,FVector::ForwardVector); P->Act(3,0,FVector::ForwardVector); P->Act(4,0,FVector::ForwardVector);
         Check(P->Swing>0 && P->Grenade>0 && P->Skill>0,TEXT("melee ordnance and tactical"));

@@ -1,8 +1,10 @@
 #include "VMGame.h"
 #include "VMesh.h"
+#include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -23,6 +25,35 @@ void RemoveLayer(TWeakObjectPtr<AActor>& LayerActor)
 {
     if(LayerActor.IsValid()) LayerActor->Destroy();
     LayerActor.Reset();
+}
+
+// A stationary, off-axis shot during the loopback test distinguishes the real
+// guest camera ray from both world-forward and a horizontal actor-forward ray.
+const FRotator SquadAim(20,12,0);
+void CheckObserverShot(const AVMState* State,const AVMPilot* Guest)
+{
+    const FVector Muzzle=Guest->Body.Muzzle();
+    const FVector Offset=SquadAim.UnrotateVector(Muzzle-Guest->Origin());
+    const bool Shouldered=Guest->Scoped && !Guest->Sprinting && Guest->Weapon.Muzzle().IsNearlyZero()
+        && Offset.X>60 && Offset.X<95 && FMath::Abs(Offset.Y)<10 && Offset.Z>-20 && Offset.Z<-8;
+    // Trail creates the observer tracer at the barrel followed by an impact
+    // at the server-resolved endpoint. Inspect the pair before either expires.
+    for(int32 I=1;I<State->Effects.Num();++I)
+    {
+        auto* Start=State->Effects[I-1].Actor.Get();
+        auto* End=State->Effects[I].Actor.Get();
+        if(!Start || !End || !Start->GetActorLocation().Equals(Muzzle,.25)) continue;
+        const FVector Shot=End->GetActorLocation()-Guest->Origin();
+        const FVector Axis=SquadAim.Vector();
+        // Allow quantization of the RPC's normalized direction and impact.
+        if(Shouldered && (Shot|Axis)>150 && (Shot^Axis).Size()<.25+Shot.Size()*.0001)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM VIEW PASS host saw scoped guest, shoulder muzzle tracer and camera-ray impact"));
+            return;
+        }
+    }
+    UE_LOG(LogTemp,Error,TEXT("VM VIEW FAIL host scoped=%d muzzle offset=%s effects=%d"),
+        int32(Guest->Scoped),*Offset.ToString(),State->Effects.Num());
 }
 }
 AVMMode::AVMMode()
@@ -356,6 +387,15 @@ void AVMState::Tick(float Dt)
         if(!Frozen) Flight(Dt);
     }
     Visuals(Dt);
+    static const bool bSquadCheck=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
+    if(bSquadCheck && HasAuthority() && Run.Stage==VM::Fight && AmbientClock>0)
+    {
+        for(auto* P:Team()) if(!P->IsLocallyControlled() && P->Kit.Shots==1)
+        {
+            CheckObserverShot(this,P);
+            AmbientClock=0;
+        }
+    }
     for(int32 I=Effects.Num()-1;I>=0;I--)
     {
         auto& E=Effects[I];
@@ -364,7 +404,6 @@ void AVMState::Tick(float Dt)
         if(E.Radial) E.Actor->SetActorScale3D(FVector(.1f+.9f*FMath::Sqrt(E.Time/E.Life)));
     }
     if(Test && HasAuthority()) Verify(Dt);
-    static const bool bSquadCheck=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
     if(bSquadCheck)
     {
         if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Fight && Team().Num()==2)
@@ -412,22 +451,47 @@ void AVMState::Tick(float Dt)
             for(auto* P:Team())
             {
                 if(HasAuthority()) P->Guard=60;
-                if(HasAuthority() && !P->IsLocallyControlled() && P->Grenade>0 && AmbientClock>0)
+                if(HasAuthority() && !P->IsLocallyControlled() && P->Grenade>0 && AmbientClock==0)
                 {
                     UE_LOG(LogTemp,Display,TEXT("VM SQUAD PASS host received client ordnance in layout %d"),Run.Layout());
                     AmbientClock=-1;
                 }
-                if(!HasAuthority() && P->IsLocallyControlled() && !Foes.IsEmpty())
+                if(!HasAuthority() && P->IsLocallyControlled() && Run.Countdown<3 && P->GetController())
                 {
                     if(AmbientClock==0)
                     {
-                        P->Act(3,0,FVector::ForwardVector);
+                        P->Auto=true;
+                        P->GetController()->SetControlRotation(SquadAim);
+                        P->WantsScope=true;
+                        P->Stance(false,true);
                         AmbientClock=1;
                     }
-                    else if(AmbientClock==1 && P->Grenade>0 && P->GetMovementBase()!=nullptr)
+                    else if(AmbientClock==1 && !Foes.IsEmpty() && P->Scoped && P->Aim>=1)
+                    {
+                        const FVector Axis=P->Eye->GetForwardVector();
+                        const FVector Rear=P->Weapon.Sight()-P->Origin();
+                        const FVector Front=P->Weapon.SightFront()-P->Origin();
+                        if(!Axis.Equals(SquadAim.Vector(),.0001) || (Rear|Axis)<=0 || ((Front-Rear)|Axis)<1
+                            || (Rear^Axis).Size()>=.01 || (Front^Axis).Size()>=.01)
+                        {
+                            UE_LOG(LogTemp,Error,TEXT("VM VIEW FAIL guest axis=%s rear=%s front=%s"),
+                                *Axis.ToString(),*Rear.ToString(),*Front.ToString());
+                            AmbientClock=-1;
+                            continue;
+                        }
+                        P->Act(0,0,Axis);
+                        AmbientClock=2;
+                    }
+                    else if(AmbientClock==2 && P->Kit.Shots==1 && P->Kit.Ammo==P->Kit.MaxAmmo()-1)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("VM VIEW PASS guest aligned both sights and received one confirmed shot"));
+                        P->Act(3,0,FVector::ForwardVector);
+                        AmbientClock=3;
+                    }
+                    else if(AmbientClock==3 && P->Grenade>0 && P->GetMovementBase()!=nullptr)
                     {
                         UE_LOG(LogTemp,Display,TEXT("VM SQUAD PASS client grounded, received wave and cooldown in layout %d"),Run.Layout());
-                        AmbientClock=2;
+                        AmbientClock=4;
                     }
                 }
             }
