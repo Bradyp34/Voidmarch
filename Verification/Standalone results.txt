@@ -1,0 +1,161 @@
+VM PASS opening title
+VM PASS Enter leaves title for physical base
+VM PASS P opens field menu
+VM PASS P closes field menu
+VM PASS W via PlayerController
+VMMapTest 1200 seeds, deterministic and connected. Unique layouts=1200 dimensions=131 cover=9..30 plans=8. Squad starts, role masks, rift and boss clearance verified.
+VM PASS seeded layout validation
+VM PASS all sounds loaded
+VM PASS physical base and player floor
+VM PASS operator station and suit preview
+VM PASS equip Strider
+VM PASS armory station
+VM PASS armory weapon preview
+VM PASS Vanguard starter kit
+VM PASS E opens launch console via PlayerController
+VM DEPLOY planet=0 seed=481537 leg=1 layout=-1111927634 obstacles=25 threats=4
+VM PASS deploy Earth with countdown
+VMNavTest reached 12 distinct attack patterns across 3 roles and 3 boss phases
+VMNavTest rays passed, 22 spawns reached start, 18 required pathfinding
+VM PASS world traces and AI routes
+VM PASS safe entry buffer before hostile gates
+VM PASS first encounter emerges from individual gate
+VM PASS right mouse via PlayerController
+VM PASS sighted shot connects
+VM PASS 56cm camera shot lands on weak point and shield absorbs it
+VM PASS manual reload initiated
+VM PASS reload finished
+VM ADS family=0 center_cm=0.000000 front_cm=0.000000 fov=71.0
+VM PASS physical ADS during kick and turn
+VM ADS family=1 center_cm=0.000000 front_cm=0.000000 fov=71.0
+VM PASS physical ADS during kick and turn
+VM ADS family=2 center_cm=0.000000 front_cm=0.000000 fov=53.0
+VM PASS physical ADS during kick and turn
+VM ADS family=3 center_cm=0.000000 front_cm=0.000000 fov=71.0
+VM PASS physical ADS during kick and turn
+VM ADS family=4 center_cm=0.000000 front_cm=0.000000 fov=71.0
+VM PASS physical ADS during kick and turn
+VM ADS family=5 center_cm=0.000000 front_cm=0.000000 fov=71.0
+VM PASS physical ADS during kick and turn
+VM PASS live attack wind-up telegraphs damage
+VM PASS sprint acceleration
+VM PASS jump
+VM PASS melee ordnance and tactical
+VM PASS grenade waits for throw animation
+VM PASS live grenade resolves after release and swept flight
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS offered weapon keeps modifier and tier
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS previous gun and magazine discarded
+VM PASS loot focus resolves the intended item
+VM PASS E swaps back to floor weapon
+VM PASS loot focus resolves the intended item
+VM PASS swapping twice retains weapon roll
+VM PASS engine save serialization retains crew, kits and pickups
+VM DEPLOY planet=0 seed=481537 leg=1 layout=-1111927634 obstacles=25 threats=4
+VM PASS restore cleared checkpoint and floor inventory without duplicate XP
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=2 layout=-1319111197 obstacles=24 threats=5
+VM PASS gate advances
+VM DEPLOY planet=0 seed=481537 leg=2 layout=-1319111197 obstacles=24 threats=5
+VM PASS restore checkpoint and weapon
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS seeded mystery relic present
+VM PASS loot focus resolves the intended item
+VM PASS buy one relic and remove its crate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=3 layout=-261291338 obstacles=24 threats=5
+VM PASS gate advances
+VM PASS boss enters through reserved open spawn
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=4 layout=1316497444 obstacles=16 threats=2
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS cache purchase
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=5 layout=-1406085198 obstacles=27 threats=6
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=6 layout=-1546293001 obstacles=25 threats=6
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=7 layout=-470121062 obstacles=23 threats=7
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=8 layout=2112007440 obstacles=18 threats=2
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=9 layout=-1632742778 obstacles=25 threats=7
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=10 layout=-1840450597 obstacles=25 threats=8
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=11 layout=-848295794 obstacles=26 threats=10
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM DEPLOY planet=0 seed=481537 leg=12 layout=1802314252 obstacles=16 threats=2
+VM PASS gate advances
+VM PASS chest focus
+VM PASS open chest with interact
+VM PASS claim once and release menu input
+VM PASS cleared room grants XP and snapshots the gate
+VM PASS focused exit portal
+VM PASS gate advances
+VM PASS three boss gates and extraction to saved Luna run
+VM PASS extraction retains relics, upgrades and lifetime stats
+VM PASS upgrade station
+VM PASS operator unlock applies correct point cost
+VM PASS resume option at physical launch station
+VM DEPLOY planet=1 seed=481537 leg=1 layout=-708548135 obstacles=24 threats=4
+VM PASS continue Luna with earned kit and account unlock
+VM PASS death clears the checkpoint and opens debrief
+VM DEPLOY planet=2 seed=481537 leg=1 layout=-317489660 obstacles=25 threats=5
+VM PASS death clears the checkpoint and opens debrief
+VM DEPLOY planet=3 seed=481537 leg=1 layout=87954231 obstacles=23 threats=5
+VM PASS death clears the checkpoint and opens debrief
+VM DEPLOY planet=4 seed=481537 leg=1 layout=1564813410 obstacles=24 threats=6
+VM PASS death clears the checkpoint and opens debrief
+VM DEPLOY planet=5 seed=481537 leg=1 layout=1955609741 obstacles=22 threats=6
+VM PASS death clears the checkpoint and opens debrief
+VM VERIFY COMPLETE errors=0

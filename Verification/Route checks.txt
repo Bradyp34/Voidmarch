@@ -1,0 +1,3 @@
+Seed 734129  |  132 checks passed  |  22 spawns reached start, 16 required pathfinding
+Seed 212903  |  132 checks passed  |  22 spawns reached start, 17 required pathfinding
+Seed 501867  |  132 checks passed  |  22 spawns reached start, 15 required pathfinding
