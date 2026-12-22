@@ -204,7 +204,7 @@ struct FPainter
             };
             const float Size=R*Fade(Age,.37f);
             const V A=Point(FMath::Max(0.f,Age-.11f)),B=Point(Age+.04f);
-            const float W=Size*(Blast?.011f:.023f);
+            const float W=Size*(Blast?.014f:.029f);
             Trail(A,B,.02f,W,Ink.Edge,Ink.Hot);
             if(Debris && I%3==0)
             {
@@ -228,18 +228,34 @@ struct FPainter
                 Trail(H.At,H.At+D*(Size*(.29+.23*(I%3))),Size*.057f,0,White,Ink.Edge);
             }
         }
-        // Large shatter events shed a hot rolling dust cloud.
+        // Send chips and wisps out past the target silhouette. The short
+        // pressure front is broken so it cannot be read as a damage area.
         if(Blast)
         {
-            for(int32 I=0;I<11;++I)
+            const float Front=Ease(T*2.8f);
+            const float Strength=Fade(T*2.8f,.06f);
+            auto Direction=[&](float Angle)
             {
-                const V Axis=H.Ray(H.Phase+I*2.4);
-                const float Age=T*(1+.09f*(I%4));
+                return Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
+            };
+            for(int32 I=0;I<19;++I)
+            {
+                const float A=H.Phase+I*UE_TWO_PI/19;
+                const float Age=T*(1+.12f*(I%5));
                 if(Age>=1) continue;
-                const V P=H.At+R*(Axis*(.08+.62*Ease(Age*2))+H.N*.13+V::UpVector*(.28*(I%3)+.49)*Age);
-                const float Width=R*(.13f+.08f*(I%3))*(.5f+Ease(Age*5))*Fade(Age,.26f);
-                const C Light=Age<.24f?Ink.Hot:C(81,63,51,0);
-                Puff(P,Width,Age<.22f?Ink.Edge:C(22,18,18,0),Light);
+                const V D=Direction(A);
+                const V P=H.At+D*(R*(.17+.66*Front+.027*(I%6)));
+                if(Strength>0)
+                {
+                    const V Q=H.At+Direction(A+.23f)*(P-H.At).Size();
+                    Trail(P,Q,R*Strength*.022f,0,Ink.Hot,Ink.Edge);
+                    Shard(P-D*R*.17*Strength,P+D*R*(.28+.08*(I%5))*Strength,
+                        R*.033f*Strength,Ink.Edge,White,Ink.Hot);
+                }
+                if(I%2 || D.Z<-.38) continue;
+                const V Dust=H.At+R*(D*(.32+.69*Ease(Age*2))+H.N*.11+V::UpVector*(.23+.83*Age));
+                const float Width=R*(.058f+.027f*(I%4))*Ease(Age*7)*Fade(Age,.23f);
+                Puff(Dust,Width,Age<.17f?Ink.Edge:C(32,23,19,0),Age<.17f?Ink.Hot:C(96,71,54,0));
             }
         }
         Sparks(Blast?38:13,1.1f,true);
@@ -291,7 +307,7 @@ struct FPainter
             const float Time=T*(1+.16f*(I%3));
             if(Time>=1) continue;
             const float Height=R*(.15f+Ease(Time*4))*Fade(Time,.36f)*(.59f+.22f*(I%4));
-            const float W=Height*(Blast?.105f:.17f);
+            const float W=Height*(Blast?.078f:.15f);
             const V Axis=H.Ray(H.Phase+I*2.4);
             const V Source=H.At+Axis*(.068+.15*(I%4))*R*Ease(Time*6)+H.N*R*.06;
             const V Rise=H.N*.22+Axis*.28+V::UpVector*.69;
@@ -514,7 +530,7 @@ void Tick(AVMState* State,float Dt)
             const float Distance=float(V::Dist(H.At,Eye));
             const bool Blast=H.Radius>0;
             if(Distance<(Blast?60.f:8.f) || Distance>8000) continue;
-            const float Scale=Blast?FMath::Clamp(H.Radius*.37f,57.f,208.f):H.Foe?31.f:39.f;
+            const float Scale=Blast?FMath::Clamp(H.Radius*.37f,57.f,208.f):H.Foe?39.f:43.f;
             const float Size=FMath::Min(Scale,Distance*(Blast?.22f:.092f));
             // Reduce excursion near the camera and retain the characteristic
             // silhouette at zero motion. Turn off all point flashes at zero.
