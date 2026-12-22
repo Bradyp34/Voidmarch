@@ -18,7 +18,7 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-27 terrain and connected rooms](Verification/VOID-27.md)**
+**Current focus · [VOID-35 elemental impacts](Verification/VOID-35.md) and [VOID-27 terrain and connected rooms](Verification/VOID-27.md)**
 
 Check how often the squad splits in the Foundry and Divide. Follow a charging enemy over the crest and try a banked throw beside a tunnel entrance.
 
@@ -84,6 +84,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | VOID-23 | Tune sprint, landing, recoil and true ADS across frame rates and FOVs | Check six families at 30, 60 and 120 fps, ultrawide, near walls and at 56 cm. |
 | VOID-24 | Differentiate weapon silhouettes, reloads and first-person hand contact | Inspect hand contact, muzzle, canceled swaps and ammo timing from both views. |
 | VOID-25 | Make grenades, spells and operator tacticals readable in co-op | Check fuse and impact behavior, cue overlap and reduced motion. |
+| VOID-35 | Animate elemental hits on enemies and scenery | Compare six damage types, sky misses, piercing rounds, grenade bursts and sustained fire across motion settings. |
 
 ### VOID-4 · Campaign variety
 

@@ -17,6 +17,21 @@ class UCameraComponent;
 class UProceduralMeshComponent;
 class USoundWave;
 class AVMPilot;
+namespace VMImpact { struct FPool; }
+
+// A single unreliable event carries the visible lanes of a shot plus any
+// pierced bodies. Only the host decides which objects were struck.
+USTRUCT()
+struct FVMContact
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector_NetQuantize10 End=FVector::ZeroVector;
+    // No surface normal means the tracer left the room without hitting anything.
+    UPROPERTY() FVector_NetQuantizeNormal Normal=FVector::ZeroVector;
+    UPROPERTY() bool Foe=false;
+    UPROPERTY() bool Pierced=false;
+    UPROPERTY() uint16 Blast=0;
+};
 
 USTRUCT()
 struct FVMKit
@@ -203,6 +218,7 @@ struct FVMEffect
     TWeakObjectPtr<AActor> Actor;
     float Life=0,Time=0;
     bool Radial=false;
+    FVector TrailEnd=FVector::ZeroVector;
 };
 struct FVMThrown
 {
@@ -212,6 +228,7 @@ struct FVMThrown
     float Age=-.265f, Gravity=0, Duration=0, Fuse=0, Factor=1;
     int32 Type=0, Room=0, Bounces=0;
     bool Resting=false;
+    FVector Normal=FVector::UpVector;
 };
 struct FVMOffer {int32 Gun,Mod,Tier;};
 UCLASS()
@@ -248,7 +265,8 @@ public:
     void Snapshot();
     void Resume();
     void BankSector();
-    UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,FVector_NetQuantize10 End,int32 Tint);
+    TSharedPtr<VMImpact::FPool> ImpactPool;
+    UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
     UPROPERTY(Replicated) TArray<FString> History;
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
@@ -260,7 +278,7 @@ public:
     TArray<VMAbility::FMarker> Markers;
     int32 AbilityEvents=0,AbilityMask=0;
     UFUNCTION(NetMulticast,Reliable) void AbilityCast(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Target,int32 Room);
-    UFUNCTION(NetMulticast,Reliable) void AbilityImpact(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room);
+    UFUNCTION(NetMulticast,Reliable) void AbilityImpact(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room,FVector_NetQuantizeNormal Normal);
     TArray<FVMThrown> Thrown;
     UFUNCTION(NetMulticast,Reliable) void Toss(AVMPilot* Pilot,FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Type,int32 Room);
     void Flight(float Dt);

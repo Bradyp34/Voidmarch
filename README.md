@@ -27,6 +27,14 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Elemental impacts · VOID-35
+
+[Compare six damage types, grenades and traversal in 30 seconds](Verification/VOID-35.mp4) · [Effects and test guide](Verification/VOID-35.md)
+
+![Elemental impacts and first-person terrain examples](Verification/VOID-35.png)
+
+Take **Strider** to Earth and try the Railcaster on a target in front of a wall. Look for shock arcs on the target and the final impact. Try Arc with **Q** and compare it with Vanguard’s bouncing Shatter. Lower **Motion** to zero to disable the light flash and reduce particle travel.
+
 ## Terrain tour · VOID-27
 
 ![Earth expedition showing covered corridors, changes in elevation and gate choices](Verification/VOID-27.png)

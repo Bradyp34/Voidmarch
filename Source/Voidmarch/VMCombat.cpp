@@ -161,10 +161,13 @@ void AVMPilot::Shoot(FVector D)
     if(Scoped) Cone*=Arm.Lanes==1?0.f:.72f;
     else Cone*=1.f+float(GetVelocity().Size2D())*.00072f;
     if(Kit.Op==11) Cone*=.72f;
+    TArray<FVMContact> Contacts;
+    Contacts.Reserve(Arm.Lanes>1?3:1);
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
         FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1 || Settled)?D:FMath::VRandCone(D,FMath::DegreesToRadians(Cone));
-        const float Wall=State->Trace(Start,Ray,10000);
+        FVector Normal=FVector::ZeroVector;
+        const float Wall=State->Trace(Start,Ray,10000,&Normal);
         float Limit=Wall;
         int32 Best=INDEX_NONE;
         bool WeakHit=false;
@@ -181,7 +184,17 @@ void AVMPilot::Shoot(FVector D)
             float Weak=SphereHit(Start,Ray,Model.WeakSpot(),(F.Type==0?14:18)*F.Size()+Extra);
             Hit=FMath::Min(Hit,Weak);
             if(Hit>=Limit) continue;
-            if(Piercing) State->DamageFoe(I,Strength,Arm.Element,this,Weak<Wall);
+            if(Piercing)
+            {
+                if(Contacts.Num()<8)
+                {
+                    auto& C=Contacts.AddDefaulted_GetRef();
+                    C.End=Start+Ray*Hit;
+                    C.Normal=-Ray;
+                    C.Foe=C.Pierced=true;
+                }
+                State->DamageFoe(I,Strength,Arm.Element,this,Weak<Wall);
+            }
             else {Best=I; Limit=Hit; WeakHit=Weak<Wall;}
         }
         FVector Point=Start+Ray*FMath::Max(0.f,Limit-1.f);
@@ -190,10 +203,22 @@ void AVMPilot::Shoot(FVector D)
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
             State->DamageFoe(Best,Strength*Range*(Arm.Family==5?.42f:1.f),Arm.Element,this,WeakHit);
         }
-        if(Lane<3) State->Trail(this,Point,VM::Tints[Arm.Element]);
-        if(Arm.Family==5) State->Burst(Point,320,Strength,Arm.Element,this);
-        else if(Arm.Family==3 && Lane==0 && Best!=INDEX_NONE) State->Burst(Point,170,Strength*.58f,Arm.Element,this);
+        const bool HitBody=Best!=INDEX_NONE;
+        const bool Contact=HitBody || Wall<10000;
+        const int32 Blast=Arm.Family==5 && Contact?320:Arm.Family==3 && Lane==0 && HitBody?170:0;
+        // Sample up to three pellets as before. Every pellet still deals
+        // damage, and piercing shots carry intervening contacts separately.
+        if(Lane<3)
+        {
+            auto& C=Contacts.AddDefaulted_GetRef();
+            C.End=Point;
+            C.Normal=HitBody?-Ray:Contact?Normal:FVector::ZeroVector;
+            C.Foe=HitBody;
+            C.Blast=Blast;
+        }
+        if(Blast) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true);
     }
+    State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
 }
 void AVMPilot::UseSkill(int32 Which,FVector D)
 {
@@ -229,7 +254,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         {
             State->AbilityCast(this,I,Here,State->Run.Serial);
             Restore(56);
-            State->AbilityImpact(this,I,Here,0,State->Run.Serial);
+            State->AbilityImpact(this,I,Here,0,State->Run.Serial,FVector::UpVector);
             return;
         }
         float Range=State->Trace(Here,D,1850);
@@ -285,7 +310,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             State->Burst(Here,Radius,I==0?225:155,E,this,E==VM::Void,true);
             Buff=4;
         }
-        State->AbilityImpact(this,Id,Here,Radius,State->Run.Serial);
+        State->AbilityImpact(this,Id,Here,Radius,State->Run.Serial,FVector::UpVector);
     }
 }
 
@@ -298,6 +323,6 @@ void AVMPilot::ReleaseSpell()
     constexpr int32 Element[]={VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
     constexpr float Size[]={531,520,572,645,736},Damage[]={172,136,144,104,85};
     const float Radius=Size[Id-2]*FMath::Sqrt(SpellFactor);
-    State->AbilityImpact(this,Id,SpellPoint,Radius,PendingRoom);
+    State->AbilityImpact(this,Id,SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
     State->Burst(SpellPoint,Radius,Damage[Id-2]*SpellFactor,Element[Id-2],this,Id==5 || Id==6,true);
 }

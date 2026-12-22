@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMImpact.h"
+#include "VMAbilityAudio.h"
 #include "VMHandling.h"
 #include "VMNav.h"
 #include "VMesh.h"
@@ -160,28 +162,54 @@ void AVMState::FieldTick()
         M.Attach(Root);
     }
 }
-void AVMState::Trail_Implementation(AVMPilot* Shooter,FVector_NetQuantize10 End,int32 Tint)
+void AVMState::Trail_Implementation(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts)
 {
-    if(!IsValid(Shooter)) return;
+    if(!IsValid(Shooter) || Room!=Run.Serial || Element>=UE_ARRAY_COUNT(VM::Tints) ||
+        GetNetMode()==NM_DedicatedServer) return;
     const auto* Viewer=GetWorld()->GetFirstPlayerController();
     const bool Local=Shooter->IsLocallyControlled() && (!Viewer || Viewer->GetViewTarget()==Shooter);
     FVector From=Local?Shooter->Origin()+VMHandling::DepthScale*(Shooter->Weapon.Muzzle()-Shooter->Origin()):Shooter->Body.Muzzle();
     if(!Local && FVector::Dist(From,Shooter->GetActorLocation())>260) From=Shooter->GetActorLocation()+FVector(0,0,58);
-    FVector Segment=End-From;
-    float Dist=Segment.Size();
-    if(!Local && Dist<2600) Sound(Shooter->Kit.Arm().Family,.25f);
-    // Keep the camera ray authoritative. Only the observer sees the full muzzle trail.
-    if(Dist>120)
+    bool Heard=false,Blast=false,ContactCue=false;
+    for(const FVMContact& C:Contacts)
     {
+        if(!C.Normal.IsNearlyZero())
+        {
+            VMImpact::Spawn(this,C.End,C.Normal,Element,C.Blast,C.Foe);
+            if(!ContactCue)
+            {
+                // One restrained positional accent per shot, even for a
+                // shotgun or a rail passing through several targets.
+                constexpr int32 Cue[]={0,1,2,3,4,5};
+                VMAbility::Sound(this,C.End,Cue[Element],2,C.Blast?.35f:.17f);
+                ContactCue=true;
+            }
+        }
+        if(C.Pierced) continue;
+        const FVector Segment=C.End-From;
+        const float Dist=Segment.Size();
+        if(!Local && !Heard && Dist<2600)
+        {
+            Sound(Shooter->Kit.Arm().Family,.25f);
+            Heard=true;
+        }
+        if(C.Blast && !Blast)
+        {
+            Sound(11,.44f);
+            Blast=true;
+        }
+        if(Dist<=120) continue;
+        // The observer sees the full barrel trail. Leave the sight clear locally.
         AActor* A=GetWorld()->SpawnActor<AActor>();
-        auto* Root=NewObject<USceneComponent>(A); A->SetRootComponent(Root);Root->RegisterComponent();
+        auto* Root=NewObject<USceneComponent>(A);
+        A->SetRootComponent(Root);
+        Root->RegisterComponent();
         A->SetActorLocation(From);
         FVMesh M;
-        float Start=Local?(Shooter->Scoped?.74f:.45f):0.f;
-        float Width=Local?(Shooter->Scoped?.19f:.35f):.86f;
-        M.Tube(Segment*Start,Segment*.98,Width,Width*.66f,0xff000000u|uint32(Tint),5);
+        const float Start=Local?(Shooter->Scoped?.74f:.45f):0.f;
+        const float Width=Local?(Shooter->Scoped?.19f:.35f):.86f;
+        M.Tube(Segment*Start,Segment*.98,Width,Width*.66f,0xff000000u|VM::Tints[Element],5);
         M.Attach(Root,false);
-        Effects.Add(FVMEffect{A,Local?.039f:.071f,0,false});
+        Effects.Add(FVMEffect{A,Local?.039f:.071f,0,false,C.End});
     }
-    FX_Implementation(End,End,Tint,0,-1);
 }

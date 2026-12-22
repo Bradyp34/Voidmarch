@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMImpact.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -29,21 +30,19 @@ void RemoveLayer(TWeakObjectPtr<AActor>& LayerActor)
 
 // A stationary, off-axis shot during the loopback test distinguishes the real
 // guest camera ray from both world-forward and a horizontal actor-forward ray.
-const FRotator SquadAim(20,12,0);
+const FRotator SquadAim(-14,12,0);
 void CheckObserverShot(const AVMState* State,const AVMPilot* Guest)
 {
     const FVector Muzzle=Guest->Body.Muzzle();
     const FVector Offset=SquadAim.UnrotateVector(Muzzle-Guest->Origin());
     const bool Shouldered=Guest->Scoped && !Guest->Sprinting && Guest->Weapon.Muzzle().IsNearlyZero()
         && Offset.X>60 && Offset.X<95 && FMath::Abs(Offset.Y)<10 && Offset.Z>-20 && Offset.Z<-8;
-    // Trail creates the observer tracer at the barrel followed by an impact
-    // at the server-resolved endpoint. Inspect the pair before either expires.
-    for(int32 I=1;I<State->Effects.Num();++I)
+    // Check the same endpoint as the tracer, plus the actual contact batch.
+    for(const auto& E:State->Effects)
     {
-        auto* Start=State->Effects[I-1].Actor.Get();
-        auto* End=State->Effects[I].Actor.Get();
-        if(!Start || !End || !Start->GetActorLocation().Equals(Muzzle,.25)) continue;
-        const FVector Shot=End->GetActorLocation()-Guest->Origin();
+        auto* Start=E.Actor.Get();
+        if(!Start || !Start->GetActorLocation().Equals(Muzzle,.25) || !State->ImpactPool) continue;
+        const FVector Shot=E.TrailEnd-Guest->Origin();
         const FVector Axis=SquadAim.Vector();
         // Allow quantization of the RPC's normalized direction and impact.
         if(Shouldered && (Shot|Axis)>150 && (Shot^Axis).Size()<.25+Shot.Size()*.0001)
@@ -260,6 +259,7 @@ void AVMState::Rebuild()
     for(auto& Effect:Effects) RemoveLayer(Effect.Actor);
     for(auto& Cue:Markers) RemoveLayer(Cue.Actor);
     Markers.Reset();
+    VMImpact::Clear(this);
     Effects.Reset();
     RemoveLayer(Arena); RemoveLayer(Lighting); RemoveLayer(Props);
     Arena=Layer(GetWorld());
@@ -409,6 +409,7 @@ void AVMState::Tick(float Dt)
         if(E.Radial) E.Actor->SetActorScale3D(FVector(.1f+.9f*FMath::Sqrt(E.Time/E.Life)));
     }
     VMAbility::Advance(this,Dt);
+    VMImpact::Tick(this,Dt);
     if(Test && HasAuthority()) Verify(Dt);
     static const bool Four=FParse::Param(FCommandLine::Get(),TEXT("VMFourCheck"));
     if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
@@ -490,7 +491,8 @@ void AVMState::Tick(float Dt)
                         P->Act(0,0,Axis);
                         AmbientClock=2;
                     }
-                    else if(AmbientClock==2 && P->Kit.Shots==1 && P->Kit.Ammo==P->Kit.MaxAmmo()-1)
+                    else if(AmbientClock==2 && P->Kit.Shots==1 && P->Kit.Ammo==P->Kit.MaxAmmo()-1 &&
+                        VMImpact::Quads(this)>0)
                     {
                         UE_LOG(LogTemp,Display,TEXT("VM VIEW PASS guest aligned both sights and received one confirmed shot"));
                         P->Act(3,0,FVector::ForwardVector);

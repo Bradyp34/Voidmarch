@@ -48,6 +48,7 @@ bool Advance(AVMState* State,FVMThrown& Shot,float Remaining)
         if(FoeTime<=1. && (!Blocked || FoeTime<Hit.Time))
         {
             Shot.At+=Delta*FoeTime;
+            Shot.Normal=FVector::ZeroVector; // Body hit, no ground residue.
             return true;
         }
         if(!Blocked)
@@ -62,6 +63,7 @@ bool Advance(AVMState* State,FVMThrown& Shot,float Remaining)
         // Work off the sphere centre, not the point on the face of the wall.
         const FVector Normal=Hit.Normal.GetSafeNormal();
         Shot.At+=Delta*Hit.Time+Normal*(.2+Hit.PenetrationDepth);
+        Shot.Normal=Normal;
         if(Shot.Type==1 || Normal.IsNearlyZero()) return true;
         Shot.Velocity+=Gravity*(Step*Hit.Time);
         const double Speed=Shot.Velocity|Normal;
@@ -147,7 +149,8 @@ void AVMState::Flight(float Dt)
         {
             const bool Arc=Impact.Type==1;
             const float Radius=(Arc?495:428)*FMath::Sqrt(Impact.Factor);
-            AbilityImpact(Impact.Pilot.Get(),Impact.Type,Impact.At,Radius,Impact.Room);
+            const FVector Normal=Contact || Impact.Resting?Impact.Normal:Level.FloorNormal(Impact.At);
+            AbilityImpact(Impact.Pilot.Get(),Impact.Type,Impact.At,Radius,Impact.Room,Normal);
             Burst(Impact.At,Radius,(Arc?165:204)*Impact.Factor,Arc?VM::Shock:VM::Kinetic,Impact.Pilot.Get(),false,true);
         }
     }

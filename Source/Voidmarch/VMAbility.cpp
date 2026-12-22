@@ -1,4 +1,5 @@
 #include "VMAbility.h"
+#include "VMImpact.h"
 #include "VMAbilityAudio.h"
 #include "VMGame.h"
 #include "VMesh.h"
@@ -232,7 +233,7 @@ void AVMState::AbilityCast_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQu
     }
 }
 
-void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room)
+void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room,FVector_NetQuantizeNormal Normal)
 {
     if(Room!=Run.Serial || Id<0 || Id>=VMAbility::Count) return;
     ++AbilityEvents;
@@ -253,6 +254,9 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
             }
         }
     }
+    constexpr int32 Elements[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
+    if(Id<int32(UE_ARRAY_COUNT(Elements)) && Radius>0)
+        VMImpact::Spawn(this,Point,Normal,Elements[Id],Radius,Normal.IsNearlyZero());
     const bool Own=IsValid(Pilot) && Pilot->IsLocallyControlled();
     VMAbility::Sound(this,Point,Id,2,Own?.75f:.52f);
     if(Own)
