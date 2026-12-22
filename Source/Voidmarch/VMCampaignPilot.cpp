@@ -1,0 +1,121 @@
+#include "VMGame.h"
+#include "VMNav.h"
+#include "GameFramework/PlayerController.h"
+
+namespace VMCampaignInput
+{
+// Read the same telegraphs as the HUD. Prefer an open lane that clears
+// all pending hits, including the side projectiles of a fan volley.
+FVector Dodge(const AVMState* S,FVector Here,FVector Velocity)
+{
+    FVMStrikes Danger;
+    bool Threatened=false;
+    for(const FVMFoe& F:S->Foes)
+    {
+        if(F.HP<=0 || F.Attack<=0) continue;
+        const FVMStrikes Zones=F.Strikes(&S->Level);
+        for(int32 I=0;I<Zones.Num();++I)
+        {
+            if(F.Spent&(1<<I)) continue;
+            const FVMStrike& Z=Zones[I];
+            Danger.Add(Z);
+            if(FVector::Dist2D(Here,Z.Closest(Here))<Z.Radius+55) Threatened=true;
+        }
+    }
+    if(!Threatened) return FVector::ZeroVector;
+    FVector Best=FVector::ZeroVector;
+    double Score=-DBL_MAX;
+    const FVector Moving=Velocity.GetSafeNormal2D();
+    for(int32 I=0;I<12;++I)
+    {
+        const FVector Dir=FVector::ForwardVector.RotateAngleAxis(I*30,FVector::UpVector);
+        for(double Distance:{420.,200.})
+        {
+            const FVector End=Here+Dir*Distance;
+            if(!VMNav::Walkable(S->Level,Here,End,36)) continue;
+            double Margin=DBL_MAX;
+            for(const FVMStrike& Z:Danger)
+                Margin=FMath::Min(Margin,FVector::Dist2D(End,Z.Closest(End))-Z.Radius);
+            const double Value=Margin+90.*(Moving|Dir);
+            if(Value>Score) { Score=Value; Best=Dir; }
+            break;
+        }
+    }
+    return Best;
+}
+}
+
+// Live solo combat. Only steer the character, turn the controller and
+// press bound keys. ReadInput and Drive handle the sight, recoil, ammo,
+// cooldowns and damage through the same paths as an interactive session.
+void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
+{
+    if(!S->Test || S->GetNetMode()!=NM_Standalone || S->Run.Stage!=VM::Fight ||
+       P->Screen!=VM::None || P->Kit.HP<=0) return;
+    P->Auto=false;
+    // Wait for one genuine attack at the entry before dodging or firing.
+    // Otherwise a perfect run would never exercise incoming damage.
+    if(S->Run.Leg==1 && P->Kit.DamageTaken==0) return;
+    const FVector Here=P->GetActorLocation(),Eye=P->Origin();
+    const FVMFoe* Target=nullptr;
+    const FVMFoe* Nearest=nullptr;
+    FVector AimAt=FVector::ZeroVector;
+    double Closest=DBL_MAX,Best=DBL_MAX;
+    for(int32 I=0;I<S->Foes.Num();++I)
+    {
+        const FVMFoe& F=S->Foes[I];
+        if(F.HP<=0) continue;
+        const double Range=FVector::Dist2D(Here,F.Pos);
+        if(Range<Closest) { Closest=Range; Nearest=&F; }
+        if(!S->Puppets.IsValidIndex(I) || !S->Puppets[I].Actor.IsValid()) continue;
+        const FVMCreature& Model=S->Puppets[I].Model;
+        FVector Point=Model.WeakSpot();
+        if(!S->Clear(Eye,Point))
+        {
+            Point=Model.Core();
+            if(!S->Clear(Eye,Point)) continue;
+        }
+        // Track arrivals but let each creature emerge before firing.
+        // Interrupt wind-ups first and favor ranged enemies at equal distance.
+        const double Score=Range+(F.Arrival<1?20000:0)-(F.Attack>0?5000:0)-(F.Type==2?750:0);
+        if(Score<Best) { Best=Score; Target=&F; AimAt=Point; }
+    }
+
+    FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
+    if(Move.IsNearlyZero())
+    {
+        const bool Hold=S->Run.Hold() && S->Run.Charge<1;
+        if(Hold || (!Target && Nearest))
+        {
+            const FVector Goal=Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
+            if(FVector::Dist2D(Here,Goal)>(Hold?240.:50.))
+                Move=(S->Waypoint(Here,Goal,55)-Here).GetSafeNormal2D();
+        }
+    }
+    if(!Move.IsNearlyZero()) P->AddMovementInput(Move);
+
+    bool Aligned=false;
+    if(Target || !Move.IsNearlyZero())
+    {
+        FRotator Look=Target?(AimAt-Eye).Rotation():Move.Rotation();
+        Look.Pitch=FMath::Clamp(Look.Pitch-P->PitchKick,-86.,86.);
+        PC->SetControlRotation(FMath::RInterpConstantTo(PC->GetControlRotation(),Look,Dt,540.f));
+        Aligned=PC->GetControlRotation().Equals(Look,.1);
+    }
+    auto Key=[&](VM::EBind Action,bool Held)
+    {
+        const FKey Button=P->Binds[Action];
+        if(PC->IsInputKeyDown(Button)!=Held)
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(Button,Held?IE_Pressed:IE_Released,Held?1.f:0.f));
+    };
+    const bool Ready=S->Run.Countdown<=0 && !P->Casting() && P->Swing<=0 && P->Reload<=0;
+    const bool Heal=Ready && P->Kit.MaxHP()-P->Kit.HP>=42;
+    const bool Glyph=Heal && P->Kit.Power==7 && P->Grenade<=0;
+    const bool Restore=Heal && !Glyph && P->Kit.Op==1 && P->Skill<=0;
+    const bool Aim=Ready && Target && !Glyph && !Restore && P->Kit.Ammo>0;
+    Key(VM::CastKey,Glyph);
+    Key(VM::SkillKey,Restore);
+    Key(VM::ReloadKey,Ready && !Glyph && !Restore && P->Kit.Ammo==0);
+    Key(VM::AimKey,Aim);
+    Key(VM::FireKey,Aim && Target->Arrival>=1 && Aligned && P->Aim>=1 && P->FireTimer<=0);
+}

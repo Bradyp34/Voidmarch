@@ -75,7 +75,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators. A relay also needs six seconds of occupation, which can be split across visits.
 4. On clear, press **E** at the reward chest. Choose a firearm or keep your current one for 25 salvage. A replacement leaves the old gun with its ammunition and modifier on the ground. Look toward a drop and press **E** to swap.
-5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies, currency and a fourth weapon choice. Boss encounters are mandatory in rooms 3, 6 and 9. Each leads to a recovery depot with a short fight, a cache and a fabricator. Use the last gate to extract.
+5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies, currency and a fourth weapon choice. Mandatory bosses appear in encounters 3, 6 and 9. Counting the recovery depots, these are stops 3, 7 and 11. Each boss leads to a depot with a short fight, a cache and a fabricator. Use the last gate to extract.
 6. A successful Earth extraction unlocks Luna. Use **Continue** at Mission launch to take the earned kit forward. A **new** run replaces the checkpoint and starts from your lobby loadout.
 
 ## Lobby and progression
@@ -133,6 +133,7 @@ Open **Voidmarch.uproject** and press Play, or use **Play Voidmarch.cmd** for ed
 | VMAI.cpp, VMCreature.cpp | Behavior, attacks, meshes and procedural animations |
 | VMHUD.cpp | Menus, minimap and attack indicators |
 | VMVerify.cpp, VMNavTest.cpp, VMMapTest.cpp | Automated input, encounter and generation tests |
+| VMCampaignTest.cpp, VMCampaignPilot.cpp | Campaign progression checks and a separate solo combat pilot |
 
 [Author.py](Tools/Author.py) contains the original Unreal authoring code for the map, materials and synthesized sound. The authored assets are included in [Content](Content/). Running the script can rewrite assets and is optional.
 
@@ -144,6 +145,8 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\Package.ps1
 .\Tools\Verify.ps1 -Packaged
 .\Tools\TestRoutes.ps1
+.\Tools\TestCampaign.ps1 -Packaged
+.\Tools\TestCampaign.ps1 -Packaged -Combat
 .\Tools\TestSquad.ps1
 .\Tools\Bundle.ps1
 ~~~
@@ -152,7 +155,8 @@ After the editor target builds, run the following from the project root in Power
 - **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
-- Later waves are accelerated and some locations are reached directly. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
+- **TestCampaign** checks all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth expedition using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Campaign test guide](Verification/VOID-26.md)
+- The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
 
 ## Evidence from the baseline
 

@@ -10,6 +10,7 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern void VMCampaignTest(AVMState* State,float Dt);
 extern bool VMImpactTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
 extern bool VMTerrainTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
 extern bool VMFlightTest(AVMState*,AVMPilot*);
@@ -24,6 +25,11 @@ extern bool VMNavTest(AVMState* State);
 // bindings in memory and never overwrite player controls or save data.
 void AVMState::Verify(float Dt)
 {
+    // A campaign owns a separate clock and profile. Never enter the
+    // baseline verifier's protected combat or accelerated route.
+    static const bool Campaign=FParse::Param(FCommandLine::Get(),TEXT("VMCampaign"));
+    if(Campaign) { VMCampaignTest(this,Dt); return; }
+
     static int Frame=0,Errors=0,Stage=0,Step=0,Index=0;
     static bool Snaps=FParse::Param(FCommandLine::Get(),TEXT("VMPictures"));
     static bool SawGate=false,SawAttack=false,SawBoss=false;
