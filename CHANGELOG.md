@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### VOID-35 · Elemental impacts
+
+- Animate contact sparks, electrical branches, rising fire, ice shards, corrosive splashes and void trails. Grenade and spell bursts use larger effects.
+- Send hit positions with each shot, including intermediate pierced enemies. Sky misses leave no floating impacts. Cap simultaneous effects and remove light flashes at zero Motion.
+- Add [impact comparisons and test results](Verification/VOID-35.md).
+
 ### VOID-27 · Generated terrain
 
 - Connect combat spaces with elevation changes, covered passages, high routes and offset sightlines. Align player collision, enemy movement, attack warnings and item placement with the surface.
