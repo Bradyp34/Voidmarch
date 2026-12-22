@@ -59,6 +59,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
+    DOREPLIFETIME(AVMPilot,TacticalTime); DOREPLIFETIME(AVMPilot,CastPower);
     DOREPLIFETIME(AVMPilot,Buff); DOREPLIFETIME(AVMPilot,Guard);
     DOREPLIFETIME(AVMPilot,Energy); DOREPLIFETIME(AVMPilot,Revive);
     DOREPLIFETIME(AVMPilot,Swing); DOREPLIFETIME(AVMPilot,Sprinting);
@@ -153,11 +154,12 @@ void AVMPilot::Tick(float Dt)
         }
         if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"))) Menu(VM::Title);
     }
-    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(Kit.Power+8*Kit.Coat));
+    if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
+    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*Kit.Coat));
     if(Rendered!=VisualKey)
     {
         Rendered=VisualKey;
-        Weapon.Build(Eye,Kit.Gun,Kit.Blade,Kit.Power,Kit.Coat);
+        Weapon.Build(Eye,Kit.Gun,Kit.Blade,ActivePower(),Kit.Coat);
     }
     MessageTime-=Dt;
     Harm=FMath::Max(0.f,Harm-Dt*2.5f);
@@ -184,7 +186,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     if(Dt<=0) return;
     auto Ease=[Dt](float V,float Target,float Rate){return Target+(V-Target)*FMath::Exp(-Dt*Rate);};
     const auto& Sight=VMHandling::Sights[Kit.Arm().Family];
-    const bool bAds=WantsScope && Reload<=0 && Swing<=0 && Screen==VM::None && Kit.HP>0;
+    const bool bAds=WantsScope && !Casting() && Reload<=0 && Swing<=0 && Screen==VM::None && Kit.HP>0;
     Aim=FMath::Clamp(Aim+(bAds?Dt/Sight.RaiseSeconds:-Dt/Sight.LowerSeconds),0.f,1.f);
     // Exact frame boundaries (e.g. rail at 120 Hz) can land one float short.
     // Keep the input state, physical sight and HUD on the same endpoint.
@@ -195,7 +197,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     const float Speed=GetVelocity().Size2D();
     const float Walk=bGround?FMath::Min(1.f,Speed/600.f):0.f;
     Moving=Ease(Moving,Walk,18.f);
-    const bool Running=WantsSprint && !bAds && !bIsCrouched && bGround && Kit.HP>0 && Swing<=0 && Reload<=0;
+    const bool Running=WantsSprint && !Casting() && !bAds && !bIsCrouched && bGround && Kit.HP>0 && Swing<=0 && Reload<=0;
     RunAlpha=Ease(RunAlpha,Running?Walk:0.f,Running?13.f:24.f);
     // Derive landing compression and the smaller rebound from the impact time.
     LandingAge=FMath::Min(1.f,LandingAge+Dt);
@@ -226,7 +228,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
         Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,
-        ThrowPhase(),Shake,Kit.ReloadTime(),Stride);
+        ThrowPhase(),Shake,Kit.ReloadTime(),Stride,Kit.Op,TacticalPhase());
 }
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 {
@@ -244,7 +246,7 @@ void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 }
 void AVMPilot::Stance_Implementation(bool Fast,bool Ads)
 {
-    Scoped=Ads && Reload<=0 && Swing<=0;
+    Scoped=Ads && !Casting() && Reload<=0 && Swing<=0;
     Sprinting=Fast && Energy>.03f && !Scoped;
 }
 void AVMPilot::ReloadAudio()
@@ -280,7 +282,7 @@ void AVMPilot::ReloadAudio()
 void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
-    Dec(Grenade); Dec(ThrowTime); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
+    Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
     {
@@ -387,11 +389,11 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     bool Fire=!Hub && !BlockTrigger && (Down(Binds[VM::FireKey])||Tap(Binds[VM::FireKey]));
     const bool CrouchHeld=(!Binds.Contains(EKeys::LeftControl) && Down(EKeys::LeftControl))||Down(Binds[VM::CrouchKey]);
     const bool AimDown=Down(Binds[VM::AimKey]);
-    const bool AimHeld=AimDown && Reload<=0 && Swing<=0;
+    const bool AimHeld=AimDown && !Casting() && Reload<=0 && Swing<=0;
     if(Fire) SprintDelay=.14f;
     if(!Fire || Reload>0 || Swing>0) HeldTrigger=false;
     bool Fast=(Down(Binds[VM::SprintKey])||(!Binds.Contains(EKeys::RightShift) && Down(EKeys::RightShift))) && X>.1f
-        && SprintDelay<=0 && !AimDown && !CrouchHeld && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
+        && SprintDelay<=0 && !AimDown && !Casting() && !CrouchHeld && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
     if(Fast!=WantsSprint || AimHeld!=WantsScope)
     {
         WantsSprint=Fast;
@@ -419,7 +421,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     ReloadRetry=Reload>0 || Kit.Ammo>0?0:FMath::Max(0.f,ReloadRetry-Dt);
     auto RequestReload=[&]()
     {
-        if(Reload>0 || Swing>0 || ThrowTime>0 || ReloadRetry>0) return;
+        if(Reload>0 || Swing>0 || Casting() || ReloadRetry>0) return;
         Act(1,0,D);
         // Limit repeated reliable requests while waiting for the host's timer.
         ReloadRetry=.25f;

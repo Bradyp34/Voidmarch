@@ -1,4 +1,6 @@
 #include "VMSuit.h"
+#include "VMAbilityPose.h"
+#include "Engine/World.h"
 #include "VMGame.h"
 #include "VMWeaponPose.h"
 #include "Camera/CameraComponent.h"
@@ -299,6 +301,9 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         Limbs(Thigh,Shin,Boot,Upper,Lower,Paint,Tint,VM::Ops[LastOp].HP>130?1.24f:1.f);
         Set(Torso,Shell);
         Set(Helmet,Head);
+        FVMesh Insignia;
+        VMArmory::AbilityModel(Insignia,LastOp,true);
+        Set(Bracer,Insignia);
         for(int32 J=0;J<2;++J)
         {
             auto& Limb=Side[J];
@@ -326,11 +331,11 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         VMArmory::BladeModel(M,LastBlade);
         Set(Tool,M);
     }
-    if(LastPower!=Kit.Power)
+    if(LastPower!=Pilot->ActivePower())
     {
         FVMesh M;
-        LastPower=Kit.Power;
-        VMArmory::PowerModel(M,LastPower);
+        LastPower=Pilot->ActivePower();
+        VMArmory::AbilityModel(M,LastPower,false);
         Set(Payload,M);
     }
 }
@@ -401,7 +406,8 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     // Bring the stock to the shoulder and rotate the held weapon around the
     // eye instead of pitching the entire body. No camera scale is applied here.
     const double Wave=VMArmory::AnimateProgress(Pilot->Swing>0?1.f-Pilot->Swing/.52f:0.f,SwingClock,Dt,.52f);
-    const float Cast=VMArmory::AnimateProgress(Pilot->ThrowPhase(),CastClock,Dt,.55f);
+    const float Throw=VMArmory::AnimateProgress(Pilot->ThrowPhase(),CastClock,Dt,.55f);
+    const float Tactical=VMArmory::AnimateProgress(Pilot->TacticalPhase(),TacticalClock,Dt,.65f);
     const float Reload=VMArmory::AnimateProgress(Pilot->Reload>0?1.f-Pilot->Reload/Kit.ReloadTime():0.f,
         ReloadClock,Dt,Kit.ReloadTime());
     // Start recoil after the firing pose so the remote trail still originates
@@ -433,7 +439,19 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     Bolt->SetRelativeTransform(Pose.Bolt);
     if(Rifle->GetVisibleFlag()==Down) Rifle->SetVisibility(!Down,true);
     Tool->SetVisibility(!Down && Wave>.11 && Wave<.81);
-    Payload->SetVisibility(!Down && Wave<=0 && Cast>.11f && Cast<.62f);
+    // Cosmetic movement belongs to the viewer, regardless of who is casting.
+    const bool UsingSkill=Tactical>0 && Tactical<1;
+    const float Phase=UsingSkill?Tactical:Throw;
+    VMArmory::FAbilityPose Ability;
+    if(!Down && Wave<=0 && Phase>0 && Phase<1)
+    {
+        const auto* PC=Pilot->GetWorld()->GetFirstPlayerController();
+        const auto* Viewer=PC?Cast<AVMPilot>(PC->GetPawn()):nullptr;
+        const float Motion=FMath::Clamp(Viewer?Viewer->Shake:1.f,0.f,1.f);
+        Ability=VMArmory::SampleAbility(UsingSkill?Kit.Op:LastPower,UsingSkill,Phase,Motion);
+    }
+    Payload->SetVisibility(!UsingSkill && Ability.Scale>0);
+    Bracer->SetVisibility(UsingSkill && Ability.Scale>0);
 
     for(int J=0;J<2;++J)
     {
@@ -454,30 +472,28 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
         FTransform Hand=J?Gun:Pose.Support*Gun;
         if(!J)
         {
-            double T=Wave>0?Wave:double(Cast);
-            if(T>0)
+            const double T=Wave;
+            if(Ability.Reach>0)
+            {
+                const FTransform Eye(R(Pitch,0,0),Head);
+                const auto Mark=Ability.Apply(Hand,Eye);
+                if(Ability.Scale>0) (UsingSkill?Bracer:Payload)->SetRelativeTransform(Mark);
+            }
+            else if(T>0)
             {
                 const double Draw=FMath::SmoothStep(0.,.21,T)*(1.-FMath::SmoothStep(.68,1.,T));
                 const double Through=FMath::SmoothStep(.22,.55,T);
                 const bool Thrust=Kit.Blade==2 || Kit.Blade==3;
                 const bool Slash=Kit.Blade==0 || Kit.Blade==4;
-                V Start(21,-19,10), Finish(53,11,-5);
-                R Fist;
-                if(Wave>0)
-                {
-                    Start=V(25,-10,Kit.Blade==1?12:1);
-                    Finish=V(Thrust?58:48,Slash?27:13,-8);
-                    Fist=R(Pitch+(Thrust?9:38)-(Thrust?6:53)*Through,
-                        Slash?-12.+55.*Through:9.,-35.*Through);
-                }
-                else Fist=R(Pitch+8,18,0);
+                const V Start(25,-10,Kit.Blade==1?12:1), Finish(Thrust?58:48,Slash?27:13,-8);
+                const R Fist(Pitch+(Thrust?9:38)-(Thrust?6:53)*Through,
+                    Slash?-12.+55.*Through:9.,-35.*Through);
                 const V ToolHand=Shoulder+R(Pitch,0,0).RotateVector(FMath::Lerp(Start,Finish,Through));
                 Hand.BlendWith(FTransform(Fist,ToolHand),float(Draw));
                 Tool->SetRelativeLocationAndRotation(Hand.GetLocation(),Hand.GetRotation());
-                Payload->SetRelativeLocationAndRotation(Hand.GetLocation()+V(0,0,3),R(0,0,17*T));
             }
-            Support=T>0?Hand.GetRelativeTransform(Gun):Pose.Support;
-            HoldingCell=T<=0 && Reload>=VMArmory::ReloadBeat(Kit.Arm().Family,0)
+            Support=(T>0 || Ability.Reach>0)?Hand.GetRelativeTransform(Gun):Pose.Support;
+            HoldingCell=T<=0 && Ability.Reach<=0 && Reload>=VMArmory::ReloadBeat(Kit.Arm().Family,0)
                 && Reload<=VMArmory::ReloadBeat(Kit.Arm().Family,2);
         }
         if(Down)

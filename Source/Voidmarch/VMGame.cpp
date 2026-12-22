@@ -141,7 +141,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->FaceStart();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-    P->Reload=P->Swing=P->ThrowTime=P->Revive=P->FireTimer=0;
+    P->Reload=P->Swing=P->ThrowTime=P->TacticalTime=P->Revive=P->FireTimer=0;
+    P->PendingSpell=INDEX_NONE;
     P->Rescue.Reset();
     P->Kit.Claimed=false;
     P->Kit.Ammo=P->Kit.MaxAmmo();
@@ -257,6 +258,8 @@ void AVMState::Rebuild()
     for(auto& Part:Puppets) RemoveLayer(Part.Actor);
     Puppets.Reset();
     for(auto& Effect:Effects) RemoveLayer(Effect.Actor);
+    for(auto& Cue:Markers) RemoveLayer(Cue.Actor);
+    Markers.Reset();
     Effects.Reset();
     RemoveLayer(Arena); RemoveLayer(Lighting); RemoveLayer(Props);
     Arena=Layer(GetWorld());
@@ -403,7 +406,10 @@ void AVMState::Tick(float Dt)
         if(E.Time>=E.Life || !E.Actor.IsValid()){RemoveLayer(E.Actor); Effects.RemoveAtSwap(I); continue;}
         if(E.Radial) E.Actor->SetActorScale3D(FVector(.1f+.9f*FMath::Sqrt(E.Time/E.Life)));
     }
+    VMAbility::Advance(this,Dt);
     if(Test && HasAuthority()) Verify(Dt);
+    static const bool Four=FParse::Param(FCommandLine::Get(),TEXT("VMFourCheck"));
+    if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
     {
         if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Fight && Team().Num()==2)

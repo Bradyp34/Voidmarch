@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### VOID-25 · Grenades, spells and operator tacticals
+
+- Shatter bounces off scenery and detonates on a direct enemy hit or when its fuse expires. Arc detonates on contact or at the end of its travel.
+- Match hand movements, field shapes and sounds to the equipped ability. Show the local target, Shatter fuse and both cooldowns. Preserve danger warnings over friendly cues.
+- Resolve offensive spells on hand release using the original aim point and payload. Melee, ordnance and tactical actions occupy the same supporting hand. A successful cast interrupts reloading.
+- Add [flight fixtures, ability checks and a four-process loopback session](Verification/VOID-25.md).
+
 ### VOID-24 · Weapon handling and reloads
 
 - Give the six firearm families different stocks, optics, reticles, feed mechanisms and muzzle flashes. Loadout variants share their family’s action.

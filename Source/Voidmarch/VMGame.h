@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/SaveGame.h"
 #include "VMExtras.h"
+#include "VMAbility.h"
 #include "VMSuit.h"
 #include "VMLevel.h"
 #include "VMGun.h"
@@ -207,8 +208,9 @@ struct FVMThrown
     TWeakObjectPtr<AVMPilot> Pilot;
     TWeakObjectPtr<AActor> Visual;
     FVector At=FVector::ZeroVector, Velocity=FVector::ZeroVector;
-    float Age=-.265f, Gravity=0, Duration=0, Factor=1;
-    int32 Type=0;
+    float Age=-.265f, Gravity=0, Duration=0, Fuse=0, Factor=1;
+    int32 Type=0, Room=0, Bounces=0;
+    bool Resting=false;
 };
 struct FVMOffer {int32 Gun,Mod,Tier;};
 UCLASS()
@@ -254,6 +256,10 @@ public:
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
     TArray<FVMPuppet> Puppets;
     TArray<FVMEffect> Effects;
+    TArray<VMAbility::FMarker> Markers;
+    int32 AbilityEvents=0,AbilityMask=0;
+    UFUNCTION(NetMulticast,Reliable) void AbilityCast(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Target,int32 Room);
+    UFUNCTION(NetMulticast,Reliable) void AbilityImpact(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room);
     TArray<FVMThrown> Thrown;
     UFUNCTION(NetMulticast,Reliable) void Toss(AVMPilot* Pilot,FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Type,int32 Room);
     void Flight(float Dt);
@@ -277,7 +283,7 @@ public:
     void SpawnFoe(bool Boss);
     void Grant();
     void DamageFoe(int32 Index,float Amount,int32 Element,AVMPilot* P,bool Critical=false);
-    void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false);
+    void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false,bool Quiet=false);
     FVMOffer Offer(int32 Slot) const;
     FVector Waypoint(FVector From,FVector End) const;
     bool Clear(FVector A,FVector B,float Margin=0) const;
@@ -306,6 +312,21 @@ public:
     UPROPERTY(Replicated) float ThrowTime=0;
     float ThrowPhase() const {return ThrowTime>0?1.f-ThrowTime/.55f:0.f;}
     UPROPERTY(Replicated) float Skill=0;
+    UPROPERTY(Replicated) float TacticalTime=0;
+    UPROPERTY(Replicated) int32 CastPower=0;
+    float TacticalPhase() const {return TacticalTime>0?1.f-TacticalTime/.65f:0.f;}
+    int32 ActivePower() const {return ThrowTime>0?CastPower:Kit.Power;}
+    bool Casting() const {return ThrowTime>0 || TacticalTime>0;}
+    int32 PendingSpell=INDEX_NONE,PendingRoom=0;
+    FVector SpellPoint=FVector::ZeroVector;
+    float SpellFactor=1;
+    void ReleaseSpell();
+    void UpdateCues();
+    int32 LastCueRoom=-1,LastCuePower=-1,LastCueOp=-1;
+    float PreviousCooldown=0,PreviousSkill=0;
+    int32 CueId=INDEX_NONE;
+    float CueTime=0;
+    FVector CuePoint=FVector::ZeroVector;
     UPROPERTY(Replicated) float Buff=0;
     UPROPERTY(Replicated) float Guard=0;
     UPROPERTY(Replicated) float Energy=1;

@@ -10,6 +10,9 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMFlightTest(AVMState*,AVMPilot*);
+extern bool VMAbilityTest(AVMState*,AVMPilot*);
+extern bool VMAbilityReview(AVMState*,AVMPilot*,APlayerController*,int32);
 extern bool VMWeaponTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMWeaponReview(AVMState* State,AVMPilot* Pilot,APlayerController* PC,int32 Step,float Dt);
 extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
@@ -168,6 +171,26 @@ void AVMState::Verify(float Dt)
             break;
         }
     }
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityReview")))
+    {
+        if(!VMAbilityReview(this,P,PC,Step)) ++Errors;
+        if(Step==1401)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM REEL COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
+    }
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityTest")))
+    {
+        Check(VMFlightTest(this,P),TEXT("grenade sweeps, fuses and shield contacts"));
+        Check(VMAbilityTest(this,P),TEXT("spells, tactical actions and cooldowns"));
+        UE_LOG(LogTemp,Display,TEXT("VM ABILITY COMPLETE errors=%d"),Errors);
+        Test=false;
+        FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        return;
+    }
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview")))
     {
         if(!VMWeaponReview(this,P,PC,Step,Dt)) ++Errors;
@@ -308,20 +331,36 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==9 && Time>.21)
     {
-        static bool Used=false;
-        if(Used)
+        static int Action=0;
+        if(Action==1)
         {
-            if(!Thrown.IsEmpty() && Time<1.65f) return;
-            Check(Thrown.IsEmpty() && Time>.48f,TEXT("live grenade resolves after release and swept flight"));
+            if(P->Swing>0) return;
+            P->Act(3,0,FVector::ForwardVector);
+            Check(Thrown.Num()==1 && Thrown[0].Age<0,TEXT("grenade waits for throw animation"));
+            Action=2;
+            return;
+        }
+        if(Action==2)
+        {
+            if(P->ThrowTime>0) return;
+            P->Act(4,0,FVector::ForwardVector);
+            Check(P->Grenade>0 && P->Skill>0 && P->TacticalTime>0,TEXT("melee ordnance and tactical"));
+            Action=3;
+            return;
+        }
+        if(Action==3)
+        {
+            if(!Thrown.IsEmpty() && Time<2.35f) return;
+            Check(Thrown.IsEmpty() && Time>1.15f,TEXT("live grenade resolves after release and swept flight"));
             Next();return;
         }
-        Used=true;
+        Action=1;
         Check(P->GetActorLocation().Z>135,TEXT("jump"));
         Check(P->GetVelocity().Size2D()>600,TEXT("release forward mid-jump retains sprint momentum"));
         P->StopJumping();P->Stance(false,false);
-        P->Act(2,0,FVector::ForwardVector); P->Act(3,0,FVector::ForwardVector); P->Act(4,0,FVector::ForwardVector);
-        Check(P->Swing>0 && P->Grenade>0 && P->Skill>0,TEXT("melee ordnance and tactical"));
-        Check(Thrown.Num()==1 && Thrown[0].Age<0,TEXT("grenade waits for throw animation"));
+        P->Act(2,0,FVector::ForwardVector);
+        P->Act(3,0,FVector::ForwardVector);
+        Check(P->Swing>0 && P->Grenade<=0,TEXT("melee occupies support hand until re-grip"));
         P->GetCharacterMovement()->StopMovementImmediately();
         return;
     }

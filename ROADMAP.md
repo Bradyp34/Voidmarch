@@ -18,7 +18,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-23 handling](Verification/VOID-23.md) and [VOID-24 weapon identity](Verification/VOID-24.md)**
+**Current focus · [VOID-25 co-op abilities](Verification/VOID-25.md)**
+
+Compare a banked Shatter throw with Arc contact, then cast while a squadmate protects the group. Check that the incoming attack stays visible at both motion settings. Follow up on separate PCs with VOID-17.
+
+**Also in playtest · [VOID-23 handling](Verification/VOID-23.md) and [VOID-24 weapon identity](Verification/VOID-24.md)**
 
 Compare the six starter weapons in first person and from a teammate’s position. Review grip placement, sight clarity, sound timing and how quickly the support hand recovers after each reload. Check interruptions before trying the faster reload modifiers.
 

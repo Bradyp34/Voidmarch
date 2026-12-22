@@ -1,4 +1,6 @@
 #include "VMGun.h"
+#include "VMAbilityPose.h"
+#include "VMAbility.h"
 #include "VMWeaponPose.h"
 #include "VMesh.h"
 #include "VMExtras.h"
@@ -720,8 +722,7 @@ void BladeModel(FVMesh& M,int32 Index)
 
 void PowerModel(FVMesh& M,int32 Index)
 {
-    constexpr uint32 Glow[]={0xFF94DFFF,0xFFFFD95A,0xFFFF6324,0xFF91FCFF,0xFFAEFD55,0xFFAF87FF,0xFFF095FF,0xFF5BFFAE};
-    uint32 Tint=Glow[Index];
+    const uint32 Tint=VMAbility::Color(Index)|0xFF000000u;
     if(Index==0 || Index==1)
     {
         M.Oval(V::ZeroVector,V(4.47,4.47,5.26),Tint);
@@ -730,7 +731,12 @@ void PowerModel(FVMesh& M,int32 Index)
             const R Turn(0,45*J,0);
             V P=Turn.RotateVector(V(4.14,0,0));
             for(int K=-1;K<=1;++K)
-                Plate(M,P+V(0,0,2.83*K),V(1.52,2.81,2.33),Index==0?Alloy:Brass,.36,Turn);
+                Plate(M,P+V(0,0,2.83*K),V(1.52,2.81,2.33),Index==0?Alloy:Rubber,.36,Turn);
+            // Leave the band visible above the fingers in both perspectives.
+            if(Index==0)
+                M.Box(Turn.RotateVector(V(4.91,0,2.83)),V(.15,1.74,.62),Tint,Turn);
+            else
+                M.Tube(Turn.RotateVector(V(4.85,0,.65)),Turn.RotateVector(V(4.85,0,3.68)),.23,.23,Tint,6);
         }
         M.Tube({0,0,3.55},{0,0,5.88},3.53,2.67,Black);
         Plate(M,{0,.83,6.09},{2.15,6.4,1.46},Steel);
@@ -810,7 +816,7 @@ void FVMGun::Ground(FVMesh& M,int32 Gun)
 void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat)
 {
     using namespace VMArmory;
-    for (FPart Part : {Cell,LeftHand,LeftSleeve,RightSleeve,Flash,Dot,Bolt,Receiver,Tool,Payload})
+    for (FPart Part : {Cell,LeftHand,LeftSleeve,RightSleeve,Flash,Dot,Bolt,Receiver,Tool,Payload,Bracer})
         if(Part.IsValid()) Part->DestroyComponent();
     *this = FVMGun();
     if(!Camera) return;
@@ -822,7 +828,7 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
     const uint32 Tint = VM::Tints[VM::Guns[Gun].Element] | 0xFF000000u;
     FVMesh Body, Action, Mag, Reticle, Grip, Arm, Burst, BladeShape, Spell;
     BladeModel(BladeShape,Blade);
-    PowerModel(Spell,Power);
+    AbilityModel(Spell,Power,false);
     Chassis(Body,Action,Mag,Frame,Paint,Tint);
     Optic(Body,Reticle,Frame,Tint);
     BarrelEnd = Attachment(Body,Gun,Tint);
@@ -857,6 +863,7 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
     LeftHand = Attach(Grip,Camera);
     Tool = Attach(BladeShape,Camera);
     Payload = Attach(Spell,Camera);
+    Bracer = Attach(FVMesh(),Camera);
     LeftSleeve = Attach(Arm,Camera);
     RightSleeve = Attach(Arm,Camera);
     Flash = Attach(Burst,Receiver.Get());
@@ -866,7 +873,8 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
 
 void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sprint01,
                      float LookYaw,float LookPitch,float Kick01,float Reload01,
-                     float Melee01,float LandSigned,float Cast01,float MotionScale,float ReloadSeconds,float GaitPhase)
+                     float Melee01,float LandSigned,float Cast01,float MotionScale,float ReloadSeconds,float GaitPhase,
+                     int32 OperatorId,float Tactical01)
 {
     using namespace VMArmory;
     if(!Receiver.IsValid()) return;
@@ -904,6 +912,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     const float Change=Handling.Raise;
     Melee01=AnimateProgress(Melee01,SwingClock,Dt,.52f);
     Cast01=AnimateProgress(Cast01,CastClock,Dt,.55f);
+    Tactical01=AnimateProgress(Tactical01,TacticalClock,Dt,.65f);
     const float Draw = Ease(0,.24f,Melee01)*(1-Ease(.62f,1,Melee01));
     const float Run = Sprint01*(1-Change)*(1-Draw);
     const float Impulse = Kick*KickWeight[Frame]*Motion;
@@ -936,11 +945,28 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     V Left = Center+Pose.RotateVector(Support.GetTranslation());
     FQuat Rotation=Pose.Quaternion()*Support.GetRotation();
     const bool Melee = Melee01>0 && Melee01<1;
-    const float T=Melee?Melee01:Cast01;
-    bool Drawing=T>.109f && T<.794f;
-    Tool->SetVisibility(Drawing && Melee);
-    Payload->SetVisibility(Drawing && !Melee && T<.61f);
-    if(T>0 && T<1)
+    const bool Tactical=Tactical01>0 && Tactical01<1;
+    const float T=Melee?Melee01:Tactical?Tactical01:Cast01;
+    Tool->SetVisibility(Melee && T>.109f && T<.794f);
+    if(Tactical && RuneOp!=OperatorId)
+    {
+        RuneOp=OperatorId;
+        FVMesh Mark;
+        AbilityModel(Mark,RuneOp,true);
+        Mark.Apply(Bracer.Get());
+    }
+    const auto Ability=SampleAbility(Tactical?OperatorId:PowerId,Tactical,Melee?0.f:T,Motion);
+    Payload->SetVisibility(!Tactical && Ability.Scale>0);
+    Bracer->SetVisibility(Tactical && Ability.Scale>0);
+    if(Ability.Reach>0)
+    {
+        FTransform Grip(Rotation,Left);
+        const FTransform Symbol=Ability.Apply(Grip,FTransform::Identity);
+        if(Ability.Scale>0) (Tactical?Bracer:Payload)->SetRelativeTransform(Symbol);
+        Left=Grip.GetLocation();
+        Rotation=Grip.GetRotation();
+    }
+    else if(Melee)
     {
         // Leave and re-grip the fore-end below the bottom of frame. Changing
         // weapon type selects a thrust, vertical slam or diagonal backhand.
@@ -950,14 +976,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
         V Target(29,-32,-48);
         V Start,Finish;
         R Wind,Follow;
-        if(!Melee)
-        {
-            Start={30,-15,-9};
-            Finish=V(52,-14,-6);
-            Wind=R(7,24,5);
-            Follow=R(10,8,-10);
-        }
-        else if(BladeId==2 || BladeId==3)
+        if(BladeId==2 || BladeId==3)
         {
             Start={25,-21,-12};
             Finish={58,-8,-7};
@@ -984,16 +1003,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
         Direction=FQuat::Slerp(R(-43,0,0).Quaternion(),Direction,Lift);
         Left=FMath::Lerp(Left,Target,double(Transfer));
         Rotation=FQuat::Slerp(Rotation,Direction,Transfer);
-        if(Melee)
-            Tool->SetRelativeLocationAndRotation(Left,Rotation);
-        else
-        {
-            const bool Sigil=PowerId==2 || PowerId==7;
-            const double Release=Ease(.414f,.614f,T);
-            const V Point=Left+V(0,-1,Sigil?9.:1.)+V(65,6,4)*Release;
-            Payload->SetRelativeLocationAndRotation(Point,R(Release*29,0,Sigil?90*T:14*T));
-            Payload->SetRelativeScale3D(V(1.-.97*Release));
-        }
+        Tool->SetRelativeLocationAndRotation(Left,Rotation);
     }
     HoldingCell=T<=0 && Reload01>=ReloadBeat(Frame,0) && Reload01<=ReloadBeat(Frame,2);
     if(T>0 && T<1)
