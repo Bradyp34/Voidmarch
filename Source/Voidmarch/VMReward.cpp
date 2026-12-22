@@ -60,10 +60,13 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
             return {Kind,Id};
         }
         if(Kind==EKind::Artifact) return {Kind,Relics[Roll.RandRange(0,Relics.Num()-1)]};
-        // A healing glyph has no damage component. Do not offer a blast
-        // upgrade that would require an ordnance swap to function.
-        int Id=Roll.RandRange(0,K.Power==7?5:6);
-        if(K.Power==7 && Id==5) Id=6;
+        // Advance through a shuffled deck by stop so one roll cannot
+        // flood a planet with reload cards. Healing glyphs skip payload.
+        int Deck[]={0,1,2,3,4,6,5};
+        const int Count=K.Power==7?6:7;
+        FRandomStream Order(int32(uint32(R.Seed)^uint32(R.World+1)*0x54c7b1adu^uint32(K.Op+1)*0x37fa2d9bu));
+        for(int I=Count-1;I>0;--I) Swap(Deck[I],Deck[Order.RandRange(0,I)]);
+        const int Id=Deck[FMath::Max(0,R.Leg-1)%Count];
         return {EKind::Upgrade,Id,0,Tier};
     };
 

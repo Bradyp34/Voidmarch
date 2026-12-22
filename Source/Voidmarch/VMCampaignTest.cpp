@@ -47,6 +47,15 @@ struct FTest
     // component serial because this is a round trip within one live process.
     bool Restore(AVMState& S,AVMPilot& P,bool Bank)
     {
+        // A cleared gate is saved before the pilot sees the new stage.
+        // The live clock can cross a whole-second boundary on the next
+        // frame. Compare the restored time to the actual snapshot.
+        const int SavedSeconds=S.Profile->Checkpoint.Elapsed;
+        if(Bank?SavedSeconds!=0:SavedSeconds>S.Run.Elapsed || SavedSeconds<S.Run.Elapsed-1) return false;
+        if(!Bank && SavedSeconds!=S.Run.Elapsed)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM gate clock world=%d leg=%d saved=%d live=%d"),World,Leg,SavedSeconds,S.Run.Elapsed);
+        }
         TArray<uint8> Bytes;
         if(!UGameplayStatics::SaveGameToMemory(S.Profile,Bytes)) return false;
         auto* Loaded=Cast<UVMProfile>(UGameplayStatics::LoadGameFromMemory(Bytes));
@@ -75,10 +84,12 @@ struct FTest
         auto& R=S.Run;
         if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Bank?1:Path()) || R.Seed!=Seed ||
             R.XP!=XP || R.Points!=Points || R.Victories!=Old.Victories || R.TotalKills!=Old.TotalKills ||
-            R.Elapsed!=(Bank?0:Old.Elapsed) || R.Kills!=(Bank?0:Old.Kills) ||
+            R.Elapsed!=SavedSeconds || R.Kills!=(Bank?0:Old.Kills) ||
             !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0))
         {
-            UE_LOG(LogTemp,Error,TEXT("VM checkpoint kit/ledger mismatch at %d-%d"),World,Leg);
+            UE_LOG(LogTemp,Error,TEXT("VM checkpoint mismatch world=%d leg=%d xp=%d/%d points=%d/%d elapsed=%d/%d kills=%d/%d sameKit=%d"),
+                World,Leg,XP,R.XP,Points,R.Points,SavedSeconds,R.Elapsed,Old.Kills,R.Kills,
+                int(FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)));
             return false;
         }
         if(Bank) return P.Skill==0 && P.Grenade==0 && P.Buff==0;
