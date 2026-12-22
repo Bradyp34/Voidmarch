@@ -409,7 +409,7 @@ void AVMState::Tick(float Dt)
     VMAbility::Advance(this,Dt);
     if(Test && HasAuthority()) Verify(Dt);
     static const bool Four=FParse::Param(FCommandLine::Get(),TEXT("VMFourCheck"));
-    if(Four) { VMAbility::NetReview(this,Dt); return; }
+    if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
     {
         if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Fight && Team().Num()==2)

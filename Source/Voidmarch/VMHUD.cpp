@@ -167,7 +167,11 @@ void AVMHUD::DrawHUD()
                             FVector2D Q;
                             const bool On=Point(V+FVector(0,0,5),Q);
                             if(Valid && On && FVector2D::Distance(Q,Last)<610)
-                                Line(Last.X,Last.Y,Q.X,Q.Y,Tone,1.2f+Progress*2.1f,.82f);
+                            {
+                                const float Stroke=1.6f+Progress*2.1f;
+                                Line(Last.X,Last.Y,Q.X,Q.Y,Ink,Stroke+2.5f,.76f);
+                                Line(Last.X,Last.Y,Q.X,Q.Y,Tone,Stroke,.97f);
+                            }
                             if(On) Last=Q;
                             Valid=On;
                         };
@@ -219,7 +223,16 @@ void AVMHUD::DrawHUD()
                     if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
                 }
             }
-            if(Threatened) Label(TEXT("EVADE"),X,Y+103,21,Red,.5f);
+            if(Threatened)
+            {
+                Rect(X-60,Y+96,120,32,Ink,.94f);
+                for(int Sgn:{-1,1})
+                {
+                    Line(X+42*Sgn,Y+106,X+50*Sgn,Y+112,Red,3);
+                    Line(X+42*Sgn,Y+118,X+50*Sgn,Y+112,Red,3);
+                }
+                Label(TEXT("EVADE"),X,Y+98,22,Paper,.5f);
+            }
         }
         for(int I=0;I<S->Level.Stations.Num();I++)
         {

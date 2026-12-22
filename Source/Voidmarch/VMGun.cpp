@@ -1,5 +1,6 @@
 #include "VMGun.h"
 #include "VMAbilityPose.h"
+#include "VMAbility.h"
 #include "VMWeaponPose.h"
 #include "VMesh.h"
 #include "VMExtras.h"
@@ -721,8 +722,7 @@ void BladeModel(FVMesh& M,int32 Index)
 
 void PowerModel(FVMesh& M,int32 Index)
 {
-    constexpr uint32 Glow[]={0xFF94DFFF,0xFFFFD95A,0xFFFF6324,0xFF91FCFF,0xFFAEFD55,0xFFAF87FF,0xFFF095FF,0xFF5BFFAE};
-    uint32 Tint=Glow[Index];
+    const uint32 Tint=VMAbility::Color(Index)|0xFF000000u;
     if(Index==0 || Index==1)
     {
         M.Oval(V::ZeroVector,V(4.47,4.47,5.26),Tint);
@@ -731,7 +731,12 @@ void PowerModel(FVMesh& M,int32 Index)
             const R Turn(0,45*J,0);
             V P=Turn.RotateVector(V(4.14,0,0));
             for(int K=-1;K<=1;++K)
-                Plate(M,P+V(0,0,2.83*K),V(1.52,2.81,2.33),Index==0?Alloy:Brass,.36,Turn);
+                Plate(M,P+V(0,0,2.83*K),V(1.52,2.81,2.33),Index==0?Alloy:Rubber,.36,Turn);
+            // Leave the band visible above the fingers in both perspectives.
+            if(Index==0)
+                M.Box(Turn.RotateVector(V(4.91,0,2.83)),V(.15,1.74,.62),Tint,Turn);
+            else
+                M.Tube(Turn.RotateVector(V(4.85,0,.65)),Turn.RotateVector(V(4.85,0,3.68)),.23,.23,Tint,6);
         }
         M.Tube({0,0,3.55},{0,0,5.88},3.53,2.67,Black);
         Plate(M,{0,.83,6.09},{2.15,6.4,1.46},Steel);
