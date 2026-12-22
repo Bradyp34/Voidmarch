@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMReward.h"
 #include "VMImpact.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
@@ -227,9 +228,10 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Dice.Initialize(Run.Layout());
     Foes.Reset();
     int32 Allies=FMath::Max(0,Team().Num()-1);
-    Pending=Run.Cache()?2+Allies:3+Run.Depth()/2+Run.Threat()+Allies*2+(Route==2?3:Route==0?-1:1);
-    if(Run.Boss()) Pending+=Leg==11?2:0;
-    if(!Run.Cache()) Pending+=Run.World/2;
+    // Recovery stays brief. More dangerous gates field a larger pack
+    // and a boss gets reinforcements even on the first planet.
+    Pending=Run.Cache()?3+Allies:4+2*Run.Depth()/3+Run.World+Run.Threat()+Allies*3+
+        (Run.Boss()?(Leg==11?6:3):Route==2?5:Route==0?0:2);
     Run.Remaining=Pending;
     WaveClock=.04f;
     SpawnIndex=0;
@@ -311,7 +313,7 @@ void AVMState::Grant()
     for(auto* P:Team())
     {
         if(P->Kit.HP<=0) P->Kit.HP=35;
-        P->Kit.Heal(P->Kit.Op==1?36:17);
+        P->Kit.Heal(P->Kit.Op==1?12:6);
         P->Kit.Money+=Run.Cache()?12:Run.Boss()?37:13+Run.Route*7;
         P->Tell(TEXT("Area clear   /   Recover the cache"),13);
     }
@@ -415,40 +417,85 @@ void AVMState::Tick(float Dt)
     if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
     {
+        // Have each peer pick a different branch through its own menu.
+        // The host must observe both claims before banking the checkpoint.
+        if(Run.Stage==VM::Reward && Run.Leg==3)
+        {
+            const int Branch=HasAuthority()?0:1;
+            for(auto* P:Team())
+            {
+                if(!P->IsLocallyControlled() || P->Kit.Claimed || P->LastRoom!=Run.Serial ||
+                   P->Kit.Op!=(Branch?3:0) || !P->Near(0) || P->Screen==VM::Loot) continue;
+                const auto Hand=VMReward::Deal(Run,P->Kit);
+                for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Id==Branch)
+                {
+                    P->Menu(VM::Loot);
+                    P->Choose(I);
+                    break;
+                }
+            }
+        }
+        if(!HasAuthority() && Run.Stage==VM::Gate && Run.Leg==3 && AmbientClock<0)
+        {
+            for(auto* P:Team()) if(P->IsLocallyControlled() && P->Kit.Op==3 && P->Kit.Path==1 && P->Kit.Rank==1)
+            {
+                UE_LOG(LogTemp,Display,TEXT("VM CACHE PASS guest received Pyre branch"));
+                AmbientClock=0;
+            }
+        }
         if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Fight && Team().Num()==2)
         {
             AmbientClock-=Dt;
             if(AmbientClock<-2.8f)
             {
-                AmbientClock=0;
-                const auto Players=Team();
-                AVMPilot* Host=Players[0]->IsLocallyControlled()?Players[0]:Players[1];
-                AVMPilot* Guest=Players[0]==Host?Players[1]:Players[0];
-                Host->Kit.Relics=17; Host->Kit.Gun=1; Host->Kit.Money=137;
-                Guest->Kit.Relics=32; Guest->Kit.Gun=2; Guest->Kit.Money=19;
-                Guest->Kit.Ammo=3; Guest->Kit.Mod=4; Guest->Skill=12.f;
-                Run.Stage=VM::Gate;
-                Save(true);
-                EnterBase();
-                // Reorder the save and add an absent third member. Exercise both
-                // rejection and a successful two-person continuation over LAN.
-                Profile->Crew.Swap(0,1); Profile->Kits.Swap(0,1); Profile->Timers.Swap(0,1);
-                Profile->Crew.Add(TEXT("absent")); Profile->Kits.AddDefaulted(); Profile->Timers.Add(FVector::ZeroVector);
-                TArray<int32> Slots;
-                const FString Original=Guest->Participant;
-                Guest->Participant=TEXT("newcomer");
-                const bool Rejected=!MatchCrew(Slots);
-                Guest->Participant=Original;
-                Launch(0,true);
-                if(Rejected && Run.Stage==VM::Gate && Profile->Crew.Num()==2 && !Profile->Crew.Contains(TEXT("absent")) &&
-                    Host->Kit.Relics==17 && Host->Kit.Gun==1 && Host->Kit.Money==137 &&
-                    Guest->Kit.Relics==32 && Guest->Kit.Gun==2 && Guest->Kit.Money==19 &&
-                    Guest->Kit.Ammo==3 && Guest->Kit.Mod==4 && Guest->Skill==12.f)
+                SetRoom(3,3,false);
+                Pending=Run.Remaining=0;
+                Run.Countdown=0;
+                Grant();
+                for(auto* P:Team())
                 {
-                    UE_LOG(LogTemp,Display,TEXT("VM CREW PASS rejected newcomer, restored both kits by ID, removed absent profile"));
+                    const bool Host=P->IsLocallyControlled();
+                    P->Kit.Op=Host?0:3;
+                    P->SetActorLocation(Level.Stations[0]+FVector(-155,Host?64:-64,92));
+                    P->ForceNetUpdate();
                 }
-                else { UE_LOG(LogTemp,Error,TEXT("VM CREW FAIL resume")); }
+                AmbientClock=-1;
             }
+        }
+        if(HasAuthority() && AmbientClock<0 && Run.Stage==VM::Gate && Team().Num()==2)
+        {
+            AmbientClock=0;
+            const auto Players=Team();
+            AVMPilot* Host=Players[0]->IsLocallyControlled()?Players[0]:Players[1];
+            AVMPilot* Guest=Players[0]==Host?Players[1]:Players[0];
+            if(Host->Kit.Path!=0 || Guest->Kit.Path!=1 || Host->Kit.Rank!=1 || Guest->Kit.Rank!=1)
+            { UE_LOG(LogTemp,Error,TEXT("VM CACHE FAIL mismatched personal choices")); }
+            else { UE_LOG(LogTemp,Display,TEXT("VM CACHE PASS host observed distinct choices")); }
+            Host->Kit.Relics=17; Host->Kit.Gun=1; Host->Kit.Money=137;
+            Guest->Kit.Relics=32; Guest->Kit.Gun=2; Guest->Kit.Money=19;
+            Guest->Kit.Ammo=3; Guest->Kit.Mod=4; Guest->Skill=12.f;
+            Run.Stage=VM::Gate;
+            Save(true);
+            EnterBase();
+            // Reorder the save and add an absent third member. Exercise both
+            // rejection and a successful two-person continuation over LAN.
+            Profile->Crew.Swap(0,1); Profile->Kits.Swap(0,1); Profile->Timers.Swap(0,1);
+            Profile->Crew.Add(TEXT("absent")); Profile->Kits.AddDefaulted(); Profile->Timers.Add(FVector::ZeroVector);
+            TArray<int32> Slots;
+            const FString Original=Guest->Participant;
+            Guest->Participant=TEXT("newcomer");
+            const bool Rejected=!MatchCrew(Slots);
+            Guest->Participant=Original;
+            Launch(0,true);
+            if(Rejected && Run.Stage==VM::Gate && Profile->Crew.Num()==2 && !Profile->Crew.Contains(TEXT("absent")) &&
+                Host->Kit.Path==0 && Host->Kit.Rank==1 && Guest->Kit.Path==1 && Guest->Kit.Rank==1 &&
+                Host->Kit.Relics==17 && Host->Kit.Gun==1 && Host->Kit.Money==137 &&
+                Guest->Kit.Relics==32 && Guest->Kit.Gun==2 && Guest->Kit.Money==19 &&
+                Guest->Kit.Ammo==3 && Guest->Kit.Mod==4 && Guest->Skill==12.f)
+            {
+                UE_LOG(LogTemp,Display,TEXT("VM CREW PASS rejected newcomer, restored both kits by ID, removed absent profile"));
+            }
+            else { UE_LOG(LogTemp,Error,TEXT("VM CREW FAIL resume")); }
         }
         if(HasAuthority() && Run.Stage==VM::Base && Team().Num()==2)
         {

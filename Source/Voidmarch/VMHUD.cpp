@@ -1,4 +1,7 @@
 #include "VMGame.h"
+#include "VMCacheLayout.h"
+#include "VMReward.h"
+#include "VMTalents.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
 #include "Styling/CoreStyle.h"
@@ -340,7 +343,7 @@ void AVMHUD::DrawHUD()
                 if(R.Stage==Fight && R.Hold()) {Label(TEXT("Hold the relay"),37,145,17,Ice);Bar(37,169,194,R.Charge,Ice);}
                 Rect(W-253,24,228,71,Ink,.78f);
                 Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),R.Elapsed/60,R.Elapsed%60,K.Money),W-36,34,21,Gold,1);
-                Label(P->Button(MapKey)+TEXT("    Map       I    Relics      P    Menu"),W-36,66,16,Paper,1,205);
+                Label(P->Button(MapKey)+TEXT("    Map       I    Inventory      P    Menu"),W-36,66,16,Paper,1,205);
             }
             Rect(32,H-113,269,81,Ink,.83f);
             Rect(32,H-113,4,81,K.HP<40?Red:Mint);
@@ -477,6 +480,241 @@ void AVMHUD::DrawHUD()
             if(Large) Label(BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill       Mint   Squad       Red   Hostile       Gold   Objective       Violet   Gear"),X,Y+267,17,Paper,.5);
         }
     }
+    else if(P->Screen==Loot)
+    {
+        using VMReward::EKind;
+        using VMReward::FCard;
+        if(R.Stage!=Reward || K.Claimed) return;
+        const auto Hand=VMReward::Deal(R,K);
+        const int Index=FMath::Clamp(P->Selected,0,2);
+        const auto& Pick=Hand[Index];
+        const auto TintOf=[](const FCard& Card) -> uint32 {
+            switch(Card.Kind)
+            {
+            case EKind::Gun: return Tints[Guns[Card.Id].Element];
+            case EKind::Grenade:
+            case EKind::Spell: return VMAbility::Color(Card.Id);
+            case EKind::Path: return Card.Id==0?0xFFAA64:0xCB9AFF;
+            case EKind::Artifact: return Artifacts[Card.Id].Color;
+            default: return Card.Tier>1?Gold:Mint;
+            }
+        };
+        const auto KindOf=[&](const FCard& Card) -> FString {
+            switch(Card.Kind)
+            {
+            case EKind::Gun: return TEXT("PRIMARY WEAPON");
+            case EKind::Grenade: return TEXT("GRENADE");
+            case EKind::Spell: return TEXT("SPELL");
+            case EKind::Path: return FString::Printf(TEXT("%s PATH    /    RANK %d"),Op.Name,Card.Tier).ToUpper();
+            case EKind::Artifact: return TEXT("RELIC");
+            default: return Card.Tier>1?TEXT("ENHANCED UPGRADE"):TEXT("UPGRADE");
+            }
+        };
+        const uint32 Accent=TintOf(Pick);
+        auto Glyph=[&](const FCard& Card,float CX,float CY,float Scale)
+        {
+            const uint32 C=TintOf(Card);
+            auto Slash=[&](float A,float B,float D,float E,float Stroke=3){
+                Line(CX+Scale*A,CY+Scale*B,CX+Scale*D,CY+Scale*E,C,Stroke*Scale);
+            };
+            if(Card.Kind==EKind::Gun)
+            {
+                Slash(-24,-8,15,-8,5); Slash(5,-12,-14,-12);
+                Slash(-17,-4,10,-4,5); Slash(-5,-15,4,-15,5);
+                Slash(11,-6,11,0); Slash(13,-5,23,-5);
+                Slash(21,-8,21,-3); Slash(-21,-6,-23,1);
+                Slash(-7,-2,-13,12,6); Slash(2,-2,8,10,7);
+            }
+            if(Card.Kind==EKind::Grenade)
+            {
+                Slash(-7,-12,-7,-18); Slash(-7,-18,8,-18); Slash(8,-18,18,-8);
+                Slash(-9,-9,9,-9); Slash(-8,17,8,17); Slash(-13,4,13,4);
+                for(int D:{-1,1})
+                {
+                    Slash(D*8,-9,D*14,-3); Slash(D*14,-3,D*14,11);
+                    Slash(D*14,11,D*8,17); Slash(D*4,-9,D*4,17);
+                }
+            }
+            if(Card.Kind==EKind::Spell)
+            {
+                for(int D:{-1,1}) for(int E:{-1,1})
+                {
+                    Slash(0,E*22,D*6,E*6);
+                    Slash(D*6,E*6,D*18,0);
+                }
+                Slash(-17,15,-17,7); Slash(-21,11,-13,11);
+                Slash(17,-15,17,-7); Slash(21,-11,13,-11);
+            }
+            if(Card.Kind==EKind::Path)
+            {
+                Slash(0,16,0,1,4);
+                for(int D:{-1,1})
+                {
+                    Slash(0,1,D*14,-12,4);
+                    Slash(D*14,-12,D*5,-12);
+                    Slash(D*14,-12,D*14,-3);
+                }
+                Diamond(CX,CY+16*Scale,4*Scale,C);
+            }
+            if(Card.Kind==EKind::Upgrade)
+            {
+                for(int D:{-1,1}) for(int I:{-1,0,1})
+                    Slash(0,I*12-8,D*16,I*12+1,4);
+            }
+            if(Card.Kind==EKind::Artifact)
+            {
+                for(int D:{-1,1})
+                {
+                    Slash(0,-20,D*16,-10); Slash(0,20,D*16,10);
+                    Slash(D*16,-10,D*16,10); Slash(0,0,D*16,-10);
+                }
+                Slash(0,0,0,20);
+                Diamond(CX,CY-10*Scale,4*Scale,C);
+            }
+        };
+
+        // Let the live equipment model show through its own viewport. Keep
+        // type and selection cues legible even over a bright surface.
+        const float Left=X+VMCacheLayout::Left,Right=X+36,End=X+660;
+        const float Top=Y+VMCacheLayout::Top(0),Bottom=Y+VMCacheLayout::Top(2)+VMCacheLayout::Height;
+        const bool Symbol=Pick.Kind==EKind::Upgrade || Pick.Kind==EKind::Artifact;
+        Rect(0,0,W,Top,Ink,.96f);
+        Rect(0,Top,Right,253,Ink,.96f);
+        Rect(Right,Top,End-Right,253,Ink,Symbol?.92f:.40f);
+        Rect(End,Top,W-End,253,Ink,.96f);
+        Rect(0,Top+253,W,H-Top-253,Ink,.96f);
+        Mark(Left+16,Y-338,.83f);
+        Label(FString::Printf(TEXT("V O I D M A R C H      /      %s      /      STOP %02d"),Worlds[R.World],R.Leg).ToUpper(),Left+48,Y-349,18,Ice);
+        Label(N(K.Money)+TEXT("   SALVAGE"),End,Y-349,19,Gold,1);
+        Label(TEXT("Choose one reward"),Left,Y-299,56);
+        Label(FString(Op.Name).ToUpper(),End,Y-296,26,Paper,1);
+        const FString Build=K.Path>=0?FString::Printf(TEXT("%s    /    Rank %d of 3"),VMTalents::Name(K.Op,K.Path),K.Rank):TEXT("No path chosen");
+        Label(Build,End,Y-259,19,Muted,1);
+        for(int I=0;I<3;++I)
+        {
+            const FCard& Card=Hand[I];
+            const bool On=I==Index;
+            const uint32 C=TintOf(Card);
+            const float B=Y+VMCacheLayout::Top(I);
+            const float D=VMCacheLayout::Height,L=VMCacheLayout::Width;
+            Rect(Left,B,L,D,On?0x162C3F:0x101E2E);
+            Rect(Left,B,112,D,C,On?.14f:.055f);
+            Rect(Left,B,On?5:2,D,C,On?1.f:.5f);
+            if(On)
+            {
+                for(float Edge:{B,B+D}) Line(Left,Edge,Left+L,Edge,C,1.8f);
+                Line(Left+L,B,Left+L,B+D,C,1.8f);
+                Line(Left+L-23,B+61,Left+L-13,B+71,C,3);
+                Line(Left+L-13,B+71,Left+L-23,B+81,C,3);
+            }
+            const float A=Left+135;
+            const float Center=Left+57;
+            Diamond(Center,B+71,39,C);
+            Glyph(Card,Center,B+71,.88f);
+            Label(KindOf(Card),A,B+17,18,C,0,411);
+            Label(VMReward::Name(Card,K),A,B+47,32,On?Paper:0xCFDFEB,0,468);
+            Label(VMReward::Detail(Card,K),A,B+96,20,On?Paper:Muted,0,478);
+            Rect(Left+L-54,B+13,34,30,On?C:0x203649);
+            Label(N(I+1),Left+L-37,B+16,22,On?Ink:Paper,.5);
+        }
+
+        const float A=X+VMCacheLayout::PreviewX,B=Y+VMCacheLayout::PreviewY;
+        for(int D:{-1,1}) for(int E:{-1,1})
+        {
+            const float BX=A+311*D,BY=B+126*E;
+            Line(BX,BY,BX-25*D,BY,Accent);
+            Line(BX,BY,BX,BY-22*E,Accent);
+        }
+        if(Symbol)
+        {
+            for(int J=0;J<36;++J)
+            {
+                const float Angle=J*UE_TWO_PI/36;
+                const float DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
+                const float Length=J%3?99.f:108.f;
+                Line(A+DX*94,B+DY*94,A+DX*Length,B+DY*Length,Accent,2,J%3?.35f:.9f);
+            }
+            Diamond(A,B,83,Accent);
+            Glyph(Pick,A,B,2.2f);
+        }
+
+        const float Info=Y+68,Pad=Right+22;
+        Rect(Right,Info,End-Right,Bottom-Info,0x101E2E);
+        Rect(Right,Info,End-Right,3,Accent);
+        const auto TitleLine=[&](const FString& Text){
+            Label(Text,Pad,Info+17,20,Accent,0,579);
+            Line(Pad,Info+52,End-22,Info+52,Muted,1,.25f);
+        };
+        auto InfoLine=[&](int Row,const FString& Text,uint32 ColorCode=Paper){
+            Label(Text,Pad,Info+67+Row*39,20,ColorCode,0,579);
+        };
+        FVMKit After=K;
+        VMReward::Apply(Pick,After);
+        if(Pick.Kind==EKind::Path)
+        {
+            TitleLine(K.Path<0?TEXT("Locks in this path for the run. Boss caches offer later ranks."):TEXT("Advance this path for the rest of the run."));
+            for(int Rank=1;Rank<=3;++Rank)
+            {
+                const uint32 C=Rank==Pick.Tier?Accent:Rank<Pick.Tier?Mint:Muted;
+                const float T=Info+67+(Rank-1)*39;
+                Label(N(Rank),Pad+12,T-2,22,C,.5f);
+                Label(VMTalents::Benefit(K.Op,Pick.Id,Rank),Pad+40,T,20,C,0,537);
+            }
+        }
+        else if(Pick.Kind==EKind::Gun)
+        {
+            TitleLine(FString::Printf(TEXT("Drops your %s%s  T%d  at the cache."),Prefix[K.Mod],K.Arm().Name,K.Tier));
+            auto Compare=[&](int Row,const FString& Stat,float Was,float Now,bool Seconds=false){
+                InfoLine(Row,Stat,Muted);
+                auto Value=[&](float Amount){ return Seconds?FString::Printf(TEXT("%.2f s"),Amount):N(FMath::RoundToInt(Amount)); };
+                const bool Better=Seconds?Now<Was:Now>Was;
+                const float T=Info+67+Row*39;
+                Label(Value(Was),End-199,T,20,Paper,1);
+                Label(TEXT(">"),End-153,T,20,Muted,1);
+                Label(Value(Now),End-22,T-1,22,FMath::IsNearlyEqual(Now,Was)?Paper:Better?Mint:Red,1);
+            };
+            Compare(0,TEXT("Damage per shot"),K.Arm().Impact*K.Strength()*K.Arm().Lanes,After.Arm().Impact*After.Strength()*After.Arm().Lanes);
+            Compare(1,TEXT("Magazine"),K.MaxAmmo(),After.MaxAmmo());
+            Compare(2,TEXT("Reload"),K.ReloadTime(),After.ReloadTime(),true);
+        }
+        else if(Pick.Kind==EKind::Grenade || Pick.Kind==EKind::Spell)
+        {
+            TitleLine(FString(TEXT("Replaces   "))+Powers[K.Power]);
+            InfoLine(0,P->Button(CastKey)+TEXT("    /    ")+Powers[Pick.Id]+(Pick.Id==7?TEXT("    /    18 s recharge"):TEXT("    /    9 s recharge")));
+            InfoLine(1,TEXT("Your current ordnance drops beside the cache."));
+            InfoLine(2,TEXT("Swapping preserves the remaining cooldown."),Muted);
+        }
+        else if(Pick.Kind==EKind::Upgrade)
+        {
+            TitleLine(TEXT("Equipment upgrade    /    Lasts for this run"));
+            auto Benefit=[&](const FVMKit& Kit){
+                switch(Pick.Id)
+                {
+                case 0: return N(Kit.MaxAmmo())+TEXT(" rounds");
+                case 1: return FString::Printf(TEXT("%.2fx stability"),Kit.Stability());
+                case 2: return FString::Printf(TEXT("%.2f s reload"),Kit.ReloadTime());
+                case 3: return N(FMath::RoundToInt(60.f/Kit.Period()))+TEXT(" rounds per minute");
+                case 4: return FString::Printf(TEXT("%.2fx weapon damage"),Kit.Strength());
+                case 5: return FString::Printf(TEXT("%.2fx payload"),Kit.Payload);
+                default: return N(FMath::RoundToInt(Kit.MaxHP()))+TEXT(" maximum HP");
+                }
+            };
+            InfoLine(0,TEXT("Current      /    ")+Benefit(K),Muted);
+            InfoLine(1,TEXT("Upgraded  /    ")+Benefit(After));
+            InfoLine(2,TEXT("Keep your weapon and ordnance."),Muted);
+        }
+        else
+        {
+            TitleLine(TEXT("Relic    /    Passive effect"));
+            InfoLine(0,Artifacts[Pick.Id].Benefit);
+            InfoLine(1,TEXT("Keep your weapon and ordnance."));
+            InfoLine(2,TEXT("Open your inventory with I to review active relics."),Muted);
+        }
+        Line(Left,Y+305,End,Y+305,Muted,1,.35f);
+        Label(TEXT("W / S    Browse       ENTER    Claim       1 - 3    Quick claim       P    Back"),Left,Y+331,19,Ice);
+        Label(TEXT("Click a reward to claim it"),End,Y+331,19,Muted,1);
+        return;
+    }
     else
     {
         const int Page=P->Screen, Rows=P->Count();
@@ -487,7 +725,7 @@ void AVMHUD::DrawHUD()
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
             TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
-            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Artifacts")
+            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory")
         };
         constexpr const TCHAR* Terrain[]={TEXT("Overgrown foothills"),TEXT("Lunar highlands"),TEXT("Basalt canyons"),TEXT("Glacial shelf"),TEXT("Orbital refinery"),TEXT("Lost citadel")};
         constexpr uint32 Orbits[]={0x65E8AC,0xD4E4EE,0xFF936A,0x86D6FF,0xFFD080,0xC699FF};
@@ -521,7 +759,7 @@ void AVMHUD::DrawHUD()
             Label(TEXT("V O I D M A R C H"),100,44,17,Ice);
             if(Page==Archive || Page==Roster)
                 Label(N(R.Points)+TEXT("  POINTS"),643,44,17,Gold,1);
-            else if(Page==Loot || Page==Shop || Page==Backpack)
+            else if(Page==Shop || Page==Backpack)
                 Label(N(K.Money)+TEXT("  SALVAGE"),643,44,17,Gold,1);
             else if(Page==Launch || Page==Pause)
                 Label(FString::Printf(TEXT("SQUAD     %d / 4"),S->Team().Num()),643,44,17,Muted,1);
@@ -529,8 +767,7 @@ void AVMHUD::DrawHUD()
         }
         FString Hint;
         if(Page==Launch) Hint=TEXT("Extract to unlock the next planet.");
-        if(Page==Shop) Hint=TEXT("Spend salvage on upgrades for this run.");
-        if(Page==Loot) Hint=FString::Printf(TEXT("Equipped    /    %s%s    T%d"),Prefix[K.Mod],K.Arm().Name,K.Tier);
+        if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==Keys) Hint=P->Rebinding>=0?TEXT("Press a key or mouse button. Esc cancels."):TEXT("Select an action to assign a different input.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
@@ -539,7 +776,7 @@ void AVMHUD::DrawHUD()
         {
             int Found=0;
             for(int I=0; I<int(UE_ARRAY_COUNT(Artifacts)); ++I) Found+=int(K.Has(I));
-            Hint=FString::Printf(TEXT("%d of %d active     /     Effects last for this run"),Found,int(UE_ARRAY_COUNT(Artifacts)));
+            Hint=FString::Printf(TEXT("%d of %d relics active     /     Effects last for this run"),Found,int(UE_ARRAY_COUNT(Artifacts)));
         }
         if(P->PageTabs()>1)
         {
@@ -675,8 +912,8 @@ void AVMHUD::DrawHUD()
             {
                 Main=Upgrades[I];
                 MainSpace=306;
-                Detail=N(Prices[I])+TEXT(" salvage");
-                Tint=K.Money>=Prices[I]?Gold:Muted;
+                Detail=N(K.Price(I))+TEXT(" salvage");
+                Tint=K.Money>=K.Price(I)?Gold:Muted;
             }
             if(Page==Settings)
             {
@@ -721,34 +958,6 @@ void AVMHUD::DrawHUD()
                     Line2=FString::Printf(TEXT("%d kills    /    %d weak hits"),K.Frags,K.WeakHits);
                     Line3=FString::Printf(TEXT("%d damage dealt    /    %d taken"),K.DamageDone,K.DamageTaken);
                     Accent=Tint;
-                }
-            }
-            if(Page==Loot)
-            {
-                Tint=Gold;
-                MainSpace=302;
-                if(I==Rows-1)
-                {
-                    Main=TEXT("Keep current weapon");
-                    Detail=TEXT("+25 salvage");
-                }
-                else
-                {
-                    const auto Offer=S->Offer(I);
-                    const auto& Arm=Guns[Offer.Gun];
-                    Main=FString(Prefix[Offer.Mod])+Arm.Name;
-                    FVMKit Preview=K;
-                    Preview.Gun=Offer.Gun; Preview.Tier=Offer.Tier; Preview.Mod=Offer.Mod;
-                    Detail=FString::Printf(TEXT("T%d    %s    %.0f x %d"),Offer.Tier,Elements[Arm.Element],Arm.Impact*Preview.Strength(),Arm.Lanes);
-                    if(On)
-                    {
-                        Caption=TEXT("WEAPON COMPARISON");
-                        Heading=Main;
-                        Line1=FString::Printf(TEXT("Damage per shot    %.0f    >    %.0f"),K.Arm().Impact*K.Strength()*K.Arm().Lanes,Arm.Impact*Preview.Strength()*Arm.Lanes);
-                        Line2=FString::Printf(TEXT("Magazine    %d    >    %d"),K.MaxAmmo(),Preview.MaxAmmo());
-                        Line3=FString::Printf(TEXT("Reload    %.2f s    >    %.2f s"),K.ReloadTime(),Preview.ReloadTime());
-                        Accent=Tints[Arm.Element];
-                    }
                 }
             }
             if(Page==Records) Main=TEXT("Close");
@@ -809,18 +1018,49 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
             else Label(TEXT("Choose a loadout at the base. Survive three boss gates to extract."),49,614,19,Paper,0,578);
         }
+        if(Page==Backpack)
+        {
+            const float L=W-659,T=H-654;
+            Rect(L,T,610,302,Ink,.95f);
+            Rect(L,T,4,302,Gold);
+            Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+22,18,Gold);
+            if(K.Path<0)
+            {
+                Label(TEXT("Choose a path at a reward cache."),L+26,T+57,26,Paper,0,555);
+                for(int Branch=0;Branch<2;++Branch)
+                {
+                    Label(VMTalents::Name(K.Op,Branch),L+26,T+111+86*Branch,23,Branch==0?0xFFAA64:0xCB9AFF);
+                    Label(VMTalents::Benefit(K.Op,Branch,1),L+26,T+147+86*Branch,19,Paper,0,555);
+                }
+            }
+            else
+            {
+                Label(VMTalents::Name(K.Op,K.Path),L+26,T+57,30,Paper,0,415);
+                Label(FString::Printf(TEXT("RANK   %d / 3"),K.Rank),L+581,T+63,19,Gold,1);
+                for(int Rank=1;Rank<=3;++Rank)
+                {
+                    const float Top=T+119+(Rank-1)*56;
+                    const uint32 C=Rank==K.Rank?Gold:Rank<K.Rank?Mint:Muted;
+                    Label(N(Rank),L+35,Top-1,22,C,.5f);
+                    Label(VMTalents::Benefit(K.Op,K.Path,Rank),L+69,Top,20,C,0,517);
+                }
+            }
+        }
         if(!Heading.IsEmpty() && W>=1170)
         {
+            const bool RosterPaths=Page==Roster && Section==0;
             const float L=W-477;
             const float T=H-321;
-            Rect(L,T,428,202,Ink,.94f);
-            Rect(L,T,4,202,Accent);
+            Rect(L,T,428,RosterPaths?225:202,Ink,.94f);
+            Rect(L,T,4,RosterPaths?225:202,Accent);
             Label(Caption,L+23,T+17,16,Accent,0,380);
             Label(Heading,L+22,T+45,31,Paper,0,380);
             Line(L+23,T+91,L+405,T+91,Muted,1,.32f);
             Label(Line1,L+23,T+104,18,Paper,0,378);
             Label(Line2,L+23,T+134,18,Paper,0,378);
             Label(Line3,L+23,T+164,18,Muted,0,378);
+            if(RosterPaths)
+                Label(FString::Printf(TEXT("Paths     %s   /   %s"),VMTalents::Name(Selected,0),VMTalents::Name(Selected,1)),L+23,T+194,18,Gold,0,378);
         }
         if(Page==Records)
         {

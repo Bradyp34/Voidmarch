@@ -38,6 +38,11 @@ struct FVMKit
 {
     GENERATED_BODY()
     UPROPERTY() int32 Op=0;
+    // Operator specialization belongs to this expedition, including transfers.
+    UPROPERTY() int32 Path=-1;
+    UPROPERTY() int32 Rank=0;
+    UPROPERTY() int32 Vitality=0;
+    UPROPERTY() int32 Purchases=0;
     UPROPERTY() int32 Perk=-1;
     UPROPERTY() int32 Coat=0;
     UPROPERTY() int32 Relics=0;
@@ -64,8 +69,9 @@ struct FVMKit
     UPROPERTY() float Payload=1;
     UPROPERTY() bool Claimed=false;
     const VM::FArm& Arm() const {return VM::Guns[Gun];}
-    float MaxHP() const {return VM::Ops[Op].HP;}
-    float Strength() const {return Damage*(1+.13f*Tier)*(Mod==4?1.23f:1.f);}
+    float MaxHP() const {return VM::Ops[Op].HP+Vitality;}
+    int32 Price(int32 I) const {return VM::Prices[I]+(I<6?12*Purchases:0);}
+    float Strength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f);}
     int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f));}
     float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f));}
     float Period() const {return Arm().Period/(Cycle*(Mod==1?1.22f:1.f));}

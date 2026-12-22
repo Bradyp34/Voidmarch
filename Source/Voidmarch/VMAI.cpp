@@ -61,9 +61,9 @@ namespace VMNav
     constexpr float Avoid[] = {36,53,40};
     constexpr float Radius[] = {118,255,185};
     constexpr float Cadence[] = {1.02f,1.12f,1.05f};
-    constexpr float Rest[] = {.92f,1.45f,1.86f};
-    constexpr float Damage[] = {10,21,13};
-    constexpr float Speed[] = {342,184,224};
+    constexpr float Rest[] = {.68f,1.05f,1.13f};
+    constexpr float Damage[] = {14,27,18};
+    constexpr float Speed[] = {408,232,275};
     constexpr float HP[] = {66,196,102};
     constexpr int32 Light[] = {0xFF6238,0xFFA325,0xAEFF52};
 
@@ -121,6 +121,32 @@ namespace VMNav
         return Pattern==Dart || Pattern==Volley || Pattern==Star || Pattern==Lance || Pattern==Scatter;
     }
 
+    // Start each planet with a single visible arrival. Subsequent packs
+    // overlap, with a short opening to reposition between groups.
+    float SpawnDelay(const FVMRun& Run,int32 Spawned,int32 Allies)
+    {
+        if (Run.Leg==1 && Spawned==1) return 1.30f;
+        if (Run.Boss() && Spawned==1) return 1.46f;
+        if (Run.Cache()) return .85f;
+        const bool Hard=Run.Route==2 || Run.Boss();
+        const int32 Pack=Hard?5:Run.Route==0?3:4;
+        const float Gap=Hard?.46f:Run.Route==0?.68f:.56f;
+        const float Pause=Hard?.96f:Run.Route==0?1.52f:1.24f;
+        const float Rate=1.f+.05f*Run.World+.06f*Allies+.025f*Run.Threat();
+        return FMath::Max(.34f,(Spawned%Pack==0?Pause:Gap)/Rate);
+    }
+
+    // Aim once when the tell appears. The marked point will stay fixed,
+    // so reversing a strafe or taking cover still beats a predicted shot.
+    FVector LeadShot(const AVMState& State,FVector Muzzle,FVector Feet,FVector Velocity)
+    {
+        Velocity.Z=0;
+        const FVector Ahead=Feet+(.95*Velocity).GetClampedToMaxSize(540.);
+        if (!Walkable(State.Level,Feet,Ahead,34)) return Feet;
+        const FVector Spot=Ground(State.Level,Ahead);
+        return State.Clear(Muzzle,Spot+FVector(0,0,14),2)?Spot:Feet;
+    }
+
     int32 Choose(const FVMFoe& F,float Distance,bool ChargingLane)
     {
         const int32 Skin=F.Variant%6;
@@ -128,6 +154,10 @@ namespace VMNav
         if (F.Boss)
         {
             const int32 Special=Signature[F.Type+3*(F.Variant%4)];
+            // Melee bosses can open a phase by breaking a distant
+            // firing position before the player burns through their HP.
+            if (F.Sequence==0 && F.Type!=2 && Distance>1440 && Special!=Gravity)
+                return F.Phase()==2 ? Star : Trail;
             if (F.Sequence%3==0 && (ChargingLane || (Special!=Rush && Special!=Leap))) return Special;
             if (F.Phase()>0 && F.Sequence%3==2)
                 return F.Type==2 ? Star : F.Type==1 ? Quake : ChargingLane ? Leap : Trail;
@@ -297,6 +327,10 @@ FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
             break;
         default: Disk(Target,Radius[Type]*Size()); break;
     }
+    // A boss landing throws two delayed side blasts. Include both in the
+    // original warning, even if the boss loses a phase during the charge.
+    if (Boss && (Pattern==Leap || Pattern==Rush) && !Across.IsNearlyZero())
+        for (int Side:{-1,1}) Disk(Target+Across*(355*Side),127,.92f);
     // Secondary targets in a volley or a three-way quake can land on
     // different elevations. The HUD and the server use these same points.
     if (Level)
@@ -414,7 +448,12 @@ void AVMState::SpawnFoe(bool Boss)
     else if (Run.Route==2) F.Type=Pick<30 ? 0 : Pick<65 ? 1 : 2;
     else F.Type=Pick<47 ? 0 : Pick<71 ? 1 : 2;
 
+    // On Hard, each pair combines a shooter with a closing threat.
+    if (Run.Route==2 && SpawnIndex%2 && !Foes.IsEmpty())
+        F.Type=Foes.Last().Type==2 ? (Pick<50?0:1) : 2;
+
     float Best=-FLT_MAX;
+    bool SafeFound=false;
     FVector Facing=Level.Start;
     for (int32 I=0; I<Level.Spawns.Num(); ++I)
     {
@@ -430,23 +469,36 @@ void AVMState::SpawnFoe(bool Boss)
             const float Dist=float(FVector::Dist2D(P,Pilot->GetActorLocation()));
             if (Dist<Distance) { Distance=Dist; Target=Pilot->GetActorLocation(); }
         }
-        // Open with a clear target down the entry lane. Later arrivals can
-        // flank, but the distance floor avoids spawning on top of players.
-        float Score=Roll.FRandRange(0,640)-FMath::Abs(Distance-(F.Type==2?1610.f:1360.f))*.56f;
-        if (Distance<980) Score-=(980-Distance)*9;
+        // A clear portal at least 9.8m from the whole party always beats
+        // a close one. Keep a fallback in case the squad has split up.
+        const float Jitter=Roll.FRandRange(0,460);
+        const bool Safe=Distance>=980;
+        if (SafeFound && !Safe) continue;
+        if (Safe && !SafeFound) { Best=-FLT_MAX; SafeFound=true; }
+        float Score=Jitter-FMath::Abs(Distance-(F.Type==2?1520.f:1260.f))*.62f;
+        if (!Safe) Score-=(980-Distance)*9;
         if (Clear(P+FVector(0,0,65),Target)) Score+=230;
         if (SpawnIndex==0 && I==0) Score+=1700;
+        // Score lanes from the pilot's perspective. A second portal in
+        // the same firing lane is an easy piercing shot through the pack.
+        const FVector Lane=(P-Target).GetSafeNormal2D();
+        double Overlap=.5;
         for (const FVMFoe& Other : Foes)
-            if (Other.HP>0 && FVector::DistSquared2D(Other.Pos,P)<420*420) Score-=2600;
+        {
+            if (Other.HP<=0) continue;
+            if (FVector::DistSquared2D(Other.Pos,P)<420*420) Score-=2600;
+            Overlap=FMath::Max(Overlap,Lane|(Other.Pos-Target).GetSafeNormal2D());
+        }
+        Score-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
         if (Score>Best) {Best=Score; F.Pos=P; Facing=Target;}
     }
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
-    const float Health=Boss ? (F.Type==1 ? 1150.f : 920.f) : VMNav::HP[F.Type];
-    const float Scaling=1+.066f*FMath::Max(0,Run.Depth()-1)+.044f*Run.Threat()+
-        .29f*FMath::Max(0,Party.Num()-1)+(Run.Route==2?.12f:0.f);
-    F.MaxHP=F.HP=Health*Scaling*(.94f+.024f*(F.Variant%6))*(1+.071f*Run.World);
+    const float Health=Boss ? (F.Type==1 ? 1420.f : 1150.f) : VMNav::HP[F.Type];
+    const float Scaling=1+.078f*FMath::Max(0,Run.Depth()-1)+.055f*Run.Threat()+
+        (Boss?.63f:.36f)*FMath::Max(0,Party.Num()-1)+(Run.Route==2?.17f:0.f);
+    F.MaxHP=F.HP=Health*Scaling*(.94f+.024f*(F.Variant%6))*(1+.20f*Run.World);
     if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
-    F.Wait=Boss ? 1.6f : 1.22f;
+    F.Wait=Boss ? 1.32f : 1.22f;
     Foes.Add(F);
     ++SpawnIndex;
     --Pending;
@@ -457,17 +509,19 @@ void AVMState::Simulate(float Dt)
 {
     using namespace VMNav;
     const TArray<AVMPilot*> Party=Team();
+    const int32 Allies=FMath::Max(0,Party.Num()-1);
+    const bool Hard=Run.Route==2;
     if (Pending>0)
     {
         const int32 Active=Run.Remaining-Pending;
-        const int32 Cap=FMath::Clamp(3+Run.Depth()/3+Party.Num()-1,3,8);
+        const int32 Cap=FMath::Min(8,4+int(Hard)+int(Run.Depth()>=5)+int(Run.World>=3)+Allies);
         WaveClock-=Dt;
-        if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.43f);
+        if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.37f);
         if (WaveClock<=0 && Active<Cap)
         {
             const bool Leader=SpawnIndex==0 && Run.Boss();
             SpawnFoe(Leader);
-            WaveClock=Leader ? 2.5f : SpawnIndex%3==0 ? 2.6f : Run.Leg==1 ? 1.38f : .83f;
+            WaveClock=SpawnDelay(Run,SpawnIndex,Allies);
         }
     }
 
@@ -512,6 +566,7 @@ void AVMState::Simulate(float Dt)
         {
             F.LastPhase=Phase;
             F.Sequence=0;
+            F.Wait=FMath::Min(F.Wait,.18f);
             WaveClock=FMath::Min(WaveClock,.32f);
             FX(Muzzle,Muzzle,0xFF401F,177,15);
         }
@@ -526,14 +581,17 @@ void AVMState::Simulate(float Dt)
             const bool Open=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             int32 Move=Choose(F,Distance,Open);
             float Limit=F.Range()*.96f;
-            if(Move==Leap) Limit=F.Boss?1020:580;
-            if(Move==Rush || Move==Quake) Limit=958;
-            if(Move==VMNav::Trail) Limit=1210;
+            if(Move==Leap) Limit=F.Boss?1420:650;
+            if(Move==Rush) Limit=F.Boss?1420:958;
+            if(Move==Quake) Limit=958;
+            if(Move==VMNav::Trail) Limit=F.Boss?2280:1210;
             if(Move==Gravity || Move==Star || Move==Scatter) Limit=1710*Scale;
             if(Move==Lance) Limit=2350;
             if(Distance<Limit)
             {
                 F.Target=Move==Slam?FVector(F.Pos):Feet;
+                if (Shoots(Move) && Distance>800 && (Hard || F.Boss || (Index+F.Sequence)%2==0))
+                    F.Target=LeadShot(*this,Muzzle,Feet,Victim->GetVelocity());
                 F.Source=F.Pos;
                 F.Pattern=Move;
                 F.Spent=0;
@@ -629,7 +687,8 @@ void AVMState::Simulate(float Dt)
                     if(Lift>190+45*(Scale-1) || Lift< -120) continue;
                     if(!Clear(Projectile?Impact:Muzzle,Now)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
-                    const float Pressure=1+.035f*Run.Depth()+.03f*Run.Threat()+.035f*Run.World;
+                    const float Pressure=1+.035f*Run.Depth()+.04f*Run.Threat()+.05f*Run.World+
+                        .03f*Allies+(Hard?.09f:0.f);
                     const float Power=F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
                     const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush);
                     P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f));
@@ -640,7 +699,7 @@ void AVMState::Simulate(float Dt)
             if (F.Attack>=1)
             {
                 F.Attack=0;
-                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:1.f);
+                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f);
             }
         }
         else
@@ -668,9 +727,13 @@ void AVMState::Simulate(float Dt)
             {
                 Desired=Distance<Clearance+33 ? ToVictim*-.65 : FVector::ZeroVector;
             }
-            else if (T==0 && Distance>420)
+            else if (T==0 && Distance>420 && Index>0)
             {
-                Desired+=Across*(.28*FMath::Sin(RunClock*2.65f+Index*2.f));
+                // Split around the victim in the open. File through doors
+                // instead of leaning into the jamb or circling at bite range.
+                const FVector Flank=ToVictim+Across*((Index%2?1.:-1.)*(Hard?.76:.56));
+                if (Walkable(Level,F.Pos,F.Pos+Flank*210,Clearance))
+                    Desired=Flank;
             }
 
             // Short-range separation. Clamp the influence so a group can
@@ -686,8 +749,9 @@ void AVMState::Simulate(float Dt)
                 if (Gap<Spread) Push+=Delta.GetSafeNormal2D()*(1-Gap/Spread)*1.75;
             }
             Desired+=Push.GetClampedToMaxSize(.88);
-            const float ReloadRush=(T==0 && Victim->Reload>0) ? 1.20f : 1.f;
-            const float Rate=VMNav::Speed[T]*(1+.016f*Run.World+.015f*Run.Depth()+.021f*(F.Variant%3-1))*Tempo*ReloadRush;
+            const float ReloadRush=(T!=2 && Victim->Reload>0) ? 1.20f : 1.f;
+            const float Rate=VMNav::Speed[T]*(1+.023f*Run.World+.015f*Run.Depth()+
+                .021f*(F.Variant%3-1)+(Hard?.10f:0.f))*Tempo*ReloadRush;
             const FVector Step=Desired.GetClampedToMaxSize(1)*Rate*Dt;
             const FVector Next=VMNav::Advance(Level,F.Pos,Step,Clearance);
             F.Speed=FMath::Clamp(float(FVector::Dist(Next,F.Pos))/FMath::Max(.01f,Dt*VMNav::Speed[T]),0.f,1.f);

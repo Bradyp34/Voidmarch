@@ -1,12 +1,15 @@
 #include "VMGame.h"
 #include "VMHandling.h"
 #include "VMNav.h"
+#include "VMTalents.h"
 #include "Camera/CameraComponent.h"
 
 void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
 {
     if(!Foes.IsValidIndex(I) || Foes[I].HP<=0 || Run.Stage!=VM::Fight) return;
     FVMFoe& F=Foes[I];
+    const bool Shielded=F.Shield>0;
+    if(P && !P->Proc) Amount=VMTalents::Hit(*P,F,Amount);
     if(Critical) Amount*=P && P->Kit.Has(9)?2.392f:1.84f;
     if(Element==VM::Heat || Element==VM::Toxic)
     {
@@ -78,6 +81,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
     }
     if(!P || P->Proc) return;
     TGuardValue<bool> Chain(P->Proc,true);
+    VMTalents::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
     if(Detonate) Burst(Core,465,124,VM::Heat,P);
     if(Critical && P->Kit.Has(1))
     {
@@ -120,6 +124,7 @@ void AVMPilot::Wound(float Damage)
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
     if(Kit.Op==0 || Kit.Op==5 || Kit.Op==13) Damage*=.84f;
     if(Kit.Has(8)) Damage*=.85f;
+    Damage=VMTalents::Wound(*this,Damage);
     Kit.DamageTaken+=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
     if(Kit.HP<=Damage && Kit.Has(5))
     {
@@ -228,7 +233,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         for(auto* P:State->Team())
         {
             if(P->Kit.HP<=0) P->Guard=3;
-            P->Kit.Heal(N);
+            VMTalents::Heal(Kit,*P,N);
         }
     };
     if(Which==2 && Swing<=0)
@@ -240,7 +245,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         constexpr int32 E[]={VM::Kinetic,VM::Kinetic,VM::Shock,VM::Cold,VM::Void};
         FVector Impact=Here+D*FMath::Min(Kit.Blade==2 || Kit.Blade==3?215.f:129.f,State->Trace(Here,D,240)-3)-FVector(0,0,38);
         TGuardValue<bool> Melee(IsMelee,true);
-        State->Burst(Impact,Size[Kit.Blade],Damage[Kit.Blade]*Kit.Damage,E[Kit.Blade],this);
+        State->Burst(Impact,VMTalents::MeleeRadius(Kit,Size[Kit.Blade]),Damage[Kit.Blade]*Kit.Damage,E[Kit.Blade],this);
     }
     if(Which==3 && Grenade<=0)
     {
@@ -250,6 +255,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         ThrowTime=.55f;
         CastPower=I;
         Grenade=I==7?18:9;
+        VMTalents::Ordnance(*this);
         if(I==7)
         {
             State->AbilityCast(this,I,Here,State->Run.Serial);
@@ -306,10 +312,11 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         else
         {
             const int E=I==3?VM::Heat:I==4||I==8?VM::Void:I==7||I==12?VM::Cold:I==6?VM::Shock:VM::Kinetic;
-            Radius=I==0?640:860;
+            Radius=VMTalents::TacticalRadius(Kit,I==0?640.f:860.f);
             State->Burst(Here,Radius,I==0?225:155,E,this,E==VM::Void,true);
             Buff=4;
         }
+        VMTalents::Tactical(*this);
         State->AbilityImpact(this,Id,Here,Radius,State->Run.Serial,FVector::UpVector);
     }
 }

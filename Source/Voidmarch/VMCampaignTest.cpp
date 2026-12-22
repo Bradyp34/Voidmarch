@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMReward.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -12,7 +13,7 @@ namespace VMCampaign
 // fixture for the 12 legs, including the forced exits and solo enemy budgets.
 constexpr const TCHAR* Plans[]={TEXT("EEEEE"),TEXT("HHHHH"),TEXT("EHMHE")};
 constexpr int Choice[]={-1,0,-1,-1,1,2,-1,-1,3,4,-1,-1,-1};
-constexpr int Medium[]={0,4,5,5,2,6,6,7,2,7,8,10,2};
+constexpr int Medium[]={0,6,7,9,3,8,9,11,3,10,11,16,3};
 
 enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
 
@@ -24,6 +25,7 @@ struct FTest
     int Frames=0,Enemies=0,Kills=0,BossMask=0,Credits=0,XP=0,Points=0;
     int Before=0,Pick=0,Offers=0,Spent=0,EntryTime=0;
     int Arrivals=0,LastSpawnFrame=0;
+    bool ShieldRelic=false;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
     const TCHAR* Gates() const { return Plans[Plan]; }
@@ -74,7 +76,11 @@ struct FTest
         if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Bank?1:Path()) || R.Seed!=Seed ||
             R.XP!=XP || R.Points!=Points || R.Victories!=Old.Victories || R.TotalKills!=Old.TotalKills ||
             R.Elapsed!=(Bank?0:Old.Elapsed) || R.Kills!=(Bank?0:Old.Kills) ||
-            !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)) return false;
+            !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0))
+        {
+            UE_LOG(LogTemp,Error,TEXT("VM checkpoint kit/ledger mismatch at %d-%d"),World,Leg);
+            return false;
+        }
         if(Bank) return P.Skill==0 && P.Grenade==0 && P.Buff==0;
         if(R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
             R.Charge!=Old.Charge || !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
@@ -84,7 +90,12 @@ struct FTest
             auto Item=Drops[I];
             Item.Pos=S.Drops[I].Pos;
             if(FVector::Dist2D(Item.Pos,Drops[I].Pos)>36 || !FMath::IsNearlyEqual(Item.Pos.Z,S.Level.Floor(Item.Pos),.5) ||
-                !FVMDrop::StaticStruct()->CompareScriptStruct(&Item,&S.Drops[I],0)) return false;
+                !FVMDrop::StaticStruct()->CompareScriptStruct(&Item,&S.Drops[I],0))
+            {
+                UE_LOG(LogTemp,Error,TEXT("VM pickup %d moved from %s to %s (floor %.1f)"),Item.ID,
+                    *Drops[I].Pos.ToString(),*Item.Pos.ToString(),S.Level.Floor(Item.Pos));
+                return false;
+            }
         }
         return true;
     }
@@ -106,8 +117,8 @@ struct FTest
             return TEXT("missing entry checkpoint");
         EntryTime=R.Elapsed;
         Enemies=Medium[Leg];
-        if(!Depot()) Enemies+=World/2+FMath::Min(8,EntryTime/240);
-        if(Choice[Leg-1]>=0) Enemies+=2*(Path()-1);
+        if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240);
+        if(Choice[Leg-1]>=0) Enemies+=Path()==2?3:Path()==0?-2:0;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
         if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=Relay() ||
@@ -117,6 +128,7 @@ struct FTest
         Before=Credits;
         Spent=0;
         Arrivals=LastSpawnFrame=0;
+        ShieldRelic=P.Kit.Has(5) || P.Kit.Has(11);
         Next(EStep::Fight);
         return nullptr;
     }
@@ -180,7 +192,7 @@ struct FTest
         }
         Kills+=Enemies;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
-        Credits+=3*Enemies+(Boss()?12:0);
+        Credits+=(P.Kit.Has(7)?6:3)*Enemies+(Boss()?12:0);
         Credits+=Depot()?12:Boss()?37:13+7*Path();
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
             return TEXT("kill and clear salvage or premature XP");
@@ -196,41 +208,40 @@ struct FTest
 
     const TCHAR* Claim(AVMState& S,AVMPilot& P)
     {
+        using namespace VMReward;
         P.Interact();
-        Offers=Path()==2?4:3;
-        if(P.Screen!=VM::Loot || P.Count()!=Offers+1) return TEXT("reward menu size");
-        int Seen=0;
+        Offers=3;
+        if(P.Screen!=VM::Loot || P.Count()!=Offers) return TEXT("reward menu size");
+        const auto Hand=Deal(S.Run,P.Kit);
+        int Paths=0,Keep=-1;
+        Pick=(Leg+World+Plan)%3;
         for(int I=0;I<Offers;++I)
         {
-            const auto Item=S.Offer(I);
-            if(Item.Gun<0 || Item.Gun>=int(UE_ARRAY_COUNT(VM::Guns)) || !S.Run.GunAllowed(Item.Gun) ||
-                (Seen&(1<<Item.Gun)) || Item.Mod!=1+(Item.Gun+Leg)%5) return TEXT("illegal or repeated weapon offer");
-            const int Tier=1+World+(Leg-Leg/4)/4+(Item.Gun%3==1)+(Boss()?2:Path()==2?1:0);
-            if(Item.Tier!=Tier) return TEXT("incorrect reward tier");
-            Seen|=1<<Item.Gun;
+            const auto& C=Hand[I];
+            if(C==Hand[(I+1)%3] || C!=Deal(S.Run,P.Kit)[I]) return TEXT("duplicate or unstable offer");
+            if(C.Kind==EKind::Upgrade || (C.Kind==EKind::Artifact && Keep<0)) Keep=I;
+            if(C.Kind==EKind::Path)
+            {
+                if(!Boss() || C.Tier!=P.Kit.Rank+1 || (P.Kit.Path>=0 && C.Id!=P.Kit.Path))
+                    return TEXT("invalid operator path");
+                if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2)) Pick=I;
+                ++Paths;
+            }
+            if(C.Kind==EKind::Gun && (C.Id==P.Kit.Gun || !S.Run.GunAllowed(C.Id))) return TEXT("invalid gun offer");
         }
-        // Rotate across every weapon slot, including the extra Hard offer.
-        // The live pilot keeps the Railcaster and takes salvage.
-        Pick=Combat?Offers:(Leg+World+Plan)%(Offers+1);
+        if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Path<0?2:1):0)) return TEXT("missing specialization");
+        if(!Paths && Keep<0) return TEXT("forced equipment swap");
+        if(Combat && !Paths) Pick=Keep;
         auto Expected=P.Kit;
-        if(Pick==Offers)
-        {
-            Credits+=25;
-            Expected.Money+=25;
-            Reward=TEXT("salvage");
-        }
-        else
-        {
-            const auto Item=S.Offer(Pick);
-            Expected.Gun=Item.Gun; Expected.Mod=Item.Mod; Expected.Tier=Item.Tier;
-            Reward=FString::Printf(TEXT("gun%d-mod%d-tier%d"),Item.Gun,Item.Mod,Item.Tier);
-        }
-        Expected.Damage+=.065f;
+        const auto& C=Hand[Pick];
+        if(!Apply(C,Expected)) return TEXT("unusable card");
+        constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path")};
+        Reward=FString::Printf(TEXT("%s%d-mod%d-tier%d"),Kinds[int(C.Kind)],C.Id,C.Mod,C.Tier);
         Expected.Claimed=true;
         Expected.Ammo=Expected.MaxAmmo();
-        const int Drops=S.Drops.Num()+int(Pick!=Offers);
+        const int Drops=S.Drops.Num()+int(Expected.Gun!=P.Kit.Gun || Expected.Power!=P.Kit.Power);
         P.Choose(Pick);
-        if(!Combat) P.Act(10+VM::Loot,Offers,FVector::ForwardVector);
+        if(!Combat) P.Act(10+VM::Loot,(Pick+1)%3,FVector::ForwardVector);
         if(P.Screen!=VM::None || S.Drops.Num()!=Drops ||
             !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)) return TEXT("claim or duplicate reward");
         Next(EStep::Gate);
@@ -254,19 +265,22 @@ struct FTest
             {
                 for(int Slot:{3,4})
                 {
-                    if(Credits-Spent<58) break;
+                    const int Cost=58+12*Expected.Purchases;
+                    if(Credits-Spent<Cost) break;
+                    ++Expected.Purchases;
                     P.Choose(Slot);
                     if(Slot==3) Expected.Cycle+=.12f;
                     else Expected.Damage+=.14f;
-                    Spent+=58;
+                    Spent+=Cost;
                 }
             }
-            else if(!Combat)
+            else if(!Combat && Credits>=46+12*Expected.Purchases)
             {
                 P.Choose(0);
                 Expected.Mag+=.2f;
                 Expected.Ammo=Expected.MaxAmmo();
-                Spent=46;
+                Spent=46+12*Expected.Purchases;
+                ++Expected.Purchases;
             }
             P.Menu(VM::None);
             Credits-=Spent;
@@ -385,7 +399,7 @@ struct FTest
             // Allow normal post-hit grace. Deployment protection must have
             // expired before the first wave. Boss phases can cut the spawn
             // timer to 0.32 seconds, so leave a frame of tolerance at 60 Hz.
-            if(R.Countdown<=0 && (Frames*Dt<4.95f || P.Guard>.35f))
+            if(R.Countdown<=0 && (Frames*Dt<4.95f || P.Guard>(ShieldRelic?3.f:.35f)))
                 return TEXT("shortened deployment or unexpected protection");
             if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
                 return TEXT("opening wave never wounded the pilot");

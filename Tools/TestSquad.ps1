@@ -19,10 +19,10 @@ if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad ch
 if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
-foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM CREW PASS'){
+foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM CREW PASS','VM CACHE PASS host'){
     if(!(Select-String -Path $ServerLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ServerLog"}
 }
-foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client'){
+foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client','VM CACHE PASS guest'){
     if(!(Select-String -Path $ClientLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ClientLog"}
 }
 $Layouts=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD PASS .* layout (-?\d+)' |

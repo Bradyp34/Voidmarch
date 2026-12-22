@@ -8,6 +8,53 @@ namespace VMNav
     int32 Choose(const FVMFoe& F,float Distance,bool ChargingLane);
     bool Shoots(int32 Pattern);
     FVector Orb(const FVMFoe& F,const FVMStrike& Shot,float Progress);
+    float SpawnDelay(const FVMRun& Run,int32 Spawned,int32 Allies);
+    FVector LeadShot(const AVMState& State,FVector Muzzle,FVector Feet,FVector Velocity);
+
+    static bool PressureTest(const AVMState& State)
+    {
+        FVMRun R;
+        R.World=0; R.Leg=1;
+        if (SpawnDelay(R,1,0)<1.22f) return false;
+        R.Leg=2;
+        R.Route=0; const float Easy=SpawnDelay(R,1,0);
+        R.Route=1; const float Medium=SpawnDelay(R,1,0);
+        R.Route=2; const float Hard=SpawnDelay(R,1,0);
+        if (!(Easy>Medium && Medium>Hard && SpawnDelay(R,5,0)>Hard &&
+            SpawnDelay(R,1,3)<Hard)) return false;
+        R.World=5; R.Elapsed=8*240;
+        if (SpawnDelay(R,1,3)<.32f || SpawnDelay(R,1,3)>=Hard) return false;
+
+        // There is clear ground around deployment, with the perimeter
+        // directly behind it. Neither a jump nor a wall can lift the mark.
+        const FVector Feet=State.Level.Start,Eye=Feet+FVector(0,0,125);
+        const FVector Open=LeadShot(State,Eye,Feet,FVector(100,0,550));
+        FVector Expected=Feet+FVector(95,0,0);
+        Expected.Z=State.Level.Floor(Expected);
+        if (!Open.Equals(Expected,.01) ||
+            !LeadShot(State,Eye,Feet,FVector(-920,0,0)).Equals(Feet,.01)) return false;
+
+        // The two boss follow-ups must be telegraphed from the outset.
+        // A health threshold crossed mid-attack cannot move the markers.
+        for(int32 Role=0;Role<=1;++Role)
+        {
+            FVMFoe F;
+            F.Boss=true; F.MaxHP=F.HP=100; F.Type=Role; F.Variant=Role?2:0;
+            F.Target=FVector(900,0,0);
+            F.Pattern=Choose(F,900,true);
+            const auto Zones=F.Strikes();
+            if (Zones.Num()!=3 || Zones[1].At<=Zones[0].At || Zones[2].At!=Zones[1].At ||
+                Zones[1].B.Y>=0 || Zones[2].B.Y<=0 || Shoots(Choose(F,1900,true))) return false;
+            F.HP=25;
+            const auto Later=F.Strikes();
+            if (Later.Num()!=3 || Later[1].B!=Zones[1].B || Later[2].B!=Zones[2].B ||
+                !Shoots(Choose(F,1900,true))) return false;
+            F.Boss=false;
+            if (F.Strikes().Num()!=1) return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VMNavTest pack delays %.2f/%.2f/%.2f, cover-aware lead and boss follow-ups passed"),Easy,Medium,Hard);
+        return true;
+    }
 
     static bool AttackTest()
     {
@@ -158,6 +205,11 @@ bool VMNavTest(AVMState* State)
     if (!VMNav::AttackTest())
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest invalid attack geometry or phase selection"));
+        return false;
+    }
+    if (!VMNav::PressureTest(*State))
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest pack timing, lead or boss follow-up mismatch"));
         return false;
     }
     if(!VMNav::SurfaceTest(State)) return false;
