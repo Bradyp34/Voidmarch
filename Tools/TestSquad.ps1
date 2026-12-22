@@ -29,7 +29,7 @@ $Layouts=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD PASS .* la
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 if($Layouts.Count -ne 2 -or $Layouts[0] -ne $Layouts[1]){throw "Expected one matching layout per process. Inspect $ClientLog and $ServerLog"}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

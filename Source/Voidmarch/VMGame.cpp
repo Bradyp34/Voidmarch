@@ -435,7 +435,9 @@ void AVMState::Tick(float Dt)
                 }
             }
         }
-        if(!HasAuthority() && Run.Stage==VM::Gate && Run.Leg==3 && AmbientClock<0)
+        // The guest reaches step 4 after observing its ordnance cooldown.
+        // The negative timer belongs to the host's setup for the boss chest.
+        if(!HasAuthority() && Run.Stage==VM::Gate && Run.Leg==3 && AmbientClock==4)
         {
             for(auto* P:Team()) if(P->IsLocallyControlled() && P->Kit.Op==3 && P->Kit.Path==1 && P->Kit.Rank==1)
             {
