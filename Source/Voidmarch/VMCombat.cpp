@@ -94,9 +94,10 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         }
     }
 }
-void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull)
+void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet)
 {
-    FX(Point,Point,VM::Tints[Element],Radius,11);
+    if(!HasAuthority()) return;
+    if(!Quiet) FX(Point,Point,VM::Tints[Element],Radius,11);
     for(int32 I=0;I<Foes.Num();I++)
     {
         auto& F=Foes[I];
@@ -194,6 +195,7 @@ void AVMPilot::Shoot(FVector D)
 }
 void AVMPilot::UseSkill(int32 Which,FVector D)
 {
+    if(!HasAuthority() || Casting() || Swing>0) return;
     const FVector Here=Origin();
     auto Restore=[&](float N){
         for(auto* P:State->Team())
@@ -201,7 +203,6 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             if(P->Kit.HP<=0) P->Guard=3;
             P->Kit.Heal(N);
         }
-        State->FX(Here,Here,VM::Mint,370,13);
     };
     if(Which==2 && Swing<=0)
     {
@@ -218,16 +219,32 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     {
         int I=Kit.Power;
         Reload=0;
+        Scoped=Sprinting=false;
         ThrowTime=.55f;
+        CastPower=I;
         Grenade=I==7?18:9;
-        if(I==7){Restore(56);return;}
-        constexpr int32 E[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
-        constexpr float Radius[]={428,495,531,520,572,645,736};
-        constexpr float Damage[]={204,165,172,136,144,104,85};
+        if(I==7)
+        {
+            State->AbilityCast(this,I,Here,State->Run.Serial);
+            Restore(56);
+            State->AbilityImpact(this,I,Here,0,State->Run.Serial);
+            return;
+        }
         float Range=State->Trace(Here,D,1850);
-        for(auto& F:State->Foes) if(F.HP>0)
-            Range=FMath::Min(Range,SphereHit(Here,D,F.Pos+FVector(0,0,F.Type==0?47:110),91*F.Size()));
-        FVector Point=Here+D*FMath::Max(0.f,Range-9);
+        for(const auto& F:State->Foes) if(F.HP>0)
+        {
+            // The spell can burst just ahead of its target. A physical
+            // grenade must enter the swept volume before its range fuse.
+            const FVector Core=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
+            if(I<2)
+            {
+                if(SphereHit(Here,D,Core,(F.Type==0?42:F.Type==1?64:48)*F.Size())<=Range)
+                    Range=FMath::Min(Range,float((Core-Here)|D));
+            }
+            else Range=FMath::Min(Range,SphereHit(Here,D,F.Pos+FVector(0,0,F.Type==0?47:110),91*F.Size()));
+        }
+        const FVector Point=Here+D*FMath::Max(0.f,Range-(I<2?2.f:9.f));
+        State->AbilityCast(this,I,Point,State->Run.Serial);
         if(I<2)
         {
             FVector Hand=Here+D*42-GetActorRightVector()*15-FVector(0,0,12);
@@ -235,30 +252,50 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             State->Toss(this,Hand,Point,I,State->Run.Serial);
             return;
         }
-        State->FX(Here+D*38,Point,VM::Tints[E[I]],0,-1);
-        State->Burst(Point,Radius[I]*FMath::Sqrt(Kit.Payload),Damage[I]*Kit.Payload,E[I],this,I==5||I==6);
+        // Keep the cast's original aim and payload through the wind-up.
+        PendingRoom=State->Run.Serial;
+        PendingSpell=I;
+        SpellPoint=Point;
+        SpellFactor=Kit.Payload;
     }
     if(Which==4 && Skill<=0)
     {
         Skill=19;
-        const int I=Kit.Op;
+        TacticalTime=.65f;
+        Reload=0;
+        Scoped=Sprinting=false;
+        const int I=Kit.Op,Id=VMAbility::TacticalBase+I;
+        State->AbilityCast(this,Id,Here,State->Run.Serial);
+        float Radius=0;
         if(I==1 || I==10) Restore(76);
         else if(I==5 || I==13)
         {
             for(auto* P:State->Team()) P->Guard=6;
-            State->FX(Here,Here,VM::Ice,515,13);
         }
         else if(I==2 || I==9 || I==11)
         {
-            Kit.Ammo=Kit.MaxAmmo(); Reload=Grenade=0; Energy=1; Buff=7;
-            State->FX(Here,Here,VM::Gold,310,13);
+            Kit.Ammo=Kit.MaxAmmo(); Grenade=0; Energy=1; Buff=7;
         }
         else
         {
-            int E=I==3?VM::Heat:I==4||I==8?VM::Void:I==7||I==12?VM::Cold:I==6?VM::Shock:VM::Kinetic;
-            State->Burst(Here,I==0?640:860,I==0?225:155,E,this,E==VM::Void);
+            const int E=I==3?VM::Heat:I==4||I==8?VM::Void:I==7||I==12?VM::Cold:I==6?VM::Shock:VM::Kinetic;
+            Radius=I==0?640:860;
+            State->Burst(Here,Radius,I==0?225:155,E,this,E==VM::Void,true);
             Buff=4;
         }
-        Tell(VM::Ops[I].Skill,7);
+        State->AbilityImpact(this,Id,Here,Radius,State->Run.Serial);
     }
+}
+
+void AVMPilot::ReleaseSpell()
+{
+    if(!HasAuthority() || PendingSpell==INDEX_NONE || ThrowTime>.315f) return;
+    const int32 Id=PendingSpell;
+    PendingSpell=INDEX_NONE;
+    if(!State || PendingRoom!=State->Run.Serial || Kit.HP<=0 || State->Run.Stage>=VM::Lost) return;
+    constexpr int32 Element[]={VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
+    constexpr float Size[]={531,520,572,645,736},Damage[]={172,136,144,104,85};
+    const float Radius=Size[Id-2]*FMath::Sqrt(SpellFactor);
+    State->AbilityImpact(this,Id,SpellPoint,Radius,PendingRoom);
+    State->Burst(SpellPoint,Radius,Damage[Id-2]*SpellFactor,Element[Id-2],this,Id==5 || Id==6,true);
 }

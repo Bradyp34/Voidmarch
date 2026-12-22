@@ -27,7 +27,7 @@ public:
     void Animate(float Dt, float Aim, float Move01, float StrafeSigned, float Sprint01,
                  float LookYaw, float LookPitch, float Kick01, float Reload01,
                  float Melee01, float LandSigned, float Cast01=0, float MotionScale=1,
-                 float ReloadSeconds=0, float GaitPhase=0);
+                 float ReloadSeconds=0, float GaitPhase=0, int32 OperatorId=0, float Tactical01=0);
     FVector Muzzle() const;
     double ContactError() const;
     bool SightVisible() const;
@@ -36,12 +36,12 @@ public:
 
 private:
     using FPart = TWeakObjectPtr<UProceduralMeshComponent>;
-    FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload;
+    FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload, Bracer;
     FVector BarrelEnd = FVector::ZeroVector;
     FTransform Support=FTransform::Identity;
     bool HoldingCell=false;
     FVector2D LookLag = FVector2D::ZeroVector, LookVelocity = FVector2D::ZeroVector;
     float Time = 0, PreviousKick = 0, Flare = 0;
-    float CastClock = 0, SwingClock = 0, ReloadClock = 0;
-    int32 Frame = 0, BladeId = 0, PowerId = 0;
+    float CastClock = 0, SwingClock = 0, ReloadClock = 0, TacticalClock = 0;
+    int32 Frame = 0, BladeId = 0, PowerId = 0, RuneOp = -1;
 };

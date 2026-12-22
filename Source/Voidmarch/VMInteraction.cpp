@@ -225,7 +225,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         FVector D=Dir.GetSafeNormal();
         if(D.IsNearlyZero() || (!IsLocallyControlled() && (D|GetControlRotation().Vector())<.80)) return;
         if(Action==0) Shoot(D);
-        if(Action==1 && Kit.Ammo<Kit.MaxAmmo() && Reload<=0 && Swing<=0 && ThrowTime<=0)
+        if(Action==1 && Kit.Ammo<Kit.MaxAmmo() && Reload<=0 && Swing<=0 && !Casting())
         {
             Reload=Kit.ReloadTime();
             Scoped=false;

@@ -102,6 +102,40 @@ void AVMHUD::DrawHUD()
         const float Fade=P->Aim;
         if(R.Stage==Fight)
         {
+            // Draw friendly cues first. Incoming attacks and the sight stay
+            // above these even when four fields overlap.
+            auto TargetMark=[&](FVector World,int32 Id,float Fuse,float Total)
+            {
+                FVector2D Q;
+                if(!Point(World,Q) || Q.X<55 || Q.X>W-55 || Q.Y<64 || Q.Y>H-78) return;
+                const uint32 C=VMAbility::Color(Id);
+                const bool Flying=Total>0;
+                if(P->Aim>.9f && FVector2D::Distance(Q,FVector2D(X,Y))<60) return;
+                const double Span=Flying?12.:21.;
+                for(int A:{-1,1})
+                {
+                    const double Edge=Q.X+Span*A;
+                    Line(Edge,Q.Y-6,Edge,Q.Y+6,C,2);
+                    Line(Edge,Q.Y+6,Edge-4*A,Q.Y+6,C,2);
+                    Line(Edge,Q.Y-6,Edge-4*A,Q.Y-6,C,2);
+                }
+                if(Flying)
+                {
+                    const FString State=Id==0?FString::Printf(TEXT("%.1f s"),Fuse):TEXT("ARC");
+                    Rect(Q.X-21,Q.Y-41,42,22,Ink,.82);
+                    Label(State,Q.X,Q.Y-40,15,C,.5);
+                    Bar(Q.X-21,Q.Y-19,42,Fuse/Total,C,2);
+                }
+            };
+            bool Flying=false;
+            for(const auto& Shot:S->Thrown)
+                if(Shot.Pilot.Get()==P && Shot.Age>=0)
+                {
+                    TargetMark(Shot.At,Shot.Type,FMath::Max(0.f,Shot.Fuse-Shot.Age),Shot.Fuse);
+                    Flying=true;
+                }
+            if(!Flying && P->CueTime>0 && P->CueId>=0 && P->CueId<7)
+                TargetMark(P->CuePoint,P->CueId,0,0);
             bool Threatened=false;
             int32 Inspected=INDEX_NONE;
             double AimScore=.97;
@@ -302,9 +336,24 @@ void AVMHUD::DrawHUD()
             Bar(51,H-51,229,P->Energy,Ice,4);
             if(!BaseNow)
             {
-                Label(FString::Printf(TEXT("%s    %s     %s"),*P->Button(CastKey),Powers[K.Power],P->Grenade>0?*N(FMath::CeilToInt(P->Grenade)):TEXT("")),38,H-174,17,P->Grenade>0?Muted:Paper);
-                Label(FString::Printf(TEXT("%s    %s     %s"),*P->Button(SkillKey),Op.Skill,P->Skill>0?*N(FMath::CeilToInt(P->Skill)):TEXT("")),38,H-147,17,P->Skill>0?Muted:Paper);
-                if(P->Buff>0 || P->Guard>1.6f) Label(P->Buff>0?TEXT("OVERDRIVE"):TEXT("GUARDED"),38,H-201,16,Gold);
+                auto AbilityRow=[&](float Top,int Id,int Key,float Remaining,float Seconds)
+                {
+                    const uint32 Tint=VMAbility::Color(Id);
+                    const bool Ready=Remaining<=0;
+                    const FString Status=Ready?FString(TEXT("READY")):Remaining>=1?
+                        FString::Printf(TEXT("%ds"),FMath::CeilToInt(Remaining)):
+                        FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Remaining));
+                    Rect(32,Top,269,34,Ink,.83f);
+                    Rect(32,Top,4,34,Tint);
+                    Rect(43,Top+5,27,22,Tint,Ready?.22f:.1f);
+                    Label(P->Button(Key),56,Top+6,16,Tint,.5,25);
+                    Label(VMAbility::Name(Id),80,Top+6,17,Ready?Paper:Muted,0,148);
+                    Label(Status,290,Top+6,15,Ready?Tint:Paper,1,58);
+                    if(!Ready) Bar(43,Top+30,247,1-Remaining/Seconds,Tint,2);
+                };
+                AbilityRow(H-190,K.Power,CastKey,P->Grenade,P->CastPower==7?18.f:9.f);
+                AbilityRow(H-153,VMAbility::TacticalBase+K.Op,SkillKey,P->Skill,19);
+                if(P->Buff>0 || P->Guard>1.6f) Label(P->Buff>0?TEXT("OVERDRIVE"):TEXT("GUARDED"),38,H-216,16,Gold);
             }
             Rect(W-339,H-113,307,81,Ink,.83f);
             Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
