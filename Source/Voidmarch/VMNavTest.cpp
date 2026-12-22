@@ -1,8 +1,10 @@
 #include "VMGame.h"
+#include "VMNav.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
 
 namespace VMNav
 {
-    FVector Project(FVector P, const TArray<FBox>& Boxes, float Extent);
     int32 Choose(const FVMFoe& F,float Distance,bool ChargingLane);
     bool Shoots(int32 Pattern);
     FVector Orb(const FVMFoe& F,const FVMStrike& Shot,float Progress);
@@ -44,6 +46,107 @@ namespace VMNav
         UE_LOG(LogTemp,Display,TEXT("VMNavTest reached %d distinct attack patterns across 3 roles and 3 boss phases"),Seen.Num());
         return Seen.Num()==12;
     }
+
+    // Check both sides of each incline against real world collision. The
+    // analytic query drives bullets and NPCs, the slab drives characters.
+    static bool Probe(AVMState* State,FVector Point,FVector Direction,FVector Normal)
+    {
+        FHitResult Hit;
+        const FVector From=Point-Direction*96;
+        const FVector To=Point+Direction*46;
+        const bool Blocked=State->GetWorld()->LineTraceSingleByObjectType(Hit,From,To,
+            FCollisionObjectQueryParams(ECC_WorldStatic));
+        FVector Actual;
+        const float Range=State->Trace(From,Direction,142,&Actual);
+        if (!Blocked || FMath::Abs(Hit.Distance-96)>2 || FMath::Abs(Range-96)>.2f ||
+            (Hit.ImpactNormal|Normal)<.995 || (Actual|Normal)<.995 ||
+            !State->Clear(From,Point-Direction*3) || State->Clear(From,To))
+        {
+            UE_LOG(LogTemp,Error,TEXT("VMNavTest surface %s collision=%.2f ray=%.2f face=%s expected=%s"),
+                *Point.ToString(),Hit.Distance,Range,*Actual.ToString(),*Normal.ToString());
+            return false;
+        }
+        return true;
+    }
+
+    static bool Cross(const FVMLevel& L,FVector From,FVector To)
+    {
+        const FVector Along=(To-From).GetSafeNormal2D();
+        FVector At=From;
+        for(int32 I=0; I<500 && FVector::Dist(At,To)>12; ++I)
+        {
+            const FVector Next=Advance(L,At,Along*12,53);
+            if(FMath::Abs(FVector::Dist(Next,At)-12)>.1 ||
+               (Next.Z-At.Z)*(To.Z-From.Z)<=0 || !Walkable(L,At,Next,52)) return false;
+            At=Next;
+        }
+        return FVector::Dist(At,To)<=12;
+    }
+
+    static bool SurfaceTest(AVMState* State)
+    {
+        const FVMLevel& L=State->Level;
+        int32 Ramps=0,Checks=0,Crossings=0,Ceilings=0;
+        for(const FVMGrade& G:L.Grades)
+        {
+            if(FMath::Abs(G.B.Z-G.A.Z)<1) continue;
+            ++Ramps;
+            const FVector Across=FVector::UpVector^(G.B-G.A).GetSafeNormal2D();
+            const FVector Normal=((G.B-G.A)^Across).GetSafeNormal();
+            // Bands span the room, including sections under walls. Sweep
+            // lateral lanes until a clear crossing is found.
+            bool Crossed=false;
+            for (int32 I=0;I<49 && !Crossed;++I)
+            {
+                const FVector Shift=Across*((I%2?-1.:1.)*((I+1)/2)*G.Width/50.);
+                const FVector A=FMath::Lerp(G.A,G.B,.09)+Shift;
+                const FVector B=FMath::Lerp(G.A,G.B,.91)+Shift;
+                if(!Walkable(L,A,B,54) || !L.FloorNormal(A).Equals(Normal,.001) ||
+                    !L.FloorNormal(B).Equals(Normal,.001)) continue;
+                for (double U:{.1,.5,.9})
+                {
+                    if(!Probe(State,FMath::Lerp(A,B,U),-FVector::UpVector,Normal)) return false;
+                    ++Checks;
+                }
+                if(!Cross(L,A,B) || !Cross(L,B,A))
+                {
+                    UE_LOG(LogTemp,Error,TEXT("VMNavTest grade traversal %s to %s"),*A.ToString(),*B.ToString());
+                    return false;
+                }
+                // Fan projectiles and ground effects at different heights
+                // should share the same destination geometry as the HUD.
+                FVMFoe F;
+                F.Type=2;
+                F.Source=A;
+                F.Target=B;
+                for(F.Pattern=0;F.Pattern<12;++F.Pattern)
+                    for(const FVMStrike& Z:F.Strikes(&L))
+                    {
+                        if(FMath::Abs(Z.A.Z-L.Floor(Z.A))>.01 || FMath::Abs(Z.B.Z-L.Floor(Z.B))>.01)
+                            return false;
+                        if(Shoots(F.Pattern) && !Orb(F,Z,Z.At).Equals(Z.B+FVector(0,0,14),.1)) return false;
+                    }
+                Crossed=true;
+                Crossings+=2;
+            }
+            if(!Crossed)
+            {
+                UE_LOG(LogTemp,Error,TEXT("VMNavTest no open lane along incline %s to %s"),*G.A.ToString(),*G.B.ToString());
+                return false;
+            }
+        }
+        for(const FBox& Roof:L.Roofs)
+        {
+            FVector Point=Roof.GetCenter();
+            Point.Z=Roof.Min.Z;
+            if(!Walkable(L,Point,Point,1)) continue;
+            if(!Probe(State,Point,FVector::UpVector,-FVector::UpVector)) return false;
+            ++Ceilings;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VMNavTest inclines=%d floor probes=%d uphill/downhill crossings=%d ceilings=%d"),
+            Ramps,Checks,Crossings,Ceilings);
+        return Crossings>0;
+    }
 }
 
 // Test the deployed geometry without moving a live player or consuming
@@ -57,14 +160,17 @@ bool VMNavTest(AVMState* State)
         UE_LOG(LogTemp,Error,TEXT("VMNavTest invalid attack geometry or phase selection"));
         return false;
     }
+    if(!VMNav::SurfaceTest(State)) return false;
     const FVMLevel& L=State->Level;
     const FVector Eye=L.Start+FVector(0,0,156);
     const float FloorDistance=State->Trace(Eye,-FVector::UpVector,2000);
-    const float WallDistance=State->Trace(Eye,-FVector::ForwardVector,2000);
+    FVector WallNormal;
+    const float WallDistance=State->Trace(Eye,-FVector::ForwardVector,2000,&WallNormal);
     if (FMath::Abs(FloorDistance-156)>.1f ||
         FMath::Abs(WallDistance-(Eye.X-L.Bounds.Min.X))>.1 ||
+        !WallNormal.Equals(FVector::ForwardVector,.001) ||
         State->Clear(Eye,Eye-FVector(640,0,0)) ||
-        !State->Clear(Eye,Eye+FVector(0,0,512)))
+        !State->Clear(Eye,Eye+FVector(0,0,97)))
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest ray mismatch floor=%.2f wall=%.2f"),FloorDistance,WallDistance);
         return false;
@@ -74,12 +180,16 @@ bool VMNavTest(AVMState* State)
     {
         FVector Pos=L.Spawns[I];
         constexpr float Width=53;
-        if (!State->Clear(Pos,L.Start,Width)) ++Routed;
-        for (int32 Step=0; Step<240 && FVector::Dist2D(Pos,L.Start)>115; ++Step)
+        if (!VMNav::Walkable(L,Pos,L.Start,Width)) ++Routed;
+        FVector Goal=Pos;
+        for (int32 Step=0; Step<480 && FVector::Dist2D(Pos,L.Start)>115; ++Step)
         {
-            const FVector Goal=State->Clear(Pos,L.Start,Width-.5f) ? L.Start : State->Waypoint(Pos,L.Start);
-            const FVector Next=VMNav::Project(Pos+(Goal-Pos).GetClampedToMaxSize(58),L.Solids,Width);
-            if (!State->Clear(Pos,Next,Width-1))
+            if (VMNav::Walkable(L,Pos,L.Start,Width-.5f)) Goal=L.Start;
+            else if(FVector::DistSquared2D(Pos,Goal)<58*58) Goal=State->Waypoint(Pos,L.Start,Width);
+            const FVector Delta=Goal-Pos;
+            const FVector Next=VMNav::Advance(L,Pos,Delta.GetSafeNormal2D()*FMath::Min(58.,Delta.Size2D()),Width);
+            if (!VMNav::Walkable(L,Pos,Next,Width-1) || FMath::Abs(Next.Z-L.Floor(Next))>.01 ||
+                FMath::Abs(Next.Z-Pos.Z)>FVector::Dist2D(Pos,Next)*.5+.05)
             {
                 UE_LOG(LogTemp,Error,TEXT("VMNavTest obstruction at spawn %d step %d"),I,Step);
                 return false;
@@ -88,7 +198,8 @@ bool VMNavTest(AVMState* State)
         }
         if (FVector::Dist2D(Pos,L.Start)>115)
         {
-            UE_LOG(LogTemp,Error,TEXT("VMNavTest no route from spawn %d layout %d"),I,State->Run.Layout());
+            UE_LOG(LogTemp,Error,TEXT("VMNavTest no route from spawn %d layout %d pos=%s goal=%s"),
+                I,State->Run.Layout(),*Pos.ToString(),*Goal.ToString());
             return false;
         }
     }

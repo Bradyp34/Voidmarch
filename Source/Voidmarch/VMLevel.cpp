@@ -94,10 +94,51 @@ static void SpawnZones(FVMLevel& L,FRandomStream& R,FVector First)
     }
 }
 
+// A profile is continuous, starts at the zero floor and either terminates
+// at zero or continues to the boundary. Each top edge spans the site. The
+// higher of the longitudinal and lateral profiles is the playable surface.
+static void Band(FVMLevel& L,int Axis,double From,double To,double Low,double High)
+{
+    check(From<To && FMath::Abs(High-Low)<=(To-From)*.48);
+    FVMGrade G{};
+    G.A=Z(Low); G.A[Axis]=From;
+    G.B=Z(High); G.B[Axis]=To;
+    G.Width=2*L.Bounds.Max[1-Axis];
+    const V Rise=G.B-G.A;
+    G.Rotation=Rise.Rotation();
+    const V Center=(G.A+G.B)*.5-G.Rotation.RotateVector(Z(55));
+    const V Extent(Rise.Size()*.5,G.Width*.5,55);
+    G.Box=FBox(Center-Extent,Center+Extent);
+    L.Grades.Add(G);
+}
+
+// Highest and lowest terrain in a rectangle. Since the two axes are
+// independent, the lowest exposed point is the higher of their minima.
+static FVector2D Relief(const FVMLevel& L,const FBox& B)
+{
+    double Bottom[]={DBL_MAX,DBL_MAX},Top=0;
+    for(const auto& G:L.Grades)
+    {
+        const int I=G.B.X==G.A.X?1:0;
+        const double A=FMath::Max(B.Min[I],G.A[I]),End=FMath::Min(B.Max[I],G.B[I]);
+        if(A>End) continue;
+        const double Slope=(G.B.Z-G.A.Z)/(G.B[I]-G.A[I]);
+        for(double T:{A,End})
+        {
+            const double H=G.A.Z+(T-G.A[I])*Slope;
+            Bottom[I]=FMath::Min(Bottom[I],H);
+            Top=FMath::Max(Top,H);
+        }
+    }
+    for(double& H:Bottom) if(H==DBL_MAX) H=0;
+    return FVector2D(FMath::Max(Bottom[0],Bottom[1]),Top);
+}
+
 static void Layout(FVMLevel& L,int32 Seed,bool Hub)
 {
     FRandomStream R(Seed);
     L.Solids.Reset(); L.Stations.Reset(); L.Spawns.Reset(); L.SpawnMasks.Reset();
+    L.Grades.Reset(); L.Roofs.Reset();
     L.Plan=Hub?EVMPlan::Dock:ChoosePlan(L,R);
     const bool Boss=L.Plan==EVMPlan::Pit || L.Plan==EVMPlan::Colonnade;
     const bool Hold=L.Plan==EVMPlan::Redoubt;
@@ -107,8 +148,8 @@ static void Layout(FVMLevel& L,int32 Seed,bool Hub)
     // duelling pit and a long nave with cross passages to either side.
     struct FSize {int MinX,MaxX,MinY,MaxY;};
     constexpr FSize Sizes[]={
-        {0,0,0,0},{36,42,19,23},{31,37,24,29},{33,37,25,30},
-        {32,39,23,29},{31,37,24,30},{32,37,27,31},{37,42,23,28},{24,29,19,23}
+        {0,0,0,0},{40,46,24,29},{39,46,25,31},{40,45,27,32},
+        {40,44,27,31},{37,40,25,30},{34,40,28,32},{37,42,25,29},{28,31,20,26}
     };
     const FSize& Size=Sizes[int(L.Plan)];
     const int X=Hub?1350:R.RandRange(Size.MinX,Size.MaxX)*100;
@@ -136,8 +177,53 @@ static void Layout(FVMLevel& L,int32 Seed,bool Hub)
     for(int I=-1;I<=1;++I) L.Stations.Add(V(X-305,ExitY+I*535,0));
     const V First(Boss?R.RandRange(-90,135):-X+R.RandRange(1990,2250),R.RandRange(-56,56),0);
 
-    // A 3.2 m aisle around each detached piece guarantees a route both
-    // ways around it. Wall wings may join the perimeter, never each other.
+    // Carve the room perimeter first. Touching wall pieces on one bank
+    // form a single mass. Opposite banks leave a channel at every section.
+    auto Wall=[&](int A,int B,int C,int D,int H)
+    {
+        check(C>A && D>B);
+        L.Solids.Emplace(V(A,B,0),V(C,D,H));
+    };
+    auto BankEdge=[&](int Side,int A,int B,int Edge,int H)
+    {
+        if(Side>0) Wall(A,Edge,B,Y,H);
+        else Wall(A,-Y,B,-Edge,H);
+    };
+    auto Passage=[&](int A,int B,int Mid,int Radius,int H)
+    {
+        for(int S:{-1,1}) BankEdge(S,A,B,Radius+S*Mid,H+R.RandRange(15,215));
+    };
+    auto Roof=[&](int A,int B,int Mid,int Radius,int Height)
+    {
+        L.Roofs.Emplace(V(A,Mid-Radius,Height),V(B,Mid+Radius,Height+102));
+    };
+    auto Grade=[&](int A,int B,int Low,int High){Band(L,0,A,B,Low,High);};
+    auto Terrace=[&](int Side,int Inner,int Outer,int H)
+    {
+        if(Side>0)
+        {
+            Band(L,1,Inner,Outer,0,H);
+            Band(L,1,Outer,Y,H,H);
+        }
+        else
+        {
+            Band(L,1,-Y,-Outer,H,H);
+            Band(L,1,-Outer,-Inner,H,0);
+        }
+    };
+    // Flat deployment, first rift and exit aprons. Constrict the approach
+    // so that the player sees the route and the elevation at the first gate.
+    if(!Boss)
+    {
+        const int Mouth=R.RandRange(1130,1490);
+        const int Radius=R.RandRange(544,725);
+        Passage(-X,-X+Mouth,0,Radius,Store?614:835);
+        if(Store || L.Plan==EVMPlan::Foundry)
+            Roof(-X+744,-X+Mouth,0,Radius,527);
+    }
+
+    // Keep detached cover well away from the bridge, gate equipment and
+    // deployment lane. Side passages between modules are at least 3.2 m.
     auto Put=[&](int A,int B,int Width,int Depth,int H)
     {
         FBox Test(V(A,B,0),V(A+Width,B+Depth,H));
@@ -148,6 +234,9 @@ static void Layout(FVMLevel& L,int32 Seed,bool Hub)
         if(Boss && InBox(First,Test,L.Plan==EVMPlan::Pit?1010:665)) return false;
         if(InBox(L.Stations[0],Test,Hold?473:342)) return false;
         for(int I=1;I<4;I++) if(InBox(L.Stations[I],Test,340)) return false;
+        for(const FBox& Cover:L.Roofs)
+            if(A<Cover.Max.X+180 && Test.Max.X>Cover.Min.X-180 && B<Cover.Max.Y+180 && Test.Max.Y>Cover.Min.Y-180)
+                return false;
         for(int I=4;I<L.Solids.Num();I++)
         {
             const FBox& Other=L.Solids[I];
@@ -162,89 +251,151 @@ static void Layout(FVMLevel& L,int32 Seed,bool Hub)
 
     if(L.Plan==EVMPlan::Canyon)
     {
-        // Staggered cliff shelves produce three successive bends with a
-        // continuous sprint lane. The two banks trade which side leads.
-        for(int I=-1;I<=1;I++)
-        {
-            const int CX=I*1770+R.RandRange(-180,180);
-            const int Side=I==0?Mirror:-Mirror;
-            Wing(Side,CX,R.RandRange(836,1180),Y-R.RandRange(504,844),R.RandRange(565,875));
-            Wing(-Side,CX,R.RandRange(680,999),R.RandRange(350,650),R.RandRange(260,510));
-        }
+        // The central saddle snakes around two cliff faces. The exposed
+        // strip between them is a short cross-trail into the side gullies.
+        const int Crest=R.RandRange(382,458),Bench=R.RandRange(127,190);
+        Grade(-X+2400,-X+3440,0,Crest);
+        Grade(-X+3440,486,Crest,Crest);
+        Grade(486,1440,Crest,Bench);
+        Grade(1440,X,Bench,Bench);
+        Terrace(Mirror,1320,2190,321);
+        Terrace(-Mirror,1190,2060,226);
+        Passage(-X+2550,-415,Mirror*491,R.RandRange(532,660),1028);
+        Passage(396,1570,-Mirror*745,R.RandRange(535,734),853);
+        BankEdge(Mirror,2080,X,R.RandRange(1570,1710),704);
+        BankEdge(-Mirror,X-915,X,1640,538);
+        Island(2324,-Mirror*797,247,418,108);
     }
     else if(L.Plan==EVMPlan::Divide)
     {
-        // Twin outworks divide the arena into two connected courts.
-        const int GateX=R.RandRange(-430,430);
-        for(int S:{-1,1})
-        {
-            Wing(S,GateX,740,Y-1570,R.RandRange(491,780));
-            Island(GateX,S*909,565,546,687);
-            Island(GateX+S*Mirror*1010,S*1510,574,245,111);
-        }
+        // Two courts joined by a rising conduit and an offset service
+        // tunnel. The two entrances and exits are independent sightlines.
+        const int A=-X+2520,B=R.RandRange(348,790);
+        const int Radius=R.RandRange(376,469),Side=R.RandRange(301,357);
+        const int Offset=R.RandRange(1490,1660);
+        const int Shelf=R.RandRange(355,453);
+        Grade(A,A+1060,0,Shelf);
+        Grade(A+1060,X,Shelf,Shelf);
+        Terrace(Mirror,1035,1975,312);
+        Terrace(-Mirror,1155,2035,243);
+        BankEdge(-Mirror,A,B,Radius,841);
+        BankEdge(Mirror,A,B,Offset+Side,880);
+        if(Mirror>0) Wall(A,Radius,B,Offset-Side,735);
+        else Wall(A,-Offset+Side,B,-Radius,735);
+        Roof(A,B,0,Radius,Shelf+492);
+        Roof(A,B,Mirror*Offset,Side,Shelf+443);
+        BankEdge(-Mirror,X-1160,X,1790,758);
+        BankEdge(Mirror,X-1570,X,1730,694);
+        Island(B+947,-Mirror*965,364,966,226);
+        Island(B+1050,Mirror*896,510,236,112);
     }
     else if(L.Plan==EVMPlan::Foundry)
     {
-        // A large central works splits traffic between two outer alleys.
-        const int Core=R.RandRange(175,448);
-        Island(Core,Mirror*198,R.RandRange(1260,1530),R.RandRange(1130,1640),766);
-        for(int S:{-1,1})
-        {
-            Wing(S,S*Mirror*990,R.RandRange(1104,1490),R.RandRange(542,949),540);
-            Island(-1410,S*1035,312,871,461);
-        }
+        // A solid furnace splits the ascent. One route follows an elevated
+        // open-air gallery, the other crosses the lower covered freight bay.
+        const int A=-X+2650,B=R.RandRange(506,926);
+        const int Core=R.RandRange(625,843),Lane=R.RandRange(832,1078);
+        const int H=R.RandRange(384,446);
+        Grade(A,A+836,0,246);
+        Grade(A+836,B,246,246);
+        Grade(B,B+871,246,378);
+        Grade(B+871,X,378,378);
+        Terrace(Mirror,546,1540,H);
+        Terrace(-Mirror,1460,2330,211);
+        Wall(A,-Core,B,Core,1140);
+        BankEdge(-Mirror,A,B,Core+Lane,916);
+        BankEdge(Mirror,A,B,Core+Lane+292,562);
+        Roof(A,B,-Mirror*(Core+Lane/2),Lane/2,754);
+        BankEdge(Mirror,X-1410,X,1670,655);
+        BankEdge(-Mirror,X-875,X,1725,661);
+        Island(B+937,Mirror*380,363,735,132);
     }
     else if(L.Plan==EVMPlan::Crescent)
     {
-        // Wrap the right or left flank around a single deep promontory.
-        Wing(Mirror,485,1130,Y+R.RandRange(134,396),R.RandRange(647,827));
-        Wing(-Mirror,-1160,1380,R.RandRange(690,1150),548);
-        Island(174,-Mirror*1260,1100,275,121);
-        Island(-1330,Mirror*915,441,787,282);
+        // The trail swings out to the rim, returns across a high pass
+        // and descends into a sheltered basin behind the second ridge.
+        const int A=-X+2580,B=R.RandRange(40,278);
+        const int Radius=R.RandRange(515,673);
+        Grade(A,A+940,0,326);
+        Grade(A+940,742,326,326);
+        Grade(742,1688,326,0);
+        Terrace(-Mirror,1275,2400,476);
+        Terrace(Mirror,1315,2285,248);
+        Passage(A,B,-Mirror*1440,Radius,763);
+        const int ReturnWidth=R.RandRange(655,764);
+        Passage(1330,2040,Mirror*393,ReturnWidth,833);
+        Roof(1330,2040,Mirror*393,ReturnWidth,714);
+        BankEdge(Mirror,X-866,X,1694,569);
+        BankEdge(-Mirror,X-896,X,1724,426);
     }
     else if(Hold)
     {
+        // The squad holds the crest. Two low courtyards give the attackers
+        // cover on the way in, with a narrow shelf above the relay to flank.
+        const int H=R.RandRange(309,373);
+        Grade(-X+2360,-452,0,H);
+        Grade(-452,1270,H,H);
+        Grade(1270,2200,H,0);
+        Terrace(-Mirror,1300,2340,449);
+        Terrace(Mirror,1360,2240,272);
         const V C=L.Stations[0];
         for(int S:{-1,1})
         {
+            BankEdge(S,X-1150,X,1740,535);
+            BankEdge(S,-1286,1510,Y-R.RandRange(437,705),571);
             Island(int(C.X)+S*331,int(C.Y)+S*707,704,208,110);
             Island(int(C.X)+S*972,int(C.Y)-S*345,234,643,245);
-            Wing(S,-S*Mirror*1550,1050,R.RandRange(436,726),505);
         }
     }
     else if(L.Plan==EVMPlan::Pit)
     {
-        // Open centre with an outer circulation ring and corner shelters.
-        for(int S:{-1,1}) for(int K:{-1,1})
+        // Three stepped approaches rise out of the boss bowl. Open sides
+        // leave room to evade and keep the telegraph in view over the rims.
+        Grade(1190,2010,0,337);
+        Grade(2010,X,337,337);
+        for(int S:{-1,1})
         {
-            int Width=R.RandRange(713,1020), Depth=R.RandRange(574,816);
-            Put(S<0?-X:X-Width,K<0?-Y:Y-Depth,Width,Depth,R.RandRange(459,743));
-            Island(S*1380,K*1220,412,480,K*S==Mirror?117:389);
+            Terrace(S,1230,2220,S==Mirror?442:283);
+            for(int K:{-1,1})
+            {
+                int Width=R.RandRange(1021,1326),Depth=R.RandRange(769,1010);
+                BankEdge(K,S<0?-X:X-Width,S<0?-X+Width:X,Y-Depth,R.RandRange(489,761));
+                Island(S*1380,K*1220,412,480,K*S==Mirror?117:389);
+            }
         }
     }
     else if(L.Plan==EVMPlan::Colonnade)
     {
         const int Step=R.RandRange(1100,1370);
+        Grade(1200,2170,0,312);
+        Grade(2170,X,312,312);
         for(int S:{-1,1})
         {
+            Terrace(S,1190,2175,S==Mirror?372:275);
             Wing(S,0,1420,433,436);
             for(int I=-2;I<=2;I++)
                 Island(I*Step,1040*S,372,372,I%2?124:740);
         }
+        Roof(-Step*2,Step*2,0,1110,911);
     }
     else
     {
-        // Lower-pressure service court with paired freight shelters.
+        // Short receiving bay with a low apron and elevated depot.
+        const int H=R.RandRange(237,314);
+        Grade(-X+2370,892,0,H);
+        Grade(892,X,H,H);
         for(int S:{-1,1})
         {
-            Wing(S,-427,1217,517,359);
-            Island(-621,S*752,798,272,201);
+            Terrace(S,1340,1870,194);
+            BankEdge(S,X-1182,X,1571,479);
+            BankEdge(S,-1010,636,Y-582,420);
+            Island(-414,S*742,741,249,174);
         }
     }
 
-    // Fill unclaimed pockets, mixing jumpable, crouch and full-height
-    // cover. Rejection rather than shrinking keeps the clearance contract.
-    const int Limit=FMath::Clamp((X*Y)/410000+(L.Route==2?3:0),10,30);
+    // Use a few seeded pieces to furnish chambers. Cover never narrows
+    // a conduit and never intrudes into the marked deployment lane.
+    const int Limit=L.Solids.Num()-4+(Store?2:Boss?3:4)+(L.Route==2?2:0);
     for(int N=L.Solids.Num()-4;N<Limit;N++)
     {
         for(int Retry=0;Retry<43;Retry++)
@@ -259,7 +410,12 @@ static void Layout(FVMLevel& L,int32 Seed,bool Hub)
             if(Put(A,B,W,D,H)) break;
         }
     }
+    // Footprints stay at Z=0 for the 2D steering grid. Extend each wall
+    // upward by the highest grade beneath it, and anchor gameplay on top.
+    for(FBox& B:L.Solids) B.Max.Z+=Relief(L,B).Y;
     SpawnZones(L,R,First);
+    for(V& P:L.Stations) P.Z=L.Floor(P);
+    for(V& P:L.Spawns) P.Z=L.Floor(P);
 }
 
 struct FBuild
@@ -322,30 +478,56 @@ struct FBuild
         }
     }
 
-    void Ground()
+    // The art uses the actual oriented top faces, including where the side
+    // slope cuts across a ramp. A piece of ground never bridges two grades.
+    void Surface(const FVMLevel& L,V A,V B,double Width)
     {
-        // A flat triangulation keeps the visual surface coincident with the
-        // physics floor. Grain and outwash collect at the edges of the site.
-        M.Box(Z(-10.1),V(2*X+15,2*Y+15,20),T.Soil);
-        const int Nx=int(X/157),Ny=int(Y/157);
-        auto Pt=[&](int I,int J){return V(X*I/Nx,Y*J/Ny,0);};
-        for(int I=-Nx;I<Nx;++I)
-        for(int J=-Ny;J<Ny;++J)
+        const V Side=(Z(1)^(B-A)).GetSafeNormal();
+        const bool Plated=World>=4;
+        const double Pitch=Plated?220.:167.;
+        const int Nx=FMath::Max(1,FMath::RoundToInt((B-A).Size()/Pitch));
+        const int Ny=FMath::Max(1,FMath::RoundToInt(Width/Pitch));
+        const V U=(B-A)/Nx,V0=Side*(Width/Ny),P=A-Side*(Width*.5);
+        const float Slope=FMath::Abs((B-A).GetSafeNormal().Z);
+        for(int I=0;I<Nx;I++)
+        for(int J=0;J<Ny;J++)
         {
-            V A=Pt(I,J),B=Pt(I+1,J),C=Pt(I+1,J+1),D=Pt(I,J+1);
-            V Center=A+V(Rand(.18,.82)*X/Nx,Rand(.18,.82)*Y/Ny,0);
-            float Tone=.45f+.22f*FMath::Sin(I*.57f+J*.27f)+.22f*FMath::Sin(J*.63f);
-            const V Edge[]={A,B,C,D,A};
-            for(int K=0;K<4;K++)
-                M.Tri(Edge[K],Edge[K+1],Center,Mix(T.Soil,T.Dust,FMath::Clamp(Tone+Rand(-.09,.12),0.f,1.f)));
+            const V P0=P+U*I+V0*J,Mid=P0+(U+V0)*.5;
+            const float Hue=.46f+.21f*FMath::Sin(Mid.X*.0036+Mid.Y*.0022)+.16f*FMath::Sin(Mid.Y*.0049+Mid.Z*.02);
+            uint32 Color=Mix(T.Soil,T.Dust,FMath::Clamp(Hue+Rand(-.093,.107)+Slope*.17f,0.f,1.f));
+            for(const FBox& Roof:L.Roofs) if(InBox(Mid,Roof,0)) Color=Mix(Color,Carbon,.44f);
+            if(Plated)
+            {
+                M.Quad(P0,P0+U,P0+U+V0,P0+V0,Color);
+                const V A0=P0+Z(.08);
+                M.Quad(A0,A0+U,A0+U+V0*.013,A0+V0*.013,Carbon);
+                M.Quad(A0,A0+U*.013,A0+U*.013+V0,A0+V0,Carbon);
+                for(int S:{0,1})
+                {
+                    const V Corner=P0+U*.067+V0*(S?.92:.067)+Z(.12);
+                    M.Quad(Corner,Corner+U*.124,Corner+U*.124+V0*.012,Corner+V0*.012,Steel);
+                }
+            }
+            else
+            {
+                const V Center=P0+U*Rand(.19,.81)+V0*Rand(.19,.81);
+                const V Edge[]={P0,P0+U,P0+U+V0,P0+V0,P0};
+                for(int K=0;K<4;++K)
+                    M.Tri(Edge[K],Edge[K+1],Center,Mix(Color,K%2?T.Rock:T.Dust,Rand(0,.094)));
+                for(int K=0;K<2;++K)
+                {
+                    const V Q=P0+U*Rand(.21,.85)+V0*Rand(.17,.83)+Z(.2);
+                    const V D=U*Rand(.022,.159);
+                    M.Tri(Q-D,Q+D,Q+V0*Rand(.015,.069),Mix(Color,T.Rock,Rand(.13,.43)));
+                }
+            }
         }
-        for(int I=0;I<1150;++I)
-        {
-            V A(Rand(-X,X),Rand(-Y,Y),Rand(.07,.25));
-            const float W=Rand(1.5,9);
-            V B=V(Rand(1,6)*W,0,0);
-            M.Tri(A-B,A+B,A+V(0,W,0),Mix(T.Rock,T.Dust,Rand(.35,.9)));
-        }
+    }
+
+    void Ground(const FVMLevel& L)
+    {
+        Surface(L,V(-X,0,0),V(X,0,0),2*Y);
+        for(const auto& G:L.Grades) Surface(L,G.A,G.B,G.Width);
     }
 
     void Pine(V P,float Size)
@@ -997,6 +1179,7 @@ struct FBuild
         for(int S:{-1,1})
         {
             V P=L.Stations[2]+V(-37,S*797,.42);
+            if(FMath::Abs(P.Z-L.Floor(P)-.42)>.1) continue;
             Stripe(P,P-V(907,0,0),34,Ink);
             Stripe(P+Z(.05),P+Z(.05)-V(907,0,0),9,T.Paint);
             for(int I=0;I<17;I++)
@@ -1011,7 +1194,7 @@ struct FBuild
             const FBox& B=L.Solids[I];
             const V Size=B.GetSize();
             V P=B.GetCenter()*V(1,1,0);
-            if(Size.Z>=485)
+            if(Size.Z>=485 && L.Roofs.IsEmpty() && L.Plan!=EVMPlan::Canyon)
             {
                 for(int J=I+1;J<L.Solids.Num();J++)
                 {
@@ -1030,6 +1213,11 @@ struct FBuild
                 V N=Rad(S*UE_HALF_PI),D(-N.Y,N.X,0);
                 double W=S%2?Size.X:Size.Y,Depth=S%2?Size.Y:Size.X;
                 V F=P+N*(Depth*.5)+Z(.34);
+                const V Edge=D*(W*.53);
+                const FBox Apron((F-Edge).ComponentMin(F+Edge+N*33),(F-Edge).ComponentMax(F+Edge+N*33));
+                const FVector2D Range=Relief(L,Apron);
+                if(Range.Y-Range.X>.1) continue;
+                F.Z+=Range.X;
                 M.Quad(F-D*W*.48,F+N*27-D*W*.53,F+N*27+D*W*.53,F+D*W*.48,Mix(T.Soil,Ink,.45f));
                 int Count=FMath::Clamp(int(W/56.),4,18);
                 for(int J=0;J<Count;J++)
@@ -1050,9 +1238,12 @@ struct FBuild
         {
             const FBox& B=L.Solids[I];
             V P=B.GetCenter()*V(1,1,0), Size=B.GetSize();
+            P.Z=Relief(L,B).X;
+            Size.Z-=P.Z;
             const bool Natural=World==0 || World==2 || World==3;
             const bool Fort=L.Plan==EVMPlan::Foundry || L.Plan==EVMPlan::Divide || L.Plan==EVMPlan::Colonnade;
-            if(World==5 && (I%5!=2 || Size.Z>430)) Shrine(P,Size);
+            if(Natural && !Fort && Size.Z>530) Ridge(P,Size);
+            else if(World==5 && (I%5!=2 || Size.Z>430)) Shrine(P,Size);
             else if(Size.Z>424 && (Fort || !Natural || I%4==0)) Bastion(P,Size);
             else if((Natural && I%4!=0) || (World==1 && I%4==0) || (World==4 && I%6==0))
                 Strata(P,Size);
@@ -1061,7 +1252,7 @@ struct FBuild
         }
 
         // Give each generated destination a visible address from the ground.
-        V Gate=V(X+70,L.Stations[2].Y,0);
+        V Gate=V(X+70,L.Stations[2].Y,L.Stations[2].Z);
         for(int S:{-1,1})
         {
             V A=Gate+V(0,S*834,0);
@@ -1110,11 +1301,14 @@ struct FBuild
             for(int I=0;I<140;I++)
             {
                 V A=V(Rand(-X,X),Rand(-Y,Y),0);
+                A.Z=L.Floor(A);
                 if(World==0) Sprig(A,Rand(4,18));
                 else
                 {
                     V D=Rad(Rand(0,2*UE_PI));
-                    M.Tri(A+Z(.38),A+D*Rand(52,194)+Z(.38),A+V(-D.Y,D.X,0)*5+Z(.38),0xe9fdfc);
+                    V B=A+D*Rand(52,194);
+                    B.Z=L.Floor(B);
+                    M.Tri(A+Z(.38),B+Z(.38),A+V(-D.Y,D.X,0)*5+Z(.38),0xe9fdfc);
                 }
             }
         }
@@ -1236,14 +1430,173 @@ struct FBuild
         }
     }
 
+    // Follow the height of the trail at the outer edge. Cliffs that fill
+    // part of the old rectangular footprint conceal the rail on that side.
+    void SiteRim(const FVMLevel& L,V C,V D,double Length)
+    {
+        const V N(-D.Y,D.X,0);
+        const int Count=FMath::CeilToInt(Length/239.);
+        const double Step=Length/Count;
+        const FRotator Turn=D.Rotation();
+        auto At=[&](int I)
+        {
+            V P=C+D*(Step*I-Length*.5);
+            P.Z=L.Floor(P);
+            return P;
+        };
+        for(int I=0;I<Count;++I)
+        {
+            V A=At(I), B=At(I+1), P=(A+B)*.5;
+            bool Filled=false;
+            for(int J=4;J<L.Solids.Num();J++) if(InBox(P+N*10,L.Solids[J],-12))
+            {
+                Filled=true;
+                break;
+            }
+            if(Filled) continue;
+            const FRotator Pitch=(B-A).Rotation();
+            const double W=(B-A).Size()+5;
+            M.Box(P-N*26+Z(18),V(W,52,109),Carbon,Pitch);
+            M.Box(P-N*24+Z(66),V(W,51,13),T.Paint,Pitch);
+            M.Box(P-N*24+Z(118),V(W,13,12),Steel,Pitch);
+            M.Box(P+Z(48),V(W-16,8,8),Ink,Pitch);
+            M.Box(P-D*74+Z(48),V(45,9,7),T.Light,Pitch);
+            M.Box(A-N*17+Z(64),V(26,43,155),Ink,Turn);
+            M.Box(A-N*17+Z(126),V(27,46,7),T.Light,Turn);
+            if(I%5==1)
+            {
+                const float H=Rand(205,461);
+                M.Box(A-N*28+Z(H*.5),V(33,49,H),Steel,Turn);
+                M.Box(A-N*28+Z(H),V(47,56,31),Ink,Turn);
+                M.Box(A-N*28+Z(H-24),V(42,54,16),T.Light,Turn);
+            }
+            if(I%2==0)
+            {
+                const float H=Rand(157,410);
+                M.Oval(P-N*422-Z(87),V(360,332,H),T.Rock,Turn,7,5);
+                if(World==0) Pine(P-N*321,Rand(362,873));
+                if(World==3) Crystal(P-N*233,Rand(188,503),104);
+                if(World==5) Obelisk(P-N*368,Rand(402,776));
+            }
+        }
+    }
+
+    // Each covered section has a traceable ceiling and a row of recessed
+    // service lights. Only end portals get a deep lintel and number bars.
+    void Tunnel(const FVMLevel& L,const FBox& B,int Index)
+    {
+        const V Size=B.GetSize(),C=B.GetCenter();
+        const double Radius=Size.Y*.5,H=B.Min.Z;
+        const bool Hall=L.Plan==EVMPlan::Colonnade;
+        const uint32 Glow=Index%2?Lamp:T.Light;
+        M.Box(C,V(Size.X,Size.Y+62,Size.Z),Carbon);
+        M.Box(C+Z(Size.Z*.5),V(Size.X+15,Size.Y+98,12),Steel);
+        const int Sections=FMath::Max(2,FMath::RoundToInt(Size.X/313.));
+        const double Spacing=Size.X/Sections;
+        for(int I=0;I<=Sections;I++)
+        {
+            const bool Portal=I==0 || I==Sections;
+            const V A(B.Min.X+I*Spacing,C.Y,H);
+            M.Box(A-Z(8),V(Portal?76:32,Size.Y+92,17),Ink);
+            if(!Portal)
+            {
+                M.Box(A-Z(18),V(24,Size.Y*.66,6),Steel);
+                M.Box(A-Z(20),V(19,Size.Y*.52,5),I%3?White:Glow);
+            }
+            else
+            {
+                const V Face=A+Z(57);
+                M.Box(Face,V(82,Size.Y+54,134),Ink);
+                M.Box(Face+Z(36),V(86,Size.Y+61,27),Steel);
+                M.Box(Face-Z(47),V(88,Size.Y*.87,11),Glow);
+                M.Box(Face,V(92,218,98),Carbon);
+                for(int K=0;K<Index+1;K++)
+                    M.Box(Face+V(0,(K-Index*.5)*38,2),V(96,17,48),Glow,FRotator(0,0,-24));
+            }
+            for(int S:{-1,1})
+            {
+                const V Point=A+V(0,S*Radius,0);
+                const V FloorPoint=Point-Z(H-L.Floor(Point));
+                if(!Hall)
+                {
+                    const V Post=(Point+FloorPoint)*.5;
+                    const double Height=H-FloorPoint.Z;
+                    const double Width=Portal?78:39;
+                    M.Box(Post,V(Width,38,Height+18),Carbon);
+                    M.Box(Post-V(0,S*18,0),V(Width*.62,8,Height*.83),Steel);
+                    M.Box(Post-V(0,S*22,0),V(Width*.22,6,Height*.67),Glow);
+                    for(int K:{-1,1}) M.Box(Post+Z(K*Height*.396),V(Width+6,44,17),T.Paint);
+                    if(Portal)
+                    {
+                        const V Tip=Point-V(0,S*104,24);
+                        M.Tube(Point-Z(126),Tip,16,16,Steel,6);
+                        M.Tube(Point-Z(94),Tip+Z(18),7,7,Glow,6);
+                    }
+                }
+                if(I==Sections) continue;
+                const V Q=A+V(Spacing*.5,S*Radius*.71,-5);
+                M.Box(Q,V(Spacing,51,17),Ink);
+                M.Box(Q-Z(10),V(Spacing-48,24,9),I%3==2?Glow:White);
+                if(Hall) continue;
+                // Painted guide marks follow the grade inside the tube.
+                for(int K=0;K<6;K++)
+                {
+                    auto Path=[&](double Fraction)
+                    {
+                        V P=A+V(Spacing*Fraction,S*(Radius-74),0);
+                        P.Z=L.Floor(P)+1.1;
+                        return P;
+                    };
+                    const V Start=Path(K/6.),End=Path((K+.87)/6.);
+                    Stripe(Start,End,19,Ink);
+                    Stripe(Start+Z(.16),End+Z(.16),K==0?12:6,K==0?Glow:T.Paint);
+                }
+            }
+        }
+    }
+
+    // Exposed rock caps and tapered growth break up the cliff skyline.
+    void Ridge(V P,V Size)
+    {
+        Strata(P,Size);
+        const double W=Size.X*.42,D=Size.Y*.42;
+        const int Count=FMath::Clamp(int((Size.X+Size.Y)/372),3,12);
+        for(int I=0;I<Count;I++)
+        {
+            const V Base=P+V(Rand(-W,W),Rand(-D,D),Size.Z-12);
+            const float Radius=FMath::Min(float(FMath::Min(W,D)*.43),Rand(103,285));
+            const float H=Rand(26,183);
+            M.Oval(Base,V(Radius,Radius*.92,H),T.Face,FRotator::ZeroRotator,7,4);
+            if(World==0)
+            {
+                if(I%3==0) Pine(Base+Z(H*.78),Rand(276,672));
+                else Sprig(Base+Z(H*.96),Rand(37,77));
+            }
+            if(World==3) Crystal(Base,Rand(119,471),Radius*.37);
+        }
+    }
+
     void Render(const FVMLevel& L)
     {
-        if(World==-1 || World==4 || World==5) Deck(); else Ground();
-        Boundary(V(0,-Y,0),V(1,0,0),2*X);
-        Boundary(V(X,0,0),V(0,1,0),2*Y);
-        Boundary(V(0,Y,0),V(-1,0,0),2*X);
-        Boundary(V(-X,0,0),V(0,-1,0),2*Y);
-        if(World==-1) Dock(L); else Site(L);
+        if(World==-1)
+        {
+            Deck();
+            Boundary(V(0,-Y,0),V(1,0,0),2*X);
+            Boundary(V(X,0,0),V(0,1,0),2*Y);
+            Boundary(V(0,Y,0),V(-1,0,0),2*X);
+            Boundary(V(-X,0,0),V(0,-1,0),2*Y);
+            Dock(L);
+        }
+        else
+        {
+            Ground(L);
+            SiteRim(L,V(0,-Y,0),V(1,0,0),2*X);
+            SiteRim(L,V(X,0,0),V(0,1,0),2*Y);
+            SiteRim(L,V(0,Y,0),V(-1,0,0),2*X);
+            SiteRim(L,V(-X,0,0),V(0,-1,0),2*Y);
+            Site(L);
+            for(int I=0;I<L.Roofs.Num();I++) Tunnel(L,L.Roofs[I],I);
+        }
         Skyline();
     }
 };

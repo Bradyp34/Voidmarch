@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMHandling.h"
+#include "VMNav.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -13,12 +14,13 @@ FString FVMDrop::Label() const
 }
 void AVMState::AddDrop(FVMDrop D,FVector At)
 {
-    FVector P=At; P.Z=0;
+    FVector P=VMNav::Project(At,Level,36);
     FVector Choice=P;
     float Best=-1;
     for(int J=0;J<30;J++)
     {
         FVector TestPoint=P+FVector(J?79+J*3:0,0,0).RotateAngleAxis(137.5f*J,FVector::UpVector);
+        TestPoint.Z=Level.Floor(TestPoint);
         if(!Clear(TestPoint+FVector(0,0,28),TestPoint+FVector(0,0,90),24)) continue;
         if(!Clear(P+FVector(0,0,68),TestPoint+FVector(0,0,68))) continue;
         float Sep=1000;

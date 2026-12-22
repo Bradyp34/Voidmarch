@@ -273,7 +273,7 @@ void AVMState::Rebuild()
     TInlineComponentArray<UBoxComponent*> OldColliders(this);
     for(UBoxComponent* C:OldColliders) C->DestroyComponent();
     int32 Collider=0;
-    auto Block=[&](FBox B){
+    auto Block=[&](const FBox& B,FRotator Rotation=FRotator::ZeroRotator){
         FName Key(*FString::Printf(TEXT("Surface_%d_%d"),Run.Serial,Collider++));
         auto* Box=NewObject<UBoxComponent>(this,Key);
         Box->SetNetAddressable();
@@ -282,11 +282,13 @@ void AVMState::Rebuild()
         Box->SetGenerateOverlapEvents(false);
         Box->InitBoxExtent(B.GetExtent());
         Box->SetCollisionProfileName(TEXT("BlockAll"));
-        Box->SetRelativeLocation(B.GetCenter());
+        Box->SetRelativeLocationAndRotation(B.GetCenter(),Rotation);
         Box->RegisterComponent();
     };
     Block(FBox(FVector(Level.Bounds.Min.X-200,Level.Bounds.Min.Y-200,-100),FVector(Level.Bounds.Max.X+200,Level.Bounds.Max.Y+200,0)));
-    for(auto B:Level.Solids) Block(B);
+    for(const auto& B:Level.Solids) Block(B);
+    for(const auto& B:Level.Roofs) Block(B);
+    for(const auto& G:Level.Grades) Block(G.Box,G.Rotation);
     Lighting=Layer(GetWorld());
     Light();
     Seen=Run.Serial;

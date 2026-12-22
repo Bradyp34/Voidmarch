@@ -1,4 +1,5 @@
-#include "VMLevel.h"
+#include "VMGame.h"
+#include "Misc/FileHelper.h"
 
 namespace VMMapValidation
 {
@@ -17,6 +18,25 @@ namespace VMMapValidation
         return true;
     }
 
+    // Validate the same oriented boxes that AVMState registers with Chaos.
+    // The top face of each slab must pass through its authored endpoints.
+    static bool Surfaces(const FVMLevel& L)
+    {
+        if(L.Grades.IsEmpty()) return false;
+        for(const auto& G:L.Grades)
+        {
+            const FVector E=G.Box.GetExtent();
+            if(E.GetMin()<=0 || G.Width<=0 || G.Rotation.ContainsNaN()) return false;
+            for(const auto& P:{G.A,G.B})
+            {
+                const FVector Q=G.Rotation.UnrotateVector(P-G.Box.GetCenter());
+                if(FMath::Abs(Q.Z-E.Z)>.1 || FMath::Abs(Q.X)>E.X+.1 || FMath::Abs(Q.Y)>E.Y+.1) return false;
+            }
+            if(FMath::Abs(G.A.Z-G.B.Z)>.50*FVector::Dist2D(G.A,G.B)) return false;
+        }
+        return true;
+    }
+
     static bool Connected(const FVMLevel& L)
     {
         const FVector Size=L.Bounds.GetSize();
@@ -25,7 +45,10 @@ namespace VMMapValidation
         const int Pitch=Width+2;
         TArray<uint8> Grid;
         Grid.Init(0,Pitch*(Height+2));
+        TArray<float> Z;
+        Z.SetNumZeroed(Grid.Num());
         int Free=0;
+        double Peak=0;
         auto Index=[&](FVector P)
         {
             const FVector Local=(P-L.Bounds.Min)/Cell;
@@ -34,7 +57,21 @@ namespace VMMapValidation
         for(int Y=0;Y<Height;Y++) for(int X=0;X<Width;X++)
         {
             const FVector P=L.Bounds.Min+FVector((X+.5)*Cell,(Y+.5)*Cell,0);
-            if(Open(L,P,Clearance)) { Grid[Index(P)]=1; Free++; }
+            if(!Open(L,P,Clearance)) continue;
+            const int At=Index(P);
+            const double Floor=L.Floor(P);
+            if(!FMath::IsFinite(Floor) || Floor<-.1) return false;
+            Peak=FMath::Max(Peak,Floor);
+            // The movement capsule is 1.8 m tall. Allow additional room for
+            // a jump and enemy gates under a covered connector.
+            for(const auto& Roof:L.Roofs)
+                if(P.X>=Roof.Min.X-Clearance && P.X<=Roof.Max.X+Clearance &&
+                   P.Y>=Roof.Min.Y-Clearance && P.Y<=Roof.Max.Y+Clearance &&
+                   Roof.Min.Z-Floor<350.) return false;
+            Z[At]=Floor;
+            for(int Step:{-1,-Pitch})
+                if(Grid[At+Step] && FMath::Abs(Z[At+Step]-Floor)>Cell*.5+.1) return false;
+            Grid[At]=1; ++Free;
         }
         TArray<int> Queue;
         Queue.Reserve(Free);
@@ -56,13 +93,14 @@ namespace VMMapValidation
             }
         }
         if(Queue.Num()!=Free) return false;
-        auto Reached=[&](FVector P){return P.Z==0 && Open(L,P,120) && Grid[Index(P)]==2;};
+        auto Reached=[&](FVector P){return FMath::Abs(P.Z-L.Floor(P))<.1 && Open(L,P,120) && Grid[Index(P)]==2;};
         for(int Y:{0,-90,90,180})
             if(!Reached(L.Start+FVector(0,Y,0))) return false;
         for(FVector P:L.Stations)
             if(!Reached(P) || !Reached(P-FVector(147,0,0))) return false;
 
         if(L.Plan==EVMPlan::Dock) return true;
+        if(Peak<50 || L.Spawns.IsEmpty()) return false;
         if(L.SpawnMasks.Num()!=L.Spawns.Num() || L.SpawnMasks[0]!=7) return false;
         // Walk the entire entry lane, including clearance for an emerging
         // boss. Test the corners of the larger open boss area separately.
@@ -88,35 +126,75 @@ namespace VMMapValidation
     }
 }
 
+// Export one example Earth route for the overhead comparison. The data
+// is in world centimetres. Include all generated solids in placement order.
+static bool VMExportTerrain()
+{
+    constexpr int Routes[]={1,1,3,4,0,1,3,4,1,0,3,4};
+    FVMRun Run;
+    Run.World=0;
+    Run.Seed=483404;
+    FString Data;
+    for(int I=0;I<12;++I)
+    {
+        FVMLevel L;
+        Run.Leg=L.Leg=I+1;
+        Run.Route=L.Route=Routes[I];
+        L.Generate(Run.Layout(),0,nullptr);
+        Data+=FString::Printf(TEXT("map %d %d %d %d %d %d\n"),Run.Leg,int(L.Plan),Run.Route,Run.Layout(),int(L.Bounds.Max.X),int(L.Bounds.Max.Y));
+        auto Emit=[&](const TCHAR* Kind,FVector A,FVector B)
+        {
+            Data+=FString::Printf(TEXT("%s %.2f %.2f %.2f %.2f %.2f %.2f\n"),Kind,A.X,A.Y,A.Z,B.X,B.Y,B.Z);
+        };
+        Emit(TEXT("start"),L.Start,L.Stations[0]);
+        for(int N=1;N<4;++N) Emit(TEXT("gate"),L.Stations[N],L.Stations[N]);
+        for(const auto& G:L.Grades) Emit(TEXT("grade"),G.A,G.B);
+        for(const auto& B:L.Solids) Emit(TEXT("solid"),B.Min,B.Max);
+        for(const auto& B:L.Roofs) Emit(TEXT("roof"),B.Min,B.Max);
+    }
+    return FFileHelper::SaveStringToFile(Data,*(FPaths::ProjectSavedDir()/TEXT("TerrainRoute.txt")));
+}
+
 bool VMMapTest()
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest")) && !VMExportTerrain()) return false;
     FVMLevel Original,Replay;
     TSet<FIntPoint> Dimensions;
     TSet<uint32> Signatures;
     TSet<int32> Plans;
-    int MinCover=MAX_int32,MaxCover=0;
+    int MinCover=MAX_int32,MaxCover=0,Covered=0,Repeat=0,Similar=0;
+    const int Expeditions=FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest"))?140:17;
+    const int Layouts=Expeditions*6*12;
+    uint32 Previous=0;
+    EVMPlan LastPlan=EVMPlan::Dock;
     Original.Generate(0,-1,nullptr);
     if(Original.Stations.Num()!=6 || !VMMapValidation::Connected(Original))
     {
         UE_LOG(LogTemp,Error,TEXT("VMMapTest hub station or crew spawn unreachable"));
         return false;
     }
-    for(int World=0;World<6;World++) for(int N=0;N<200;N++)
+    for(int World=0;World<6;World++) for(int N=0;N<Expeditions;N++)
+    for(int Leg=1;Leg<=12;++Leg)
     {
-        int Seed=World*200+N;
-        Original.Leg=Replay.Leg=Seed%12+1;
-        Original.Route=Replay.Route=(Seed/12)%3;
+        FVMRun Run;
+        Run.Seed=481537+N*1867;
+        Run.Leg=Original.Leg=Replay.Leg=Leg;
+        Run.World=World;
+        // Use legal route IDs, including mandatory boss and depot gates.
+        Run.Route=Original.Route=Replay.Route=Leg==1?1:Leg%4==3?3:Leg%4==0?4:(N+Leg/4+Leg%4)%3;
+        const int32 Seed=Run.Layout();
         Original.Generate(Seed,World,nullptr);
         Replay.Generate(Seed,World,nullptr);
         const bool Same=Original.Start==Replay.Start && Original.Bounds==Replay.Bounds &&
             Original.Spawns==Replay.Spawns && Original.Stations==Replay.Stations &&
             Original.Solids==Replay.Solids && Original.Plan==Replay.Plan &&
+            Original.Grades==Replay.Grades && Original.Roofs==Replay.Roofs &&
             Original.SpawnMasks==Replay.SpawnMasks;
         if(!Same || Original.Spawns.Num()!=22 || Original.Stations.Num()!=4 ||
-            !VMMapValidation::Connected(Original))
+            !VMMapValidation::Surfaces(Original) || !VMMapValidation::Connected(Original))
         {
-            UE_LOG(LogTemp,Error,TEXT("VMMapTest failure seed=%d world=%d deterministic=%d spawns=%d stations=%d"),
-                Seed,World,int(Same),Original.Spawns.Num(),Original.Stations.Num());
+            UE_LOG(LogTemp,Error,TEXT("VMMapTest failure seed=%d world=%d leg=%d route=%d layout=%d plan=%d deterministic=%d spawns=%d stations=%d slabs=%d"),
+                Run.Seed,World,Leg,Run.Route,Seed,int(Original.Plan),int(Same),Original.Spawns.Num(),Original.Stations.Num(),int(VMMapValidation::Surfaces(Original)));
             return false;
         }
         Plans.Add(int32(Original.Plan));
@@ -128,11 +206,22 @@ bool VMMapTest()
             Signature=HashCombineFast(Signature,GetTypeHash(B.Min));
             Signature=HashCombineFast(Signature,GetTypeHash(B.Max));
         }
+        if(!Original.Roofs.IsEmpty()) ++Covered;
+        for(const auto& G:Original.Grades)
+        {
+            Signature=HashCombineFast(Signature,GetTypeHash(G.A));
+            Signature=HashCombineFast(Signature,GetTypeHash(G.B));
+        }
+        if(Leg>1 && Previous==Signature) ++Repeat;
+        if(Leg>1 && LastPlan==Original.Plan) ++Similar;
+        Previous=Signature;
+        LastPlan=Original.Plan;
         Signatures.Add(Signature);
         MinCover=FMath::Min(MinCover,Original.Solids.Num()-4);
         MaxCover=FMath::Max(MaxCover,Original.Solids.Num()-4);
     }
-    UE_LOG(LogTemp,Display,TEXT("VMMapTest 1200 seeds, deterministic and connected. Unique layouts=%d dimensions=%d cover=%d..%d plans=%d. Squad starts, role masks, rift and boss clearance verified."),
-        Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num());
-    return Signatures.Num()>=1195 && Dimensions.Num()>=96 && Plans.Num()==8 && MinCover>=6 && MaxCover>MinCover;
+    UE_LOG(LogTemp,Display,TEXT("VMMapTest %d layouts, deterministic and connected. Unique=%d dimensions=%d cover=%d..%d plans=%d covered=%d consecutive repeats=%d same plan=%d pairs=%d"),
+        Layouts,Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num(),Covered,Repeat,Similar,Expeditions*6*11);
+    return !Repeat && Covered>0 && Signatures.Num()>=Layouts-5 && Dimensions.Num()>=96 &&
+        Plans.Num()==8 && MinCover>=6 && MaxCover>MinCover;
 }

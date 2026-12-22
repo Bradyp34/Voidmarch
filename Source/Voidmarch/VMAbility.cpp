@@ -59,6 +59,31 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
     const double Ring=Span>18?Span:R;
     if(Radius>0 && Span<=18) At=Origin;
     const V Peak=Glint?V::ZeroVector:Origin-At;
+    bool Sloped=false;
+    // Intersect each spoke of the damage sphere with the walk surface.
+    // Keep airbursts and impacts on top of cover at their original height.
+    const bool Project=!Glint && FMath::Abs(S->Level.Floor(At)+5-At.Z)<2.;
+    auto Edge=[&](V Axis)
+    {
+        V End=Axis*Ring;
+        if(!Project) return End;
+        End.Z=S->Level.Floor(At+End)+5-At.Z;
+        if(FMath::Abs(End.Z)<.5) return End;
+        Sloped=true;
+        if(Radius>0 && Span>18)
+        {
+            double Lo=0,Hi=Radius;
+            for(int I=0;I<9;++I)
+            {
+                const double Mid=(Lo+Hi)*.5;
+                End=Axis*Mid;
+                End.Z=S->Level.Floor(At+End)+5-At.Z;
+                if((End-Peak).SizeSquared()>Radius*Radius) Hi=Mid;
+                else Lo=Mid;
+            }
+        }
+        return End;
+    };
     const double Tilt=Id*17;
     const bool Team=Style.Shape==Guard || Style.Shape==Mend;
     for(int32 N=0;N<Sectors;++N)
@@ -70,10 +95,11 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
             Beam(D*4,D*13+Up*(N%2?7.:0.),W,Glow);
             continue;
         }
+        const V Rim=Edge(D);
         if(N%(Quiet?2:3)!=0)
-            Beam(D*Ring,Ray(Angle+348./Sectors)*Ring,W,Glow);
+            Beam(Rim,Edge(Ray(Angle+348./Sectors)),W,Glow);
         if(N%(Radius>0?(Quiet?8:4):3)) continue;
-        const V A=D*Ring;
+        const V A=Rim;
         const double Height=Radius>0?(Quiet?28.:53.):42.;
         const V B=A+Up*Height;
         const double L=Radius>0?24.:12.;
@@ -103,7 +129,7 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
             break;
         case Spiral:
             for(int J=0;J<4;++J)
-                Beam(Ray(Angle+J*5.)*Ring*(1.-J*.075)+Up*(J*6.),Ray(Angle+(J+1)*5.)*Ring*(.925-J*.075)+Up*((J+1)*6.),W,Glow);
+                Beam(Edge(Ray(Angle+J*5.))*(1.-J*.075)+Up*(J*6.),Edge(Ray(Angle+(J+1)*5.))*(.925-J*.075)+Up*((J+1)*6.),W,Glow);
             break;
         case Spores:
             Mesh.Oval(B-D*L,V(6,6,9),Glow,FRotator::ZeroRotator,6,4);
@@ -148,7 +174,7 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
     Mesh.Attach(Root,false);
     const float Life=Glint?.15f:Team?.95f:Local?.83f:.61f;
     const float Spin=Style.Shape==Spiral?-48.f:Team?18.f:0;
-    S->Markers.Add(FMarker{Actor,At,0,Life,Spin,Id,Local});
+    S->Markers.Add(FMarker{Actor,At,0,Life,Spin,Id,Local,Sloped});
 }
 }
 
@@ -175,6 +201,8 @@ void Advance(AVMState* S,float Dt)
             S->Markers.RemoveAtSwap(I);
             continue;
         }
+        // Scaling a fitted ring would push its uphill edge into the ground.
+        if(M.Sloped) continue;
         const float T=M.Age/M.Life;
         const double Rise=FMath::SmoothStep(0.f,.23f,T);
         const double Height=1.-Motion*(.85*(1.-Rise)+.92*FMath::SmoothStep(.55f,1.f,T));

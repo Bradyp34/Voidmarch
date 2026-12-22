@@ -27,6 +27,14 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Terrain tour · VOID-27
+
+![Earth expedition showing covered corridors, changes in elevation and gate choices](Verification/VOID-27.png)
+
+Run **Terrain tour.cmd** in the extracted Windows build to try the illustrated Earth seed on a separate profile. When a choice is available take **Medium → Easy → Medium → Medium → Easy**. **Tab** shows the uphill direction on slopes. The normal launcher still rolls a new seed.
+
+[Room guide and traversal checks](Verification/VOID-27.md)
+
 ## Co-op ability preview · VOID-25
 
 ![Shatter and Arc grenades, spell and shield cues, and an incoming charge during four overlapping casts](Verification/VOID-25.png)

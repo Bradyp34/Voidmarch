@@ -152,7 +152,8 @@ struct FVMStrike
     FVector Closest(FVector Point) const
     {
         const FVector AB=B-A;
-        return A+AB*FMath::Clamp(((Point-A)|AB)/FMath::Max(1.,AB.SizeSquared()),0.,1.);
+        const FVector Flat(AB.X,AB.Y,0);
+        return A+AB*FMath::Clamp(((Point-A)|Flat)/FMath::Max(1.,Flat.SizeSquared()),0.,1.);
     }
 };
 using FVMStrikes = TArray<FVMStrike,TInlineAllocator<5>>;
@@ -183,7 +184,7 @@ struct FVMFoe
     float Duration=1;
     int32 Sequence=0, LastPhase=0;
     int32 Phase() const {return !Boss || HP>MaxHP*.67f ? 0 : HP>MaxHP*.34f ? 1 : 2;}
-    FVMStrikes Strikes() const;
+    FVMStrikes Strikes(const FVMLevel* Level=nullptr) const;
     const TCHAR* SkillName() const;
     FString Name(int32 World) const;
     FVector Goal=FVector::ZeroVector;
@@ -285,9 +286,9 @@ public:
     void DamageFoe(int32 Index,float Amount,int32 Element,AVMPilot* P,bool Critical=false);
     void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false,bool Quiet=false);
     FVMOffer Offer(int32 Slot) const;
-    FVector Waypoint(FVector From,FVector End) const;
+    FVector Waypoint(FVector From,FVector End,float Clearance=53.f) const;
     bool Clear(FVector A,FVector B,float Margin=0) const;
-    float Trace(FVector A,FVector D,float Range) const;
+    float Trace(FVector A,FVector D,float Range,FVector* OutNormal=nullptr) const;
     void Sound(int32 Id,float Volume=1,float Pitch=1);
     UFUNCTION(NetMulticast,Unreliable) void FX(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue);
     void Verify(float Dt);
