@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMHandling.h"
+#include "VMNav.h"
 #include "Camera/CameraComponent.h"
 
 void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
@@ -107,7 +108,8 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
         if(Pull)
         {
             FVector Toward=FMath::Lerp(FVector(F.Pos),FVector(Point.X,Point.Y,0),.58);
-            if(Clear(F.Pos,Toward,58*F.Size())) F.Pos=Toward;
+            Toward.Z=Level.Floor(Toward);
+            if(VMNav::Walkable(Level,F.Pos,Toward,58*F.Size())) F.Pos=Toward;
             F.Slow=2.45f;
         }
         DamageFoe(I,Damage*(1-.35f*FMath::Min(1.f,Dist/Radius)),Element,P);

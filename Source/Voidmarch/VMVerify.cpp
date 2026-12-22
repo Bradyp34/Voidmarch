@@ -10,6 +10,7 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMTerrainTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
 extern bool VMFlightTest(AVMState*,AVMPilot*);
 extern bool VMAbilityTest(AVMState*,AVMPilot*);
 extern bool VMAbilityReview(AVMState*,AVMPilot*,APlayerController*,int32);
@@ -65,7 +66,9 @@ void AVMState::Verify(float Dt)
     };
     auto LookAtDrop=[&](const FVMDrop& D){
         P->GetCharacterMovement()->StopMovementImmediately();
-        P->SetActorLocation(D.Pos+FVector(-45,0,92));
+        FVector Approach=D.Pos-FVector(45,0,0);
+        Approach.Z=Level.Floor(Approach)+92;
+        P->SetActorLocation(Approach);
         PC->SetControlRotation((D.Pos+FVector(0,0,52)-P->Origin()).Rotation());
         P->View(.017f,0,0);
         Check(P->NearestDrop()==D.ID,TEXT("loot focus resolves the intended item"));
@@ -170,6 +173,19 @@ void AVMState::Verify(float Dt)
             if(Stage==6 || Stage==7) Photo(TEXT("06-Telegraph"));
             break;
         }
+    }
+    if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest")))
+    {
+        bool Done=false;
+        const bool Ok=VMTerrainTest(this,P,PC,Step,Done);
+        if(!Ok) ++Errors;
+        if(!Ok || Done)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM TERRAIN COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
     }
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityReview")))
     {

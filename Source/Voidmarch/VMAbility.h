@@ -15,7 +15,7 @@ namespace VMAbility
         FVector At=FVector::ZeroVector;
         float Age=0,Life=0,Spin=0;
         int32 Id=0;
-        bool Local=false;
+        bool Local=false,Sloped=false;
     };
     const TCHAR* Name(int32 Id);
     uint32 Color(int32 Id);

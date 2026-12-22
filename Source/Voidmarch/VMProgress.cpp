@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMNav.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
@@ -73,7 +74,18 @@ void AVMState::Resume()
         Run.Countdown=0; Run.Charge=C.Charge;
     }
     if(Cleared || !Profile->Field.IsEmpty()) Drops=Profile->Field;
-    for(const auto& D:Drops) DropId=FMath::Max(DropId,D.ID);
+    // Earlier checkpoints used flat floors and different wall positions.
+    // Preserve each item's ID and kit while returning it to open ground.
+    for(auto& D:Drops)
+    {
+        DropId=FMath::Max(DropId,D.ID);
+        const bool Outside=D.Pos.X<Level.Bounds.Min.X || D.Pos.X>Level.Bounds.Max.X ||
+            D.Pos.Y<Level.Bounds.Min.Y || D.Pos.Y>Level.Bounds.Max.Y;
+        if(Outside) D.Pos=Level.Stations[0]-FVector(240,0,0);
+        D.Pos=VMNav::Project(D.Pos,Level,24);
+        if(!Level.Bounds.IsInsideOrOn(FVector(D.Pos.X,D.Pos.Y,0)))
+            D.Pos=Level.Stations[0]-FVector(240,0,0);
+    }
     for(int I=0;I<Players.Num();I++)
     {
         auto* P=Players[I]; const int Id=IDs[I];

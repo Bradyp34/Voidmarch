@@ -1,20 +1,22 @@
 #include "VMGame.h"
 #include "VMesh.h"
+#include "VMNav.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 
 namespace VMNav
 {
-    // The generated obstacles are axis-aligned in world space. One slab
-    // query powers hitscan, ground navigation and telegraph line of sight.
-    double HitBoxes(const TArray<FBox>& Solids, FVector A, FVector D, double Limit, double Margin)
+    // Test wall footprints for movement, full slabs for sight and projectiles.
+    template<int32 Axes>
+    double HitBoxes(const TArray<FBox>& Solids,FVector A,FVector D,double Limit,double Margin,FVector* Normal=nullptr)
     {
         double Best = Limit;
         for (const FBox& B : Solids)
         {
             double Lo=0, Hi=Best;
-            for (int32 Axis=0; Axis<3; ++Axis)
+            int32 Face=INDEX_NONE;
+            for (int32 Axis=0; Axis<Axes; ++Axis)
             {
                 const double Min=B.Min[Axis]-Margin-A[Axis];
                 const double Max=B.Max[Axis]+Margin-A[Axis];
@@ -26,21 +28,35 @@ namespace VMNav
                 {
                     double NearT=Min/D[Axis], FarT=Max/D[Axis];
                     if (NearT>FarT) Swap(NearT,FarT);
-                    Lo=FMath::Max(Lo,NearT);
+                    if (NearT>=Lo) { Lo=NearT; Face=Axis; }
                     Hi=FMath::Min(Hi,FarT);
                     if (Hi<Lo) break;
                 }
             }
-            if (Hi>=Lo && Hi>1.e-6)
+            if (Hi>=Lo && Hi>1.e-6 && Lo<Best)
             {
                 Best=Lo;
+                if (Normal)
+                {
+                    *Normal=FVector::ZeroVector;
+                    if (Face!=INDEX_NONE) (*Normal)[Face]=D[Face]>0?-1.:1.;
+                    else *Normal=-D.GetSafeNormal();
+                }
                 if (Best<=0) break;
             }
         }
         return Best;
     }
 
-    FVector Ground(FVector P) { P.Z=0; return P; }
+    bool Walkable(const FVMLevel& Level,FVector A,FVector B,float Clearance)
+    {
+        return HitBoxes<2>(Level.Solids,A,B-A,1,Clearance)>=1.-1.e-6;
+    }
+    FVector Ground(const FVMLevel& Level,FVector P)
+    {
+        P.Z=Level.Floor(P);
+        return P;
+    }
     constexpr float Heights[] = {44,105,125};
     constexpr float Avoid[] = {36,53,40};
     constexpr float Radius[] = {118,255,185};
@@ -53,10 +69,9 @@ namespace VMNav
 
     // Resolve separation pushes and gravity-well pulls against walls as
     // well as normal movement. Smallest correction allows wall sliding.
-    FVector Project(FVector P, const TArray<FBox>& Boxes, float Extent)
+    FVector Project(FVector P,const FVMLevel& Level,float Extent)
     {
-        P.Z=0;
-        for (const FBox& B : Boxes)
+        for (const FBox& B : Level.Solids)
         {
             const double L=B.Min.X-Extent-P.X, R=B.Max.X+Extent-P.X;
             const double D=B.Min.Y-Extent-P.Y, U=B.Max.Y+Extent-P.Y;
@@ -65,7 +80,26 @@ namespace VMNav
             if (FMath::Abs(X)<FMath::Abs(Y)) P.X+=X;
             else P.Y+=Y;
         }
-        return P;
+        return Ground(Level,P);
+    }
+    FVector Advance(const FVMLevel& Level,FVector P,FVector Step,float Extent)
+    {
+        // Preserve ground speed up and down slopes. Actual feet placement
+        // follows the destination patch even when crossing a ramp seam.
+        const FVector Normal=Level.FloorNormal(P);
+        if (Normal.Z>.01 && Normal.Z<.99999)
+        {
+            const double Height=-(Step|Normal)/Normal.Z;
+            Step=FVector(Step.X,Step.Y,Height).GetClampedToMaxSize(Step.Size());
+        }
+        return Project(P+Step,Level,Extent);
+    }
+    FVector StanceNormal(const FVMLevel& Level,FVector P,double Span)
+    {
+        // Sample the ground under opposite feet. A creature crossing the
+        // crest then pitches continuously instead of snapping upright.
+        const FVector X(Span,0,0),Y(0,Span,0);
+        return FVector(Level.Floor(P-X)-Level.Floor(P+X),Level.Floor(P-Y)-Level.Floor(P+Y),2*Span).GetSafeNormal();
     }
     enum EMove : int32 { Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter };
     constexpr const TCHAR* MoveNames[]={
@@ -158,7 +192,7 @@ namespace VMNav
         return Gate;
     }
 
-    void RenderAttacks(FVMPuppet& Puppet,const FVMFoe& F)
+    void RenderAttacks(FVMPuppet& Puppet,const FVMFoe& F,const FVMLevel& Level)
     {
         USceneComponent* Scene=Puppet.Actor->GetRootComponent();
         if(F.Arrival<1)
@@ -175,7 +209,7 @@ namespace VMNav
             Puppet.Gate.Reset();
         }
         FVMStrikes Shots;
-        if (F.Attack>=LaunchTime && Shoots(F.Pattern)) Shots=F.Strikes();
+        if (F.Attack>=LaunchTime && Shoots(F.Pattern)) Shots=F.Strikes(&Level);
         for (int32 I=0; I<5; ++I)
         {
             auto& OrbMesh=Puppet.Orbs[I];
@@ -229,7 +263,7 @@ const TCHAR* FVMFoe::SkillName() const
     return VMNav::MoveNames[Pattern];
 }
 
-FVMStrikes FVMFoe::Strikes() const
+FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
 {
     using namespace VMNav;
     FVMStrikes Out;
@@ -263,30 +297,45 @@ FVMStrikes FVMFoe::Strikes() const
             break;
         default: Disk(Target,Radius[Type]*Size()); break;
     }
+    // Secondary targets in a volley or a three-way quake can land on
+    // different elevations. The HUD and the server use these same points.
+    if (Level)
+    {
+        for (FVMStrike& Zone : Out)
+        {
+            Zone.A.Z=Level->Floor(Zone.A);
+            Zone.B.Z=Level->Floor(Zone.B);
+        }
+    }
     return Out;
 }
 
 bool AVMState::Clear(FVector A,FVector B,float Margin) const
 {
-    return VMNav::HitBoxes(Level.Solids,A,B-A,1,Margin)>=1.-1.e-6;
+    const FVector Delta=B-A;
+    if (VMNav::HitBoxes<3>(Level.Solids,A,Delta,1,Margin)<1.-1.e-6) return false;
+    const double Distance=Delta.Size();
+    return Distance<=.01 || Level.GroundTrace(A,Delta/Distance,Distance)>=Distance-.01;
 }
 
-float AVMState::Trace(FVector A,FVector D,float Range) const
+float AVMState::Trace(FVector A,FVector D,float Range,FVector* OutNormal) const
 {
     D=D.GetSafeNormal();
-    if (D.Z<-1.e-6 && A.Z>=0)
-        Range=FMath::Min(Range,float(-A.Z/D.Z));
-    return float(VMNav::HitBoxes(Level.Solids,A,D,Range,0));
+    if (OutNormal) *OutNormal=FVector::ZeroVector;
+    if (Range<=0 || D.IsNearlyZero()) return Range;
+    const double Wall=VMNav::HitBoxes<3>(Level.Solids,A,D,Range,0,OutNormal);
+    return float(Level.GroundTrace(A,D,Wall,OutNormal));
 }
 
-FVector AVMState::Waypoint(FVector From,FVector End) const
+FVector AVMState::Waypoint(FVector From,FVector End,float Clearance) const
 {
     // Floor cells sit between obstacles enlarged for shoulder clearance.
     // Stamp rectangles directly instead of tracing once per cell. This
     // runs only when occluded, at a staggered rate per creature.
-    From.Z=End.Z=0;
-    if (Clear(From,End,62)) return End;
-    constexpr double Cell=70, Margin=74;
+    const float Sweep=Clearance-.5f;
+    if (VMNav::Walkable(Level,From,End,Sweep)) return VMNav::Ground(Level,End);
+    constexpr double Cell=70;
+    const double Margin=Clearance+4.;
     const FVector Extent=Level.Bounds.GetSize();
     const int32 W=FMath::CeilToInt(Extent.X/Cell), H=FMath::CeilToInt(Extent.Y/Cell);
     if (W<1 || H<1) return End;
@@ -333,13 +382,12 @@ FVector AVMState::Waypoint(FVector From,FVector End) const
         if (At>=W) Push(At-W);
         if (At<W*(H-1)) Push(At+W);
     }
-    // String pull the path to avoid grid-aligned movement. A lighter
-    // margin lets a creature already touching cover walk back out.
-    const float Sweep=Clear(From,From,69) ? 69.f : 34.f;
+    // Pull the path taut at the current body's clearance. Reattach the
+    // waypoint to the slope once, outside the grid search.
     for (int32 I=Goal; I!=Start; I=Prev[I])
-        if (Clear(From,Point(I),Sweep))
-            return Point(I);
-    return Point(Start);
+        if (VMNav::Walkable(Level,From,Point(I),Sweep))
+            return VMNav::Ground(Level,Point(I));
+    return VMNav::Ground(Level,Point(Start));
 }
 
 void AVMState::SpawnFoe(bool Boss)
@@ -430,7 +478,7 @@ void AVMState::Simulate(float Dt)
         const int32 T=F.Type;
         const float Scale=F.Size();
         const float Clearance=FMath::Min(70.f,Avoid[T]*Scale);
-        F.Pos=Project(F.Pos,Level.Solids,Clearance);
+        F.Pos=Project(F.Pos,Level,Clearance);
         F.Wait=FMath::Max(0.f,F.Wait-Dt);
         F.Arrival=FMath::Min(1.f,F.Arrival+Dt/1.12f);
         if(F.Freeze>0){F.Freeze-=Dt;continue;}
@@ -456,7 +504,7 @@ void AVMState::Simulate(float Dt)
         }
         if (!Victim) break;
         const FVector Aim=Victim->GetActorLocation();
-        const FVector Feet=Ground(Aim);
+        const FVector Feet=Ground(Level,Aim);
         const FVector Muzzle=F.Pos+FVector(0,0,Heights[T]*Scale);
         if(F.Arrival<.26f) continue;
         const int32 Phase=F.Phase();
@@ -475,7 +523,7 @@ void AVMState::Simulate(float Dt)
 
         if (F.Attack<=0 && F.Wait<=0 && F.Arrival>=1 && CanStrike)
         {
-            const bool Open=Clear(F.Pos,Feet,Clearance-.5f);
+            const bool Open=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             int32 Move=Choose(F,Distance,Open);
             float Limit=F.Range()*.96f;
             if(Move==Leap) Limit=F.Boss?1020:580;
@@ -517,7 +565,7 @@ void AVMState::Simulate(float Dt)
                 const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
                 FVector To=F.Target-F.Source;
                 const FVector At=F.Source+(To-To.GetSafeNormal2D()*FMath::Min(82.f,float(To.Size()*.34)))*U;
-                F.Pos=Project(At,Level.Solids,Clearance);
+                F.Pos=Project(At,Level,Clearance);
                 F.Speed=(U>0 && U<1)?1:0;
             }
             if(F.Pattern==Gravity && Last<.62f)
@@ -531,7 +579,7 @@ void AVMState::Simulate(float Dt)
                 }
             }
 
-            const FVMStrikes Zones=F.Strikes();
+            const FVMStrikes Zones=F.Strikes(&Level);
             for(int32 J=0;J<Zones.Num();++J)
             {
                 if((F.Spent & (1<<J))!=0) continue;
@@ -575,7 +623,10 @@ void AVMState::Simulate(float Dt)
                     const FVector Now=P->GetActorLocation();
                     const FVector Center=Projectile?Impact:Zone.Closest(Now);
                     if(FVector::DistSquared2D(Now,Center)>Zone.Radius*Zone.Radius) continue;
-                    if(Now.Z>Center.Z+190+45*(Scale-1)) continue;
+                    // Ground attacks follow the floor under the player, so
+                    // a target uphill inside the footprint is still at risk.
+                    const double Lift=Now.Z-(Projectile?Impact.Z:Level.Floor(Now));
+                    if(Lift>190+45*(Scale-1) || Lift< -120) continue;
                     if(!Clear(Projectile?Impact:Muzzle,Now)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
                     const float Pressure=1+.035f*Run.Depth()+.03f*Run.Threat()+.035f*Run.World;
@@ -596,7 +647,7 @@ void AVMState::Simulate(float Dt)
         {
             const FVector ToVictim=(Feet-F.Pos).GetSafeNormal2D();
             const FVector Across(-ToVictim.Y,ToVictim.X,0);
-            const bool Straight=Clear(F.Pos,Feet,Clearance-.5f);
+            const bool Straight=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             FVector Desired=ToVictim;
             if (T==2 && CanStrike && Distance<1280)
             {
@@ -608,7 +659,7 @@ void AVMState::Simulate(float Dt)
                 if (F.PathTime<=0 || (F.PathTime<.18f && FVector::DistSquared2D(F.Pos,F.Goal)<38*38))
                 {
                     F.PathTime=.27f+.027f*(Index%5);
-                    F.Goal=Waypoint(F.Pos,Feet);
+                    F.Goal=Waypoint(F.Pos,Feet,Clearance);
                 }
                 Desired=(F.Goal-F.Pos).GetSafeNormal2D();
                 if (!Visible) Face=Desired;
@@ -638,8 +689,8 @@ void AVMState::Simulate(float Dt)
             const float ReloadRush=(T==0 && Victim->Reload>0) ? 1.20f : 1.f;
             const float Rate=VMNav::Speed[T]*(1+.016f*Run.World+.015f*Run.Depth()+.021f*(F.Variant%3-1))*Tempo*ReloadRush;
             const FVector Step=Desired.GetClampedToMaxSize(1)*Rate*Dt;
-            const FVector Next=Project(F.Pos+Step,Level.Solids,Clearance);
-            F.Speed=FMath::Clamp(float(FVector::Dist2D(Next,F.Pos))/FMath::Max(.01f,Dt*VMNav::Speed[T]),0.f,1.f);
+            const FVector Next=VMNav::Advance(Level,F.Pos,Step,Clearance);
+            F.Speed=FMath::Clamp(float(FVector::Dist(Next,F.Pos))/FMath::Max(.01f,Dt*VMNav::Speed[T]),0.f,1.f);
             F.Pos=Next;
         }
         if (!Face.IsNearlyZero())
@@ -667,13 +718,28 @@ void AVMState::Visuals(float Dt)
             continue;
         }
         FVector Position=F.Pos;
+        AActor* Existing=Puppet.Actor.Get();
+        if (Existing && !HasAuthority())
+        {
+            // Interpolate before following the surface. Blending height
+            // independently would cut through crests and float over valleys.
+            Position=FMath::VInterpTo(Existing->GetActorLocation(),Position,Dt,27);
+            Position.Z=Level.Floor(Position);
+        }
         if(F.Attack>0 && F.Pattern==VMNav::Leap)
         {
             const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
             Position.Z+=4*U*(1-U)*112*F.Size();
         }
         FRotator Rotation(0,F.Yaw,0);
-        if (!Puppet.Actor.IsValid())
+        // Ground creatures plant their animated feet along the ramp.
+        // The floating caster and the absolute-space portal stay upright.
+        if (F.Type!=2)
+        {
+            const FVector Normal=VMNav::StanceNormal(Level,Position,VMNav::Avoid[F.Type]*F.Size());
+            Rotation=FRotationMatrix::MakeFromZX(Normal,Rotation.Vector()).Rotator();
+        }
+        if (!Existing)
         {
             AActor* A=GetWorld()->SpawnActor<AActor>();
             if (!A) continue;
@@ -686,15 +752,11 @@ void AVMState::Visuals(float Dt)
         }
         else
         {
-            AActor* A=Puppet.Actor.Get();
             if (!HasAuthority())
-            {
-                Position=FMath::VInterpTo(A->GetActorLocation(),Position,Dt,27);
-                Rotation=FMath::RInterpTo(A->GetActorRotation(),Rotation,Dt,27);
-            }
-            A->SetActorLocationAndRotation(Position,Rotation);
+                Rotation=FMath::RInterpTo(Existing->GetActorRotation(),Rotation,Dt,27);
+            Existing->SetActorLocationAndRotation(Position,Rotation);
         }
-        VMNav::RenderAttacks(Puppet,F);
+        VMNav::RenderAttacks(Puppet,F,Level);
         Puppet.Model.Animate(Dt,F.Speed,F.Attack,F.Flinch,GetWorld()->GetTimeSeconds());
     }
 }

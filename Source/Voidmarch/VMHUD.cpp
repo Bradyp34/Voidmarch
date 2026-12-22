@@ -146,7 +146,7 @@ void AVMHUD::DrawHUD()
                 if(F.HP<=0) continue;
                 if(F.Attack>0)
                 {
-                    const FVMStrikes Zones=F.Strikes();
+                    const FVMStrikes Zones=F.Strikes(&S->Level);
                     for(int J=0;J<Zones.Num();J++)
                     {
                         const auto& Zone=Zones[J];
@@ -165,6 +165,7 @@ void AVMHUD::DrawHUD()
                         auto Segment=[&](FVector V)
                         {
                             FVector2D Q;
+                            V.Z=S->Level.Floor(V);
                             const bool On=Point(V+FVector(0,0,5),Q);
                             if(Valid && On && FVector2D::Distance(Q,Last)<610)
                             {
@@ -410,6 +411,28 @@ void AVMHUD::DrawHUD()
             const auto B=S->Level.Bounds;
             float Scale=FMath::Min((Large?715.f:202.f)/float(B.GetSize().Y),(Large?470.f:181.f)/float(B.GetSize().X));
             auto Map=[&](FVector A){return FVector2D(CX+A.Y*Scale,CY-A.X*Scale);};
+            // Each band uses the same plan projection as the world. Distinguish
+            // slopes from solid cover and point the chevron uphill.
+            for(const auto& G:S->Level.Grades)
+            {
+                const auto A=Map(G.A),End=Map(G.B);
+                const float Half=G.Width*Scale*.5f;
+                const auto D=(End-A).GetSafeNormal();
+                const FVector2D Side(-D.Y,D.X);
+                const auto Corner=A-Side*Half,Opposite=End+Side*Half;
+                Rect(FMath::Min(Corner.X,Opposite.X),FMath::Min(Corner.Y,Opposite.Y),
+                    FMath::Abs(Corner.X-Opposite.X),FMath::Abs(Corner.Y-Opposite.Y),0x287C92,.26f);
+                if(!Large || FMath::Abs(G.B.Z-G.A.Z)<25) continue;
+                const int Count=FMath::Max(1,FMath::FloorToInt(Half/32));
+                for(int I=0;I<Count;++I)
+                {
+                    const auto Center=(A+End)*.5+Side*(Half*((2.*I+1.)/Count-1));
+                    const FVector World((CY-Center.Y)/Scale,(Center.X-CX)/Scale,0);
+                    if(S->Level.Floor(World)>(G.A.Z+G.B.Z)*.5+1.) continue;
+                    const auto Tip=Center+D*(G.B.Z>G.A.Z?4.:-4.);
+                    for(int Sign:{-1,1}) Line(Center.X+Side.X*5*Sign,Center.Y+Side.Y*5*Sign,Tip.X,Tip.Y,Ice,1.6,.9f);
+                }
+            }
             for(const auto& Box:S->Level.Solids)
             {
                 auto Q=Map(Box.Min);
@@ -451,7 +474,7 @@ void AVMHUD::DrawHUD()
                 Line(Q.X,Q.Y,D.X,D.Y,Tone,2.5f);
                 if(Large || A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+8,Large?16:12,Tone,.5f,Large?106:57);
             }
-            if(Large) Label(BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Mint    Squad       Red    Hostile       Gold    Cache or objective       Violet    Gear"),X,Y+267,17,Paper,.5);
+            if(Large) Label(BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill       Mint   Squad       Red   Hostile       Gold   Objective       Violet   Gear"),X,Y+267,17,Paper,.5);
         }
     }
     else
