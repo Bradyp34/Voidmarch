@@ -50,6 +50,8 @@ static bool Exercise(AVMState* S,AVMPilot* P)
             Fire(Axis);
             VMImpact::Tick(S,.07f);
             Check(VMImpact::Active(S)==1 && VMImpact::Quads(S)>0,TEXT("floor contact rendered"));
+            VMImpact::Tick(S,.68f);
+            Check(VMImpact::Active(S)==1 && VMImpact::Quads(S)>0,TEXT("surface residue remains visible"));
             VMImpact::Tick(S,2);
             Check(!VMImpact::Active(S) && !VMImpact::Quads(S),TEXT("round retired"));
             S->Foes[0].Shield=9999;
@@ -59,7 +61,19 @@ static bool Exercise(AVMState* S,AVMPilot* P)
             Check(S->Foes[0].Shield<9999 && Hits>0 && VMImpact::Quads(S)>0,TEXT("body hit rendered"));
             if(K.Arm().Family==2 || K.Arm().Family==4)
                 Check(Hits==2,TEXT("pierced creature plus terminal surface"));
+            constexpr uint8 Marks[]={0,0,1,4,2,8};
+            auto& F=S->Foes[0];
+            Check(F.ElementMarks==Marks[E],TEXT("shot sets matching enemy status"));
+            VMImpact::Tick(S,.25f);
+            Check(VMImpact::Quads(S)>0,TEXT("sustained contact"));
             VMImpact::Tick(S,2);
+            // The target is frozen for this fixture. Advance only the
+            // presentation to separate status visuals from the shot.
+            Check(!VMImpact::Active(S) && (VMImpact::Quads(S)>0)==(Marks[E]!=0),TEXT("status outlasts shot"));
+            F.Burn=F.Slow=0;
+            F.ElementMarks=0;
+            VMImpact::Tick(S,.016f);
+            Check(!VMImpact::Quads(S),TEXT("expired status cleared"));
             S->AbilityImpact(P,Powers[E],Floor+FVector(0,0,6),440,S->Run.Serial,FVector::UpVector);
             VMImpact::Tick(S,.14f);
             Check(VMImpact::Active(S)==1 && VMImpact::Quads(S)>0,TEXT("ordnance impact rendered"));
@@ -68,9 +82,16 @@ static bool Exercise(AVMState* S,AVMPilot* P)
         }
     }
     P->Shake=1;
-    for(int32 I=0;I<100;++I) VMImpact::Spawn(S,Floor,FVector::UpVector,I%6,0,false);
+    // A tight shotgun cluster should cost no more than one full-size hit.
+    VMImpact::Spawn(S,Floor,FVector::UpVector,VM::Cold,0,false);
+    VMImpact::Tick(S,.01f);
+    const int32 Single=VMImpact::Quads(S);
+    VMImpact::Spawn(S,Floor,FVector::UpVector,VM::Cold,0,false);
+    VMImpact::Tick(S,.01f);
+    Check(Single>0 && VMImpact::Quads(S)==Single,TEXT("overlapping impacts coalesced"));
+    for(int32 I=0;I<100;++I) VMImpact::Spawn(S,Floor+FVector(0,I*18,0),FVector::UpVector,I%6,0,false);
     Check(VMImpact::Active(S)==24,TEXT("bullet budget"));
-    for(int32 I=0;I<20;++I) VMImpact::Spawn(S,Floor,FVector::UpVector,I%6,470,false);
+    for(int32 I=0;I<20;++I) VMImpact::Spawn(S,Floor+FVector(0,I*64,0),FVector::UpVector,I%6,470,false);
     VMImpact::Tick(S,.08f);
     Check(VMImpact::Active(S)==32 && VMImpact::Quads(S)>0 && VMImpact::Quads(S)<=4096,TEXT("combined geometry budget"));
     const int32 Peak=VMImpact::Quads(S);
@@ -120,6 +141,7 @@ bool VMImpactTest(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,bool&
         F.Wait=90;
         F.Arrival=1;
         F.Attack=F.Flinch=F.Burn=F.Slow=0;
+        F.ElementMarks=0;
         F.Yaw=180;
         P->Kit=FVMKit();
         P->Kit.Gun=Ordnance?0:Guns[E];

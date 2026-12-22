@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMRelic.h"
 #include "VMImpact.h"
 #include "VMAbilityAudio.h"
 #include "VMHandling.h"
@@ -90,16 +91,37 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
     auto& K=P->Kit;
     if(D.Cost>0)
     {
-        if(K.Money<D.Cost){P->Tell(TEXT("More salvage required"),6);return;}
-        TArray<int32> Pool;
-        for(int N=0;N<int(UE_ARRAY_COUNT(VM::Artifacts));N++) if(!K.Has(N)) Pool.Add(N);
-        if(!Pool.Num()){P->Tell(TEXT("Relic collection complete"),6);return;}
-        int J=Pool[FRandomStream(D.Seed).RandRange(0,Pool.Num()-1)];
-        K.Relics|=1<<J; K.Money-=D.Cost;
-        const auto& A=VM::Artifacts[J];
-        P->Tell(FString(A.Name)+TEXT("   /   ")+A.Benefit,13);
-        FX(Point,Point,A.Color,93,-1);
+        if(K.Money<D.Cost)
+        {
+            P->Tell(FString::Printf(TEXT("Need %d more salvage"),D.Cost-K.Money),6);
+            return;
+        }
+        // A complete set can carry into later planets. Keep the purchase
+        // useful at full health, without rerolling or duplicating a passive.
+        FString Result;
+        uint32 Color=VM::Mint;
+        if(VMRelic::Complete(K))
+        {
+            K.Vitality+=VMRelic::ShardHP;
+            K.Heal(VMRelic::ShardHP);
+            Result=FString::Printf(TEXT("Vital shard   /   +%d HP   /   %d max HP"),VMRelic::ShardHP,int(K.MaxHP()));
+        }
+        else
+        {
+            TArray<int32,TInlineAllocator<VMRelic::Count>> Pool;
+            for(int N=0;N<VMRelic::Count;N++) if(!K.Has(N)) Pool.Add(N);
+            const int J=Pool[FRandomStream(D.Seed).RandRange(0,Pool.Num()-1)];
+            K.Relics|=1<<J;
+            const auto& A=VM::Artifacts[J];
+            Result=FString(A.Name)+TEXT("   /   ")+A.Benefit;
+            Color=A.Color;
+        }
+        K.Money-=D.Cost;
         Drops.RemoveAt(I);
+        P->ForceNetUpdate();
+        ForceNetUpdate();
+        P->Tell(Result,13);
+        FX(Point,Point,Color,93,-1);
     }
     else
     {
@@ -117,13 +139,81 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
     }
     if(Run.Stage==VM::Gate) Save(true);
 }
+
+namespace
+{
+const FName CaseTag(TEXT("VMFieldCrate")),LidTag(TEXT("VMCrateLid")),GemTag(TEXT("VMCrateGem"));
+
+void BuildCase(FVMesh& Body,USceneComponent* Root,uint32 Tint)
+{
+    Root->GetOwner()->Tags.Add(CaseTag);
+    Body.Box({0,0,28},{52,66,38},0x344454);
+    Body.Box({0,0,47},{46,59,2},0x101F2F);
+    Body.Box({0,0,48},{33,47,1},Tint);
+    for(int Side:{-1,1})
+    {
+        Body.Box({0,22.*Side,29},{59,7,40},0x151F2F);
+        FVMesh Lid;
+        Lid.Box({-14.*Side,0,5},{27,69,10},0xDD9146);
+        for(int End:{-1,1}) Lid.Box({-14.*Side,22.*End,6},{28,7,12},0x151F2F);
+        auto* Panel=Lid.Attach(Root);
+        Panel->SetRelativeLocation(FVector(28*Side,0,49));
+        Panel->ComponentTags.Add(LidTag);
+    }
+    for(int J=0;J<4;J++)
+        Body.Box(FVector(27,0,34).RotateAngleAxis(90*J,FVector::UpVector),{5,15,13},Tint,FRotator(0,90*J,0));
+    FVMesh Gem;
+    Gem.Oval({0,0,0},{10,10,17},Tint,FRotator::ZeroRotator,4,2);
+    auto* Prize=Gem.Attach(Root,false);
+    Prize->SetRelativeLocation(FVector(0,0,85));
+    Prize->ComponentTags.Add(GemTag);
+}
+
+// Animate the consumed model independently on each peer. Replicated removal
+// is the trigger, so even a lost particle multicast still opens the crate.
+void OpenCase(AActor* Box)
+{
+    constexpr float Life=.95f;
+    if(Box->GetLifeSpan()<=0) Box->SetLifeSpan(Life);
+    const float Age=Life-Box->GetLifeSpan();
+    const auto* PC=Box->GetWorld()->GetFirstPlayerController();
+    const auto* Viewer=PC?Cast<AVMPilot>(PC->GetPawn()):nullptr;
+    const float Motion=Viewer?Viewer->Shake:0.f;
+    const float Open=Motion>0?FMath::SmoothStep(.0f,.24f,Age):1.f;
+    const float Rise=FMath::SmoothStep(.08f,.66f,Age)*Motion;
+    const float Scale=Motion>0?1.f-FMath::SmoothStep(.69f,Life,Age):1.f;
+    for(USceneComponent* Part:Box->GetRootComponent()->GetAttachChildren())
+    {
+        if(Part->ComponentHasTag(LidTag))
+        {
+            const float Side=Part->GetRelativeLocation().X>0?1.f:-1.f;
+            Part->SetRelativeRotation(FRotator(-Side*Open*103,0,0));
+        }
+        if(Part->ComponentHasTag(GemTag))
+        {
+            Part->SetRelativeLocationAndRotation(FVector(0,0,85+Rise*24),FRotator(0,160*Rise,0));
+            Part->SetRelativeScale3D(FVector(1.f+.35f*Open));
+        }
+    }
+    Box->SetActorScale3D(FVector(FMath::Max(.001f,Scale)));
+}
+}
+
 void AVMState::FieldTick()
 {
     for(auto It=FieldModels.CreateIterator();It;++It)
     {
         if(!Drops.ContainsByPredicate([&](const FVMDrop& D){return D.ID==It.Key();}))
         {
-            if(It.Value().IsValid()) It.Value()->Destroy();
+            if(auto* Model=It.Value().Get())
+            {
+                if(Model->ActorHasTag(CaseTag))
+                {
+                    OpenCase(Model);
+                    continue;
+                }
+                Model->Destroy();
+            }
             It.RemoveCurrent();
         }
     }
@@ -141,15 +231,7 @@ void AVMState::FieldTick()
         M.Tube({0,0,1},{0,0,4},33,31,VM::Ink,12);
         M.Tube({0,0,4},{0,0,6},28,27,C,12);
         M.Tube({0,0,6},{0,0,8},24,23,0x182939,12);
-        if(D.Cost)
-        {
-            M.Box({0,0,31},{52,66,41},0x344454);
-            M.Box({0,0,54},{56,69,10},0xDD9146);
-            for(int Side:{-1,1}) M.Box({0,22.*Side,36},{59,7,52},0x151F2F);
-            for(int J=0;J<4;J++)
-                M.Box(FVector(27,0,34).RotateAngleAxis(90*J,FVector::UpVector),{5,15,13},C,FRotator(0,90*J,0));
-            M.Oval({0,0,85},{10,10,17},C,FRotator::ZeroRotator,4,2);
-        }
+        if(D.Cost) BuildCase(M,Root,C);
         else
         {
             FVMesh Loot;
@@ -207,9 +289,12 @@ void AVMState::Trail_Implementation(AVMPilot* Shooter,uint8 Element,int32 Room,c
         A->SetActorLocation(From);
         FVMesh M;
         const float Start=Local?(Shooter->Scoped?.74f:.45f):0.f;
-        const float Width=Local?(Shooter->Scoped?.19f:.35f):.86f;
-        M.Tube(Segment*Start,Segment*.98,Width,Width*.66f,0xff000000u|VM::Tints[Element],5);
+        // A fixed width vanishes at rifle range. Scale the far end without
+        // drawing a wide streak over the shooter's optic.
+        const float Width=Local?(Shooter->Scoped?.21f:.38f):.86f;
+        const float Tip=FMath::Clamp(Dist*.00115f,Width,1.65f);
+        M.Tube(Segment*Start,Segment*.98,Width,Tip,0xff000000u|VM::Tints[Element],6);
         M.Attach(Root,false);
-        Effects.Add(FVMEffect{A,Local?.039f:.071f,0,false,C.End});
+        Effects.Add(FVMEffect{A,Local?.065f:.085f,0,false,C.End});
     }
 }

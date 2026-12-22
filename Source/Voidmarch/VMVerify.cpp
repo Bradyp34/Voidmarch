@@ -1,5 +1,8 @@
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMImpact.h"
+#include "VMRelic.h"
+#include "Components/DirectionalLightComponent.h"
 #include "VMTalents.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
@@ -22,6 +25,32 @@ extern bool VMWeaponTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMWeaponReview(AVMState* State,AVMPilot* Pilot,APlayerController* PC,int32 Step,float Dt);
 extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMNavTest(AVMState* State);
+
+namespace
+{
+bool CheckMenuPointer()
+{
+    FVMMenuPointer Pointer;
+    auto Move=[&](double Y,float Dt=.016f,bool Step=false,bool Click=false){
+        return Pointer.Hover(FVector2D(200,Y),Dt,Step,Click);
+    };
+    // Straddle a row boundary with motion on the wheel frame and in the
+    // gaps between detents. A timeout alone must never reselect a row.
+    if(Move(258) || !Move(259)) return false;
+    for(int I=0;I<14;++I)
+        if(Move(260,.016f,true) || Move(264,.09f) || Move(258,.08f)) return false;
+    if(Move(258,.35f) || Move(264) || !Move(314)) return false;
+    return !Move(314,.016f,true) && Move(314,.016f,false,true) && Move(315);
+}
+
+bool CheckSun(AActor* Rig)
+{
+    if(!Rig) return false;
+    TInlineComponentArray<UDirectionalLightComponent*> Lights(Rig);
+    return Lights.Num()==2 && Lights[0]->IsRegistered() && Lights[1]->IsRegistered() &&
+        Lights[0]->ForwardShadingPriority!=Lights[1]->ForwardShadingPriority;
+}
+}
 
 // -VMVerify drives a disposable profile. Input actions use the default
 // bindings in memory and never overwrite player controls or save data.
@@ -111,12 +140,49 @@ void AVMState::Verify(float Dt)
             Key(EKeys::W,false);
         }
         if(Step==43){Place(P,0); P->Auto=true;}
-        if(Step>=48)
+        if(Step==48)
         {
             Check(VMMapTest(),TEXT("seeded layout validation"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
+            Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
+            Check(CheckMenuPointer(),TEXT("wheel navigation survives mouse drift until intentional hover or click"));
             Photo(TEXT("01-Base"));
+        }
+        if(Step==51) PC->SetControlRotation(FRotator(-15,0,0));
+        if(Step==54) Key(EKeys::LeftMouseButton,true);
+        if(Step==56) Key(EKeys::LeftMouseButton,false);
+        if(Step==59)
+        {
+            Check(P->Kit.Ammo==P->Kit.MaxAmmo()-1 && P->Kit.Shots==0 && VMImpact::Quads(this)>0,
+                TEXT("base trigger consumes a round with visible contact and no expedition shot"));
+            Photo(TEXT("01-Practice"));
+        }
+        if(Step==62) Key(EKeys::R,true);
+        if(Step==64) Key(EKeys::R,false);
+        if(Step==66) Check(P->Reload>0,TEXT("reload input works in the base"));
+        if(Step==160)
+        {
+            Check(P->Reload<=0 && P->Kit.Ammo==P->Kit.MaxAmmo(),TEXT("practice reload completes"));
+            const auto Before=P->Kit;
+            bool Safe=true;
+            for(int Gun=0;Gun<6;++Gun)
+            {
+                P->Kit.Gun=Gun;
+                P->Kit.Ammo=P->Kit.MaxAmmo();
+                P->FireTimer=0;
+                const int Count=VMImpact::Active(this);
+                P->Act(0,0,FVector::DownVector);
+                Safe&=P->Kit.Ammo==P->Kit.MaxAmmo()-1 && VMImpact::Active(this)>Count;
+            }
+            for(int Action=2;Action<=4;++Action) P->Act(Action,0,FVector::DownVector);
+            P->Kit.Gun=Before.Gun;
+            P->Kit.Ammo=Before.Ammo;
+            Check(Safe && FVMKit::StaticStruct()->CompareScriptStruct(&Before,&P->Kit,0) &&
+                P->Skill==0 && P->Grenade==0 && P->Swing==0 && Thrown.IsEmpty() && Drops.IsEmpty() &&
+                Run.TotalKills==0 && !Run.CanResume && Profile->Kits.IsEmpty(),
+                TEXT("six practice weapons leave health, stats, abilities and saves untouched"));
+            Place(P,0);
             Next();
         }
         return;
@@ -155,6 +221,7 @@ void AVMState::Verify(float Dt)
     {
         P->Choose(0);
         Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && Run.Countdown>=4.9f,TEXT("deploy Earth with countdown"));
+        Check(CheckSun(Lighting.Get()),TEXT("Earth lights use distinct forward priorities"));
         if(Run.Stage!=VM::Fight){FPlatformMisc::RequestExitWithStatus(false,2);return;}
         Check(VMNavTest(this),TEXT("world traces and AI routes"));
         P->Guard=120;
@@ -537,7 +604,7 @@ void AVMState::Verify(float Dt)
                 }
                 return;
             }
-            if(Run.Leg==2 && GateStep<=6)
+            if(Run.Leg==2 && GateStep<=(Snaps?24:6))
             {
                 const FVMDrop* Crate=Drops.FindByPredicate([](const FVMDrop& D){return D.Cost>0;});
                 if(GateStep==1)
@@ -546,6 +613,9 @@ void AVMState::Verify(float Dt)
                     if(Crate) LookAtDrop(*Crate);
                 }
                 if(GateStep==3) Photo(TEXT("08-Relic"));
+                if(GateStep==4 && Crate)
+                    Check(VMRelic::Test(this,P),TEXT("full relic collection buys a health shard once and preserves the gate snapshot"));
+                if(GateStep==21) Photo(TEXT("08-Relic-Open"));
                 if(GateStep==5 && Crate)
                 {
                     const int Cost=Crate->Cost,Old=P->Kit.Money,ID=Crate->ID;
@@ -620,7 +690,11 @@ void AVMState::Verify(float Dt)
     {
         if(Step==2 && Index>1) Launch(Index,false);
         if(Step==5) Run.Countdown=0;
-        if(Step==16) Photo(FString::Printf(TEXT("Planet-%d"),Index));
+        if(Step==16)
+        {
+            Check(CheckSun(Lighting.Get()),TEXT("destination lights use distinct forward priorities"));
+            Photo(FString::Printf(TEXT("Planet-%d"),Index));
+        }
         if(Step>=21)
         {
             // A carried Second Heart can legitimately rescue the first hit.

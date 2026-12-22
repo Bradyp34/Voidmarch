@@ -349,7 +349,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         int32 Step=int32(Tap(EKeys::S)||Tap(EKeys::Down)||Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::W)||Tap(EKeys::Up)||Tap(EKeys::MouseScrollUp));
         if(Screen==VM::Loot) Step+=int32(Tap(EKeys::Right))-int32(Tap(EKeys::Left));
         if(Step){Selected=(Selected+Step+CountNow)%CountNow; State->Sound(6,.26f);}
-        if(PageTabs()>1 && (Tap(EKeys::Tab)||Tap(EKeys::Left)||Tap(EKeys::Right)))
+        const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab)||Tap(EKeys::Left)||Tap(EKeys::Right));
+        if(ChangeTab)
         {Panel=(Panel+(Tap(EKeys::Left)?PageTabs()-1:1))%PageTabs(); First=Selected=0; State->Sound(6,.34f);}
         FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
         for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){Choose(I+First);return;}
@@ -360,7 +361,9 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         if(PC->GetMousePosition(MX,MY) && Scale>0)
         {
             FVector2D Next(MX/Scale,MY/Scale);
-            if(PageTabs()>1 && Next.X>=48 && Next.X<643 && Next.Y>=149 && Next.Y<=186 && Tap(EKeys::LeftMouseButton))
+            const bool Clicked=Tap(EKeys::LeftMouseButton);
+            const bool Pointing=MenuPointer.Hover(Next,Dt,Step!=0 || ChangeTab,Clicked);
+            if(PageTabs()>1 && Next.X>=48 && Next.X<643 && Next.Y>=149 && Next.Y<=186 && Clicked)
             {
                 Panel=FMath::Clamp(FMath::FloorToInt((Next.X-48)*PageTabs()/595.),0,PageTabs()-1);
                 First=Selected=0;
@@ -370,14 +373,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             const int32 Row=Screen==VM::Loot ?
                 VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
-            if(Row>=0 && Row<9 && Row+First<Count()
-                && (Tap(EKeys::LeftMouseButton) || (Cursor.X>=0 && !Next.Equals(Cursor,.2))))
+            if(Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
                 Selected=Row+First;
-                if(Tap(EKeys::LeftMouseButton)){Choose(Selected);return;}
+                if(Clicked){Choose(Selected);return;}
             }
-            Cursor=Next;
         }
+        else if(Step || ChangeTab) MenuPointer=FVMMenuPointer();
         First=FMath::Clamp(First,FMath::Max(0,Selected-8),Selected);
         if(Tap(EKeys::Enter)||Tap(EKeys::E)) Choose(Selected);
         return;
@@ -390,7 +392,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     float X=float(Down(Binds[VM::Forward]))-float(Down(Binds[VM::Backward]));
     float Y=float(Down(Binds[VM::Right]))-float(Down(Binds[VM::Left]));
     if(!Down(Binds[VM::FireKey])) BlockTrigger=false;
-    bool Fire=!Hub && !BlockTrigger && (Down(Binds[VM::FireKey])||Tap(Binds[VM::FireKey]));
+    bool Fire=!BlockTrigger && (Down(Binds[VM::FireKey])||Tap(Binds[VM::FireKey]));
     const bool CrouchHeld=(!Binds.Contains(EKeys::LeftControl) && Down(EKeys::LeftControl))||Down(Binds[VM::CrouchKey]);
     const bool AimDown=Down(Binds[VM::AimKey]);
     const bool AimHeld=AimDown && !Casting() && Reload<=0 && Swing<=0;
@@ -420,7 +422,6 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     View(Dt,DX,DY);
     AddMovementInput(GetActorForwardVector(),X);
     AddMovementInput(GetActorRightVector(),Y);
-    if(Hub) return;
     FVector D=Eye->GetForwardVector();
     ReloadRetry=Reload>0 || Kit.Ammo>0?0:FMath::Max(0.f,ReloadRetry-Dt);
     auto RequestReload=[&]()
@@ -432,9 +433,12 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     };
     if(Tap(Binds[VM::ReloadKey])) RequestReload();
     if(State->Run.Countdown>0) return;
-    if(Tap(Binds[VM::MeleeKey])) Act(2,0,D);
-    if(Tap(Binds[VM::CastKey]) || (!Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
-    if(Tap(Binds[VM::SkillKey])) Act(4,0,D);
+    if(!Hub)
+    {
+        if(Tap(Binds[VM::MeleeKey])) Act(2,0,D);
+        if(Tap(Binds[VM::CastKey]) || (!Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
+        if(Tap(Binds[VM::SkillKey])) Act(4,0,D);
+    }
     if(Fire && (HasAuthority()?FireTimer:LocalDelay)<=0 && Reload<=0 && Swing<=0)
     {
         if(Kit.Ammo<=0){RequestReload();return;}

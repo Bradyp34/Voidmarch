@@ -14,12 +14,14 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
     if(Element==VM::Heat || Element==VM::Toxic)
     {
         F.Burn=Element==VM::Heat?2.6f:1.5f;
+        F.ElementMarks=(F.ElementMarks&~3)|(Element==VM::Heat?1:2);
         F.Instigator=P;
         if(P && P->Kit.Op==3 && Element==VM::Heat) Amount*=1.35f;
     }
     if(Element==VM::Cold || Element==VM::Void)
     {
         F.Slow=Element==VM::Cold?(P && P->Kit.Op==7?2.8f:1.45f):.44f;
+        F.ElementMarks=(F.ElementMarks&~12)|(Element==VM::Cold?4:8);
         if(P && P->Kit.Op==4 && Element==VM::Void) P->Skill=FMath::Max(0.f,P->Skill-.45f);
     }
     if(P && P->FirstShot && P->Kit.Has(3) && !P->Proc)
@@ -156,7 +158,8 @@ void AVMPilot::Shoot(FVector D)
     const bool Settled=FireTimer<-.080f || Kit.Ammo==Kit.MaxAmmo();
     const bool Continuous=IsLocallyControlled()?HeldTrigger:!Settled;
     FireTimer=VMHandling::AfterShot(FireTimer,Kit.Period()*(Buff>0?.77f:1),Continuous);
-    Kit.Shots++;
+    const bool Practice=State->Run.Stage==VM::Base;
+    if(!Practice) Kit.Shots++;
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
     Kit.Ammo--;
     const FVector Start=Origin();
@@ -176,7 +179,9 @@ void AVMPilot::Shoot(FVector D)
         float Limit=Wall;
         int32 Best=INDEX_NONE;
         bool WeakHit=false;
-        for(int I=0;I<State->Foes.Num();I++)
+        // Base rounds only trace scenery for cosmetic contacts. Never enter
+        // hit resolution, including the explosive launcher's area damage.
+        for(int I=0;!Practice && I<State->Foes.Num();I++)
         {
             FVMFoe& F=State->Foes[I];
             if(F.HP<=0 || !State->Puppets.IsValidIndex(I) || !State->Puppets[I].Actor.IsValid()) continue;
@@ -221,7 +226,7 @@ void AVMPilot::Shoot(FVector D)
             C.Foe=HitBody;
             C.Blast=Blast;
         }
-        if(Blast) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true);
+        if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true);
     }
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
 }

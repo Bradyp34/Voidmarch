@@ -11,6 +11,77 @@ namespace VMNav
     float SpawnDelay(const FVMRun& Run,int32 Spawned,int32 Allies);
     FVector LeadShot(const AVMState& State,FVector Muzzle,FVector Feet,FVector Velocity);
 
+    static bool RosterTest()
+    {
+        // Exercise the same rolls as live arrivals. Never consume the
+        // current room's random stream or move a player to run this test.
+        FVMRun R;
+        FRandomStream Roll;
+        auto Spawn=[&](int32 I,int32 Allies=0) {
+            return MakeFoe(R,I,Allies,R.Boss() && I==0,Roll);
+        };
+        int32 Openers=0,Casters=0,FirstRoles=0;
+        constexpr float MinHP[]={110,280,148};
+        for (int32 Seed=0; Seed<16; ++Seed)
+        for (R.World=0; R.World<6; ++R.World)
+        {
+            R.Seed=483404+Seed*7919;
+            R.Leg=1; R.Route=1;
+            constexpr int32 Intro[]={0,2,1,2};
+            int32 Ranged=0;
+            for (int32 I=0; I<6; ++I)
+            {
+                const auto F=Spawn(I),Squad=Spawn(I,3);
+                if ((I<4 && F.Type!=Intro[I]) || F.Type!=Squad.Type || F.Variant!=Squad.Variant ||
+                    F.HP!=F.MaxHP || F.HP<MinHP[F.Type]*(1+.28f*R.World) || Squad.HP<=F.HP ||
+                    (F.Type==2)!=(F.Shield>0) || F.Shield!=F.MaxShield) return false;
+                if (F.Type==2)
+                {
+                    ++Ranged;
+                    if (F.Range()<2200 || !Shoots(Choose(F,2100,false))) return false;
+                }
+            }
+            if (Ranged!=3) return false;
+            ++Openers;
+            Casters+=Ranged;
+
+            R.Leg=2;
+            for (R.Route=0; R.Route<=2; ++R.Route)
+            {
+                const int32 Group=R.Route==1?2:5;
+                for (int32 Start=0; Start<10; Start+=Group)
+                {
+                    int32 Count=0;
+                    for (int32 I=0; I<Group; ++I)
+                    {
+                        const auto F=Spawn(Start+I),Repeat=Spawn(Start+I);
+                        if (F.Type!=Repeat.Type || F.Variant!=Repeat.Variant || F.HP!=Repeat.HP) return false;
+                        Count+=int32(F.Type==2);
+                        if (I==0) FirstRoles|=1<<F.Type;
+                        if (I==1 && Count!=1) return false;
+                    }
+                    constexpr int32 Expected[]={2,1,3};
+                    if (Count!=Expected[R.Route]) return false;
+                }
+            }
+            R.Route=3;
+            int32 Bosses=0;
+            for (R.Leg=3; R.Leg<=11; R.Leg+=4)
+            {
+                const auto Leader=Spawn(0);
+                const int32 Bit=1<<(Leader.Type+3*(Leader.Variant%4));
+                if (!Leader.Boss || Leader.HP<2000 || (Bosses&Bit) ||
+                    (Spawn(1).Type==2)==(Spawn(2).Type==2)) return false;
+                Bosses|=Bit;
+            }
+            R.Leg=4; R.Route=4;
+            if ((Spawn(0).Type==2)==(Spawn(1).Type==2) || Spawn(2).Type==2) return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VMNavTest openers=%d casters=%d/%d Easy=2/5 Medium=1/2 Hard=3/5"),
+            Openers,Casters,Openers*6);
+        return FirstRoles==7;
+    }
+
     static bool PressureTest(const AVMState& State)
     {
         FVMRun R;
@@ -202,6 +273,11 @@ namespace VMNav
 bool VMNavTest(AVMState* State)
 {
     if (!State || State->Level.Spawns.IsEmpty()) return false;
+    if (!VMNav::RosterTest())
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest enemy health, ranged mix or boss roster mismatch"));
+        return false;
+    }
     if (!VMNav::AttackTest())
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest invalid attack geometry or phase selection"));

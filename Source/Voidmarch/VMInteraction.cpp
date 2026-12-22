@@ -34,7 +34,7 @@ void AVMPilot::Menu(int32 Id)
     }
     const int32 Previous=Screen;
     Screen=Id;
-    Cursor=FVector2D(-1,-1);
+    MenuPointer=FVMMenuPointer();
     First=0;
     Panel=0;
     Selected=0;
@@ -222,7 +222,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     }
     if(Action<5)
     {
-        if(R.Stage==VM::Base || Action<0 || (R.Countdown>0 && Action!=1)) return;
+        if(Action<0 || (R.Stage==VM::Base && Action>1) || (R.Countdown>0 && Action!=1)) return;
         FVector D=Dir.GetSafeNormal();
         if(D.IsNearlyZero() || (!IsLocallyControlled() && (D|GetControlRotation().Vector())<.80)) return;
         if(Action==0) Shoot(D);
@@ -324,6 +324,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             if((R.Unlocked&(1<<Value))==0){Tell(TEXT("Unlock this operator in the Archive"),6);return;}
             const auto& Op=VM::Ops[Value];
             Kit.Op=Value; Kit.Gun=Op.Gun; Kit.Power=Op.Power; Kit.Blade=Op.Blade; Kit.HP=Op.HP;
+            FireTimer=Reload=0;
             Kit.Ammo=Kit.MaxAmmo();
             Show(VM::None);
             Tell(Op.Name,7);
@@ -351,6 +352,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         {
             if(!R.GunAllowed(Value) && Op.Gun!=Value){Tell(TEXT("Unlock this gun in the Archive"),6);return;}
             Kit.Gun=Value; Kit.Ammo=Kit.MaxAmmo();
+            FireTimer=Reload=0;
         }
         else if(Value>=100 && Value<105)
         {

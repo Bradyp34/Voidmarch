@@ -19,12 +19,12 @@ constexpr int32 MaxRounds=24,MaxBlasts=8,MaxCards=4096;
 // Each family has a hot core, a saturated edge and a cool outer crust.
 struct FInk {C Hot,Edge,Crust;};
 const FInk Palette[]={
-    {{255,207,106,255},{255,88,10,202},{47,26,15,0}},
-    {{142,240,255,255},{12,86,255,252},{3,8,71,18}},
-    {{255,176,13,254},{248,23,1,178},{74,5,1,2}},
-    {{202,253,255,181},{27,194,245,105},{8,43,118,16}},
-    {{220,255,40,192},{68,190,1,72},{9,50,2,2}},
-    {{250,124,255,227},{118,13,247,181},{21,3,52,5}}
+    {{255,204,83,255},{255,69,4,159},{47,19,8,0}},
+    {{100,214,255,244},{3,43,239,165},{1,2,54,14}},
+    {{255,153,9,232},{232,14,0,114},{54,1,0,5}},
+    {{191,253,255,192},{4,184,236,85},{2,26,121,19}},
+    {{208,255,19,177},{44,174,1,76},{5,37,1,4}},
+    {{241,86,255,183},{102,4,232,137},{16,1,49,5}}
 };
 static_assert(UE_ARRAY_COUNT(Palette)==UE_ARRAY_COUNT(VM::Tints));
 const C Soot(7,6,9,0),White(255,249,211,249);
@@ -164,22 +164,30 @@ struct FPainter
         if(!H.Surface || (H.N|View)<.04) return;
         // Keep residue attached to the actual wall / ramp. No scorch
         // decals in mid-air or on a creature after it has moved away.
-        const float Size=R*(Blast?.36f:.22f)*Fade(T,.67f);
+        // Keep the scar in contact with its surface even when a far-away
+        // impact needs larger flying fragments to remain visible.
+        const float Size=FMath::Min(R,Blast?170.f:54.f)*(Blast?.50f:.31f)*Fade(T,.73f);
         const bool Acid=H.Element==VM::Toxic;
         const C Fill=Acid?Ink.Crust:Soot;
         const V P=H.Foot+H.N*.75;
         constexpr int32 N=12;
-        V A=P+H.X*Size;
+        V A=P+H.Ray(H.Phase)*Size;
         for(int32 I=1;I<=N;++I)
         {
-            const V B=P+H.Ray(UE_TWO_PI*I/N)*(Size*(I%2?.70:1.));
+            const V B=P+H.Ray(H.Phase+UE_TWO_PI*I/N)*(Size*(I%2?.70:1.));
             Batch.Card(P,A,B,P,Fill,Ink.Crust,Ink.Crust,Fill,H.N);
-            if(I%3==0 && T<.67f)
+            // Bright vein inside a dark fissure reads on snow as well as
+            // on the dark decks in the orbital base.
+            if(I%2==0)
             {
                 const V Tip=FMath::Lerp(A,B,.57);
                 const V Lift=H.N*.28;
-                const C Hot=T<.33f?Ink.Hot:Ink.Edge;
-                Batch.Card(P+Lift,FMath::Lerp(A,Tip,.43)+Lift,P+(Tip-P)*1.91+Lift,Tip+Lift,Fill,Hot,Ink.Crust,Ink.Edge,H.N);
+                const V End=P+(Tip-P)*(1.36+.17*(I%5));
+                Batch.Card(P+Lift,A+Lift,End+Lift,B+Lift,Fill,Ink.Crust,Soot,Ink.Crust,H.N);
+                const V L=Lift*2;
+                const C Color=T<.36f?Ink.Hot:Ink.Edge;
+                Batch.Card(P+L,FMath::Lerp(A,Tip,.58)+L,FMath::Lerp(Tip,End,.81)+L,Tip+L,
+                    Ink.Crust,Color,Ink.Crust,Ink.Edge,H.N);
             }
             A=B;
         }
@@ -189,7 +197,7 @@ struct FPainter
     // same ballistic arc twice to form a moving, tapered incandescent streak.
     void Sparks(int32 Count,float Fall,bool Debris)
     {
-        const float S=T*1.55f;
+        const float S=T*(Blast?1.42f:1.19f);
         if(S>=1) return;
         for(int32 I=0;I<Count;++I)
         {
@@ -203,9 +211,13 @@ struct FPainter
                 return H.At+(D-H.N*FMath::Min(0.,D|H.N))*R;
             };
             const float Size=R*Fade(Age,.37f);
-            const V A=Point(FMath::Max(0.f,Age-.11f)),B=Point(Age+.04f);
-            const float W=Size*(Blast?.014f:.029f);
-            Trail(A,B,.02f,W,Ink.Edge,Ink.Hot);
+            const V A=Point(FMath::Max(0.f,Age-.17f)),B=Point(Age+.065f);
+            const float W=Size*(Blast?.017f:.037f);
+            // A wider, dark edge against pale scenery and a smaller
+            // incandescent filament at the leading end of each spark.
+            Trail(A,B,0,W*1.42f,Ink.Crust,Ink.Edge);
+            const V Lift=View*(W*.39);
+            Trail(FMath::Lerp(A,B,.15)+Lift,B+Lift,0,W*.70f,Ink.Edge,Ink.Hot);
             if(Debris && I%3==0)
             {
                 const float Spin=H.Phase+I+Age*13*Motion;
@@ -258,7 +270,7 @@ struct FPainter
                 Puff(Dust,Width,Age<.17f?Ink.Edge:C(32,23,19,0),Age<.17f?Ink.Hot:C(96,71,54,0));
             }
         }
-        Sparks(Blast?38:13,1.1f,true);
+        Sparks(Blast?34:15,1.1f,true);
     }
 
     void Charge()
@@ -271,7 +283,7 @@ struct FPainter
         {
             const V Axis=H.Ray(H.Phase+I*UE_TWO_PI/Count+.21*(I%3));
             const V Side=H.N^Axis;
-            const float Width=Reach*(Blast?.018f:.034f);
+            const float Width=Reach*(Blast?.024f:.045f);
             const V Span=Axis*(.61+.18*(I%4))+H.N*(.06+.15*(I%5));
             V P=H.At;
             for(int32 J=1;J<=7;++J)
@@ -339,8 +351,10 @@ struct FPainter
             const float Length=R*(.14f+Ease(Age*5))*Fade(Age,.48f);
             const V Base=H.At+D*Length*(.10+.09*(I%4));
             const V Tip=Base+Length*(D*(.52+.14*(I%3))+H.N*(.24+.19*(I%5)));
-            const float Width=Length*(Blast?.066f:.106f);
+            const float Width=Length*(Blast?.082f:.125f);
             Shard(Base,Tip,Width,Ink.Crust,Ink.Hot,Ink.Edge);
+            const V Lift=View*Width*.28;
+            Trail(Base+Lift,FMath::Lerp(Base,Tip,.88)+Lift,Width*.31f,0,Ink.Edge,White);
             // A second, detached chip spins off the growing crystal.
             const V P=H.At+R*(D*(Age*1.39)+H.N*(Age*1.8)-V::UpVector*(Age*Age*1.23));
             const double Angle=I+Age*Motion*10;
@@ -397,8 +411,10 @@ struct FPainter
             {
                 const double U=J/14.;
                 const V B=Arm(Phase-U*3,Size*(1-.81*U),Tilt);
-                const float W=Size*.022f;
-                Trail(P,B,W*(J-1)/14,W*J/14,J<6?Ink.Crust:Ink.Edge,J<12?Ink.Edge:Ink.Hot);
+                const float W=Size*(Blast?.035f:.047f);
+                const V Lift=View*W*.39;
+                Trail(P,B,W*(J-1)/9,W*J/9,Ink.Crust,Ink.Edge);
+                Trail(P+Lift,B+Lift,W*(J-1)/19,W*J/19,Ink.Edge,J<8?Ink.Edge:Ink.Hot);
                 if(J==3+(I*3)%9)
                     Shard(P,B,W*1.9f,Ink.Edge,Ink.Hot,Ink.Crust);
                 P=B;
@@ -409,9 +425,114 @@ struct FPainter
         Puff(Front+View*Size*.025,Size*.177f,C(1,0,3,0),Soot);
     }
 
+    // The outer lobes arrive after the initial detonation. Keep the
+    // center clear again as the wave travels away from the contact.
+    void Erupt()
+    {
+        const float Wave=T*1.52f;
+        if(Wave>=1 || H.Element==VM::Kinetic || H.Element==VM::Shock) return;
+        for(int32 I=0;I<9;++I)
+        {
+            const float U=Unit(Wave-.048f*(I%4));
+            if(U<=0) continue;
+            const float Reach=R*Ease(U*4)*Fade(Wave,.51f);
+            const V D=H.Ray(H.Phase+I*UE_TWO_PI/9);
+            const V Edge=H.At+D*R*(.38+Ease(U*2.2)*.86);
+            const V Center=Edge+H.N*Reach*.12;
+            const V Rise=H.N*(.32+.13*(I%4))+D*.27;
+            if(H.Element==VM::Heat)
+            {
+                const V Peak=Center+Reach*(Rise+V::UpVector*.21);
+                const V Lift=View*Reach*.025;
+                Shard(Edge,Peak,Reach*.13f,Ink.Crust,Ink.Edge,Ink.Edge);
+                Trail(Edge+Lift,FMath::Lerp(Center,Peak,.66)+Lift,Reach*.064f,0,Ink.Hot,Ink.Edge);
+            }
+            else if(H.Element==VM::Cold)
+            {
+                const V Peak=Center+Reach*Rise;
+                Shard(Edge,Peak,Reach*.096f,Ink.Crust,Ink.Hot,Ink.Edge);
+                Shard(Edge,Center+Reach*(Rise*.64-D*.28),Reach*.057f,Ink.Edge,White,Ink.Crust);
+            }
+            else if(H.Element==VM::Toxic)
+            {
+                const V Splash=Center+Reach*Rise*4*U*(1-U);
+                Trail(Edge,Splash,0,Reach*.047f,Ink.Crust,Ink.Edge);
+                Puff(Splash,Reach*.107f,Ink.Crust,Ink.Edge,true);
+            }
+            else if(H.Element==VM::Void)
+            {
+                // A gravity well draws inward rather than expanding.
+                const V Head=H.At+D*R*1.46*(1-Ease(U))+Rise*Reach*.48;
+                const V Tail=Head+Reach*((H.N^D)*.31+D*.15);
+                Shard(Tail,Head,Reach*.059f,Ink.Crust,Ink.Hot,Ink.Edge);
+            }
+        }
+    }
+
+    // Follow the animated torso rather than the original hit point. These
+    // marks are driven by the same active burn and slow flags on all peers.
+    // Keep the aim point and attack wind-ups clear through the middle.
+    void Status(float Time)
+    {
+        const float Clock=Time*Motion+H.Phase;
+        const V Z=V::UpVector;
+        if(H.Element==VM::Void)
+        {
+            for(int32 I=0;I<2;++I)
+            {
+                auto Orbit=[&](float T0)
+                {
+                    const float A=Clock*5+I*UE_PI+T0*2.4f;
+                    return H.At+R*(H.Ray(A)*(1.45-.40*T0)+Z*(.06-.49*T0+.18*FMath::Sin(A)));
+                };
+                V P=Orbit(0);
+                for(int32 J=1;J<=9;++J)
+                {
+                    const V Q=Orbit(J/9.f);
+                    Trail(P,Q,(J-1)*R*.009f,J*R*.009f,J<6?Ink.Crust:Ink.Edge,J<9?Ink.Edge:Ink.Hot);
+                    P=Q;
+                }
+                Shard(P-Z*.18*R,P+Z*.18*R,R*.08f,Ink.Crust,Ink.Hot,Ink.Edge);
+            }
+            return;
+        }
+        for(int32 I=0;I<7;++I)
+        {
+            const V D=H.Ray(H.Phase+I*UE_TWO_PI/7);
+            const V Base=H.At+R*D*(.84+.08*(I%3));
+            const float Phase=FMath::Frac(Clock*1.23f+I*.37f);
+            const float Width=R*FMath::Sin(Phase*UE_PI);
+            if(H.Element==VM::Heat)
+            {
+                const V P=Base+R*Z*(.12+.13*(I%3));
+                const V Q=P+R*(Z*(.79+.26*FMath::Sin(Clock*9+I*4))+D*.29);
+                const V Lift=View*(.04*R);
+                Shard(P,Q,R*.21f,Ink.Crust,Ink.Edge,Ink.Edge);
+                Trail(P+Lift,FMath::Lerp(P,Q,.63)+Lift,R*.12f,0,Ink.Hot,Ink.Edge);
+                const V Ember=P+R*(Z*(.48+1.1*Phase)+D*.4);
+                Trail(Ember,Ember+Z*.22*Width,Width*.055f,0,Ink.Hot,Ink.Edge);
+            }
+            else if(H.Element==VM::Toxic)
+            {
+                const V Bubble=Base+R*(Z*(Phase*1.44-.49)+D*Phase*.46);
+                Puff(Bubble,Width*(.13f+.045f*(I%3)),Ink.Crust,Ink.Edge,true);
+                Trail(Bubble-Z*Width*.48,Bubble,0,Width*.10f,Ink.Crust,Ink.Edge);
+            }
+            else if(H.Element==VM::Cold)
+            {
+                const V Foot=Base-Z*R*.62;
+                const V Tip=Base+R*(D*.36+Z*(.02+.12*(I%4)));
+                Shard(Foot,Tip,R*.17f,Ink.Crust,Ink.Hot,Ink.Edge);
+                const V Particle=Tip+R*(D*.29+Z*(.34-Phase*.87));
+                Shard(Particle-Z*Width*.14,Particle+Z*Width*.14,Width*.067f,Ink.Edge,White,Ink.Crust);
+            }
+        }
+    }
+
     void Draw()
     {
         Scar();
+        if(Blast) Erupt();
         switch(H.Element)
         {
         case VM::Kinetic: Shatter(); break;
@@ -453,8 +574,8 @@ struct FPool
         const C Color=Palette[H.Element].Edge;
         Lamp->SetWorldLocation(H.At+H.N*Size*.47);
         Lamp->SetLightColor(FLinearColor(Color.R/255.f,Color.G/255.f,Color.B/255.f,1.f));
-        Lamp->SetAttenuationRadius(Size*3.25f);
-        Lamp->SetIntensity(Power*(H.Radius>0?16.f:10.f));
+        Lamp->SetAttenuationRadius(Size*(H.Radius>0?2.8f:2.35f));
+        Lamp->SetIntensity(Power*(H.Radius>0?18.f:13.f));
         Lamp->SetVisibility(true);
     }
 };
@@ -477,7 +598,7 @@ void Spawn(AVMState* State,V Point,V Normal,int32 Element,float Radius,bool Foe)
     H.Radius=Radius;
     H.Foe=Foe;
     H.Age=0;
-    H.Life=Blast?1.36f:Foe?.37f:.66f;
+    H.Life=Blast?1.55f:Foe?.57f:1.08f;
     H.Phase=Pool.Variation.FRandRange(0.f,UE_TWO_PI);
     H.Surface=false;
     if(!Foe)
@@ -507,7 +628,13 @@ int32 Quads(AVMState* State)
 
 void Tick(AVMState* State,float Dt)
 {
-    if(!Active(State)) return;
+    if(!State || State->GetNetMode()==NM_DedicatedServer) return;
+    const bool Marked=State->Run.Stage==VM::Fight && State->Foes.ContainsByPredicate(
+        [](const FVMFoe& F){return F.HP>0 && F.ElementMarks!=0;});
+    // Status effects can outlive any projectile, or be set by a tactical
+    // without a projectile. Flush once more when the last mark disappears.
+    if(!Marked && !Active(State) && !Quads(State)) return;
+    if(!State->ImpactPool) State->ImpactPool=MakeShared<FPool>();
     auto* Pilot=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(State,0));
     if(Pilot && State->GetNetMode()==NM_Standalone && Pilot->Screen!=VM::None) return;
     auto& Pool=*State->ImpactPool;
@@ -526,24 +653,66 @@ void Tick(AVMState* State,float Dt)
                 Hits.RemoveAt(I,1,EAllowShrinking::No);
                 continue;
             }
-            if(!Pilot) continue;
+            if(!Pilot || Pool.Batch.Count>=MaxCards) continue;
             const float Distance=float(V::Dist(H.At,Eye));
             const bool Blast=H.Radius>0;
             if(Distance<(Blast?60.f:8.f) || Distance>8000) continue;
-            const float Scale=Blast?FMath::Clamp(H.Radius*.37f,57.f,208.f):H.Foe?39.f:43.f;
-            const float Size=FMath::Min(Scale,Distance*(Blast?.22f:.092f));
+            // Keep the shape legible across a long firing lane. Limit the
+            // angular size close to the barrel so sights stay readable.
+            const float Scale=Blast?FMath::Clamp(H.Radius*.45f,74.f,245.f):
+                FMath::Clamp(Distance*.044f,H.Foe?56.f:62.f,118.f);
+            const float Size=FMath::Min(Scale,Distance*(Blast?.255f:.116f));
+            // Several pellets can strike the same spot in one frame. Also
+            // avoid filling the sight with a stack of full-size beam hits.
+            bool Covered=false;
+            for(int32 J=I+1;J<Hits.Num();++J)
+            {
+                const auto& Newer=Hits[J];
+                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe) continue;
+                const double Separation=Size*(Blast?.24:.31);
+                if(V::DistSquared(Newer.At,H.At)<Separation*Separation) {Covered=true;break;}
+            }
+            if(Covered) continue;
             // Reduce excursion near the camera and retain the characteristic
             // silhouette at zero motion. Turn off all point flashes at zero.
             const float FadeOut=Fade(H.Age/H.Life,.56f);
             const float R=Size*FMath::Lerp(.63f*FadeOut,1.f,Motion);
             FPainter(Pool.Batch,H,Eye,R,Motion).Draw();
-            const float Flash=Fade(H.Age/(Blast?.31f:.13f),.018f)*Motion;
+            const float Flash=Fade(H.Age/(Blast?.42f:.19f),.018f)*Motion;
             if(Lights<2 && Flash>.01f)
                 Pool.Illuminate(State,Lights++,H,Size,Flash);
         }
     };
     Advance(Pool.Blasts);
     Advance(Pool.Rounds);
+    if(Marked && Pilot)
+    {
+        const float Time=State->GetWorld()->GetTimeSeconds();
+        for(int32 I=0;I<State->Foes.Num() && Pool.Batch.Count<MaxCards-64;++I)
+        {
+            const FVMFoe& F=State->Foes[I];
+            if(!F.ElementMarks || F.HP<=0 || !State->Puppets.IsValidIndex(I)) continue;
+            const auto& Puppet=State->Puppets[I];
+            if(!Puppet.Actor.IsValid()) continue;
+            FHit H{};
+            H.At=Puppet.Model.Core();
+            const float Distance=float(V::Dist(H.At,Eye));
+            if(Distance<40 || Distance>5500) continue;
+            H.N=V::UpVector;
+            H.X=V::ForwardVector;
+            H.Y=V::RightVector;
+            H.Life=1;
+            H.Phase=I*2.4f;
+            const float R=FMath::Min((F.Type==1?64.f:F.Type==2?48.f:42.f)*F.Size(),Distance*.23f);
+            auto DrawMark=[&](int32 Element)
+            {
+                H.Element=Element;
+                FPainter(Pool.Batch,H,Eye,R,Motion).Status(Time);
+            };
+            if(F.ElementMarks&3) DrawMark((F.ElementMarks&1)?VM::Heat:VM::Toxic);
+            if(F.ElementMarks&12) DrawMark((F.ElementMarks&4)?VM::Cold:VM::Void);
+        }
+    }
     for(;Lights<2;++Lights)
         if(Pool.Lamps[Lights].IsValid()) Pool.Lamps[Lights]->SetVisibility(false);
     Pool.Batch.Flush(State);
