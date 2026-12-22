@@ -1,5 +1,7 @@
 # VOID-26 · Campaign routes
 
+These results preserve the original weapon-only chest and encounter balance for comparison. For the current reward rules and combat measurements, see [VOID-36](VOID-36.md).
+
 [Room-by-room Windows results](VOID-26.csv) · [Test runner](../Tools/TestCampaign.ps1)
 
 The CSV separates ordinary earnings from chest salvage and spending. Filter by **Seed**, **Mode** and **Decisions** before adding up a campaign. The last three columns before the time are running totals. Only combat rows include duration. Counting time in the fast test would measure shortcuts in the test harness.

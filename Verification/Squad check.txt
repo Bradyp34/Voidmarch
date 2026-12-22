@@ -1,8 +1,10 @@
 LogNet: Welcomed by server (Level: /Game/Maps/Relay, Game: /Script/Voidmarch.VMMode)
 LogTemp: Display: VM VIEW PASS guest aligned both sights and received one confirmed shot
 LogTemp: Display: VM SQUAD PASS client grounded, received wave and cooldown in layout -1111927634
+LogTemp: Display: VM CACHE PASS guest received Pyre branch
 LogExit: Exiting.
 LogTemp: Display: VM VIEW PASS host saw scoped guest, shoulder muzzle tracer and camera-ray impact
 LogTemp: Display: VM SQUAD PASS host received client ordnance in layout -1111927634
+LogTemp: Display: VM CACHE PASS host observed distinct choices
 LogTemp: Display: VM CREW PASS rejected newcomer, restored both kits by ID, removed absent profile
 LogExit: Exiting.

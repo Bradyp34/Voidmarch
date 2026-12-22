@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### VOID-36 · Operator paths, mixed rewards and difficulty
+
+- Choose one of three shuffled cards. Find firearms, spells, grenades, relics and stat upgrades. Boss chests add class paths. Each of the 14 operators can commit to one of two paths with three ranks.
+- Face tighter groups, flanking enemies, heavier attacks and boss reinforcements. Hard routes improve weapon tiers and stat rewards. Room clears heal less, and repeat stat purchases cost more.
+- Check personal rewards, class effects and checkpoint restoration, including the saved time when a frame crosses a second boundary. [Class guide and results](Verification/VOID-36.md)
+
 ### VOID-26 · Campaign checks
 
 - Exercise Easy, Hard and mixed gates from Earth through the Outer Ruins. Record the seed, gate sequence, enemies, rewards and spending for each room.

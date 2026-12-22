@@ -18,9 +18,9 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-26 campaign checks](Verification/VOID-26.md)**
+**Current focus · [VOID-36 class paths, rewards and difficulty](Verification/VOID-36.md)**
 
-Trace gate choices, room rewards and checkpoints across all six worlds. Run a separate solo combat test with normal enemy arrivals. Use the evidence to prepare for VOID-29, which also needs player timings and actual spending choices.
+Play Earth twice with the same operator and try a different path each time. Record the first heavy hit, deaths, boss choices, healing and purchases. Compare the new results with the [VOID-26 campaign baseline](Verification/VOID-26.md). VOID-29 still needs player timings and actual spending choices over full campaigns.
 
 **In playtest · [VOID-35 elemental impacts](Verification/VOID-35.md) and [VOID-27 terrain and connected rooms](Verification/VOID-27.md)**
 
@@ -58,7 +58,7 @@ Playtest sprint stops, jump momentum, gun handling and the transition to the phy
 - **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The final stop extracts and banks the kit for the next planet. A wipe ends the run. XP, unlock points, records and the farthest available destination persist.
 - **Generation.** Eight plan types include two boss configurations, relay defense, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
 - **Encounters.** Three monster body types have regional variants and selected attack sets. Twelve attack patterns include moving projectiles, slams, charges, falling strikes and pulls. Bosses have three health phases. The map distinguishes enemy roles and teammates. Shields, armor and flesh respond differently to damage types.
-- **Run economy.** End-of-room rewards are personal. Floor drops are shared. Swapping preserves the old gun's magazine, tier and modifier. Mystery relics and fixed-price fabricator purchases compete for salvage. Twelve relics affect survival, attacks, currency and cooldowns.
+- **Run economy.** End-of-room rewards are personal. Floor drops are shared. Swapping preserves the old gun's magazine, tier and modifier. Class paths last for one expedition. Mystery relics and increasingly expensive fabricator upgrades compete for salvage. Twelve relics affect survival, attacks, currency and cooldowns.
 - **Saving.** The host records crew identities, kits, individual ability timers, floor items and room state. A returning subset commits the smaller roster. The client identity is a locally generated installation ID. Server admission closes once a run starts.
 - **Controls and UI.** The title leads to the walkable base. Operators, Armory, Archive, Mission launch, Records and Settings are physical stations. Controls support keyboard and mouse reassignment. The inventory, expanded map and results screens show information during and after a run.
 
@@ -95,6 +95,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | Key | Outcome | How to check |
 | --- | --- | --- |
 | VOID-26 | Automate Easy, Hard and mixed gate routes across every planet | [Check the three campaigns and a separate solo combat run](Verification/VOID-26.md). |
+| VOID-36 | Offer three mixed rewards, two exclusive paths per operator and more dangerous waves | [Try two builds on the same route and compare pressure and reward choices](Verification/VOID-36.md). |
 | VOID-27 | Generate connected multi-height rooms with ramps and safe entrances | Check 10,000 layouts, then test player and enemy traversal in game. |
 | VOID-28 | Give each planet a distinct objective and boss arena mechanic | Verify objectives, warnings, restore and extraction solo and in a squad. |
 | VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | Compare income, spending, stacking and clear times across full runs. |
