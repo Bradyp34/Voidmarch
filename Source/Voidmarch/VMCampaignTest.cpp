@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,6 +23,7 @@ struct FTest
     EStep Step=EStep::Roster;
     int Frames=0,Enemies=0,Kills=0,BossMask=0,Credits=0,XP=0,Points=0;
     int Before=0,Pick=0,Offers=0,Spent=0,EntryTime=0;
+    int Arrivals=0,LastSpawnFrame=0;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
     const TCHAR* Gates() const { return Plans[Plan]; }
@@ -81,7 +83,7 @@ struct FTest
             // Restore can project a pickup onto the new terrain.
             auto Item=Drops[I];
             Item.Pos=S.Drops[I].Pos;
-            if(!FMath::IsNearlyEqual(Item.Pos.Z,S.Level.Floor(Item.Pos),.5) ||
+            if(FVector::Dist2D(Item.Pos,Drops[I].Pos)>36 || !FMath::IsNearlyEqual(Item.Pos.Z,S.Level.Floor(Item.Pos),.5) ||
                 !FVMDrop::StaticStruct()->CompareScriptStruct(&Item,&S.Drops[I],0)) return false;
         }
         return true;
@@ -89,6 +91,12 @@ struct FTest
 
     const TCHAR* Entry(AVMState& S,AVMPilot& P)
     {
+        // A normal expedition takes minutes. The matrix can retire dozens
+        // of complete arena meshes before the engine's first timed purge.
+        if(!Combat && Leg%3==0) GEngine->ForceGarbageCollection(true);
+        const auto Memory=FPlatformMemory::GetStats();
+        if(Memory.AvailableVirtual<1536ull*1024*1024)
+            return TEXT("insufficient free commit for the next room");
         const auto& R=S.Run;
         if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
             R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Relay() || R.Countdown!=5 ||
@@ -108,6 +116,7 @@ struct FTest
         if(!Combat && Leg==2 && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
         Before=Credits;
         Spent=0;
+        Arrivals=LastSpawnFrame=0;
         Next(EStep::Fight);
         return nullptr;
     }
@@ -153,6 +162,8 @@ struct FTest
     const TCHAR* Cleared(AVMState& S,AVMPilot& P,APlayerController& PC)
     {
         const auto& R=S.Run;
+        if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=Enemies))
+            return TEXT("combat did not exercise damage and every arrival");
         if(R.Stage!=VM::Reward || S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies ||
             R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Relay()?1.f:0.f))
             return TEXT("reward before objective or last wave");
@@ -370,8 +381,22 @@ struct FTest
             return Entry(S,P);
         case EStep::Fight:
             if(R.Stage!=VM::Fight) return Cleared(S,P,*PC);
-            if(Combat) VMCampaignPilot(&S,&P,PC,Dt);
-            else FastFight(S,P);
+            if(!Combat) { FastFight(S,P); break; }
+            // Allow normal post-hit grace. Deployment protection must have
+            // expired before the first wave. Boss phases can cut the spawn
+            // timer to 0.32 seconds, so leave a frame of tolerance at 60 Hz.
+            if(R.Countdown<=0 && (Frames*Dt<4.95f || P.Guard>.35f))
+                return TEXT("shortened deployment or unexpected protection");
+            if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
+                return TEXT("opening wave never wounded the pilot");
+            if(S.SpawnIndex!=Arrivals)
+            {
+                if(S.SpawnIndex!=Arrivals+1 || R.Countdown>0 || (Frames-LastSpawnFrame)*Dt<.30f)
+                    return TEXT("skipped or accelerated wave");
+                LastSpawnFrame=Frames;
+                ++Arrivals;
+            }
+            VMCampaignPilot(&S,&P,PC,Dt);
             break;
         case EStep::Chest:
             if(At(S,P,*PC,0,Dt)) return Claim(S,P);
@@ -396,6 +421,9 @@ void VMCampaignTest(AVMState* S,float Dt)
     if(!Test.Seed) FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Test.Seed);
     const TCHAR* Error=Test.Seed>0?Test.Tick(*S,Dt):TEXT("supply a positive VMSeed");
     if(!Error && Test.Step!=EStep::Done) return;
+    const auto Memory=FPlatformMemory::GetStats();
+    UE_LOG(LogTemp,Display,TEXT("VM TEST process peak working set %.0f MiB, peak commit %.0f MiB"),
+        Memory.PeakUsedPhysical/1048576.,Memory.PeakUsedVirtual/1048576.);
     if(Error)
     {
         auto Team=S->Team();

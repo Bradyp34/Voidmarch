@@ -53,6 +53,9 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     if(!S->Test || S->GetNetMode()!=NM_Standalone || S->Run.Stage!=VM::Fight ||
        P->Screen!=VM::None || P->Kit.HP<=0) return;
     P->Auto=false;
+    // Wait for one genuine attack at the entry before dodging or firing.
+    // Otherwise a perfect run would never exercise incoming damage.
+    if(S->Run.Leg==1 && P->Kit.DamageTaken==0) return;
     const FVector Here=P->GetActorLocation(),Eye=P->Origin();
     const FVMFoe* Target=nullptr;
     const FVMFoe* Nearest=nullptr;

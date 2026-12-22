@@ -6,8 +6,10 @@ $Build=if($Packaged){'Package'}else{'Editor'}
 $Mode=if($Combat){'combat'}else{'fast'}
 $Plans=if($Combat){'EEEEE'}else{'EEEEE,HHHHH,EHMHE'}
 $Routes=if($Combat){1}else{3}
-$Extractions=if($Combat){1}else{18}
+$Worlds=if($Combat){1}else{6}
+$Extractions=$Routes*$Worlds
 $Rooms=12*$Extractions
+$Reloads=if($Combat){0}else{159} # Eight per planet plus five transfers per plan
 $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms errors=0"
 
 # Each invocation gets its own profile and log. Only publish a clean run.
@@ -41,11 +43,24 @@ try {
     if($Player.ExitCode -ne 0 -or (Select-String -LiteralPath $Log -Pattern 'Error:|Fatal error|Assertion failed|Unhandled Exception' -Quiet)){
         throw "Unreal reported an error or failed to exit normally. Exit code $($Player.ExitCode)."
     }
-    $ActualRooms=@($Evidence -clike 'VM CAMPAIGN ROOM *').Count
-    $ActualExtractions=@($Evidence -clike 'VM CAMPAIGN EXTRACT *').Count
+    $Stops=@($Evidence -clike 'VM CAMPAIGN ROOM *')
+    $Departures=@($Evidence -clike 'VM CAMPAIGN EXTRACT *')
     $Completed=@($Evidence -clike 'VM CAMPAIGN COMPLETE *')
-    if($Completed.Count -ne 1 -or $Completed[0] -cne $Summary -or $ActualRooms -ne $Rooms -or $ActualExtractions -ne $Extractions){
-        throw "Expected '$Summary' and $Extractions extractions. Found $ActualRooms rooms and $ActualExtractions extractions."
+    if($Completed.Count -ne 1 -or $Completed[0] -cne $Summary -or $Stops.Count -ne $Rooms -or $Departures.Count -ne $Extractions){
+        throw "Expected '$Summary' and $Extractions extractions. Found $($Stops.Count) rooms and $($Departures.Count) extractions."
+    }
+    if($Evidence -cnotcontains "VM CAMPAIGN RELOADS count=$Reloads"){throw "Expected $Reloads checkpoint reloads."}
+    $Index=0
+    foreach($Plan in $Plans.Split(',')){
+        for($World=0;$World -lt $Worlds;$World++){
+            $Route="seed=$Seed gates=$Plan world=$World"
+            if($Departures[$Index] -cnotlike "VM CAMPAIGN EXTRACT $Route *"){throw "Missing extraction for $Route."}
+            foreach($Leg in 1..12){
+                $Room="$Route leg=$($Leg.ToString('00'))"
+                if($Stops[$Index*12+$Leg-1] -cnotlike "VM CAMPAIGN ROOM $Room *"){throw "Missing or out of order $Room."}
+            }
+            $Index++
+        }
     }
     if($Evidence -match '\\|[A-Z]:/|/(Users|home)/'){throw 'Unexpected local path in campaign output.'}
     $Evidence | Set-Content -LiteralPath $Report -Encoding utf8
