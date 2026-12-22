@@ -2,6 +2,11 @@
 #include "VMAbilityPose.h"
 #include "Engine/World.h"
 #include "VMGame.h"
+#include "VMReward.h"
+#include "VMCacheLayout.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "SceneView.h"
 #include "VMWeaponPose.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -180,7 +185,11 @@ void AVMPilot::Showcase(float Dt)
     if(Screen==VM::Bench){Item=Selected;Category=Panel+1;}
     if(Screen==VM::Loot)
     {
-        Item=Selected==Count()-1?Kit.Gun:State->Offer(Selected).Gun; Category=1;
+        using VMReward::EKind;
+        const auto Card=VMReward::Deal(State->Run,Kit)[FMath::Clamp(Selected,0,2)];
+        if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
+        else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
+        else if(Card.Kind==EKind::Path) { Item=Kit.Op; Category=0; }
     }
     const int Key=Category<0?-1:Category*512+Finish*64+Item;
     const bool Hide=Screen==VM::Title || Screen==VM::Roster || Screen==VM::Archive || Screen==VM::Bench || Screen==VM::Loot;
@@ -269,10 +278,29 @@ void AVMPilot::Showcase(float Dt)
     if(!VX || !VY) return;
     const double Ratio=double(VY)/VX;
     const double Half=22*FMath::Tan(FMath::DegreesToRadians(Eye->FieldOfView*.5));
-    const double Wave=FMath::Sin(InspectTime*.89f);
-    const double Extent=Category==0?.85:Category==3?.46:.94;
-    Stand->SetRelativeScale3D(V(Half*Extent*FMath::Min(.5625,Ratio)/StandSize));
-    Stand->SetRelativeLocation({22,Half*.50,Half*Ratio*(.37+.009*Wave)});
+    const double Wave=Shake>0?FMath::Sin(InspectTime*.89f):0.;
+    if(Screen==VM::Loot)
+    {
+        // The camera can maintain either FOV axis. Convert a canvas unit to
+        // a camera-local distance at the preview plane for the actual view.
+        const double Scale=FMath::Min(VX/1440.,VY/810.);
+        double Unit=2.*Half*Scale/VX;
+        const auto* PC=Cast<APlayerController>(Controller);
+        const auto* LP=PC?PC->GetLocalPlayer():nullptr;
+        FSceneViewProjectionData Projection;
+        if(LP && LP->ViewportClient && LP->ViewportClient->Viewport &&
+            LP->GetProjectionData(LP->ViewportClient->Viewport,Projection))
+            Unit=44.*Scale/(VX*Projection.ProjectionMatrix.M[0][0]);
+        const double Span=Category==1?428.:Category==3?160.:195.;
+        Stand->SetRelativeScale3D(V(Unit*Span/StandSize));
+        Stand->SetRelativeLocation({22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)});
+    }
+    else
+    {
+        const double Extent=Category==0?.85:Category==3?.46:.94;
+        Stand->SetRelativeScale3D(V(Half*Extent*FMath::Min(.5625,Ratio)/StandSize));
+        Stand->SetRelativeLocation({22,Half*.50,Half*Ratio*(.37+.009*Wave)});
+    }
     Stand->SetRelativeRotation(Category==0?R(-9,-120+Wave*12,0):R(8,-62+Wave*10,-6));
 }
 

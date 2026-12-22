@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMReward.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameUserSettings.h"
@@ -62,7 +63,7 @@ int32 AVMPilot::Count() const
         case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
         case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
-        case VM::Loot:return State->Run.Route==2?5:4;
+        case VM::Loot:return 3;
         case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
         case VM::Settings:return 7;
         case VM::Keys:return VM::BindCount+1;
@@ -252,29 +253,37 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     const int32 Page=Action-10;
     if(Page==VM::Loot && R.Stage==VM::Reward && Near(0) && !Kit.Claimed)
     {
-        const int32 N=R.Route==2?4:3;
-        if(Value>N) return;
-        if(Value<N)
+        if(Value>=3) return;
+        // Resolve only the chosen slot on the host. No item or stat supplied
+        // by the client is trusted. Preserve the exact equipment being traded.
+        const auto Card=VMReward::Deal(R,Kit)[Value];
+        auto Chosen=Kit;
+        if(!VMReward::Apply(Card,Chosen)) return;
+        if(Card.Kind==VMReward::EKind::Gun) State->DiscardGun(this);
+        else if(Card.Kind==VMReward::EKind::Spell || Card.Kind==VMReward::EKind::Grenade)
         {
-            FVMOffer U=State->Offer(Value);
-            State->DiscardGun(this);
-            Kit.Gun=U.Gun; Kit.Tier=U.Tier; Kit.Mod=U.Mod;
+            FVMDrop Old;
+            Old.Power=Kit.Power;
+            State->AddDrop(Old,GetActorLocation()+GetActorRightVector()*62);
         }
-        else Kit.Money+=25;
-        Kit.Damage+=.065f;
+        const FString Label=VMReward::Name(Card,Kit);
+        Kit=Chosen;
         Kit.Ammo=Kit.MaxAmmo();
         Kit.Claimed=true;
         Reload=0;
         Show(VM::None);
-        Tell(TEXT("Cache claimed"),7);
+        Tell(Label,7);
+        ForceNetUpdate();
         return;
     }
     if(Page==VM::Shop && R.Stage==VM::Gate && R.Cache() && Near(0) && Value<8)
     {
         if(Value==6 && Kit.HP>=Kit.MaxHP()){Tell(TEXT("Already at full health"),6);return;}
         if(Value==7 && Skill<=0 && Grenade<=0 && Swing<=0){Tell(TEXT("Abilities already ready"),6);return;}
-        if(Kit.Money<VM::Prices[Value]){Tell(TEXT("More salvage required"),6);return;}
-        Kit.Money-=VM::Prices[Value];
+        const int32 Cost=Kit.Price(Value);
+        if(Kit.Money<Cost){Tell(TEXT("More salvage required"),6);return;}
+        Kit.Money-=Cost;
+        if(Value<6) ++Kit.Purchases;
         switch(Value)
         {
             case 0: Kit.Mag+=.2f; Kit.Ammo=Kit.MaxAmmo();break;

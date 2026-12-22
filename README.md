@@ -27,6 +27,16 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Class paths and rewards · VOID-36
+
+![A three-card reward chest in the Windows build](Verification/VOID-36-Cache.png)
+
+Try **Pyre** on Earth. Save Ember for a cluster and finish an enemy with heat. At the first boss chest, choose **Flashpoint** to make heat kills explode or **Bellows** to hit burning and poisoned enemies harder. Every operator has two exclusive paths. You can take the third card to decide later. Once chosen, a path stays with you for the expedition. Bosses offer its next rank up to rank III. Press **I** to review your build.
+
+Enemies close in during reloads and arrive in tighter groups. Watch the flanks and keep moving after a ranged attack lines up. Clearing a room restores less health, so a heal at the depot may be worth more than another damage upgrade.
+
+[All 28 paths, playtest tips and balance measurements](Verification/VOID-36.md)
+
 ## Elemental impacts · VOID-35
 
 [Compare six damage types, grenades and traversal in 30 seconds](Verification/VOID-35.mp4) · [Effects and test guide](Verification/VOID-35.md)
@@ -74,8 +84,8 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators. A relay also needs six seconds of occupation, which can be split across visits.
-4. On clear, press **E** at the reward chest. Choose a firearm or keep your current one for 25 salvage. A replacement leaves the old gun with its ammunition and modifier on the ground. Look toward a drop and press **E** to swap.
-5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies, currency and a fourth weapon choice. Mandatory bosses appear in encounters 3, 6 and 9. Counting the recovery depots, these are stops 3, 7 and 11. Each boss leads to a depot with a short fight, a cache and a fabricator. Use the last gate to extract.
+4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
+5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises weapon tiers and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Each boss leads to a depot with a short fight, a cache and a fabricator. Use the last gate to extract.
 6. A successful Earth extraction unlocks Luna. Use **Continue** at Mission launch to take the earned kit forward. A **new** run replaces the checkpoint and starts from your lobby loadout.
 
 ## Lobby and progression
@@ -91,7 +101,11 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 
 Five of the fourteen operators are open initially. Six firearm designs enter the initial drop pool. There are 24 variants in six families, five melee weapons, eight powers, four augments and four suit finishes including Factory. Operators may use their signature equipment before it enters the general pool.
 
-**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. The fabricator after a boss lists guaranteed improvements, a heal and a cooldown reset. The host can return to the lobby from the pause menu. A checkpoint stores the start of each area, then the cleared state when all living players have taken their rewards. Shop and ground purchases at the gate update that save. Quitting mid-fight restarts that room. A squad wipe removes Continue.
+Chest spells and grenades can come from the full pool. Finding one lets you use it during this expedition. Permanent starting equipment still comes from the Archive.
+
+**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase at the fabricator raises all stat prices by 12 salvage. Healing and cooldown resets keep their base prices.
+
+The host can return to the lobby from the pause menu. A checkpoint stores the start of each area, then the cleared state when all living players have taken their rewards. Shop and ground purchases at the gate update that save. Quitting mid-fight restarts that room. A squad wipe removes Continue.
 
 ## Controls
 
@@ -104,7 +118,7 @@ Five of the fourteen operators are open initially. Six firearm designs enter the
 | R | Reload from unlimited reserve |
 | F, Q or G, V | Melee, ordnance, operator tactical |
 | E | Interact or swap gear. Hold near a downed ally to revive. |
-| I, hold Tab | Inspect relics, expand the map |
+| I, hold Tab | Inspect class paths and relics, expand the map |
 | P or Escape | Pause or close a panel. Use P in the editor. |
 | W/S, arrows, wheel | Move through a list |
 | Click, Enter, E or 1–9 | Choose a visible row |

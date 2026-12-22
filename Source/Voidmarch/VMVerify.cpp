@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMReward.h"
+#include "VMTalents.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -281,6 +283,11 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==4)
     {
+        if(Step==1)
+        {
+            Check(VMTalents::Test(this,P),TEXT("operator specializations and inactive controls"));
+            Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
+        }
         P->Auto=false;
         if(Step==4) Key(EKeys::RightMouseButton,true);
         if(Step==11) Check(P->WantsScope && P->Aim>0,TEXT("right mouse via PlayerController"));
@@ -451,15 +458,35 @@ void AVMState::Verify(float Dt)
                 if(RewardStep<9) return;
                 P->Auto=true;
             }
-            Check(P->Screen==VM::Loot,TEXT("open chest with interact"));
+            using namespace VMReward;
+            const auto Hand=Deal(Run,P->Kit);
+            int Slot=0;
+            for(int I=0;I<3;++I)
+            {
+                const auto Kind=Hand[I].Kind;
+                if(Run.Leg==1?Kind==EKind::Gun:Run.Boss()?Kind==EKind::Path:Kind==EKind::Upgrade || Kind==EKind::Artifact)
+                {
+                    Slot=I;
+                    break;
+                }
+            }
+            if(Run.Boss() && Snaps)
+            {
+                P->Selected=Slot;
+                if(RewardStep==8) Photo(FString::Printf(TEXT("07-Path-%d"),Run.Leg));
+                if(RewardStep<12) return;
+            }
+            Check(P->Screen==VM::Loot && P->Count()==3,TEXT("open three-card reward cache with interact"));
             if(P->Screen!=VM::Loot){FPlatformMisc::RequestExitWithStatus(false,2);return;}
-            const auto Pick=Offer(0);
-            P->Choose(Run.Leg==1?0:P->Count()-1);
+            const auto Pick=Hand[Slot];
+            P->Act(10+VM::Loot,3,FVector::ForwardVector);
+            Check(!P->Kit.Claimed && P->Screen==VM::Loot,TEXT("reject obsolete fourth slot"));
+            P->Choose(Slot);
             Check(P->Kit.Claimed && P->Screen==VM::None,TEXT("claim once and release menu input"));
             if(Run.Leg==1)
             {
                 Acquired=P->Kit;
-                Check(Acquired.Gun==Pick.Gun && Acquired.Mod==Pick.Mod && Acquired.Tier==Pick.Tier,TEXT("offered weapon keeps modifier and tier"));
+                Check(Acquired.Gun==Pick.Id && Acquired.Mod==Pick.Mod && Acquired.Tier==Pick.Tier,TEXT("offered weapon keeps modifier and tier"));
             }
             return;
         }
@@ -552,7 +579,7 @@ void AVMState::Verify(float Dt)
             Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && Run.CanResume && Run.SavedWorld==1 &&
                 Run.SavedLeg==1 && Run.NextWorld==1,TEXT("three boss gates and extraction to saved Luna run"));
             Banked=P->Kit;
-            Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0,TEXT("extraction retains relics, upgrades and lifetime stats"));
+            Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0 && Banked.Rank==3,TEXT("extraction retains relics, upgrades, paths and lifetime stats"));
             Photo(TEXT("08-Extraction"));
             Next();
         }
@@ -583,7 +610,8 @@ void AVMState::Verify(float Dt)
             P->Choose(6);
             Check(Run.Stage==VM::Fight && Run.World==1 && Run.Leg==1 && Run.SavedWorld==1 && Run.Kills==0 &&
                 P->Kit.HP==P->Kit.MaxHP() && P->Kit.Ammo==P->Kit.MaxAmmo() && P->Kit.Relics==Banked.Relics &&
-                P->Kit.Mag==Banked.Mag && SameWeapon(P->Kit,Banked) && Run.HasUnlock(0,0),TEXT("continue Luna with earned kit and account unlock"));
+                P->Kit.Mag==Banked.Mag && SameWeapon(P->Kit,Banked) && P->Kit.Path==Banked.Path && P->Kit.Rank==3 &&
+                Run.HasUnlock(0,0),TEXT("continue Luna with earned kit, chosen path and account unlock"));
             Index=1; Next();
         }
         return;

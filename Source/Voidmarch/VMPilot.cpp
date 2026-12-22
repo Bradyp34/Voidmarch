@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMCacheLayout.h"
 #include "VMHandling.h"
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
@@ -346,6 +347,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     {
         int32 CountNow=Count();
         int32 Step=int32(Tap(EKeys::S)||Tap(EKeys::Down)||Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::W)||Tap(EKeys::Up)||Tap(EKeys::MouseScrollUp));
+        if(Screen==VM::Loot) Step+=int32(Tap(EKeys::Right))-int32(Tap(EKeys::Left));
         if(Step){Selected=(Selected+Step+CountNow)%CountNow; State->Sound(6,.26f);}
         if(PageTabs()>1 && (Tap(EKeys::Tab)||Tap(EKeys::Left)||Tap(EKeys::Right)))
         {Panel=(Panel+(Tap(EKeys::Left)?PageTabs()-1:1))%PageTabs(); First=Selected=0; State->Sound(6,.34f);}
@@ -365,8 +367,10 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 State->Sound(6,.34f);
                 return;
             }
-            int32 Row=FMath::FloorToInt((Next.Y-209)/52);
-            if(Next.X>=48 && Next.X<=643 && Row>=0 && Row<9 && Row+First<Count()
+            const int32 Row=Screen==VM::Loot ?
+                VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
+                (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
+            if(Row>=0 && Row<9 && Row+First<Count()
                 && (Tap(EKeys::LeftMouseButton) || (Cursor.X>=0 && !Next.Equals(Cursor,.2))))
             {
                 Selected=Row+First;
