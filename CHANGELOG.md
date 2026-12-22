@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### VOID-27 · Generated terrain
+
+- Connect combat spaces with elevation changes, covered passages, high routes and offset sightlines. Align player collision, enemy movement, attack warnings and item placement with the surface.
+- Add uphill indicators on the expanded map, a [seeded route guide](Verification/VOID-27.md) and a separate Terrain tour launcher.
+- Use matching builds for multiplayer. Existing checkpoints regenerate on the new terrain and saved drops are fitted to the new floor.
+
 ### VOID-25 · Grenades, spells and operator tacticals
 
 - Shatter bounces off scenery and detonates on a direct enemy hit or when its fuse expires. Arc detonates on contact or at the end of its travel.
