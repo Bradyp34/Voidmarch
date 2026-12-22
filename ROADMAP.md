@@ -18,7 +18,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-35 elemental impacts](Verification/VOID-35.md) and [VOID-27 terrain and connected rooms](Verification/VOID-27.md)**
+**Current focus · [VOID-26 campaign checks](Verification/VOID-26.md)**
+
+Trace gate choices, room rewards and checkpoints across all six worlds. Run a separate solo combat test with normal enemy arrivals. Use the evidence to prepare for VOID-29, which also needs player timings and actual spending choices.
+
+**In playtest · [VOID-35 elemental impacts](Verification/VOID-35.md) and [VOID-27 terrain and connected rooms](Verification/VOID-27.md)**
 
 Check how often the squad splits in the Foundry and Divide. Follow a charging enemy over the crest and try a banked throw beside a tunnel entrance.
 
@@ -90,7 +94,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 
 | Key | Outcome | How to check |
 | --- | --- | --- |
-| VOID-26 | Automate Easy, Hard and mixed gate routes across every planet | Log route decisions, rewards and mandatory stops per seed. |
+| VOID-26 | Automate Easy, Hard and mixed gate routes across every planet | [Check the three campaigns and a separate solo combat run](Verification/VOID-26.md). |
 | VOID-27 | Generate connected multi-height rooms with ramps and safe entrances | Check 10,000 layouts, then test player and enemy traversal in game. |
 | VOID-28 | Give each planet a distinct objective and boss arena mechanic | Verify objectives, warnings, restore and extraction solo and in a squad. |
 | VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | Compare income, spending, stacking and clear times across full runs. |

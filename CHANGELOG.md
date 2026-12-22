@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### VOID-26 · Campaign checks
+
+- Exercise Easy, Hard and mixed gates from Earth through the Outer Ruins. Record the seed, gate sequence, enemies, rewards and spending for each room.
+- Add an independent solo combat run using the normal wave schedule and damage rules. [Reproduction and results](Verification/VOID-26.md)
+
 ### VOID-35 · Elemental impacts
 
 - Animate contact sparks, electrical branches, rising fire, ice shards, corrosive splashes and void trails. Grenade and spell bursts use larger effects.
