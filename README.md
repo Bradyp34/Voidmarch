@@ -27,6 +27,16 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Co-op ability preview · VOID-25
+
+![Shatter and Arc grenades, spell and shield cues, and an incoming charge during four overlapping casts](Verification/VOID-25.png)
+
+[Watch the ability comparison](Verification/VOID-25.mp4) · [Timing, coverage and playtest steps](Verification/VOID-25.md)
+
+On a fresh profile, pick **Vanguard** and launch Earth. After the entry countdown, press **Q** to throw Shatter against a wall. Watch the fuse as it bounces. Try **Strider** with Arc for contact detonation or **Pyre** with Ember for a targeted spell. **V** activates the chosen operator’s tactical. The two ability rows show your current bindings, progress and readiness.
+
+Incoming danger lines draw over friendly target cues. Set **Motion** to zero to remove marker rotation and height changes while preserving the footprint and the hand signal. Use the same build for everyone in the squad.
+
 ## Weapon preview · VOID-24
 
 ![The six first-person reloads, with the magazine, shell carrier, sabot, ampoules, power cell and drum in the support hand](Verification/VOID-24.png)
@@ -85,7 +95,7 @@ Five of the fourteen operators are open initially. Six firearm designs enter the
 | Tab, left/right arrows or click a tab | Change equipment or unlock category |
 | Enter or M at debrief | Return to the base or main menu as host |
 
-Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra projectiles. The rail and beam families pierce monsters until they hit cover. Shock is strong against shields, corrosive and cold work on armor, heat burns and void slows. Shatter and Arc grenades have a release delay and fly to the selected point under local gravity. Spells resolve on activation. Time raises threat every four active minutes. The minimap distinguishes melee, armored and caster enemies. Hold the map key for names and the seed.
+Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra projectiles. The rail and beam families pierce monsters until they hit cover. Shock is strong against shields, corrosive and cold work on armor, heat burns and void slows. Grenades leave the hand after 265 ms and follow local gravity. Shatter can bank off scenery. Arc discharges on contact. Offensive spells resolve at the selected point after 235 ms. Healing and operator tacticals take effect immediately. Time raises threat every four active minutes. The minimap distinguishes melee, armored and caster enemies. Hold the map key for names and the seed.
 
 ## Co-op
 
