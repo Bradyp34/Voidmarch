@@ -1,0 +1,415 @@
+#include "VMGame.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+
+extern void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt);
+
+namespace VMCampaign
+{
+// A plan lists only the five player decisions. These tables are an independent
+// fixture for the 12 legs, including the forced exits and solo enemy budgets.
+constexpr const TCHAR* Plans[]={TEXT("EEEEE"),TEXT("HHHHH"),TEXT("EHMHE")};
+constexpr int Choice[]={-1,0,-1,-1,1,2,-1,-1,3,4,-1,-1,-1};
+constexpr int Medium[]={0,4,5,5,2,6,6,7,2,7,8,10,2};
+
+enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
+
+struct FTest
+{
+    const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
+    int Seed=0,Plan=0,World=0,Leg=1,Rooms=0,Reloads=0;
+    EStep Step=EStep::Roster;
+    int Frames=0,Enemies=0,Kills=0,BossMask=0,Credits=0,XP=0,Points=0;
+    int Before=0,Pick=0,Offers=0,Spent=0,EntryTime=0;
+    FString Reward;
+    const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
+    const TCHAR* Gates() const { return Plans[Plan]; }
+    bool Boss() const { return Leg==3 || Leg==7 || Leg==11; }
+    bool Depot() const { return Leg==4 || Leg==8 || Leg==12; }
+    int Exit(int At) const
+    {
+        if(At==0) return 1;
+        if(At==12) return 5;
+        if(Choice[At]<0) return At%4==2?3:4;
+        const TCHAR Gate=Gates()[Choice[At]];
+        return Gate=='E'?0:Gate=='H'?2:1;
+    }
+    int Path() const { return Exit(Leg-1); }
+    bool Relay() const { return (Leg==2 || Leg==6 || Leg==10) && Path()!=0; }
+    void Next(EStep To) { Step=To; Frames=0; }
+
+    // Recreate the state the same way BeginPlay does. Retain the increasing
+    // component serial because this is a round trip within one live process.
+    bool Restore(AVMState& S,AVMPilot& P,bool Bank)
+    {
+        TArray<uint8> Bytes;
+        if(!UGameplayStatics::SaveGameToMemory(S.Profile,Bytes)) return false;
+        auto* Loaded=Cast<UVMProfile>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        if(!Loaded || Loaded->Kits.Num()!=1 || Loaded->Crew.Num()!=1) return false;
+        const auto& C=Loaded->Checkpoint;
+        const FVMRun Old=S.Run;
+        const int Destination=World+int(Bank),Stop=Bank?1:Leg;
+        const int Stage=Bank?VM::Fight:Old.Stage;
+        if(!Loaded->Account.CanResume || Loaded->Account.SavedWorld!=Destination || Loaded->Account.SavedLeg!=Stop ||
+            C.Stage!=Stage || C.World!=Destination || C.Leg!=Stop || C.Seed!=Seed || C.Route!=(Bank?1:Path())) return false;
+        auto Expected=P.Kit;
+        if(Bank)
+        {
+            Expected.HP=Expected.MaxHP(); Expected.Ammo=Expected.MaxAmmo(); Expected.Claimed=false;
+            Expected.Frags=Expected.Shots=Expected.WeakHits=Expected.DamageDone=Expected.DamageTaken=Expected.Rescues=0;
+            if(!Loaded->Field.IsEmpty()) return false;
+        }
+        const auto Drops=S.Drops;
+        S.Profile=Loaded;
+        S.History=Loaded->History;
+        S.Run=Loaded->Account;
+        S.Run.Serial=Old.Serial;
+        S.EnterBase();
+        S.Launch(0,true);
+        ++Reloads;
+        auto& R=S.Run;
+        if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Bank?1:Path()) || R.Seed!=Seed ||
+            R.XP!=XP || R.Points!=Points || R.Victories!=Old.Victories || R.TotalKills!=Old.TotalKills ||
+            R.Elapsed!=(Bank?0:Old.Elapsed) || R.Kills!=(Bank?0:Old.Kills) ||
+            !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)) return false;
+        if(Bank) return P.Skill==0 && P.Grenade==0 && P.Buff==0;
+        if(R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
+            R.Charge!=Old.Charge || !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
+        for(int I=0;I<Drops.Num();++I)
+        {
+            // Restore can project a pickup onto the new terrain.
+            auto Item=Drops[I];
+            Item.Pos=S.Drops[I].Pos;
+            if(!FMath::IsNearlyEqual(Item.Pos.Z,S.Level.Floor(Item.Pos),.5) ||
+                !FVMDrop::StaticStruct()->CompareScriptStruct(&Item,&S.Drops[I],0)) return false;
+        }
+        return true;
+    }
+
+    const TCHAR* Entry(AVMState& S,AVMPilot& P)
+    {
+        const auto& R=S.Run;
+        if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
+            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Relay() || R.Countdown!=5 ||
+            R.Kills!=Kills || R.XP!=XP || R.Points!=Points || P.Kit.Claimed || P.Kit.Money!=Credits)
+            return TEXT("wrong destination, starting kit or account");
+        if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
+            return TEXT("missing entry checkpoint");
+        EntryTime=R.Elapsed;
+        Enemies=Medium[Leg];
+        if(!Depot()) Enemies+=World/2+FMath::Min(8,EntryTime/240);
+        if(Choice[Leg-1]>=0) Enemies+=2*(Path()-1);
+        if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
+            return TEXT("incorrect declared enemy budget");
+        if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=Relay() ||
+            (S.Level.Plan==EVMPlan::Pit || S.Level.Plan==EVMPlan::Colonnade)!=Boss())
+            return TEXT("objective and terrain disagree");
+        if(!Combat && Leg==2 && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
+        Before=Credits;
+        Spent=0;
+        Next(EStep::Fight);
+        return nullptr;
+    }
+
+    // Only the state matrix can position the pilot or advance waves.
+    static void PlaceAt(AVMState& S,AVMPilot& P,int Station)
+    {
+        FVector Spot=S.Level.Stations[Station]-FVector(145,0,0);
+        Spot.Z=S.Level.Floor(Spot)+92;
+        P.GetCharacterMovement()->StopMovementImmediately();
+        P.SetActorLocation(Spot);
+    }
+
+    static void FastFight(AVMState& S,AVMPilot& P)
+    {
+        S.Run.Countdown=0;
+        S.WaveClock=0;
+        for(int I=0;I<S.Foes.Num();++I)
+            if(S.Foes[I].HP>0) S.DamageFoe(I,100000,VM::Kinetic,&P);
+        // Leave the relay unoccupied until the last kill. The normal tick
+        // must still require a six-second hold before opening the chest.
+        if(S.Run.Hold() && S.Run.Remaining==0 && !S.Run.Charge) PlaceAt(S,P,0);
+    }
+
+    bool At(AVMState& S,AVMPilot& P,APlayerController& PC,int Station,float Dt) const
+    {
+        if(!S.Level.Stations.IsValidIndex(Station)) return false;
+        if(!Combat) PlaceAt(S,P,Station);
+        const FVector Target=S.Level.Stations[Station];
+        const FVector From=P.GetActorLocation();
+        if(Combat && (FVector::Dist2D(From,Target)>203 || !P.Near(Station)))
+        {
+            const FVector Dir=(S.Waypoint(From,Target,57)-From).GetSafeNormal2D();
+            PC.SetControlRotation(Dir.Rotation());
+            P.AddMovementInput(Dir);
+            return false;
+        }
+        PC.SetControlRotation((Target+FVector(0,0,100)-P.Origin()).Rotation());
+        P.View(Dt,0,0);
+        return P.Focus()==Station;
+    }
+
+    const TCHAR* Cleared(AVMState& S,AVMPilot& P,APlayerController& PC)
+    {
+        const auto& R=S.Run;
+        if(R.Stage!=VM::Reward || S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies ||
+            R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Relay()?1.f:0.f))
+            return TEXT("reward before objective or last wave");
+        for(int I=0;I<Enemies;++I)
+        {
+            const auto& F=S.Foes[I];
+            if(F.HP>0 || F.Boss!=(I==0 && Boss())) return TEXT("wrong boss or surviving enemy");
+            if(F.Boss)
+            {
+                const int Bit=1<<(F.Type+3*(F.Variant%4));
+                if(BossMask&Bit) return TEXT("duplicate planetary boss");
+                BossMask|=Bit;
+            }
+        }
+        Kills+=Enemies;
+        if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
+        Credits+=3*Enemies+(Boss()?12:0);
+        Credits+=Depot()?12:Boss()?37:13+7*Path();
+        if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
+            return TEXT("kill and clear salvage or premature XP");
+        if(Combat)
+        {
+            PC.FlushPressedKeys();
+            P.HeldTrigger=P.WantsScope=false;
+            P.Stance(false,false);
+        }
+        Next(EStep::Chest);
+        return nullptr;
+    }
+
+    const TCHAR* Claim(AVMState& S,AVMPilot& P)
+    {
+        P.Interact();
+        Offers=Path()==2?4:3;
+        if(P.Screen!=VM::Loot || P.Count()!=Offers+1) return TEXT("reward menu size");
+        int Seen=0;
+        for(int I=0;I<Offers;++I)
+        {
+            const auto Item=S.Offer(I);
+            if(Item.Gun<0 || Item.Gun>=int(UE_ARRAY_COUNT(VM::Guns)) || !S.Run.GunAllowed(Item.Gun) ||
+                (Seen&(1<<Item.Gun)) || Item.Mod!=1+(Item.Gun+Leg)%5) return TEXT("illegal or repeated weapon offer");
+            const int Tier=1+World+(Leg-Leg/4)/4+(Item.Gun%3==1)+(Boss()?2:Path()==2?1:0);
+            if(Item.Tier!=Tier) return TEXT("incorrect reward tier");
+            Seen|=1<<Item.Gun;
+        }
+        // Rotate across every weapon slot, including the extra Hard offer.
+        // The live pilot keeps the Railcaster and takes salvage.
+        Pick=Combat?Offers:(Leg+World+Plan)%(Offers+1);
+        auto Expected=P.Kit;
+        if(Pick==Offers)
+        {
+            Credits+=25;
+            Expected.Money+=25;
+            Reward=TEXT("salvage");
+        }
+        else
+        {
+            const auto Item=S.Offer(Pick);
+            Expected.Gun=Item.Gun; Expected.Mod=Item.Mod; Expected.Tier=Item.Tier;
+            Reward=FString::Printf(TEXT("gun%d-mod%d-tier%d"),Item.Gun,Item.Mod,Item.Tier);
+        }
+        Expected.Damage+=.065f;
+        Expected.Claimed=true;
+        Expected.Ammo=Expected.MaxAmmo();
+        const int Drops=S.Drops.Num()+int(Pick!=Offers);
+        P.Choose(Pick);
+        if(!Combat) P.Act(10+VM::Loot,Offers,FVector::ForwardVector);
+        if(P.Screen!=VM::None || S.Drops.Num()!=Drops ||
+            !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)) return TEXT("claim or duplicate reward");
+        Next(EStep::Gate);
+        return nullptr;
+    }
+
+    const TCHAR* CheckGate(AVMState& S,AVMPilot& P)
+    {
+        auto& R=S.Run;
+        const int Earn=(Boss()?100:Depot()?22:35+12*Path())+4*World;
+        Points+=(XP+Earn)/150-XP/150;
+        XP+=Earn;
+        if(R.XP!=XP || R.Points!=Points || !R.CanResume || S.Profile->Checkpoint.Stage!=VM::Gate ||
+            R.SavedLeg!=Leg || R.SavedWorld!=World) return TEXT("gate XP, points or snapshot");
+        if(Depot())
+        {
+            P.Interact();
+            if(P.Screen!=VM::Shop || P.Count()!=8) return TEXT("recovery shop unavailable");
+            auto Expected=P.Kit;
+            if(Combat && Leg<12)
+            {
+                for(int Slot:{3,4})
+                {
+                    if(Credits-Spent<58) break;
+                    P.Choose(Slot);
+                    if(Slot==3) Expected.Cycle+=.12f;
+                    else Expected.Damage+=.14f;
+                    Spent+=58;
+                }
+            }
+            else if(!Combat)
+            {
+                P.Choose(0);
+                Expected.Mag+=.2f;
+                Expected.Ammo=Expected.MaxAmmo();
+                Spent=46;
+            }
+            P.Menu(VM::None);
+            Credits-=Spent;
+            Expected.Money=Credits;
+            if(Credits<0 || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0))
+                return TEXT("fabricator debit or upgrade");
+        }
+        if(!Combat)
+        {
+            if((Leg==1 || Boss() || Depot()) && !Restore(S,P,false)) return TEXT("cleared checkpoint reload");
+            if(Exit(Leg)>2)
+            {
+                for(int Side:{1,3})
+                {
+                    PlaceAt(S,P,Side);
+                    if(!P.Near(Side)) return TEXT("side gate out of range");
+                    P.Act(6,Side,FVector::ForwardVector);
+                    if(R.Stage!=VM::Gate || R.Leg!=Leg || R.Points!=Points) return TEXT("mandatory gate bypass");
+                }
+            }
+        }
+        Next(EStep::Exit);
+        return nullptr;
+    }
+
+    const TCHAR* Leave(AVMState& S,AVMPilot& P)
+    {
+        const auto& R=S.Run;
+        const int Door=Exit(Leg);
+        const int Seconds=R.Elapsed;
+        const int Layout=R.Layout();
+        P.Interact();
+        if(Boss()) Points+=Leg==11?2:1;
+        if(Leg==12) Points+=3;
+        if(R.Points!=Points || R.XP!=XP || P.Kit.Money!=Credits ||
+            (Leg==12?R.Stage!=VM::Extracted:(R.Stage!=VM::Fight || R.Leg!=Leg+1 || R.Route!=Door)))
+            return TEXT("gate departure or boss payout");
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN ROOM seed=%d gates=%s world=%d leg=%02d layout=%d path=%d exit=%d enemies=%d offers=%d pick=%d reward=%s gain=%d spent=%d salvage=%d xp=%d points=%d seconds=%d"),
+            Seed,Gates(),World,Leg,Layout,Path(),Door,Enemies,Offers,Pick,*Reward,Credits+Spent-Before,Spent,Credits,XP,Points,Seconds-EntryTime);
+        ++Rooms;
+        if(Leg<12)
+        {
+            ++Leg;
+            return Entry(S,P);
+        }
+        const bool Last=World==5;
+        if(R.Victories!=World+1 || R.NextWorld!=(World+1)%6 || R.Furthest!=FMath::Min(World+1,5) ||
+            R.CanResume==Last || S.Profile->Account.CanResume==Last || S.History.Num()!=World+1 ||
+            R.Kills!=Kills || (Combat && (!P.Kit.Shots || !P.Kit.DamageDone))) return TEXT("extraction or resume status");
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN EXTRACT seed=%d gates=%s world=%d kills=%d salvage=%d xp=%d points=%d shots=%d taken=%d seconds=%d resume=%d"),
+            Seed,Gates(),World,Kills,Credits,XP,Points,P.Kit.Shots,P.Kit.DamageTaken,Seconds,int(R.CanResume));
+        if(Combat) { Next(EStep::Done); return nullptr; }
+        if(!Last)
+        {
+            if(!Restore(S,P,true)) return TEXT("banked kit reload");
+            ++World;
+            Leg=1;
+            Kills=BossMask=0;
+            return Entry(S,P);
+        }
+        if(Plan+1==int(UE_ARRAY_COUNT(Plans))) { Next(EStep::Done); return nullptr; }
+        ++Plan;
+        World=Kills=BossMask=Credits=XP=Points=0;
+        Leg=1;
+        S.Profile=NewObject<UVMProfile>(&S);
+        S.History.Reset();
+        const int Serial=R.Serial;
+        S.Run=FVMRun();
+        S.Run.Serial=Serial;
+        S.EnterBase();
+        Next(EStep::Launch);
+        return nullptr;
+    }
+
+    const TCHAR* Tick(AVMState& S,float Dt)
+    {
+        if(++Frames>(Combat?10800:1200)) return TEXT("step timeout");
+        if(S.GetNetMode()!=NM_Standalone) return TEXT("solo test required");
+        auto Team=S.Team();
+        if(Team.Num()!=1) return nullptr;
+        auto& P=*Team[0];
+        auto* PC=Cast<APlayerController>(P.GetController());
+        if(!PC || !P.State || !P.Eye || !P.SawTitle) return nullptr;
+        P.Auto=true;
+        auto& R=S.Run;
+        if(R.Stage==VM::Lost) return TEXT("squad wipe");
+        if(P.LastRoom!=R.Serial || P.LastStage!=R.Stage) return nullptr;
+        switch(Step)
+        {
+        case EStep::Roster:
+            if(P.Screen==VM::Title)
+            {
+                P.Choose(0);
+                P.Binds=VM::Defaults();
+                UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN START mode=%s seed=%d"),Mode(),Seed);
+            }
+            if(!Combat) { Next(EStep::Launch); break; }
+            if(!At(S,P,*PC,0,Dt)) break;
+            P.Interact(); P.Choose(1);
+            if(P.Kit.Op!=1) return TEXT("select Mender");
+            Next(EStep::Armory);
+            break;
+        case EStep::Armory:
+            if(!At(S,P,*PC,1,Dt)) break;
+            P.Interact(); P.Choose(2); P.Menu(VM::None);
+            if(P.Kit.Gun!=2 || P.Kit.Power!=7) return TEXT("equip Railcaster");
+            Next(EStep::Launch);
+            break;
+        case EStep::Launch:
+            if(!At(S,P,*PC,3,Dt)) break;
+            P.Interact(); P.Choose(0);
+            return Entry(S,P);
+        case EStep::Fight:
+            if(R.Stage!=VM::Fight) return Cleared(S,P,*PC);
+            if(Combat) VMCampaignPilot(&S,&P,PC,Dt);
+            else FastFight(S,P);
+            break;
+        case EStep::Chest:
+            if(At(S,P,*PC,0,Dt)) return Claim(S,P);
+            break;
+        case EStep::Gate:
+            if(R.Stage!=VM::Gate || (Depot() && !At(S,P,*PC,0,Dt))) break;
+            return CheckGate(S,P);
+        case EStep::Exit:
+            if(At(S,P,*PC,Exit(Leg)>2?2:Exit(Leg)+1,Dt)) return Leave(S,P);
+            break;
+        case EStep::Done: break;
+        }
+        return nullptr;
+    }
+};
+}
+
+void VMCampaignTest(AVMState* S,float Dt)
+{
+    using namespace VMCampaign;
+    static FTest Test;
+    if(!Test.Seed) FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Test.Seed);
+    const TCHAR* Error=Test.Seed>0?Test.Tick(*S,Dt):TEXT("supply a positive VMSeed");
+    if(!Error && Test.Step!=EStep::Done) return;
+    if(Error)
+    {
+        auto Team=S->Team();
+        auto* P=Team.IsEmpty()?nullptr:Team[0];
+        UE_LOG(LogTemp,Error,TEXT("VM CAMPAIGN FAIL mode=%s seed=%d gates=%s world=%d leg=%d step=%d stage=%d expected=%d spawned=%d remaining=%d position=%s hp=%.1f shots=%d reason=%s"),
+            Test.Mode(),Test.Seed,Test.Gates(),Test.World,Test.Leg,int(Test.Step),S->Run.Stage,Test.Enemies,S->SpawnIndex,
+            S->Run.Remaining,P?*P->GetActorLocation().ToString():TEXT("none"),P?P->Kit.HP:0.f,P?P->Kit.Shots:0,Error);
+    }
+    else
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN RELOADS count=%d"),Test.Reloads);
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN COMPLETE mode=%s seed=%d routes=%d rooms=%d errors=0"),
+            Test.Mode(),Test.Seed,Test.Plan+1,Test.Rooms);
+    }
+    S->Test=false;
+    FPlatformMisc::RequestExitWithStatus(false,Error?2:0);
+}
