@@ -53,7 +53,7 @@ function Confirm-ControlsConfig([string]$Name,[hashtable]$Bindings){
         if($Line -match '^\['){$Reading=$Line -eq '[Voidmarch]';continue}
         if($Reading -and $Line -match '^([^=]+)=(.*)$'){$Values[$Matches[1]]=$Matches[2].Trim()}
     }
-    $Expected=@{Sensitivity=0.115;FieldOfView=100;Sound=0.82;Motion=0;HudScale=1.15;StickRate=225}
+    $Expected=@{Sensitivity=0.115;ADSSensitivity=1.1;FieldOfView=100;Sound=0.82;Motion=0;HudScale=1.15;StickRate=225}
     foreach($Field in $Expected.Keys){
         if(!$Values.ContainsKey($Field) -or [Math]::Abs([double]$Values[$Field]-$Expected[$Field]) -gt .0001){
             throw "Unexpected $Field in $Snapshot. Use the latest Development package."
@@ -75,9 +75,9 @@ function Confirm-ControlsConfig([string]$Name,[hashtable]$Bindings){
 # Change every gameplay switch and five presentation options. Return
 # to Gameplay, reassign fire and clear one binding per device.
 $null=Invoke-ControlsLaunch 'Change' ([ordered]@{
-    5='Two';8='One';11='Two';14='Three';17='Four';20='Five';23='Six';26='Seven'
+    5='Two';8='One';11='Two';14='Three';17='Four';20='Five';23='Six';26='Seven';28='Eight'
     29='Tab';32='One';35='Two';38='Three';41='Six';44='Seven';47='Tab'
-    50='Eight';53='Eight';56='MiddleMouseButton';59='Down';62='Delete';65='Tab'
+    50='Nine';53='Eight';56='MiddleMouseButton';59='Down';62='Delete';65='Tab'
     68='Four';71='Gamepad_DPad_Left';74='Gamepad_DPad_Down';77='Gamepad_FaceButton_Left'
 })
 Confirm-ControlsConfig 'Change' @{
@@ -89,7 +89,7 @@ Confirm-ControlsConfig 'Change' @{
 # Saving defaults rewrites settings from memory, exposing any reload failure.
 $Result=Invoke-ControlsLaunch 'Restart' ([ordered]@{
     4='One';8='Ammo';10='LeftMouseButton';13='Ammo';15='MiddleMouseButton';19='Ammo'
-    23='Gamepad_DPad_Left';27='Ammo';29='P';32='Three';35='Eight';38='Up';41='Enter'
+    23='Gamepad_DPad_Left';27='Ammo';29='P';32='Three';35='Nine';38='Up';41='Enter'
     44='Tab';47='Up';50='Enter';53='P';56='P';59='P'
     63='LeftMouseButton';67='Ammo';71='Gamepad_RightTrigger';75='Ammo'
 })

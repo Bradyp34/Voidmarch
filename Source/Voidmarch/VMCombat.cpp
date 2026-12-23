@@ -81,7 +81,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
             auto& K=P->Kit;
             K.Frags++;
             VMArchive::OnKill(*P,F.Boss,Element,Critical);
-            VMEconomy::Payout(this,P,F.Boss);
+            if(!F.Reinforcement) VMEconomy::Payout(this,P,F.Boss);
             if(K.HP>0)
             {
                 if(BaseTrait==10) K.Heal(3);
@@ -101,7 +101,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         Run.Remaining--;
         Run.Kills++;
         if(F.Boss && Run.Leg==11) SecureWorld();
-        RollDrop(F);
+        if(!F.Reinforcement) RollDrop(F);
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
     if(!P || P->Proc) return;
@@ -140,7 +140,7 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
         FVector V=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
         float Dist=FVector::Dist(V,Point);
         if(F.HP<=0 || Dist>Radius+45*F.Size() || !Clear(Point,V)) continue;
-        if(Pull)
+        if(Pull && !F.Vaulting())
         {
             FVector Toward=FMath::Lerp(FVector(F.Pos),FVector(Point.X,Point.Y,0),.58);
             Toward.Z=Level.Floor(Toward);

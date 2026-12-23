@@ -27,6 +27,9 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-48 · Exit chart | [Route previews](Verification/VOID-48.md). Can a player compare a patrol, boss hazard and personal reward without guessing what carries forward? |
 | VOID-49 · Surge builds | [Research and playtest questions](Verification/VOID-49.md). Compare the first pick, time to a pair and boss survival across operators. |
 | VOID-50 · Character and environment art | [Game captures](Verification/VOID-48.md). Check silhouettes, class-path marks, enemy visibility and landmarks in motion. |
+| VOID-51 · Encounter pacing | [Route locks and room progression](Verification/VOID-51.md). Check movement triggers, continuous objective waves and jumps onto cover. |
+| VOID-52 · Gun handling | [Input and recoil checks](Verification/VOID-51.md). Compare hip fire, ADS and grounded crouch across weapon families. |
+| VOID-53 · Fabricators | [Depot stock and receipts](Verification/VOID-51.md). Check comparisons, swaps and per-player purchases after a reload. |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

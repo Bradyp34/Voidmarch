@@ -6,6 +6,7 @@
 #include "VMCacheLayout.h"
 #include "VMControls.h"
 #include "VMHandling.h"
+#include "VMMovement.h"
 #include "VMMelee.h"
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
@@ -21,7 +22,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
-AVMPilot::AVMPilot()
+AVMPilot::AVMPilot(const FObjectInitializer& Initializer)
+    : Super(Initializer.SetDefaultSubobjectClass<UVMMovement>(ACharacter::CharacterMovementComponentName))
 {
     PrimaryActorTick.bCanEverTick=true;
     bUseControllerRotationYaw=true;
@@ -86,7 +88,8 @@ void AVMPilot::FaceStart_Implementation()
     ResetDash();
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
-    PitchKick=Recovery=Aim=Kick=LocalDelay=RunAlpha=Land=0;
+    Recoil={};
+    Aim=Kick=LocalDelay=RunAlpha=Land=0;
     Moving=Lean=Stride=LandingSpeed=SprintDelay=JumpBuffer=Grace=0;
     EyeHeightSmooth=bIsCrouched?40.f:68.f;
     WasDown=bIsCrouched;
@@ -231,6 +234,13 @@ void AVMPilot::UpdateEyeHeight(float Dt)
     const float Target=Kit.HP<=0?-42.f:bIsCrouched?40.f:68.f;
     EyeHeightSmooth=Target+(EyeHeightSmooth-Target)*FMath::Exp(-Dt*19.f);
 }
+void AVMPilot::RecoilShot()
+{
+    Kick=1;
+    const auto& Arm=Kit.Arm();
+    Recoil.Fire(Kit.Gun,Arm.Family,Arm.Recoil,VMHandling::Blend(Aim),Kit.Stability(),bIsCrouched);
+}
+
 void AVMPilot::View(float Dt,float DX,float DY)
 {
     if(Dt<=0) return;
@@ -252,12 +262,14 @@ void AVMPilot::View(float Dt,float DX,float DY)
     // Derive landing compression and the smaller rebound from the impact time.
     LandingAge=FMath::Min(1.f,LandingAge+Dt);
     Land=LandingSpeed*1.94f*FMath::Exp(-14.f*LandingAge)*FMath::Sin(28.f*LandingAge);
-    VMHandling::AdvanceRecoil(PitchKick,Recovery,Dt);
+    if(Recoil.Gun!=INDEX_NONE && Recoil.Gun!=Kit.Gun) Recoil={};
+    else Recoil.Advance(Dt);
     Kick=Ease(Kick,0,18);
     const float HipFOV=FMath::Clamp(FOV,80.f,110.f);
     const float Lens=FMath::Lerp(HipFOV,Sight.TargetFOV,Blend);
-    const float Factor=VMHandling::LookScale(HipFOV,Lens);
-    const float YawDelta=DX*Sens*Factor,PitchDelta=DY*Sens*Factor;
+    const float Factor=VMHandling::LookScale(HipFOV,Lens)*FMath::Lerp(1.f,ADSSens,Blend);
+    float YawDelta=DX*Sens*Factor,PitchDelta=DY*Sens*Factor;
+    Recoil.Counter(YawDelta,PitchDelta);
     auto Control=Controller->GetControlRotation().GetNormalized();
     Control.Yaw+=YawDelta;
     Control.Pitch=FMath::Clamp(Control.Pitch+PitchDelta,-86.,86.);
@@ -274,7 +286,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     UpdateEyeHeight(Dt);
     const float Lift=(.12f*Moving*FMath::Sin(2*Stride)-Land*.85f)*Motion;
     Eye->SetRelativeLocation(FVector(0,0,EyeHeightSmooth+Lift));
-    Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+PitchKick),Control.Yaw,-Lean*.62f*Motion));
+    Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+Recoil.Pitch),Control.Yaw+Recoil.Yaw,-Lean*.62f*Motion));
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
         Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/VMMelee::Stats[Kit.Blade].Interval:0,Land,
@@ -602,7 +614,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     const auto Intent=Modes.Read(Dt,X,
         {Down(VM::SprintKey) || (Shift && PC->IsInputKeyDown(EKeys::RightShift)),Pressed(VM::SprintKey) || (Shift && Tap(EKeys::RightShift))},
         {Down(VM::CrouchKey) || (Ctrl && PC->IsInputKeyDown(EKeys::LeftControl)),Pressed(VM::CrouchKey) || (Ctrl && Tap(EKeys::LeftControl))},
-        {Down(VM::AimKey),Pressed(VM::AimKey)},Tap(PadBinds[VM::CrouchKey]));
+        {Down(VM::AimKey),Pressed(VM::AimKey)},Tap(PadBinds[VM::CrouchKey]),GetCharacterMovement()->IsMovingOnGround());
     const bool Dashed=(Intent.Dash || Pressed(VM::DashKey)) && TryDash(X,Y);
     const bool CrouchHeld=Intent.Crouch;
     const bool AimDown=Intent.Aim;
@@ -655,8 +667,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     {
         if(Kit.Ammo<=0){RequestReload();return;}
         Act(0,0,D);
-        Kick=1;
-        Recovery+=Kit.Arm().Recoil*(1-.38f*VMHandling::Blend(Aim))/Kit.Stability();
+        RecoilShot();
         LocalDelay=VMHandling::AfterShot(LocalDelay,Kit.Period()*(Buff>0?.77f:1),HeldTrigger);
         HeldTrigger=true;
         State->Sound(Kit.Arm().Family,.54f,FMath::FRandRange(.94f,1.04f));

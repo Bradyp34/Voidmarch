@@ -49,7 +49,8 @@ bool VMWeaponReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,flo
     {
         P->Kit.Gun=Family;
         P->Kit.Ammo=P->Kit.MaxAmmo();
-        P->PitchKick=P->Recovery=P->Kick=P->FireTimer=P->Aim=0;
+        P->Recoil={};
+        P->Kick=P->FireTimer=P->Aim=0;
         PC->SetControlRotation(FRotator::ZeroRotator);
         if(!Observer) for(int32 Beat=0;Beat<4;++Beat)
         {
@@ -71,8 +72,7 @@ bool VMWeaponReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,flo
     {
         P->HeldTrigger=Frame>100;
         P->Act(0,0,P->Eye->GetForwardVector());
-        P->Kick=1;
-        P->Recovery+=P->Kit.Arm().Recoil*.62f/P->Kit.Stability();
+        P->RecoilShot();
         if(!Observer) UE_LOG(LogTemp,Display,TEXT("VM DISCHARGE %d %.6f"),Family,Tick/60.f);
     }
     if(Frame==128) P->Act(1,0,P->Eye->GetForwardVector());

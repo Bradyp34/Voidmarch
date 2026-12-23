@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
+#include "VMMantle.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 
@@ -128,12 +129,95 @@ namespace VMNav
         return true;
     }
 
+    static bool VaultTest(AVMState& State)
+    {
+        // Put a synthetic crate next to the pilot, without moving the pilot
+        // or changing world collision. Test both directions on that lip.
+        const auto Party=State.Team();
+        if(Party.IsEmpty()) return false;
+        const FVector Pilot=Party[0]->GetActorLocation();
+        const FVector Base(Pilot.X,Pilot.Y,0);
+        const FVector Top=Base+FVector(280,0,104);
+        FVMLevel L{};
+        L.Bounds=FBox(Base-FVector(2000,2000,10),Base+FVector(2000,2000,1100));
+        L.Solids.Emplace(Base+FVector(140,-155,0),Base+FVector(410,155,104));
+        if(VMMantle::Support(L,Top+FVector(0,0,2))!=0 ||
+            VMMantle::Support(L,Top+FVector(0,0,40))!=INDEX_NONE) return false;
+        FVMFoe Start;
+        Start.Arrival=1;
+        Start.Pos=Base;
+        Start.HP=Start.MaxHP=100;
+        auto Climb=[&](FVMFoe& F){return VMMantle::Plan(L,F,Top,0,55);};
+        for(int Role:{0,1}) for(bool Boss:{false,true})
+        {
+            FVMFoe F=Start;
+            F.Type=Role;
+            F.Boss=Boss;
+            if(!Climb(F) || F.Landing!=0 || !VMMantle::At(F).Equals(Base,.01)) return false;
+            double Peak=0;
+            for(int Step=0;Step<=80;++Step)
+            {
+                F.Attack=Step*.01f;
+                const FVector At=VMMantle::At(F);
+                if(At.X>=Base.X+85 && At.Z<103.99) return false;
+                Peak=FMath::Max(Peak,At.Z);
+            }
+            if(Peak<145 || !VMMantle::At(F).Equals(F.Target,.01) ||
+                VMMantle::Support(L,F.Target)!=0) return false;
+        }
+        FVMFoe Blocked=Start;
+        Blocked.Type=2;
+        if(Climb(Blocked)) return false;
+        Blocked=Start;
+        Blocked.RootTime=1;
+        if(Climb(Blocked)) return false;
+        L.Solids.Emplace(Base+FVector(75,-200,0),Base+FVector(82,200,700));
+        Blocked=Start;
+        if(Climb(Blocked)) return false;
+        L.Solids.Pop();
+        L.Roofs.Emplace(Base+FVector(60,-200,200),Base+FVector(90,200,230));
+        Blocked=Start;
+        if(Climb(Blocked)) return false;
+        L.Roofs.Reset();
+
+        TGuardValue<FVMLevel> Level(State.Level,L);
+        TGuardValue<TArray<FVMFoe>> Enemies(State.Foes,{});
+        TGuardValue<int32> Pending(State.Pending,0),SpawnIndex(State.SpawnIndex,0);
+        FVMFoe& F=State.Foes.Add_GetRef(Start);
+        F.Pos=Top;
+        F.Perch=0;
+        constexpr float Dt=1.f/30.f;
+        State.Simulate(Dt);
+        if(!F.Vaulting() || !F.Pos.Equals(Top,.01) || F.Strikes(&L).Num()!=1 ||
+            !F.Strikes(&L)[0].B.Equals(F.Target,.01) || F.Target.Z!=0) return false;
+        for(int I=0;I<18;++I) State.Simulate(Dt);
+        if(F.Pos.Z<=Top.Z || F.Spent!=0) return false;
+        const FVector Landing=F.Target;
+        F.Interrupt();
+        if(!F.Vaulting() || !F.Spent) return false;
+        for(int I=0;I<55 && F.Vaulting();++I) State.Simulate(Dt);
+        if(F.Perch!=INDEX_NONE || F.Vaulting() || !F.Pos.Equals(Landing,.01)) return false;
+        // Reuse the server-selected move to simulate a committed upward
+        // strike after the pilot has already dropped back down to Base.
+        F.Wait=0;
+        if(!Climb(F)) return false;
+        F.Spent=0;
+        F.Attack=.001f;
+        const FVector Locked=F.Target;
+        if(F.Strikes(&L)[0].B.Z!=Top.Z) return false;
+        for(int I=0;I<55 && F.Vaulting();++I) State.Simulate(Dt);
+        if(F.Perch!=0 || F.Vaulting() || F.Spent!=1 || !F.Pos.Equals(Locked,.01)) return false;
+        UE_LOG(LogTemp,Display,TEXT("VMNavTest vault ascent, clearance, descent and midair interrupt passed"));
+        return true;
+    }
+
     static bool RootTest(AVMState& State)
     {
         // The deployment lane is clear. Suppress attacks and fresh arrivals
         // while a single pursuer is frozen, rooted, then free to move.
         TGuardValue<TArray<FVMFoe>> Enemies(State.Foes,{});
         TGuardValue<int32> Pending(State.Pending,0);
+        TGuardValue<int32> SpawnIndex(State.SpawnIndex,0);
         FVMFoe& F=State.Foes.AddDefaulted_GetRef();
         F.Pos=State.Level.Start+FVector(95,0,0);
         F.Yaw=0;
@@ -316,6 +400,11 @@ bool VMNavTest(AVMState* State)
     if (!VMNav::PressureTest(*State))
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest pack timing, lead or boss follow-up mismatch"));
+        return false;
+    }
+    if (!VMNav::VaultTest(*State))
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest melee vault mismatch"));
         return false;
     }
     if (!VMNav::RootTest(*State))

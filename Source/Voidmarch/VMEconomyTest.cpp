@@ -53,6 +53,7 @@ struct FDriver
     {
         auto& R=S->Run;
         if(P->Kit.HP<=0 || R.Countdown>0) return;
+        if(!R.WaveBand){P->AddMovementInput(FVector::ForwardVector);return;}
         auto& K=P->Kit;
         if(!P->Casting() && K.MaxHP()-K.HP>=40)
         {
@@ -75,7 +76,8 @@ struct FDriver
             const double Score=FVector::Dist2D(F.Pos,Here)-(F.Attack>0?5000:0)-(F.Type==2?750:0);
             if(Score<Value){Value=Score;Best=Point;}
         }
-        if(R.Remaining>0)
+        if(!Nearest && R.WaveBand<3){Walk(S,P,S->Level.Stations[2],Dt);return;}
+        if(R.Remaining>0 && (!R.Hold() || R.Charge>=1 || S->Pending>0 || I>0))
         {
             const FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
             if(!Move.IsNearlyZero()) P->AddMovementInput(Move);

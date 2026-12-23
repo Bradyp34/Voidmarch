@@ -4,7 +4,7 @@
 
 namespace VMControls
 {
-enum EGameplay { MouseRate, StickSpeed, Invert, SprintMode, CrouchMode, AimMode, DoubleTap, Bindings, GameplayRows };
+enum EGameplay { MouseRate, StickSpeed, ADSSpeed, Invert, SprintMode, CrouchMode, AimMode, DoubleTap, Bindings, GameplayRows };
 enum EDisplay { FieldOfView, Sound, Motion, Graphics, FrameCap, HudSize, Contrast, DisplayRows };
 #if !UE_BUILD_SHIPPING
 bool CheckLegacyLayout();

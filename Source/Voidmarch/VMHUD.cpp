@@ -6,6 +6,7 @@
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
 #include "VMReward.h"
+#include "VMFabricator.h"
 #include "VMSurge.h"
 #include "VMRejoin.h"
 #include "VMTalents.h"
@@ -13,6 +14,7 @@
 #include "VMSquadView.h"
 #include "VMArchive.h"
 #include "VMRouteChart.h"
+#include "VMEncounter.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
 #include "VMMelee.h"
@@ -126,7 +128,7 @@ void AVMHUD::DrawHUD()
             Line(A+I*10*F,B-14*F,A,B+1*F,Paper,3*F);
         }
     };
-    if(S->RoomMesh && Playing && R.World>=0 && R.World<6 && R.Countdown>0)
+    if(S->RoomMesh && Playing && R.World>=0 && R.World<6 && R.Stage==Fight)
     {
         Rect(0,0,W,H,Ink);
         Mark(X,Y-62,1.15f);
@@ -342,7 +344,7 @@ void AVMHUD::DrawHUD()
                         auto Segment=[&](FVector V)
                         {
                             FVector2D Q;
-                            V.Z=S->Level.Floor(V);
+                            if(!F.Vaulting() && F.Perch==INDEX_NONE) V.Z=S->Level.Floor(V);
                             const bool On=Point(V+FVector(0,0,5),Q);
                             if(Valid && On && FVector2D::Distance(Q,Last)<610)
                             {
@@ -455,11 +457,17 @@ void AVMHUD::DrawHUD()
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
             }
         }
-        if(R.Countdown>0)
+        if(R.Stage==Fight && !R.WaveBand)
         {
-            Rect(X-144,46,288,52,Ink,.81f);
-            Label(FString::Printf(TEXT("FIRST CONTACT     %02d"),FMath::CeilToInt(R.Countdown)),X,57,21,Ice,.5f);
-            Bar(X-144,95,288,R.Countdown/5.f,Ice,3);
+            Rect(X-210,46,420,46,Ink,.86f);
+            Label(R.Hold()?TEXT("Move to begin   /   Waves until secured"):TEXT("Leave spawn to begin"),X,56,19,Ice,.5f);
+        }
+        else if(R.Stage==Fight && R.WaveBand<3 && S->Level.Stations.Num()>=3 &&
+                !S->Foes.ContainsByPredicate([](const FVMFoe& F){return F.HP>0;}))
+        {
+            const double Distance=VMEncounter::Boundary(R,S->Level,R.WaveBand)-P->GetActorLocation().X;
+            Rect(X-170,46,340,46,Ink,.86f);
+            Label(FString::Printf(TEXT("Advance %d m for next group"),FMath::Max(1,FMath::CeilToInt(Distance/100.))),X,56,19,Gold,.5f);
         }
         int Pickup=Focus<0?P->NearestDrop():-1;
         for(const auto& D:S->Drops)
@@ -527,7 +535,7 @@ void AVMHUD::DrawHUD()
             Rect(32,Top,416,81,Ink,.88f);
             Rect(32,Top,3,81,Accent);
             Label(VMObjective::Title(R).ToUpper(),46,Top+6,18,Accent,0,215);
-            Label(FString::Printf(TEXT("%d hostile%s"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")),433,Top+7,16,Paper,1,95);
+            Label(R.Charge<1?FString(TEXT("WAVES")):FString::Printf(TEXT("%d hostile%s"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")),433,Top+7,16,Paper,1,95);
             Label(Value,319,Top+6,18,Race && R.ObjectiveTime<4?Red:Accent,1,58);
             Label(VMObjective::Instruction(S,P),46,Top+33,18,Paper,0,388);
             Bar(46,Top+65,387,R.Charge,Accent,6);
@@ -579,7 +587,7 @@ void AVMHUD::DrawHUD()
                     ++Next.Leg;
                     const FString Ahead=Next.Hold()?VMObjective::Title(Next):FString(VMArena::AttackTitle(Next));
                     Label((Next.Hold()?TEXT("Next   /   "):TEXT("Boss hazard   /   "))+Ahead,37,144,17,Gold,0,310);
-                    if(Next.Hold()) Label(TEXT("Gate difficulty lasts through the boss and depot."),37,168,16,Paper,0,355);
+                    if(Next.Hold() && R.VisitVersion) Label(TEXT("Locks 3 rooms   /   Objective, boss and depot"),37,168,16,Paper,0,355);
                 }
                 if(R.Stage==Fight && !Mission)
                 {
@@ -660,7 +668,7 @@ void AVMHUD::DrawHUD()
                     if(!Ready) Bar(43,Top+30,247,1-Remaining/Seconds,Tint,2);
                 };
                 AbilityRow(H-190,VMAbility::PowerId(K.Power),CastKey,P->Grenade,(P->CastPower==7?18.f:9.f)*K.PowerRoll.Recharge());
-                AbilityRow(H-153,VMAbility::TacticalBase+(K.Alt?VMTactics::Visual(K.Op):K.Op),SkillKey,P->Skill,19);
+                AbilityRow(H-153,VMAbility::TacticalBase+(K.Alt?VMTactics::Visual(K.Op):K.Op),SkillKey,P->Skill,K.TacticalCooldown());
                 if(P->Buff>0 || P->Guard>1.6f)
                 {
                     const TCHAR* Effect=P->Buff<=0?TEXT("GUARDED"):K.Op!=11?TEXT("OVERDRIVE"):
@@ -735,6 +743,13 @@ void AVMHUD::DrawHUD()
                     const auto Tip=Center+D*(G.B.Z>G.A.Z?4.:-4.);
                     for(int Sign:{-1,1}) Line(Center.X+Side.X*5*Sign,Center.Y+Side.Y*5*Sign,Tip.X,Tip.Y,Ice,1.6,.9f);
                 }
+            }
+            if(R.Stage==Fight && R.WaveBand>0 && R.WaveBand<3 && S->Level.Stations.Num()>=3)
+            {
+                const float Front=CY-VMEncounter::Boundary(R,S->Level,R.WaveBand)*Scale;
+                const float End=CX+B.Max.Y*Scale;
+                for(float DashX=CX+B.Min.Y*Scale;DashX<End;DashX+=10)
+                    Line(DashX,Front,FMath::Min(End,DashX+6.f),Front,Gold,2,.9f);
             }
             for(const auto& Box:S->Level.Solids)
             {
@@ -1165,7 +1180,6 @@ void AVMHUD::DrawHUD()
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
             TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
-        if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
@@ -1185,6 +1199,7 @@ void AVMHUD::DrawHUD()
             {
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
                     Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
+                    Page==Shop?(I?TEXT("Rotating stock   /   6 offers"):TEXT("Upgrades & services")):
                     Page==Archive?Books[I]:Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
@@ -1705,14 +1720,84 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Shop)
             {
-                Main=Upgrades[I];
-                MainSpace=306;
-                Detail=N(K.Price(I))+TEXT(" salvage");
-                Tint=K.Money>=K.Price(I)?Gold:Muted;
+                MainSpace=340;
+                const auto O=Section?VMFabricator::Offer(R,K,I):VMFabricator::FOffer{};
+                const int Cost=Section?O.Price:K.Price(I);
+                const bool Ready=!Section && ((I==6 && K.HP>=K.MaxHP()) ||
+                    (I==7 && P->Skill<=0 && P->Grenade<=0 && P->Swing<=0));
+                Detail=O.Sold?TEXT("Purchased"):Ready?(I==6?TEXT("Full health"):TEXT("Ready")):N(Cost)+TEXT(" salvage");
+                Tint=Ready || O.Sold || K.Money<Cost?Muted:Section?Mint:Gold;
+                if(!Section) Main=Upgrades[I];
+                else if(O.Trim) Main=TEXT("Tactical accelerator");
+                else Main=VMReward::Name(O.Card,K);
+                if(On)
+                {
+                    Accent=Section?Mint:Ice;
+                    Heading=Main;
+                    Status=Ready || O.Sold?Detail:K.Money<Cost?N(Cost-K.Money)+TEXT(" more salvage needed"):
+                        FString::Printf(TEXT("Spend %d salvage    /    %d left"),Cost,K.Money-Cost);
+                    if(!Section)
+                    {
+                        constexpr const TCHAR* Help[]={
+                            TEXT("Carry more rounds per magazine and refill it now."),
+                            TEXT("Tighten your spread and control recoil."),
+                            TEXT("Spend less time reloading each magazine."),
+                            TEXT("Fire more shots per second."),
+                            TEXT("Hit harder with every shot from your gun."),
+                            TEXT("Increase damage from grenades and offensive spells."),
+                            TEXT("Recover up to 60 HP without raising your maximum."),
+                            TEXT("Reset tactical, ordnance and melee cooldowns.")};
+                        static_assert(UE_ARRAY_COUNT(Help)==UE_ARRAY_COUNT(Upgrades));
+                        Caption=I<6?TEXT("RUN UPGRADE"):TEXT("INSTANT SERVICE");
+                        Line1=Help[I];
+                        Line2=VMFabricator::Compare(K,I);
+                        if(I<5) Line3=FString(TEXT("Equipped    /    "))+K.Arm().Name;
+                        if(I==5) Line3=K.Power==7?TEXT("Does not increase Mender healing."):Powers[K.Power];
+                    }
+                    else if(O.Trim)
+                    {
+                        Caption=TEXT("ACTIVE ABILITY    /    RUN UPGRADE");
+                        Line1=FString(TEXT("Reduce the cooldown of "))+ (K.Alt?VMTactics::Name(K.Op):Op.Skill);
+                        auto Next=K;
+                        Next.TacticalTrim=FMath::Min(K.TacticalTrim+O.Trim,FVMKit::MaxTrim);
+                        if(!O.Sold) Line2=FString::Printf(TEXT("Cooldown    %.1fs   >   %.1fs"),K.TacticalCooldown(),Next.TacticalCooldown());
+                        Line3=TEXT("Applies from your next cast.");
+                    }
+                    else
+                    {
+                        using VMReward::EKind;
+                        const auto& C=O.Card;
+                        Line1=VMReward::Detail(C,K);
+                        if(C.Kind==EKind::Gun)
+                        {
+                            Caption=TEXT("FIREARM    /    EQUIP");
+                            auto Next=K;
+                            VMReward::Apply(C,Next);
+                            Line2=FString::Printf(TEXT("Damage per shot   %.0f > %.0f    /    Magazine   %d > %d"),
+                                K.Arm().Impact*K.Arm().Lanes*K.Strength(),Next.Arm().Impact*Next.Arm().Lanes*Next.Strength(),
+                                K.MaxAmmo(),Next.MaxAmmo());
+                            Line3=FString::Printf(TEXT("Equipped    %s    /    %s"),K.Arm().Name,*K.GunRoll.Summary());
+                        }
+                        else if(C.Kind==EKind::Grenade || C.Kind==EKind::Spell)
+                        {
+                            Caption=C.Kind==EKind::Spell?TEXT("SPELL    /    EQUIP"):TEXT("GRENADE    /    EQUIP");
+                            Line2=VMReward::PowerDescription(C.Id);
+                            Line3=FString::Printf(TEXT("Equipped    %s    /    %s"),Powers[K.Power],*K.PowerRoll.Summary());
+                        }
+                        else if(C.Kind==EKind::Melee)
+                        {
+                            Caption=TEXT("MELEE    /    EQUIP");
+                            Line2=FString::Printf(TEXT("Strike power   %.2fx > %.2fx    /    Radius   %.2fx > %.2fx"),
+                                K.BladeRoll.Strength(),C.Roll.Strength(),K.BladeRoll.Radius(),C.Roll.Radius());
+                            Line3=FString::Printf(TEXT("Equipped    %s    /    %s"),Blades[K.Blade],*K.BladeRoll.Summary());
+                        }
+                        else Caption=C.Kind==EKind::Artifact?TEXT("RELIC    /    THIS RUN"):TEXT("RUN UPGRADE");
+                    }
+                }
             }
             if(Page==Settings && !Section)
             {
-                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Controller look speed"),TEXT("Invert controller Y"),
+                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Controller look speed"),TEXT("ADS look sensitivity"),TEXT("Invert controller Y"),
                     TEXT("Sprint"),TEXT("Crouch"),TEXT("Aim down sights"),TEXT("Double-tap crouch to dash"),TEXT("Controls")};
                 static_assert(UE_ARRAY_COUNT(Options)==VMControls::GameplayRows);
                 Main=Options[I];
@@ -1723,6 +1808,7 @@ void AVMHUD::DrawHUD()
                 {
                     case VMControls::MouseRate: Detail=FString::Printf(TEXT("%.3f"),P->Sens); break;
                     case VMControls::StickSpeed: Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees / sec"); break;
+                    case VMControls::ADSSpeed: Detail=N(FMath::RoundToInt(P->ADSSens*100))+TEXT("%"); break;
                     case VMControls::Invert: Detail=M.InvertY?TEXT("On"):TEXT("Off"); break;
                     case VMControls::SprintMode: Detail=Mode(M.SprintToggle); break;
                     case VMControls::CrouchMode: Detail=Mode(M.CrouchToggle); break;
@@ -1740,6 +1826,12 @@ void AVMHUD::DrawHUD()
                         Line1=M.InvertY?TEXT("Push up to look down."):TEXT("Push up to look up.");
                         Line2=TEXT("Applies only to the right stick.");
                         Line3=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees per second");
+                    }
+                    else if(I==VMControls::ADSSpeed)
+                    {
+                        Line1=TEXT("Adjust mouse and stick speed while aiming.");
+                        Line2=TEXT("100% keeps the normal zoom adjustment.");
+                        Line3=TEXT("Cycles from 40% to 160%. Hip look is unchanged.");
                     }
                     else if(I==VMControls::MouseRate)
                     {
@@ -1759,7 +1851,7 @@ void AVMHUD::DrawHUD()
                     {
                         Line1=Detail==TEXT("Toggle")?TEXT("Press once to start. Press again to stop."):TEXT("Release the button to stop.");
                         Line2=I==VMControls::SprintMode?TEXT("Move forward to sprint."):I==VMControls::CrouchMode?
-                            TEXT("A single press crouches immediately."):TEXT("Raise the weapon to use its sights.");
+                            TEXT("Crouch while on the ground."):TEXT("Raise the weapon to use its sights.");
                         Line3=TEXT("Keyboard / pad    ")+P->KeyLabel(Action,false)+TEXT("   /   ")+P->KeyLabel(Action,true);
                     }
                 }
@@ -1895,6 +1987,14 @@ void AVMHUD::DrawHUD()
                 Label(Cards[I].Species,286,Top+13,17,On?Tint:Muted,0,157);
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
                 Page==Roster && Section==0?172:495-MainSpace);
+        }
+        if(Page==Shop)
+        {
+            Label(Section?TEXT("One of each per pilot. New stock at the next depot."):
+                TEXT("Each upgrade raises future prices. Service prices stay fixed."),49,209+Rows*52+8,18,Muted,0,590);
+            Label(Section?TEXT("Replaced equipment drops beside you."):
+                PadInput?TEXT("LB / RB    Browse six rotating offers"):TEXT("TAB    Browse six rotating offers"),
+                49,209+Rows*52+36,18,Ice,0,590);
         }
         if(Rows>9)
         {
@@ -2051,7 +2151,7 @@ void AVMHUD::DrawHUD()
             }
             Line3=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[K.Gun].Name,Blades[K.Blade],Powers[K.Power]);
         }
-        if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || HiddenPilot))
+        if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || Page==Shop || HiddenPilot))
         {
             const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-323;
             Rect(L,T,Span,222,Ink,.96f);
@@ -2191,6 +2291,7 @@ void AVMHUD::DrawHUD()
         FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
         if(Page==Archive && Section==5) Footer=PadInput?TEXT("D-pad   Inspect"):TEXT("W / S   Inspect");
+        if(Page==Shop) Footer=PadInput?TEXT("D-pad   Inspect       A   Buy"):TEXT("W / S   Inspect       ENTER   Buy");
         if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
         if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
         if(Page==Bench) Footer=PadInput?TEXT("D-pad   Navigate       A   Select       B   Back"):

@@ -2,8 +2,11 @@
 #include "VMArchive.h"
 #include "VMVisit.h"
 #include "VMPressure.h"
+#include "VMEncounter.h"
 #include "VMesh.h"
 #include "VMNav.h"
+#include "VMMantle.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -106,11 +109,11 @@ namespace VMNav
         const FVector X(Span,0,0),Y(0,Span,0);
         return FVector(Level.Floor(P-X)-Level.Floor(P+X),Level.Floor(P-Y)-Level.Floor(P+Y),2*Span).GetSafeNormal();
     }
-    enum EMove : int32 { Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter };
+    enum EMove : int32 { Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter, Vault };
     constexpr const TCHAR* MoveNames[]={
         TEXT("Bite"),TEXT("Ground slam"),TEXT("Spore bolt"),TEXT("Pounce"),
         TEXT("Charge"),TEXT("Fault line"),TEXT("Fan volley"),TEXT("Gravity well"),
-        TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire")
+        TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire"),TEXT("Vault strike")
     };
     constexpr int32 Signature[]={
         Leap, Quake, Volley, Rush, Gravity, Gravity, Trail, Rush, Star, Gravity, Trail, Scatter
@@ -366,6 +369,7 @@ FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
     {
         case Rush: Out.Add(FVMStrike{Source,Target,86*Size(),.70f}); break;
         case Leap: Disk(Target,136*Size()); break;
+        case Vault: Disk(Target,(Type==0?135:166)*Size()); break;
         case Gravity: Disk(Target,265); break;
         case Volley:
             Disk(Target,135,.71f);
@@ -395,7 +399,7 @@ FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
         for (int Side:{-1,1}) Disk(Target+Across*(355*Side),127,.92f);
     // Secondary targets in a volley or a three-way quake can land on
     // different elevations. The HUD and the server use these same points.
-    if (Level)
+    if (Level && Perch==INDEX_NONE && !Vaulting())
     {
         for (FVMStrike& Zone : Out)
         {
@@ -496,6 +500,8 @@ void AVMState::SpawnFoe(bool Boss)
     float Best=-FLT_MAX;
     bool SafeFound=false;
     FVector Facing=Level.Start;
+    double Front=Level.Start.X;
+    for(auto* Pilot:Party) if(Pilot->Kit.HP>0) Front=FMath::Max(Front,Pilot->GetActorLocation().X);
     for (int32 I=0; I<Level.Spawns.Num(); ++I)
     {
         if (Boss && I!=0) continue;
@@ -517,6 +523,13 @@ void AVMState::SpawnFoe(bool Boss)
         if (SafeFound && !Safe) continue;
         if (Safe && !SafeFound) { Best=-FLT_MAX; SafeFound=true; }
         float Score=Jitter-FMath::Abs(Distance-(F.Type==2?1780.f:1260.f))*.62f;
+        // Locate each new patrol ahead of the leading player. Preserve
+        // flanking lanes and cover safety if the party splits or retreats.
+        if(!Run.Hold() && !Boss)
+        {
+            Score-=.42f*float(FMath::Abs(P.X-(Front+1250)));
+            if(P.X<Front-220) Score-=1250;
+        }
         if (!Safe) Score-=(980-Distance)*9;
         // A caster needs a shot down to the warning marker, not just
         // a glimpse of the target over a ridge or out of a tunnel.
@@ -539,11 +552,20 @@ void AVMState::SpawnFoe(bool Boss)
         if (Score>Best) {Best=Score; F.Pos=P; Facing=Target;}
     }
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
-    Foes.Add(F);
+    if(SpawnIndex>=OpeningBudget && Run.Hold())
+    {
+        // Endless objective pressure has a finite allocation. The identifier
+        // makes reuse safe even when a client misses the death replication.
+        F.Reinforcement=1+SpawnIndex-OpeningBudget;
+        const int32 Slot=Foes.IndexOfByPredicate([](const FVMFoe& Old){return Old.HP<=0;});
+        if(Slot!=INDEX_NONE) Foes[Slot]=F;
+        else Foes.Add(F);
+    }
+    else Foes.Add(F);
     ++SpawnIndex;
     --Pending;
 #if !UE_BUILD_SHIPPING
-    if (Test && !Pending)
+    if (Test && !Pending && !F.Reinforcement)
     {
         int32 Casters=0;
         float Health=0;
@@ -566,19 +588,24 @@ void AVMState::Simulate(float Dt)
     const int32 Allies=FMath::Max(0,Party.Num()-1);
     const bool Hard=VMPressure::Hard(Run);
     const bool Aggressive=Hard && Run.VisitVersion;
-    if (Pending>0)
+    const bool Reinforce=Run.Hold() && Run.Charge<1 && Pending==0 && SpawnIndex>0;
+    if (Reinforce || (Pending>0 && SpawnIndex<VMEncounter::Released(OpeningBudget,Run.WaveBand)))
     {
         const int32 Active=Run.Remaining-Pending;
         const int32 Cap=VMPressure::ActiveLimit(Run,Allies);
         WaveClock-=Dt;
-        if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.37f);
+        if (!Active && SpawnIndex>0 && !Reinforce) WaveClock=FMath::Min(WaveClock,.37f);
         if (WaveClock<=0 && Active<Cap)
         {
             const bool Leader=SpawnIndex==0 && Run.Boss();
+            if(Reinforce){++Pending;++Run.Remaining;}
             SpawnFoe(Leader);
-            WaveClock=SpawnDelay(Run,SpawnIndex,Allies);
+            WaveClock=Run.Hold() && Pending==0?
+                FMath::Max(.94f,2.55f-.35f*VMPressure::Difficulty(Run)-.10f*Run.World-.14f*Allies):
+                SpawnDelay(Run,SpawnIndex,Allies);
         }
     }
+    else if(Pending>0) WaveClock=FMath::Max(0.f,WaveClock-Dt);
 
     for (int32 Index=0;Index<Foes.Num();++Index)
     {
@@ -587,10 +614,12 @@ void AVMState::Simulate(float Dt)
         const int32 T=F.Type;
         const float Scale=F.Size();
         const float Clearance=FMath::Min(70.f,Avoid[T]*Scale);
-        F.Pos=Project(F.Pos,Level,Clearance);
+        if(!F.Vaulting() && F.Perch==INDEX_NONE) F.Pos=Project(F.Pos,Level,Clearance);
+        F.JumpRetry=FMath::Max(0.f,F.JumpRetry-Dt);
         F.Wait=FMath::Max(0.f,F.Wait-Dt);
         F.Arrival=FMath::Min(1.f,F.Arrival+Dt/1.12f);
-        if(!F.RecoilTravel.IsNearlyZero(2.))
+        if(F.Vaulting() || F.Perch!=INDEX_NONE) F.RecoilTravel=FVector::ZeroVector;
+        else if(!F.RecoilTravel.IsNearlyZero(2.))
         {
             const FVector Push=F.RecoilTravel*(1.-FMath::Exp(-12.*Dt));
             if(Walkable(Level,F.Pos,F.Pos+Push,Clearance))
@@ -602,8 +631,14 @@ void AVMState::Simulate(float Dt)
             F.PathTime=0;
         }
         F.ControlLock=FMath::Max(0.f,F.ControlLock-Dt);
+        if(F.RootTime>0 && F.Vaulting() && F.Attack<=.27f) F.Interrupt();
         F.RootTime=FMath::Max(0.f,F.RootTime-Dt);
-        if(F.Freeze>0){F.Freeze-=Dt;continue;}
+        if(F.Freeze>0)
+        {
+            F.Freeze-=Dt;
+            if(!F.Vaulting() || F.Attack<=.27f) continue;
+            F.Spent|=1;
+        }
         F.Slow=FMath::Max(0.f,F.Slow-Dt);
         if (F.Slow<=0) F.ElementMarks&=~12;
         F.Flinch=FMath::Max(0.f,F.Flinch-6*Dt);
@@ -631,7 +666,17 @@ void AVMState::Simulate(float Dt)
         }
         if (!Victim) break;
         const FVector Aim=Victim->GetActorLocation();
-        const FVector Feet=Ground(Level,Aim);
+        FVector Feet=Ground(Level,Aim);
+        int32 Support=INDEX_NONE;
+        if(T!=2 && Victim->GetCharacterMovement()->IsMovingOnGround())
+        {
+            const FVector Foot=Aim-FVector(0,0,Victim->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+            if(Foot.Z>Feet.Z+24)
+            {
+                Support=VMMantle::Support(Level,Foot);
+                if(Support!=INDEX_NONE) Feet.Z=Level.Solids[Support].Max.Z;
+            }
+        }
         const FVector Muzzle=F.Pos+FVector(0,0,Heights[T]*Scale);
         if(F.Arrival<.26f) continue;
         const int32 Phase=F.Phase();
@@ -649,14 +694,24 @@ void AVMState::Simulate(float Dt)
         const int32 Tint=Phase==2 ? 0xFF2444 : VMNav::Light[T];
         FVector Face=Feet-F.Pos;
 
-        if (F.Attack<=0 && F.Wait<=0 && F.Arrival>=1 && CanStrike)
+        if(VMMantle::Plan(Level,F,Feet,Support,Clearance))
+        {
+            // Lock the landing when the warning appears. Jumping off or
+            // dashing away during wind-up leaves the attacker committed.
+            F.Pattern=Vault;
+            F.Attack=.001f;
+            F.Duration=1.33f;
+            F.Spent=0;
+            FX(Muzzle,Muzzle,Tint,32*Scale,15);
+        }
+        if (F.Attack<=0 && F.Wait<=0 && F.Arrival>=1 && CanStrike && Support==F.Perch)
         {
             const bool Open=Walkable(Level,F.Pos,Feet,Clearance-.5f);
-            int32 Move=Choose(F,Distance,Open);
+            int32 Move=F.Perch!=INDEX_NONE?(T==0?Bite:Slam):Choose(F,Distance,Open);
             // Hard pursuers close an exposed lane rather than chasing a
             // perpetual strafe. Crossfire and fan volleys force direction
             // changes. Preserve the boss's authored move and phase order.
-            if(Aggressive && !F.Boss)
+            if(Aggressive && !F.Boss && F.Perch==INDEX_NONE)
             {
                 if(T==0 && Open && Distance>245 && Distance<650) Move=Leap;
                 if(T==1 && Open && Distance>320 && Distance<958 && Move==Slam) Move=Rush;
@@ -714,7 +769,12 @@ void AVMState::Simulate(float Dt)
                     Run.World,Run.Leg,Index,int32(F.Boss),F.Pattern);
             }
 #endif
-            if (F.Pattern==Rush || F.Pattern==Leap)
+            if (F.Vaulting())
+            {
+                F.Pos=VMMantle::At(F);
+                if(F.Attack>=.75f) F.Perch=F.Landing;
+            }
+            else if (F.Pattern==Rush || F.Pattern==Leap)
             {
                 const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
                 FVector To=F.Target-F.Source;
@@ -779,9 +839,11 @@ void AVMState::Simulate(float Dt)
                     if(FVector::DistSquared2D(Now,Center)>Zone.Radius*Zone.Radius) continue;
                     // Ground attacks follow the floor under the player, so
                     // a target uphill inside the footprint is still at risk.
-                    const double Lift=Now.Z-(Projectile?Impact.Z:Level.Floor(Now));
+                    const bool Elevated=F.Vaulting() || F.Perch!=INDEX_NONE;
+                    const double Lift=Now.Z-(Projectile?Impact.Z:Elevated?Zone.B.Z:Level.Floor(Now));
                     if(Lift>190+45*(Scale-1) || Lift< -120) continue;
-                    if(!Clear(Projectile?Impact:Muzzle,Now)) continue;
+                    const FVector HitFrom=F.Vaulting()?F.Pos+FVector(0,0,Heights[T]*Scale):Muzzle;
+                    if(!Clear(Projectile?Impact:HitFrom,Now)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
                     const float Pressure=VMPressure::DamageScale(Run,Allies);
                     const float Power=F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
@@ -793,6 +855,7 @@ void AVMState::Simulate(float Dt)
             }
             if (F.Attack>=1)
             {
+                F.VaultRise=0;
                 F.Attack=0;
                 F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f)*(Aggressive?.75f:1.f);
             }
@@ -803,6 +866,16 @@ void AVMState::Simulate(float Dt)
             // Forced displacement and committed charges still resolve.
             F.Speed=0;
             F.PathTime=0;
+        }
+        else if(F.Perch!=INDEX_NONE)
+        {
+            // A short move along the top is sometimes needed on long
+            // benches. The ordinary ground solver would eject the enemy.
+            const FVector Move=(Feet-F.Pos).GetSafeNormal2D();
+            const double Stride=FMath::Min(FMath::Max(0.,double(Distance)-F.Range()*.57),double(VMNav::Speed[T]*Tempo*Dt));
+            const FVector End=VMMantle::OnTop(Level.Solids[F.Perch],F.Pos+Move*Stride,Clearance);
+            F.Speed=FVector::DistSquared2D(F.Pos,End)>1.?1.f:0.f;
+            F.Pos=End;
         }
         else
         {
@@ -877,6 +950,12 @@ void AVMState::Visuals(float Dt)
     {
         const FVMFoe& F=Foes[I];
         FVMPuppet& Puppet=Puppets[I];
+        if(Puppet.Reinforcement!=F.Reinforcement)
+        {
+            if(Puppet.Actor.IsValid()) Puppet.Actor->Destroy();
+            Puppet=FVMPuppet();
+            Puppet.Reinforcement=F.Reinforcement;
+        }
         if (F.HP<=0 || Run.Stage==VM::Base)
         {
             if (Puppet.Actor.IsValid()) Puppet.Actor->Destroy();
@@ -890,7 +969,7 @@ void AVMState::Visuals(float Dt)
             // Interpolate before following the surface. Blending height
             // independently would cut through crests and float over valleys.
             Position=FMath::VInterpTo(Existing->GetActorLocation(),Position,Dt,27);
-            Position.Z=Level.Floor(Position);
+            if(!F.Vaulting() && F.Perch==INDEX_NONE) Position.Z=Level.Floor(Position);
         }
         if(F.Attack>0 && F.Pattern==VMNav::Leap)
         {
@@ -900,7 +979,12 @@ void AVMState::Visuals(float Dt)
         FRotator Rotation(0,F.Yaw,0);
         // Ground creatures plant their animated feet along the ramp.
         // The floating caster and the absolute-space portal stay upright.
-        if (F.Type!=2)
+        if (F.Vaulting())
+        {
+            const float Air=FMath::Clamp((F.Attack-.27f)/.48f,0.f,1.f);
+            Rotation.Pitch=15*FMath::Sin(UE_TWO_PI*Air);
+        }
+        else if (F.Type!=2 && F.Perch==INDEX_NONE)
         {
             const FVector Normal=VMNav::StanceNormal(Level,Position,VMNav::Avoid[F.Type]*F.Size());
             Rotation=FRotationMatrix::MakeFromZX(Normal,Rotation.Vector()).Rotator();

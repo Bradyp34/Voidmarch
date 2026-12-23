@@ -36,6 +36,7 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         R.Remaining=Boss?1:0;
         S->Drops.Reset();
         R.Countdown=0;
+        R.WaveBand=3;
         P->FOV=95;
         P->WantsScope=P->WantsSprint=false;
         P->Harm=P->HitMark=P->MessageTime=0;

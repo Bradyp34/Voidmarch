@@ -31,6 +31,7 @@ struct FVMLevel
     // Dock leaves plan selection to the original generator.
     int32 Leg=1, Route=1;
     EVMPlan VisitPlan=EVMPlan::Dock;
+    bool LongRoute=false;
     EVMPlan Plan=EVMPlan::Dock;
     TArray<FBox> Solids;
     TArray<FBox> Roofs;

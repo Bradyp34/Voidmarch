@@ -127,7 +127,7 @@ struct FTest
             return TEXT("insufficient free commit for the next room");
         const auto& R=S.Run;
         if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
-            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() || R.Countdown!=5 ||
+            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() || R.Countdown!=0 || R.WaveBand!=0 ||
             R.Kills!=Kills || R.XP!=XP || R.Points!=Points || P.Kit.Claimed || P.Kit.Money!=Credits)
             return TEXT("wrong destination, starting kit or account");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
@@ -172,7 +172,8 @@ struct FTest
     static void FastFight(AVMState& S,AVMPilot& P)
     {
         S.Run.Countdown=0;
-        S.WaveClock=0;
+        if(!S.Run.WaveBand || (S.Run.WaveBand<3 && S.Run.Remaining==S.Pending)) PlaceAt(S,P,2);
+        if(S.Pending>0) S.WaveClock=0;
         for(int I=0;I<S.Foes.Num();++I)
             if(S.Foes[I].HP>0) S.DamageFoe(I,100000,VM::Kinetic,&P);
         if(S.Run.Hold() && S.Run.Remaining==0) VMObjective::DriveTest(&S,&P);
@@ -199,12 +200,13 @@ struct FTest
     const TCHAR* Cleared(AVMState& S,AVMPilot& P,APlayerController& PC)
     {
         const auto& R=S.Run;
-        if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=Enemies))
+        if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=S.SpawnIndex))
             return TEXT("combat did not exercise damage and every arrival");
-        if(R.Stage!=VM::Reward || S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies ||
+        if(R.Stage!=VM::Reward || (!Mission() && (S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies)) ||
+            (Mission() && (S.SpawnIndex<1 || S.Foes.Num()>Enemies || S.Foes.Num()!=FMath::Min(S.SpawnIndex,Enemies))) ||
             R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Mission()?1.f:0.f))
             return TEXT("reward before objective or last wave");
-        for(int I=0;I<Enemies;++I)
+        for(int I=0;I<S.Foes.Num();++I)
         {
             const auto& F=S.Foes[I];
             if(F.HP>0 || F.Boss!=(I==0 && Boss())) return TEXT("wrong boss or surviving enemy");
@@ -215,7 +217,7 @@ struct FTest
                 BossMask|=Bit;
             }
         }
-        Kills+=Enemies;
+        Kills+=S.SpawnIndex;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
         if(Leg==11)
         {
@@ -223,7 +225,7 @@ struct FTest
             if(R.Furthest!=FMath::Clamp(World+1,2,5) || R.ClearMask!=(1<<(World+1))-1)
                 return TEXT("final boss did not secure the next destination");
         }
-        Credits+=(P.Kit.Has(7)?4:3)*Enemies+(Boss()?12:0);
+        Credits+=(P.Kit.Has(7)?4:3)*FMath::Min(Enemies,S.SpawnIndex)+(Boss()?12:0);
         Credits+=Depot()?12:Boss()?37:13+7*Path()+(Path()==2?4:0);
         if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Credits+=24;
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
@@ -474,16 +476,15 @@ struct FTest
         case EStep::Fight:
             if(R.Stage!=VM::Fight) return Cleared(S,P,*PC);
             if(!Combat) { FastFight(S,P); break; }
-            // Allow normal post-hit grace. Deployment protection must have
-            // expired before the first wave. Boss phases can cut the spawn
-            // timer to 0.32 seconds, so leave a frame of tolerance at 60 Hz.
-            if(R.Countdown<=0 && (Frames*Dt<4.95f || P.Guard>(ShieldRelic?3.f:.35f)))
-                return TEXT("shortened deployment or unexpected protection");
+            if(!R.WaveBand && (S.SpawnIndex || !S.Foes.IsEmpty()))
+                return TEXT("hostiles before leaving spawn");
+            if(Frames*Dt>2.f && P.Guard>(ShieldRelic?3.f:.35f))
+                return TEXT("unexpected protection");
             if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
                 return TEXT("opening wave never wounded the pilot");
             if(S.SpawnIndex!=Arrivals)
             {
-                if(S.SpawnIndex!=Arrivals+1 || R.Countdown>0 || (Frames-LastSpawnFrame)*Dt<.30f)
+                if(S.SpawnIndex!=Arrivals+1 || R.Countdown>0 || (Arrivals>0 && (Frames-LastSpawnFrame)*Dt<.30f))
                     return TEXT("skipped or accelerated wave");
                 LastSpawnFrame=Frames;
                 ++Arrivals;

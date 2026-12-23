@@ -107,6 +107,7 @@ void AVMPilot::LoadControls()
             Out=FMath::Clamp(Value,Low,High);
     };
     Number(TEXT("Sensitivity"),Sens,.035f,.21f);
+    Number(TEXT("ADSSensitivity"),ADSSens,.40f,1.60f);
     Number(TEXT("Sound"),Volume,0,1);
     Number(TEXT("FieldOfView"),FOV,80,110);
     Number(TEXT("Motion"),Shake,0,1);
@@ -138,6 +139,7 @@ void AVMPilot::SaveKeys()
                 Layout[I].IsValid()?*Layout[I].ToString():TEXT("Unbound"));
     }
     Config->SetFloat(TEXT("Voidmarch"),TEXT("Sensitivity"),Sens);
+    Config->SetFloat(TEXT("Voidmarch"),TEXT("ADSSensitivity"),ADSSens);
     Config->SetFloat(TEXT("Voidmarch"),TEXT("Sound"),Volume);
     Config->SetFloat(TEXT("Voidmarch"),TEXT("FieldOfView"),FOV);
     Config->SetFloat(TEXT("Voidmarch"),TEXT("Motion"),Shake);

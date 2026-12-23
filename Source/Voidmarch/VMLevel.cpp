@@ -154,7 +154,10 @@ static void Layout(FVMLevel& L,int32 Seed,int Biome)
         {40,44,27,31},{37,40,25,30},{34,40,28,32},{37,42,25,29},{28,31,20,26}
     };
     const FSize& Size=Sizes[int(L.Plan)];
-    const int X=Hub?1350:R.RandRange(Size.MinX,Size.MaxX)*100;
+    // Keep old checkpoint coordinates and the dock intact. Stretch the two
+    // approaches around the protected entry, objective and exit footprints.
+    const int Extra=L.LongRoute?(Boss || Store?350:L.Leg%4==2?500:700):0;
+    const int X=Hub?1350:R.RandRange(Size.MinX,Size.MaxX)*100+Extra;
     const int Y=Hub?1460:R.RandRange(Size.MinY,Size.MaxY)*100;
     L.Bounds=FBox(V(-X,-Y,0),V(X,Y,0));
     L.Start=V(Hub?-720:-X+360,0,0);
@@ -418,7 +421,7 @@ static void Layout(FVMLevel& L,int32 Seed,int Biome)
 
     // Use a few seeded pieces to furnish chambers. Cover never narrows
     // a conduit and never intrudes into the marked deployment lane.
-    const int Limit=L.Solids.Num()-4+(Store?2:Boss?3:4)+(L.Route==2?2:0);
+    const int Limit=L.Solids.Num()-4+(Store?2:Boss?3:4)+(L.Route==2?2:0)+(Extra>=500?1:0);
     for(int N=L.Solids.Num()-4;N<Limit;N++)
     {
         for(int Retry=0;Retry<43;Retry++)

@@ -1431,9 +1431,9 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     // Only axial translation survives at full aim. Recoil rotates both sight and shot.
     V Hip(32,13.5,-7.35);
     const float Land = LandSigned*Motion;
-    Hip += V(.25*Bounce-1.35*Impulse, .14*Breath+.53*Sway-.52*Side-.74*YawLag,
+    Hip += V(.25*Bounce-2.1*Impulse, .14*Breath+.53*Sway-.52*Side-.74*YawLag,
              .15*Breath-.28*Bounce-.65*PitchLag-1.08*Land);
-    R Rest(3.6+.22*Bounce-1.2*PitchLag+Impulse*2.04-.9*Land,
+    R Rest(3.6+.22*Bounce-1.2*PitchLag+Impulse*2.8-.9*Land,
            -7.9-1.68*YawLag+.41*Sway, -3.8+2.9*Side+1.05*Sway+1.55*YawLag);
     Hip += V(-2.9,-1.4+.53*Sway,-2.65-.44*Bounce)*Run;
     Rest += R(-11.8,-16,17.2+2.4*Sway)*Run;
@@ -1444,7 +1444,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     Hip += V(-3.72,6.51,-11.22)*Draw;
     Rest += R(-26,7,-36)*Draw;
     const float A = FMath::Clamp(Aim*(1-Change)*(1-Draw),0.f,1.f);
-    const V EyeRelief((Frame==2?26.7:24.7)-.87*Impulse,0,0);
+    const V EyeRelief((Frame==2?26.7:24.7)-1.55*Impulse,0,0);
     const V Center = FMath::Lerp(Hip,EyeRelief,double(A));
     const R Pose = Rest*(1.-A)+R(.62,0,2.85)*(Motion*4.*A*(1.-A));
     Receiver->SetRelativeLocationAndRotation(Center,Pose);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Encounter pacing and gun handling
+
+- [VOID-51](Verification/VOID-51.md) shows the lock duration before travel. Longer rooms release enemies as the squad advances. Objective reinforcements stop on completion. Melee enemies jump onto reachable cover.
+- [VOID-52](Verification/VOID-51.md) adds a saved ADS speed multiplier, ground-only crouching and controllable vertical and horizontal recoil across 24 firearms.
+- [VOID-53](Verification/VOID-51.md) adds before-and-after values at the fabricator and six rotating offers alongside the standard upgrades.
+
 ### Development playtest · Route map, Surges and world art
 
 - [VOID-48](Verification/VOID-48.md) replaces side gates with a single chart. Compare real destination layouts, patrols, difficulty commitments, boss hazards, clear pay and personal cache offers. Fresh expeditions roll three different terrain plans at a fork.

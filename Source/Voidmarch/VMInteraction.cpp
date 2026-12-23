@@ -3,6 +3,7 @@
 #include "VMArmory.h"
 #include "VMControls.h"
 #include "VMReward.h"
+#include "VMFabricator.h"
 #include "VMRouteMap.h"
 #include "VMSurge.h"
 #include "VMObjective.h"
@@ -97,7 +98,7 @@ int32 AVMPilot::Count() const
         case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
-        case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
+        case VM::Shop:return Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
@@ -229,6 +230,9 @@ void AVMPilot::Choose(int32 Slot)
             {
                 case VMControls::MouseRate:Sens=Sens>=.195f?.035f:Sens+.015f;break;
                 case VMControls::StickSpeed:StickRate=StickRate>=360?90:StickRate+45;break;
+                case VMControls::ADSSpeed:
+                    ADSSens=ADSSens>=1.55f?.40f:(FMath::RoundToInt(ADSSens*10)+1)*.1f;
+                    break;
                 case VMControls::Invert:Modes.InvertY=!Modes.InvertY;break;
                 case VMControls::SprintMode:Modes.SprintToggle=!Modes.SprintToggle;break;
                 case VMControls::CrouchMode:Modes.CrouchToggle=!Modes.CrouchToggle;break;
@@ -411,6 +415,11 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         ForceNetUpdate();
         return;
     }
+    if(Page==VM::Shop && Value>=100)
+    {
+        VMFabricator::Purchase(*this,Value-100);
+        return;
+    }
     if(Page==VM::Shop && R.Stage==VM::Gate && R.Cache() && Near(0) && Value<8)
     {
         if(Value==6 && Kit.HP>=Kit.MaxHP()){Tell(TEXT("Already at full health"),6);return;}
@@ -422,17 +431,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Value==3) ++Kit.CycleBuys;
         if(Value==4) ++Kit.DamageBuys;
         if(Value<6) ++Kit.Purchases;
-        switch(Value)
-        {
-            case 0: Kit.Mag+=.15f; Kit.Ammo=Kit.MaxAmmo();break;
-            case 1: Kit.Handling+=.15f;break;
-            case 2: Kit.Loading+=.14f;break;
-            case 3: Kit.Cycle+=.07f;break;
-            case 4: Kit.Damage+=.08f;break;
-            case 5: Kit.Payload+=.25f;break;
-            case 6: Kit.Heal(60);break;
-            case 7: Skill=Grenade=Swing=0;break;
-        }
+        VMFabricator::Tune(Kit,Value);
+        if(Value==7) Skill=Grenade=Swing=0;
         State->Save(true);
         Tell(TEXT("Upgrade applied"),7);
         return;

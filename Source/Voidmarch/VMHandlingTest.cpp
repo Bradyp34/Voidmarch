@@ -32,6 +32,49 @@ double RingError(FMinimalViewInfo View,const FVMGun& Gun,int32 Width)
     return Error;
 }
 
+bool CheckRecoil()
+{
+    for(int32 Id=0;Id<UE_ARRAY_COUNT(VM::Guns);++Id)
+    {
+        const auto& Arm=VM::Guns[Id];
+        auto Shot=[&](float Aim,float Stability,bool Crouched)
+        {
+            VMHandling::FRecoil R;
+            R.Fire(Id,Arm.Family,Arm.Recoil,Aim,Stability,Crouched);
+            R.Advance(.065f);
+            return R;
+        };
+        auto Hip=Shot(0,1,false);
+        const auto ADS=Shot(1,1,false);
+        if(Hip.Pitch<.2f || Hip.Yaw==0 || ADS.Pitch>=Hip.Pitch || ADS.Pitch<=0 ||
+           Shot(1,1,true).Pitch>=ADS.Pitch || Shot(1,2,false).Pitch>=ADS.Pitch) return false;
+        Hip.Advance(1.4f);
+        if(Hip.Pitch>.01f || FMath::Abs(Hip.Yaw)>.01f) return false;
+    }
+
+    const auto& Rifle=VM::Guns[0];
+    VMHandling::FRecoil Burst;
+    for(int32 Shot=0;Shot<5;++Shot)
+    {
+        Burst.Fire(0,Rifle.Family,Rifle.Recoil,0,1,false);
+        Burst.Advance(Rifle.Period);
+    }
+    if(Burst.Pitch<3 || Burst.Yaw<.1f) return false;
+    auto Rest=Burst;
+    Rest.Advance(.3f);
+    for(int32 Hz:{30,60,120})
+    {
+        auto Frames=Burst;
+        for(int32 Frame=0;Frame<Hz*3/10;++Frame) Frames.Advance(1.f/Hz);
+        if(FMath::Abs(Frames.Pitch-Rest.Pitch)>.0001f || FMath::Abs(Frames.Yaw-Rest.Yaw)>.0001f) return false;
+    }
+    float DX=-Burst.Yaw,DY=-Burst.Pitch-1;
+    Burst.Counter(DX,DY);
+    Burst.Advance(.2f);
+    return FMath::IsNearlyZero(DX) && FMath::IsNearlyEqual(DY,-1.f) &&
+           FMath::IsNearlyZero(Burst.Pitch) && FMath::IsNearlyZero(Burst.Yaw);
+}
+
 bool Cadence(float Period,int32 Rate)
 {
     float Remaining=0;
@@ -58,8 +101,10 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
     if(S->Foes.IsEmpty() || S->Puppets.IsEmpty() || !S->Puppets[0].Actor.IsValid()) return false;
     int32 Cases=0,CloseHits=0,Blocked=0;
     double MaxError=0,MaxDepth=0;
-    bool Passed=true;
+    bool Passed=CheckRecoil();
+    if(!Passed) UE_LOG(LogTemp,Error,TEXT("VM HANDLING recoil or compensation failed"));
     P->Sens=.1f;
+    P->ADSSens=1;
     P->Shake=1;
     for(int32 Family=0;Family<UE_ARRAY_COUNT(VMHandling::Sights);++Family)
     {
@@ -73,13 +118,25 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
         {
             const float Dt=1.f/Rate;
             P->FOV=FOV;
-            P->Aim=P->Recovery=P->PitchKick=P->Kick=P->Reload=P->Swing=0;
+            P->Recoil={};
+            P->Aim=P->Kick=P->Reload=P->Swing=0;
             P->WantsScope=false;
             P->WantsSprint=true;
             auto* Move=P->GetCharacterMovement();
             Move->Velocity=FVector(926,0,0);
             P->GetController()->SetControlRotation(FRotator::ZeroRotator);
             bool OK=Cadence(P->Kit.Period(),Rate);
+            auto CheckLook=[&](float Scale)
+            {
+                const auto Before=P->GetController()->GetControlRotation();
+                P->ADSSens=.5f;
+                P->View(Dt,10,10);
+                const auto Delta=(P->GetController()->GetControlRotation()-Before).GetNormalized();
+                OK&=FMath::Abs(Delta.Pitch-Scale)<.001 && FMath::Abs(Delta.Yaw-Scale)<.001;
+                P->ADSSens=1;
+                P->GetController()->SetControlRotation(Before);
+            };
+            CheckLook(1);
             auto CheckDepth=[&](){
                 FMinimalViewInfo View;
                 P->Eye->GetCameraView(0,View);
@@ -105,10 +162,11 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
                 CheckDepth();
             }
             OK&=FMath::Abs(Frames*Dt-Sight.RaiseSeconds)<Dt+.0001f;
+            CheckLook(.5f*VMHandling::LookScale(FOV,Sight.TargetFOV));
             P->LandingAge=0;
-            P->LandingSpeed=P->Kick=1;
-            P->Recovery=P->Kit.Arm().Recoil*.62f;
-            const float InitialPitch=P->Recovery;
+            P->LandingSpeed=1;
+            P->RecoilShot();
+            const float InitialPitch=P->Recoil.Lift;
             for(int32 I=0;I<Rate/2;++I)
             {
                 P->View(Dt,310*Dt,40*Dt);
@@ -118,10 +176,13 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
                 MaxError=FMath::Max(MaxError,Error);
                 OK&=Error<.05 && P->Weapon.SightVisible() && FMath::IsNearlyEqual(View.FOV,Sight.TargetFOV,.001f);
                 if(I+1==Rate/10)
-                    OK&=FMath::Abs(P->PitchKick-InitialPitch*46.f/36.f*(FMath::Exp(-1.f)-FMath::Exp(-4.6f)))<.0001f;
+                {
+                    const double Lift=(View.Rotation-P->GetController()->GetControlRotation()).GetNormalized().Pitch;
+                    OK&=FMath::Abs(Lift-InitialPitch*52.f/(52.f-2.35f)*(FMath::Exp(-.235f)-FMath::Exp(-5.2f)))<.001;
+                }
                 CheckDepth();
             }
-            OK&=P->PitchKick<.02f;
+            OK&=P->Recoil.Pitch<.2f;
             // Check obstruction with the same solids and trace used by Shoot.
             const FVector Origin=P->Origin(),Axis=P->Eye->GetForwardVector();
             const FVector BehindCover=S->Puppets[0].Model.WeakSpot()-Axis*400;

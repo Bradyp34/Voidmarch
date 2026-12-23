@@ -19,7 +19,7 @@ int32 Rune(const FVMRun& R,int32 Step)
 
 bool Live(const FVMRun& R)
 {
-    return R.Stage==VM::Fight && R.Hold() && R.Countdown<=0 && R.Charge<1;
+    return R.Stage==VM::Fight && R.Hold() && R.WaveBand>0 && R.Countdown<=0 && R.Charge<1;
 }
 
 bool Occupied(const AVMState* S,FVector Where,float Radius)

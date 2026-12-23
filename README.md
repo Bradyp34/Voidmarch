@@ -35,6 +35,16 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Encounters, handling and depots · VOID-51–53
+
+**Read the gold bars before you travel.** An assault commits you for one stop. An objective commits you for three stops including its boss and depot raid. The next two charts count down that commitment.
+
+Leave spawn to start a fight. The first living squad member across the dashed gold line releases the next group. In objective rooms, start moving to engage, complete the objective to stop reinforcements and clear the survivors. Melee enemies can follow you onto cover. Watch the landing marker.
+
+At a cleared depot, compare values under **Upgrades & services**. Switch to **Rotating stock** for six personal offers, including rolled weapons, ordnance and tactical cooldown upgrades. Each offer sells once per player per depot. A swap leaves your previous equipment on the floor.
+
+[Playtest screenshots and verification](Verification/VOID-51.md)
+
 ## Route map, Surges and world art · VOID-48–50
 
 ![A Hard route offering a Surge evolution](Verification/VOID-48-Map.png)
@@ -170,7 +180,7 @@ Run **Terrain tour.cmd** in the extracted Windows build to try the illustrated E
 
 [Watch the ability comparison](Verification/VOID-25.mp4) · [Timing, coverage and playtest steps](Verification/VOID-25.md)
 
-On a fresh profile, pick **Vanguard** and launch Earth. After the entry countdown, press **Q** to throw Shatter against a wall. Watch the fuse as it bounces. Try **Strider** with Arc for contact detonation or **Pyre** with Ember for a targeted spell. **V** activates the chosen operator’s tactical. The two ability rows show your current bindings, progress and readiness.
+On a fresh profile, pick **Vanguard** and launch Earth. Press **Q** to throw Shatter against a wall. Watch the fuse as it bounces. Try **Strider** with Arc for contact detonation or **Pyre** with Ember for a targeted spell. **V** activates the chosen operator’s tactical. The two ability rows show your current bindings, progress and readiness.
 
 Incoming danger lines draw over friendly target cues. Set **Motion** to zero to remove marker rotation and height changes while preserving the footprint and the hand signal. Use the same build for everyone in the squad.
 
@@ -188,13 +198,13 @@ On a new save, choose between the Pulse rifle and Spore needler at **Armory → 
 
 Hold **W**, tap **Shift**, then hold **right mouse**. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. A brief delay after firing keeps the gun up between shots.
 
-The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil still affects the direction of fire. Aim sensitivity changes with the lens so a small correction near the reticle covers a similar screen distance at different zoom levels.
+The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil affects the sight and direction of fire. Pull against a burst to control the climb. Aiming and crouching both steady the weapon. You can only crouch on the ground. **ADS look sensitivity** scales mouse and controller input from 40% to 160% after lens compensation. At the default 100%, a small correction near the reticle covers a similar screen distance at different zoom levels.
 
 ## Start playing
 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
-3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators and follow any objective shown beneath the planet name.
+3. Look around at spawn and pick a path. Moving out starts contact immediately. Aim at bright cores, dodge attack indicators and follow the objective beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
 5. Press **E** at the central gate to open the chart. Select a route and confirm travel. Hard adds enemies and salvage, boosts stat cards and improves your chance of a Surge partner. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
 6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.

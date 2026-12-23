@@ -25,7 +25,7 @@ Use the roster to compare species, gear, tactical, passive and two paths. Hold A
 At Armory, select Gun, Melee, Ordnance, Active or Passive. Highlight a gun to preview it in your operator's hands. Click an item to equip it. Use Loadout, right-click, Escape or controller B to back out. Available gear includes your operator's own starting kit. Browse locked gear at the Archive. Secret entries keep their names and models hidden until you acquire them.
 Finish a Hard boss encounter standing to qualify for that operator's second active ability (5 points). At account level 4 you can buy a second passive for each operator (4 points each). The host buys for the squad. After purchase, switch for free. Planet tour opens both slots.
 Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on Q, press V to refresh it and throw again. Aim Catalyst's V at a cluster to recover ordnance time. Overdrive boosts damage and firing speed. Guard prevents damage.
-The base allows harmless gunfire. Test your Q and V after the planet entry countdown.
+The base allows harmless gunfire. Try a burst against the wall, then aim and repeat. Settings > ADS look sensitivity changes aim speed from 40% to 160% for mouse and controller. Crouching requires solid ground.
 
 LOCAL NETWORK
 The host opens Host LAN.cmd. Stay in the lobby while the other players join.
@@ -63,7 +63,11 @@ MELEE
 Press F once per swing. The Chainblade recovers quickly. Swing the Grav hammer into groups. Aim at the center of an enemy for full damage. The Armory shows damage, interval and reach for each weapon you can use.
 
 CLEARING A SECTOR
-Enemies appear after a five-second countdown. Pressure builds throughout each planet. The gate choice for an objective also sets the difficulty of its boss and the following depot raid. Expect more shooters, quicker attacks and tougher enemies on Hard. Damage and fire rate upgrades cost more each time you repeat them.
+The squad can look around safely until one living player leaves spawn. Cross the gold line on the map to release the next group. Watch for melee attackers leaping onto cover. In objective rooms, moving starts the waves. Secure the objective to stop reinforcements, then finish the survivors.
+
+Before you travel, check the gold lock duration. An assault locks one room. An objective locks three, including its boss and depot raid. Boss and depot charts show the remaining commitment.
+
+At a cleared depot, open the fabricator. Upgrades & services shows the effect of each purchase. Switch to Rotating stock for six offers. Each player gets one purchase per offer at that depot. Replaced equipment drops nearby. Damage and fire rate upgrades cost more each time you repeat them.
 
 In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. The personal warning stays visible while aiming. Safe means you are clear of that attack only.
 

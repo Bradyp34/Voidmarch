@@ -15,6 +15,7 @@
 #include "VMCheckpoint.h"
 #include "VMLanAddress.h"
 #include "VMReward.h"
+#include "VMFabricator.h"
 #include "VMSurge.h"
 #include "VMImpact.h"
 #include "VMArena.h"
@@ -44,6 +45,7 @@ extern bool VMWeaponTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMWeaponReview(AVMState* State,AVMPilot* Pilot,APlayerController* PC,int32 Step,float Dt);
 extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMNavTest(AVMState* State);
+extern bool VMEncounterTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMRecordTest(const UVMProfile* Profile);
 
 namespace
@@ -268,7 +270,16 @@ void AVMState::Verify(float Dt)
             for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Id==1) P->Selected=I;
         }
         if(Step==488) Photo(TEXT("50-Path"));
-        if(Step==492){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        if(Step==492){Scene(1,4,4);P->Kit.Money=350;}
+        if(Step==504){Approach(0);P->Menu(VM::Shop);P->Panel=0;P->Selected=0;}
+        if(Step==520) Photo(TEXT("53-Upgrades"));
+        if(Step==522){P->Panel=1;P->Selected=0;}
+        if(Step==543) Photo(TEXT("53-Stock"));
+        if(Step==546){P->Menu(VM::None);Run.World=0;SetRoom(1,1,false);}
+        if(Step==570) Photo(TEXT("51-Spawn"));
+        if(Step==575) P->SetActorLocation(Level.Start+FVector(260,0,92));
+        if(Step==620) Photo(TEXT("51-Approach"));
+        if(Step==624){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -428,7 +439,7 @@ void AVMState::Verify(float Dt)
         if(Step==20)
         {
             Check(P->Screen==VM::Settings && P->PadActive,TEXT("controller opens title settings"));
-            Check(!P->Modes.InvertY && P->Modes.SprintToggle && P->Modes.CrouchToggle && !P->Modes.AimToggle && P->Modes.DoubleTapDash,
+            Check(P->ADSSens==1 && !P->Modes.InvertY && P->Modes.SprintToggle && P->Modes.CrouchToggle && !P->Modes.AimToggle && P->Modes.DoubleTapDash,
                 TEXT("normal pitch, toggle sprint and crouch, hold aim and double tap by default"));
             P->Selected=VMControls::DoubleTap;
             Photo(TEXT("47-Gameplay"));
@@ -474,7 +485,9 @@ void AVMState::Verify(float Dt)
             P->Volume=P->Shake=P->HudScale=1.f;
             P->HighContrast=false;
             P->StickRate=180;
+            P->ADSSens=1.f;
             P->LoadControls();
+            Check(FMath::IsNearlyEqual(P->ADSSens,1.1f),TEXT("ADS look sensitivity persists separately"));
             Check(P->Modes.InvertY && !P->Modes.SprintToggle && !P->Modes.CrouchToggle && P->Modes.AimToggle && !P->Modes.DoubleTapDash,
                 TEXT("independent input preferences persist through reload"));
             P->Modes=FVMInputModes();
@@ -542,7 +555,8 @@ void AVMState::Verify(float Dt)
         }
         Press(268,EKeys::Gamepad_LeftTrigger,24);
         Press(284,EKeys::Gamepad_RightTrigger);
-        if(Step==289) Check(P->Kit.Ammo<P->Kit.MaxAmmo() && P->WantsScope,TEXT("trigger aim and fire"));
+        if(Step==289) Check(P->Kit.Ammo<P->Kit.MaxAmmo() && P->WantsScope && P->Recoil.Pitch>.05f,
+            TEXT("aimed trigger fire raises the gun"));
         Press(295,EKeys::Gamepad_DPad_Up);
         if(Step==299) Check(P->Screen==VM::Backpack,TEXT("controller opens inventory"));
         Press(301,B);
@@ -630,6 +644,16 @@ void AVMState::Verify(float Dt)
         if(Step==575) P->ResetDash();
         Press(577,EKeys::LeftAlt);
         if(Step==582) Check(P->DashCooldown>2,TEXT("dedicated keyboard dash"));
+        if(Step==584)
+        {
+            P->ResetDash();
+            P->Modes.CrouchToggle=true;
+            P->SetActorLocation(P->GetActorLocation()+FVector(0,0,160));
+            P->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+        }
+        Press(587,B);
+        if(Step==593) Check(P->GetCharacterMovement()->IsFalling() && !P->bIsCrouched &&
+            !P->GetCharacterMovement()->bWantsToCrouch,TEXT("midair B never requests or enters crouch"));
         if(Step==598)
         {
             for(auto Size:{FIntPoint(1280,720),FIntPoint(1280,960),FIntPoint(1920,1080),FIntPoint(3440,1440),FIntPoint(3840,2160)})
@@ -877,17 +901,23 @@ void AVMState::Verify(float Dt)
         Launch(2,false);
         Check(Run.Stage==VM::Base && P->Screen==VM::Launch,TEXT("route previews cannot bypass Earth"));
         P->Choose(0);
-        Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && Run.Countdown>=4.9f,TEXT("deploy Earth with countdown"));
+        Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && !Run.WaveBand && Run.Countdown==0,TEXT("Earth waits for movement"));
         Check(CheckSun(Lighting.Get()),TEXT("Earth lights use distinct forward priorities"));
         if(Run.Stage!=VM::Fight){FPlatformMisc::RequestExitWithStatus(false,2);return;}
         Check(VMNavTest(this),TEXT("world traces and AI routes"));
+        Check(VMEncounterTest(this,P),TEXT("room commitment, group boundaries and continuous objectives"));
         P->Guard=120;
         Next();return;
     }
     if(Stage==3)
     {
-        if(Step==115) Check(Foes.IsEmpty() && Run.Countdown>2,TEXT("safe entry buffer before hostile gates"));
-        if(Time<4.9f || Run.Countdown>0 || Foes.IsEmpty() || Puppets.IsEmpty() || !Puppets[0].Actor.IsValid()) return;
+        if(Step==320)
+        {
+            Check(Foes.IsEmpty() && !Run.WaveBand && Run.Elapsed==0,TEXT("no spawn or threat while idle past five seconds"));
+            P->SetActorLocation(Level.Start+FVector(218,0,92));
+        }
+        if(Step==322) Check(Run.WaveBand==1 && SpawnIndex==1,TEXT("first movement starts contact immediately"));
+        if(!Run.WaveBand || Foes.IsEmpty() || Puppets.IsEmpty() || !Puppets[0].Actor.IsValid()) return;
         if(!SawGate && Foes[0].Arrival>.31f && Puppets[0].Gate.IsValid())
         {
             SawGate=true;
@@ -1000,7 +1030,7 @@ void AVMState::Verify(float Dt)
         {
             if(Step%2==0) Photo(FString::Printf(TEXT("Take-%03d"),Step/2));
             UE_LOG(LogTemp,Display,TEXT("VM TAKE frame=%d speed=%.2f aim=%.4f pitch=%.4f fov=%.2f ammo=%d reload=%.3f"),
-                Step,P->GetVelocity().Size2D(),P->Aim,P->PitchKick,P->Eye->FieldOfView,P->Kit.Ammo,P->Reload);
+                Step,P->GetVelocity().Size2D(),P->Aim,P->Recoil.Pitch,P->Eye->FieldOfView,P->Kit.Ammo,P->Reload);
         }
         if(Step==303)
         {
@@ -1020,6 +1050,7 @@ void AVMState::Verify(float Dt)
             Check(VMTraits::Test(this,P),TEXT("operator passive alternatives"));
             Check(VMGear::Test(this,P),TEXT("rolled gear and permanent unlocks"));
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
+            Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
         }
         P->Auto=false;
@@ -1153,7 +1184,8 @@ void AVMState::Verify(float Dt)
         {
             RewardStep=GateStep=0;
             Run.Countdown=0;
-            WaveClock=0;
+            if(!Run.WaveBand || (Run.WaveBand<3 && Run.Remaining==Pending)) StandAt(2);
+            if(Pending>0) WaveClock=0;
             if(Run.Hold() && !Run.Remaining)
             {
                 VMObjective::DriveTest(this,P);
@@ -1315,6 +1347,21 @@ void AVMState::Verify(float Dt)
             {
                 StandAt(0); P->Interact(); P->Choose(0);
                 Check(P->Kit.Mag>1,TEXT("cache purchase"));
+                P->Panel=1;
+                Check(P->PageTabs()==2 && P->Count()==6,TEXT("six rotating offers alongside services"));
+                const auto BeforeShop=P->Kit;
+                const auto Stock=VMFabricator::Offer(Run,P->Kit,0);
+                const int OldDrops=Drops.Num();
+                P->Kit.Money=Stock.Price*2;
+                P->Choose(0);
+                P->Choose(0);
+                Check(P->Kit.Gun==Stock.Card.Id && P->Kit.GunRoll==Stock.Card.Roll &&
+                    P->Kit.Money==Stock.Price && P->Kit.ShopSpent==BeforeShop.ShopSpent+Stock.Price &&
+                    Drops.Num()==OldDrops+1 && Drops.Last().Gun==BeforeShop.Gun &&
+                    Drops.Last().Roll==BeforeShop.GunRoll,TEXT("buy once and drop the previous gun intact"));
+                P->Kit=BeforeShop;
+                Drops.SetNum(OldDrops);
+                Save(true);
                 P->Menu(VM::None);
             }
             if(Run.Leg==12 && P->Screen==VM::Departure)

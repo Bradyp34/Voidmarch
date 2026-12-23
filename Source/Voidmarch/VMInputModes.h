@@ -36,8 +36,16 @@ struct FVMInputModes
         TapTime=0;
     }
 
-    FIntent Read(float Dt,float Forward,FButton Sprint,FButton Crouch,FButton Aim,bool PadCrouchPressed)
+    FIntent Read(float Dt,float Forward,FButton Sprint,FButton Crouch,FButton Aim,bool PadCrouchPressed,bool Grounded=true)
     {
+        // A press in midair must not prime the next double tap or queue a
+        // crouch on landing. Consume a held button until release.
+        if(!Grounded)
+        {
+            TapTime=0;
+            Low=BeforeLow=PadCrouchPressed=Crouch.Pressed=false;
+            BlockCrouch=Crouch.Down;
+        }
         TapTime=FMath::Max(0.f,TapTime-Dt);
         if(!DoubleTapDash || (Crouch.Pressed && !PadCrouchPressed) || Sprint.Pressed) TapTime=0;
         if(!Crouch.Down || Crouch.Pressed) BlockCrouch=false;
@@ -96,6 +104,17 @@ struct FVMInputModes
                 Step(-1,.01f)!=-1 || Step(-1,.4f)!=-1 || Step(0,.01f) || Step(-1,.01f)!=-1) return false;
         }
         constexpr FButton Press{true,true}, Held{true,false};
+        for(bool Toggle:{true,false})
+        {
+            FVMInputModes Runner;
+            Runner.CrouchToggle=Toggle;
+            if(!Runner.Read(.01f,1,{},Press,{},true).Crouch) return false;
+            const auto Mid=Runner.Read(.01f,1,{},Press,{},true,false);
+            if(Mid.Crouch || Mid.Dash || Runner.Read(.01f,1,{},Held,{},false).Crouch) return false;
+            Runner.Read(.01f,1,{},{},{},false);
+            const auto After=Runner.Read(.01f,1,{},Press,{},true);
+            if(After.Dash || !After.Crouch) return false;
+        }
         auto Idle=[&](float Dt=.01f){return M.Read(Dt,1,{},{},{},false);};
         auto Tap=[&](){return M.Read(.01f,1,{},Press,{},true);};
         if(!M.Read(.01f,1,Press,{},{},false).Sprint || !Idle().Sprint || !Tap().Crouch) return false;
