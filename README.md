@@ -35,6 +35,18 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Route map, Surges and world art · VOID-48–50
+
+![A Hard route offering a Surge evolution](Verification/VOID-48-Map.png)
+
+After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. **Travel** with the button, Enter or gamepad A. Esc, right click or B closes the chart. Guests can inspect their own rewards. The host confirms when the crew gathers. The chart counts all twelve stops, including the three depot raids.
+
+**Try a dash and melee build.** Take Ice wake for a freezing dash, then look for Rift edge. Once paired, the freeze reaches farther and your melee pull deals bonus damage to frozen enemies. Find all eight Surges and their partners under **Archive → Surges**. The second slot opens at Earth's first depot and the third on Luna. Your build carries across planets until extraction or defeat.
+
+New expeditions give each branch a different footprint. Resuming an earlier checkpoint keeps its route schedule. Use the same build for everyone in a squad. Keep a backup of your save before switching builds. Earlier builds do not recognize the new route generator.
+
+[Screenshots and checks](Verification/VOID-48.md) · [Progression research and build ideas](Verification/VOID-49.md)
+
 ## Controller, dash and squad · VOID-47
 
 In **Settings → Gameplay**, switch Sprint, Crouch and Aim down sights independently between **Toggle** and **Hold**. The first two default to Toggle and aim defaults to Hold. Pushing the right stick up looks up. **Invert controller Y** reverses only the right stick. Hold the D-pad or left stick up or down to move through menu rows.
@@ -84,7 +96,7 @@ Each pilot has a species silhouette, armor, gloves, facial movement and casting 
 
 Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
 
-After the first or second depot raid, a **+24** gate can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. Clear that room to earn 24 bonus salvage per player. The other gates keep their usual difficulty.
+After the first or second depot raid, a route can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. The chart includes 24 bonus salvage per player in that route's clear pay.
 
 The **Records** panel shows the seed, first clear, elapsed expedition time and crew damage taken on each planet. Version 3 checkpoints retain their seed and choices and use the new difficulty tuning. Back up Saved before upgrading. Earlier games cannot read a version 4 profile.
 
@@ -184,7 +196,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators and follow any objective shown beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
-5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises equipment levels earlier and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
+5. Press **E** at the central gate to open the chart. Select a route and confirm travel. Hard adds enemies and salvage, boosts stat cards and improves your chance of a Surge partner. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
 6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
 7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
 

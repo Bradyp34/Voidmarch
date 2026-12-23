@@ -6,9 +6,16 @@ SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
 REPEAT EXPEDITIONS
-A new Earth departure changes the opening terrain. Each planet mixes two objective types and two boss hazards. Check the next encounter before crossing a gate.
-After a depot raid, look for +24 on a Medium or Hard gate. Iron guard adds four bulwarks. Spellguard adds four casters. Everyone earns the bonus on a clear. Other gates stay available.
-The Archive keeps the seed, time through each planet and damage taken by the crew. Old checkpoints keep their original encounters until the next fresh expedition.
+A new Earth departure changes the opening terrain. Each planet mixes two objective types and two boss hazards. Records keeps your seed, time and crew damage for each planet. Continuing an earlier save preserves its route schedule.
+
+ROUTE MAP
+After claiming the reward, use the glowing central gate. Inspect a route with the D-pad, arrows, W/S, 1-3 or a click. Press A or Enter, or click Travel, to commit. Back out with B, Esc or right click. The host confirms once the squad gathers.
+The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
+After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
+
+SURGES
+Choose a Surge in the first cache to change how an action works. Try dashing near enemies with Ice wake, then pulling them into a melee strike with Rift edge. Both evolve when paired. The Archive shows triggers, partners and unlock requirements.
+Your second slot opens after the first depot raid. The third opens on Luna. From Mars onward, the first two depots can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
 
 PLANET TOUR
 Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell. This solo mode keeps separate settings and discards progress on exit. Choose Play, hold Tab to find Operators and Armory, then choose any planet at the globe. Start in room 2 for the objective and first boss.

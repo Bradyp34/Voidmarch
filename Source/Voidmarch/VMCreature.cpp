@@ -1,5 +1,6 @@
 #include "VMCreature.h"
 #include "VMesh.h"
+#include "VMInk.h"
 
 namespace VMCritter
 {
@@ -14,12 +15,12 @@ namespace VMCritter
 
     constexpr FPigment Palette[] =
     {
-        {0x291D36, 0x6C3853, 0xBE604E, 0xF6CE89, 0xFFFF943D}, // Earth
-        {0x141930, 0x333962, 0x697AA1, 0xCEDCF0, 0xFFFF427A}, // Moon
-        {0x142435, 0x225367, 0x489696, 0xD0EFC7, 0xFF21FFE4}, // Mars
-        {0x28163A, 0x5B3567, 0xAB6895, 0xF7C1AF, 0xFFFF5525}, // Europa
-        {0x221A23, 0x63442F, 0xBC8239, 0xFFF1BA, 0xFFB3FF22}, // Belt
-        {0x0D1C2A, 0x243453, 0x487BB3, 0xAEEAFF, 0xFFFF4ED7}  // Ruins
+        {0x3A1B37, 0x963249, 0xEF6641, 0xFFDB8B, 0xFFFF9B29}, // Earth
+        {0x271B41, 0x654F9C, 0x998BD2, 0xD8F3FF, 0xFFFF2761}, // Moon
+        {0x14293F, 0x166A80, 0x46BAAE, 0xF0EDAC, 0xFF21FFE4}, // Mars
+        {0x30173C, 0x8B3678, 0xD66893, 0xFFBDAB, 0xFFFF5525}, // Europa
+        {0x331C2D, 0x863F29, 0xED9E34, 0xFFF1BA, 0xFFB3FF22}, // Belt
+        {0x131D42, 0x27488B, 0x429FCE, 0xB7F6FF, 0xFFFF43BD}  // Ruins
     };
 
     // Tapered carapace plate. A dark underside and a pale leading bevel wrap
@@ -38,6 +39,18 @@ namespace VMCritter
             const int32 J = (I+1)%4;
             Mesh.Quad(A[I], A[J], B[J], B[I], I < 2 ? (bIvory ? P.Rim : P.Shell) : P.Hide);
             Mesh.Tri(B[I], B[J], Tip, I < 2 ? (bIvory ? P.Bone : P.Rim) : P.Shell);
+        }
+        // Split, tapered streaks follow the actual planes of the carapace.
+        if(W>8)
+        {
+            const V Offset=Normal*.14;
+            const V Ridge=B[1]+Offset;
+            Mesh.Tri(B[0]+Offset,FMath::Lerp(B[0],B[1],.28)+Offset,
+                FMath::Lerp(B[0],Tip,.86)+Offset,0x161025);
+            Mesh.Tri(Ridge,FMath::Lerp(B[1],B[2],.19)+Offset,
+                FMath::Lerp(B[1],Tip,.89)+Offset,bIvory?0x50FFF0D3:P.Bone);
+            Mesh.Tri(FMath::Lerp(B[1],B[2],.31)+Offset,FMath::Lerp(B[1],B[2],.48)+Offset,
+                FMath::Lerp(FMath::Lerp(B[1],B[2],.27),Tip,.33)+Offset,0x01161025);
         }
     }
 
@@ -87,6 +100,48 @@ namespace VMCritter
                         break;
                 }
             }
+            // Give each biome a distant silhouette, independent of tint.
+            const V N(0,S,1);
+            const V Base=Root+V(-11,S*14,-8)*K;
+            switch(WorldIndex)
+            {
+            case 0: // Flaring, barbed frill
+                for(int I=0;I<3;++I)
+                    Scute(Mesh,P,Base,Base+V(-21-I*4,S*(19+I*6),27-I*14)*Length,N,10*K,5*K,I==1);
+                break;
+            case 1: // Wrapped crescent horns
+            {
+                const V Hook=Base+V(-7,32*S,11)*Length;
+                Mesh.Tube(Base,Hook,10*K,7*K,P.Shell,7);
+                Mesh.Tube(Hook,Hook+V(11,-9*S,29)*Length,7.5*K,0,P.Bone,7);
+                Mesh.Tube(Hook,Hook+V(2,-2*S,6)*Length,8*K,7*K,P.Glow,7);
+                break;
+            }
+            case 2: // Lure stalks
+            {
+                const V H=Base+V(7,25*S,27)*Length;
+                const V Lure=H+V(14,8*S,-12)*Length;
+                Mesh.Tube(Base,H,4*K,2*K,P.Rim,5);
+                Mesh.Tube(H,Lure,2*K,3*K,P.Bone,5);
+                Mesh.Oval(Lure,V(5,5,9)*K,P.Glow,R::ZeroRotator,6,3);
+                break;
+            }
+            case 3: // Swept spines
+                for(int I=0;I<4;++I)
+                    Scute(Mesh,P,Base,Base+V(-42,34*S,44-I*16)*Length,N,5*K,6*K,I%2==0);
+                break;
+            case 4: // Fused crystal clusters
+                for(int I=0;I<2;++I)
+                    Scute(Mesh,P,Base,Base+V(-11,24*S,37-I*22)*Length,N,14*K,12*K,I==1);
+                break;
+            default: // Floating runestones
+                for(int I=0;I<3;++I)
+                {
+                    const V A=Base+V(1,(27-I*7)*S,8+I*16)*Length;
+                    Scute(Mesh,P,A,A+V(2,-2*S,12)*K,N,6*K,5*K,true);
+                    Mesh.Tube(A,A+V(0,0,3)*K,2*K,3*K,P.Glow,4);
+                }
+            }
         }
         if (bBoss)
         {
@@ -97,15 +152,29 @@ namespace VMCritter
 
     // Concentric lenses embedded in the face. The entire luminous inner
     // aperture dilates on the wind-up and shrinks on impact.
-    void Eye(M& Skull, M& Pupil, const FPigment& P, V Center, float Radius)
+    void Eye(M& Skull, M& Pupil, const FPigment& P, V Center, float Radius,int32 Kind)
     {
         auto X = [=](double K) { return Center+V(K*Radius,0,0); };
         Skull.Tube(X(-1),X(-.25),1.5f*Radius,1.29f*Radius,P.Shell,12);
         Skull.Tube(X(-.28),X(-.10),1.30f*Radius,1.24f*Radius,P.Bone,12);
         Skull.Tube(X(-.105),X(0),1.24f*Radius,1.13f*Radius,P.Hide,12);
         Pupil.Oval(V::ZeroVector,V(.63,1,1)*Radius,P.Glow,R::ZeroRotator,12,6);
-        Pupil.Oval(V(.54,0,0)*Radius,V(.16,.21,.68)*Radius,0x230D23,R::ZeroRotator,8,4);
-        Pupil.Oval(V(.61,-.26,.33)*Radius,V(.12,.17,.17)*Radius,0xFFFFFADE,R::ZeroRotator,6,4);
+        for(double S:{-1.,1.})
+        {
+            const V Inner=Center+V(.22,.12*S,1.02)*Radius;
+            const V Outer=Center+V(-.41,1.95*S,Kind==1?1.65:.78)*Radius;
+            Scute(Skull,P,Inner,Outer,V(1,0,1),Radius*.36f,Radius*.32f,true);
+            Skull.Tube(Inner,Outer,.13f*Radius,.06f*Radius,0x170E27,5);
+        }
+        Pupil.Oval(V(.49,0,0)*Radius,V(.18,.69,.71)*Radius,0x98FFE9AC,R::ZeroRotator,10,5);
+        if(Kind==2)
+        {
+            Pupil.Tube(V(.59,0,0)*Radius,V(.74,0,0)*Radius,.57f*Radius,.55f*Radius,0x230D23,4);
+            Pupil.Tube(V(.74,0,0)*Radius,V(.77,0,0)*Radius,.23f*Radius,.22f*Radius,P.Glow,4);
+        }
+        else
+            Pupil.Oval(V(.59,0,0)*Radius,V(.16,Kind==0?.23:.54,Kind==0?.72:.31)*Radius,0x230D23,R::ZeroRotator,8,4);
+        Pupil.Oval(V(.69,-.26,.33)*Radius,V(.12,.18,.17)*Radius,0xFFFFFADE,R::ZeroRotator,6,4);
     }
 
     // Alternating tripod gait. Separate mandibles open as this creature
@@ -350,12 +419,16 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
     }
 
     if (bBoss) Mantle(Main,P,Kind,Variant%4);
-    Eye(Main,Pupil,P,Focus[Kind],EyeRadius[Kind]);
+    Eye(Main,Pupil,P,Focus[Kind],EyeRadius[Kind],Kind);
+    FVMInk::Finish(Main,Kind==0?.94:1.33);
     Body = Main.Attach(Root);
     Iris = Pupil.Attach(Body.Get(),false);
     Iris->SetRelativeLocation(Focus[Kind]);
     for (int32 I=0; I<(Kind==1 ? 4 : 8); ++I)
     {
+        // Reserve full limb shells for the boss. Common packs share the
+        // stepped palette but keep their original limb triangle counts.
+        FVMInk::Finish(Parts[I],bBoss?.95:0.);
         Limb[I]=Parts[I].Attach(Body.Get());
         Limb[I]->SetRelativeLocation(Pivots[I]);
     }
@@ -393,6 +466,7 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
     const float Bob = Run*FMath::Cos(2*Stride);
     const float Dilation = 1.f + .03f*Idle + .52f*Windup - .18f*Hit;
     Iris->SetRelativeScale3D(V(Dilation, Dilation, Dilation*(1-.46f*Flinch)));
+    Iris->SetRelativeRotation(R(0,0,(Kind==2?48:12)*Windup+Idle*3));
 
     V Center(0,0,Height[Kind]);
     R Angles = R::ZeroRotator;

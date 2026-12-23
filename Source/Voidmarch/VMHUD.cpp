@@ -6,11 +6,13 @@
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
 #include "VMReward.h"
+#include "VMSurge.h"
 #include "VMRejoin.h"
 #include "VMTalents.h"
 #include "VMSpeciesArt.h"
 #include "VMSquadView.h"
 #include "VMArchive.h"
+#include "VMRouteChart.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
 #include "VMMelee.h"
@@ -19,6 +21,7 @@
 #include "VMTactics.h"
 #include "VMTraits.h"
 #include "Engine/Canvas.h"
+#include "Engine/World.h"
 #include "CanvasItem.h"
 #include "Styling/CoreStyle.h"
 #include "Engine/Engine.h"
@@ -413,13 +416,10 @@ void AVMHUD::DrawHUD()
             if(BaseNow){C=StationColors[I];Name=Stations[I];}
             else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=TEXT("Reward cache");}
             else if(R.Stage==Gate && I==0 && R.Cache()){Name=TEXT("Fabricator");C=Mint;}
-            else if(R.Stage==Gate && I>0)
+            else if(R.Stage==Gate && I==2)
             {
-                int J=R.Path(I-1);
-                if(J>2 && I!=2) continue;
-                C=PathColors[J];Name=Ship?TEXT("Departure"):Paths[J];
-                if(VMVisit::Patrol(R,R.Leg+1,J)!=VMVisit::EPatrol::None)
-                    Name+=FString::Printf(TEXT("  +%d"),VMVisit::Bounty);
+                C=Ship?Gold:Ice;
+                Name=Ship?TEXT("Departure"):TEXT("Route map");
             }
             else continue;
             FVector2D Q;
@@ -533,6 +533,22 @@ void AVMHUD::DrawHUD()
             Bar(46,Top+65,387,R.Charge,Accent,6);
             for(int I=1;I<Steps;++I) Rect(45+387*I/Steps,Top+64,3,8,Ink);
         }
+        // One short receipt above the ability rows, clear of the reticle,
+        // objective and attack warnings. A new event replaces the old one.
+        if(!BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
+           P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds())
+        {
+            const auto& Power=VMSurge::Info(P->SurgeFlash);
+            const uint32 Accent=P->SurgeLinked?Gold:Power.Color;
+            const float Top=H-297;
+            const float TimeLeft=FMath::Clamp(float(P->SurgeUntil-GetWorld()->GetTimeSeconds()),0.f,1.25f);
+            Rect(32,Top,269,36,Ink,.83f);
+            Rect(32,Top,4,36,Accent);
+            VMSurge::Glyph(P->SurgeFlash,P->SurgeLinked,61,Top+18,.47f,Line,Diamond);
+            Label(Power.Name,89,Top+7,17,Power.Color,0,122);
+            Label(P->SurgeLinked?TEXT("EVOLVED"):TEXT("SURGE"),290,Top+8,15,Accent,1,72);
+            Rect(36,Top+34,265*TimeLeft/1.25f,2,Accent);
+        }
         if(Fade<.98f || BaseNow || P->Reload>0)
         {
             Rect(32,31,291,71,Ink,.81f);
@@ -555,7 +571,7 @@ void AVMHUD::DrawHUD()
             }
             else
             {
-                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):R.Boss()?TEXT("Enter depot raid"):TEXT("Select a gate")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
+                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
                 if(!Mission) Label(Objective,37,115,20,Paper);
                 if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
                 {
@@ -565,13 +581,12 @@ void AVMHUD::DrawHUD()
                     Label((Next.Hold()?TEXT("Next   /   "):TEXT("Boss hazard   /   "))+Ahead,37,144,17,Gold,0,310);
                     if(Next.Hold()) Label(TEXT("Gate difficulty lasts through the boss and depot."),37,168,16,Paper,0,355);
                 }
-                if((R.Stage==Gate && R.Cache() && !Ship) || (R.Stage==Fight && !Mission))
+                if(R.Stage==Fight && !Mission)
                 {
                     for(int Route:{1,2})
                     {
-                        const bool Preview=R.Stage==Gate;
-                        if(!Preview && Route!=R.Route) continue;
-                        const auto Patrol=VMVisit::Patrol(R,R.Leg+int(Preview),Route);
+                        if(Route!=R.Route) continue;
+                        const auto Patrol=VMVisit::Patrol(R);
                         if(Patrol==VMVisit::EPatrol::None) continue;
                         Rect(32,149,334,62,Ink,.87f);
                         Rect(32,149,3,62,Gold);
@@ -668,10 +683,8 @@ void AVMHUD::DrawHUD()
         }
         if(Focus>=0)
         {
-            FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Paths[R.Path(Focus-1)];
+            FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Ship?TEXT("Extract"):TEXT("Open route map");
             const bool ExitGate=Ship && Focus==2;
-            if(R.Stage==Gate && Focus>0 && VMVisit::Patrol(R,R.Leg+1,R.Path(Focus-1))!=VMVisit::EPatrol::None)
-                Prompt+=FString::Printf(TEXT("   /   +%d salvage"),VMVisit::Bounty);
             if(ExitGate && CanPush) Prompt=TEXT("Extract or push deeper");
             const FString Action=ExitGate && !P->HasAuthority()?FString(TEXT("Host chooses departure")):
                 TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt;
@@ -754,7 +767,7 @@ void AVMHUD::DrawHUD()
                 auto Q=Map(S->Level.Stations[I]);
                 if(BaseNow) Label(Stations[I],Q.X,Q.Y,15,StationColors[I],.5f);
                 else if(I==0 && (R.Stage==Reward || (R.Stage==Gate && R.Cache()))) Diamond(Q.X,Q.Y,Large?9:5,Gold);
-                else if(R.Stage==Gate && I>0 && (I==2 || R.Path(I-1)<3)) Diamond(Q.X,Q.Y,Large?9:5,PathColors[R.Path(I-1)]);
+                else if(R.Stage==Gate && I==2) Diamond(Q.X,Q.Y,Large?9:5,Ship?Gold:Ice);
             }
             for(const auto& Node:Nodes) if(!Node.Complete)
             {
@@ -794,6 +807,11 @@ void AVMHUD::DrawHUD()
             Bar(X-133,Top+35,266,DangerProgress,Contrast?Paper:Red,5);
         }
     }
+    else if(P->Screen==RouteMap)
+    {
+        VMRouteMap::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
+        return;
+    }
     else if(P->Screen==Loot)
     {
         using VMReward::EKind;
@@ -811,6 +829,7 @@ void AVMHUD::DrawHUD()
             case EKind::Spell: return VMAbility::Color(VMAbility::PowerId(Card.Id));
             case EKind::Path: return Card.Id==0?0xFFAA64:0xCB9AFF;
             case EKind::Artifact: return Artifacts[Card.Id].Color;
+            case EKind::Surge: return VMSurge::Info(Card.Id).Color;
             default: return Card.Tier>1?Gold:Mint;
             }
         };
@@ -823,6 +842,12 @@ void AVMHUD::DrawHUD()
             case EKind::Spell: return TEXT("SPELL");
             case EKind::Path: return FString::Printf(TEXT("%s PATH    /    RANK %d"),Op.Name,Card.Tier).ToUpper();
             case EKind::Artifact: return TEXT("RELIC");
+            case EKind::Surge:
+            {
+                const FString Type=FString(VMSurge::Info(Card.Id).Grade)+TEXT(" SURGE");
+                if(Card.Mod>0) return (Type+TEXT("   /   REPLACE ")+VMSurge::Info(Card.Mod-1).Name).ToUpper();
+                return (Type+(VMSurge::Owned(K,VMSurge::Partner(Card.Id))?TEXT("    /    EVOLVE PAIR"):TEXT(""))).ToUpper();
+            }
             default: return Card.Tier>1?TEXT("ENHANCED UPGRADE"):TEXT("UPGRADE");
             }
         };
@@ -878,6 +903,8 @@ void AVMHUD::DrawHUD()
                 }
                 Diamond(CX,CY+16*Scale,4*Scale,C);
             }
+            if(Card.Kind==EKind::Surge)
+                VMSurge::Glyph(Card.Id,VMSurge::Owned(K,VMSurge::Partner(Card.Id)),CX,CY,Scale,Line,Diamond);
             if(Card.Kind==EKind::Upgrade)
             {
                 for(int D:{-1,1}) for(int I:{-1,0,1})
@@ -899,7 +926,7 @@ void AVMHUD::DrawHUD()
         // type and selection cues legible even over a bright surface.
         const float Left=X+VMCacheLayout::Left,Right=X+36,End=X+660;
         const float Top=Y+VMCacheLayout::Top(0),Bottom=Y+VMCacheLayout::Top(2)+VMCacheLayout::Height;
-        const bool Symbol=Pick.Kind==EKind::Upgrade || Pick.Kind==EKind::Artifact;
+        const bool Symbol=Pick.Kind==EKind::Upgrade || Pick.Kind==EKind::Artifact || Pick.Kind==EKind::Surge;
         Rect(0,0,W,Top,Ink,.96f);
         Rect(0,Top,Right,253,Ink,.96f);
         Rect(Right,Top,End-Right,253,Ink,Symbol?.92f:.40f);
@@ -935,7 +962,13 @@ void AVMHUD::DrawHUD()
             Glyph(Card,Center,B+71,.88f);
             Label(KindOf(Card),A,B+17,18,C,0,411);
             Label(VMReward::Name(Card,K),A,B+47,32,On?Paper:0xCFDFEB,0,468);
-            Label(VMReward::Detail(Card,K),A,B+96,20,On?Paper:Muted,0,478);
+            if(Card.Kind==EKind::Surge)
+            {
+                const auto& Surge=VMSurge::Info(Card.Id);
+                Label(Surge.Trigger,A,B+87,17,C,0,478);
+                Label(Surge.Effect,A,B+110,18,On?Paper:Muted,0,478);
+            }
+            else Label(VMReward::Detail(Card,K),A,B+96,20,On?Paper:Muted,0,478);
             Rect(Left+L-54,B+13,34,30,On?C:0x203649);
             Label(N(I+1),Left+L-37,B+16,22,On?Ink:Paper,.5);
         }
@@ -974,6 +1007,8 @@ void AVMHUD::DrawHUD()
         VMReward::Apply(Pick,After);
         if(Pick.Kind==EKind::Path)
         {
+            Rect(A+8,B+82,233,32,Ink,.93f);
+            Label(FString::Printf(TEXT("BRACER    /    RANK %d"),Pick.Tier),A+124,B+87,17,Accent,.5f,212);
             TitleLine(K.Path<0?TEXT("Locks in this path for the run. Boss caches offer later ranks."):TEXT("Advance this path for the rest of the run."));
             for(int Rank=1;Rank<=3;++Rank)
             {
@@ -1015,6 +1050,17 @@ void AVMHUD::DrawHUD()
                 100*(Pick.Roll.Strength()-1),Pick.Id==7?TEXT("healing"):TEXT("damage"),
                 (Pick.Id==7?18.f:9.f)*Pick.Roll.Recharge(),100*(Pick.Roll.Radius()-1)),Mint);
             InfoLine(2,TEXT("Swapping preserves the remaining cooldown."),Muted);
+        }
+        else if(Pick.Kind==EKind::Surge)
+        {
+            const auto& Surge=VMSurge::Info(Pick.Id);
+            const auto& Link=VMSurge::Info(VMSurge::Partner(Pick.Id));
+            const bool Linked=VMSurge::Evolved(After,Pick.Id);
+            if(Pick.Mod>0) TitleLine(FString::Printf(TEXT("Swap out %s   /   Keep your other two surges"),VMSurge::Info(Pick.Mod-1).Name));
+            else TitleLine(FString::Printf(TEXT("Run surge    /    Slot %d of 3    /    Stays between planets"),FMath::CountBits(uint64(After.Surges))));
+            InfoLine(0,FString::Printf(TEXT("%s   %s"),Linked?TEXT("EVOLVES NOW WITH"):TEXT("EVOLVES WITH"),Link.Name),Linked?Gold:Link.Color);
+            InfoLine(1,FString::Printf(TEXT("%s   /   %s"),Surge.Name,Surge.Evolution),Linked?Mint:Paper);
+            InfoLine(2,FString::Printf(TEXT("%s   /   %s"),Link.Name,Link.Evolution),Linked?Mint:Paper);
         }
         else if(Pick.Kind==EKind::Upgrade)
         {
@@ -1131,7 +1177,7 @@ void AVMHUD::DrawHUD()
         }
         if(P->PageTabs()>1)
         {
-            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes")};
+            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Surges")};
             constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes")};
             const int Tabs=P->PageTabs();
             const float Span=595.f/Tabs;
@@ -1276,8 +1322,8 @@ void AVMHUD::DrawHUD()
             for(int Part=0;Part<VMArmory::Overview;++Part)
             {
                 const auto& Item=View.Slots[Part];
-                const float Top=T+105+Part*91;
-                Rect(L+16,Top,618,84,0x102335);
+                const float Top=T+105+Part*84;
+                Rect(L+16,Top,618,79,0x102335);
                 SlotMark(Part,L+51,Top+41,Colors[Part]);
                 Label(FString(VMArmory::Slots[Part]).ToUpper(),L+88,Top+15,16,Colors[Part],0,106);
                 Label(Item.Name,L+205,Top+10,23,Paper,0,302);
@@ -1291,6 +1337,17 @@ void AVMHUD::DrawHUD()
                         L+617,Top+14,17,Delay>0?Gold:Mint,1,99);
                 }
             }
+            Label(TEXT("SURGES"),L+24,T+541,16,Glow);
+            int Socket=0;
+            for(int I=0;I<VMSurge::Count;++I) if(VMSurge::Owned(Kit,I))
+            {
+                const auto& Surge=VMSurge::Info(I);
+                const bool Linked=VMSurge::Evolved(Kit,I);
+                const float Left=L+122+Socket++*172;
+                Diamond(Left,T+551,6,Linked?Gold:Surge.Color);
+                Label(Surge.Name,Left+13,T+540,18,Linked?Gold:Paper,0,147);
+            }
+            if(!Socket) Label(TEXT("None"),L+122,T+540,18,Muted);
             Label(TEXT("RELICS"),L+24,T+581,16,Glow);
             Label(FString::Printf(TEXT("%d / %d"),VMRelic::Active(Kit),VMRelic::Count),L+626,T+581,17,Muted,1);
             int Shown=0;
@@ -1498,7 +1555,40 @@ void AVMHUD::DrawHUD()
                     continue;
                 }
             }
-            if(Page==Archive)
+            if(Page==Archive && Section==5)
+            {
+                const auto& Power=VMSurge::Info(I);
+                const FString Need=VMSurge::Requirement(R,I);
+                Main=Power.Name;
+                Tint=Power.Color;
+                Detail=Need.IsEmpty()?FString(Power.Grade):Need;
+                MainSpace=245;
+                if(On)
+                {
+                    const int Pair=VMSurge::Partner(I);
+                    const auto& Partner=VMSurge::Info(Pair);
+                    Caption=FString(TEXT("SURGE    /    "))+FString(Power.Grade).ToUpper();
+                    Accent=Power.Color;
+                    Heading=Main;
+                    Line1=FString(Power.Trigger)+TEXT("   /   ")+Power.Effect;
+                    Line2=FString(TEXT("Pair with "))+Partner.Name+TEXT("   /   ")+Power.Evolution;
+                    Line3=FString(Partner.Name)+TEXT(" also evolves   /   ")+Partner.Evolution;
+                    Status=Need.IsEmpty()?TEXT("Found in reward caches    /    Resets on extraction or defeat"):Need+TEXT(" to add this to reward caches");
+                    const float CX=(W+694)*.5f,CY=(H-323)*.5f;
+                    Rect(CX-267,CY-104,534,208,Ink,.93f);
+                    Line(CX-267,CY-104,CX,CY-104,Accent,3);
+                    Line(CX,CY-104,CX+267,CY-104,Partner.Color,3);
+                    Line(CX-63,CY-10,CX+63,CY-10,Gold,2);
+                    Diamond(CX,CY-10,9,Gold);
+                    for(int J:{-1,1})
+                    {
+                        const int Id=J<0?I:Pair;
+                        VMSurge::Glyph(Id,true,CX+J*136,CY-10,2.1f,Line,Diamond);
+                        Label(VMSurge::Info(Id).Name,CX+J*136,CY+65,21,VMSurge::Info(Id).Color,.5f,225);
+                    }
+                }
+            }
+            else if(Page==Archive)
             {
                 const bool Hidden=VMArchive::Hidden(R,Section,I);
                 const bool Owned=R.HasUnlock(Section,I);
@@ -1898,30 +1988,45 @@ void AVMHUD::DrawHUD()
             Equipment(0,K.Arm().Name,K.GunRoll);
             Equipment(1,Blades[K.Blade],K.BladeRoll);
             Equipment(2,Powers[K.Power],K.PowerRoll);
-            Rect(L,T,610,302,Ink,.95f);
-            Rect(L,T,4,302,Gold);
-            Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+22,18,Gold);
+            Rect(L,T,610,174,Ink,.95f);
+            Rect(L,T,4,174,Gold);
+            Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+11,17,Gold);
             if(K.Path<0)
             {
-                Label(TEXT("Choose a path at a reward cache."),L+26,T+57,26,Paper,0,555);
+                Label(TEXT("Choose after a boss"),L+581,T+11,17,Muted,1,275);
                 for(int Branch=0;Branch<2;++Branch)
                 {
-                    Label(VMTalents::Name(K.Op,Branch),L+26,T+111+86*Branch,23,Branch==0?0xFFAA64:0xCB9AFF);
-                    Label(VMTalents::Benefit(K.Op,Branch,1),L+26,T+147+86*Branch,19,Paper,0,555);
+                    Label(VMTalents::Name(K.Op,Branch),L+26,T+38+65*Branch,21,Branch==0?0xFFAA64:0xCB9AFF);
+                    Label(VMTalents::Benefit(K.Op,Branch,1),L+26,T+67+65*Branch,18,Paper,0,555);
                 }
             }
             else
             {
-                Label(VMTalents::Name(K.Op,K.Path),L+26,T+57,30,Paper,0,415);
-                Label(FString::Printf(TEXT("RANK   %d / 3"),K.Rank),L+581,T+63,19,Gold,1);
+                Label(VMTalents::Name(K.Op,K.Path),L+26,T+38,23,Paper,0,415);
+                Label(FString::Printf(TEXT("RANK   %d / 3"),K.Rank),L+581,T+42,18,Gold,1);
                 for(int Rank=1;Rank<=3;++Rank)
                 {
-                    const float Top=T+119+(Rank-1)*56;
+                    const float Top=T+74+(Rank-1)*30;
                     const uint32 C=Rank==K.Rank?Gold:Rank<K.Rank?Mint:Muted;
-                    Label(N(Rank),L+35,Top-1,22,C,.5f);
-                    Label(VMTalents::Benefit(K.Op,K.Path,Rank),L+69,Top,20,C,0,517);
+                    Label(N(Rank),L+35,Top-1,19,C,.5f);
+                    Label(VMTalents::Benefit(K.Op,K.Path,Rank),L+69,Top,18,C,0,517);
                 }
             }
+            Rect(L,T+185,610,138,Ink,.96f);
+            Rect(L,T+185,4,138,Mint);
+            Label(TEXT("RUN SURGES"),L+26,T+196,17,Mint);
+            Label(TEXT("Second slot after first boss    /    Third on Luna"),L+581,T+196,16,Muted,1,396);
+            int Socket=0;
+            for(int I=0;I<VMSurge::Count;++I) if(VMSurge::Owned(K,I))
+            {
+                const auto& Surge=VMSurge::Info(I);
+                const bool Linked=VMSurge::Evolved(K,I);
+                const float Top=T+227+Socket++*30;
+                Label(Surge.Name,L+26,Top,18,Linked?Gold:Surge.Color,0,145);
+                Label(Linked?FString(TEXT("Evolved   /   "))+Surge.Evolution:FString(Surge.Trigger)+TEXT("   /   ")+Surge.Effect,
+                    L+184,Top,17,Paper,0,403);
+            }
+            if(!Socket) Label(TEXT("Take a surge at a cache. Pair two to evolve both."),L+26,T+247,19,Muted,0,555);
         }
         if(AbilityPage)
         {
@@ -2085,6 +2190,7 @@ void AVMHUD::DrawHUD()
         Line(48,H-93,644,H-93,Muted,1,.30f);
         FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
+        if(Page==Archive && Section==5) Footer=PadInput?TEXT("D-pad   Inspect"):TEXT("W / S   Inspect");
         if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
         if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
         if(Page==Bench) Footer=PadInput?TEXT("D-pad   Navigate       A   Select       B   Back"):

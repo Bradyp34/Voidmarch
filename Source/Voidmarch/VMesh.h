@@ -19,6 +19,10 @@ struct FVMesh
     void BatchInto(TArray<FVMesh>& Parts) { Batches=&Parts; }
     void FlushBatch();
 private:
+    friend struct FVMInk;
+#if !UE_BUILD_SHIPPING
+    friend struct FVMMapMeshCheck;
+#endif
     TArray<FVMesh>* Batches=nullptr;
     TArray<FVector> Vertices,Normals;
     TArray<int32> Indices;

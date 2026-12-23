@@ -1,5 +1,6 @@
 #include "VMDash.h"
 #include "VMGame.h"
+#include "VMSurge.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 
@@ -26,6 +27,7 @@ namespace VMDash
         const uint16 Id=P.GetCharacterMovement()->ApplyRootMotionSource(Source);
         if(Id==uint16(ERootMotionSourceID::Invalid)) return false;
         P.DashCooldown=Cooldown;
+        VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
         return true;
     }
 }

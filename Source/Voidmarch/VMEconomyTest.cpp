@@ -224,8 +224,8 @@ void VMEconomyTest(AVMState* S,float Dt)
         if(R.Stage==VM::Reward) Pilots[I].Reward(S,P,I,Policy,Dt);
         if(R.Stage==VM::Gate)
         {
-            Pilots[I].Gate(S,P,Door,Policy,Dt);
-            if(!P->Near(Door)) Gathered=false;
+            Pilots[I].Gate(S,P,2,Policy,Dt);
+            if(!P->Near(2)) Gathered=false;
         }
     }
     if(R.Stage==VM::Gate && Gathered)

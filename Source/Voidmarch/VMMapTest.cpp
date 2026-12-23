@@ -2,9 +2,79 @@
 #include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "Misc/FileHelper.h"
+#include "VMesh.h"
+
+// The preview builds a single mesh. Runtime generates the level first and
+// batches its geometry from a copy of the level on a worker. Verify that
+// every paint mark, normal and triangle survives batching and index rebasing.
+struct FVMMapMeshCheck
+{
+    static bool Streamed(const FVMLevel& L,int32 Seed,int32 World,const FVMesh& Preview)
+    {
+        TArray<FVMesh> Parts;
+        FVMesh Stream;
+        Stream.BatchInto(Parts);
+        L.BuildArt(Seed,World,Stream);
+        Stream.FlushBatch();
+        const int32 Count=Preview.Vertices.Num();
+        if(Parts.Num()<2 || Count!=Preview.Colors.Num() || Count!=Preview.Normals.Num()) return false;
+        int32 Offset=0,Index=0;
+        for(const FVMesh& Part:Parts)
+        {
+            const int32 N=Part.Vertices.Num();
+            if(N==0 || Offset+N>Count || N!=Part.Normals.Num() || N!=Part.Colors.Num()) return false;
+            for(int32 I=0;I<N;I++)
+            {
+                if(Part.Vertices[I]!=Preview.Vertices[Offset+I] || Part.Normals[I]!=Preview.Normals[Offset+I] ||
+                   Part.Colors[I]!=Preview.Colors[Offset+I]) return false;
+            }
+            for(int32 Local:Part.Indices)
+            {
+                if(Local<0 || Local>=N || !Preview.Indices.IsValidIndex(Index) ||
+                   Local+Offset!=Preview.Indices[Index++]) return false;
+            }
+            Offset+=N;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VMMapTest world=%d vertices=%d batches=%d"),World,Count,Parts.Num());
+        return Offset==Count && Index==Preview.Indices.Num();
+    }
+};
 
 namespace VMMapValidation
 {
+    // Lock the same seed and plan across worlds. Every planet should change
+    // the walkable profile, while preserving the existing tactical layout.
+    static bool Biomes()
+    {
+        constexpr int32 Seed=481537;
+        TArray<FVMLevel> Variants;
+        for(int World=0;World<6;World++)
+        {
+            FVMLevel L;
+            L.VisitPlan=EVMPlan::Canyon;
+            L.Generate(Seed,World,nullptr);
+            for(const FVMLevel& Other:Variants)
+            {
+                if(L.Grades==Other.Grades || L.Bounds!=Other.Bounds || L.Start!=Other.Start ||
+                   L.Spawns.Num()!=Other.Spawns.Num() || L.Stations.Num()!=Other.Stations.Num() ||
+                   L.Solids.Num()!=Other.Solids.Num()) return false;
+                for(int I=0;I<L.Spawns.Num();I++)
+                    if(FVector::DistSquared2D(L.Spawns[I],Other.Spawns[I])>0) return false;
+                for(int I=0;I<L.Stations.Num();I++)
+                    if(FVector::DistSquared2D(L.Stations[I],Other.Stations[I])>0) return false;
+                for(int I=0;I<L.Solids.Num();I++)
+                    if(FVector::DistSquared2D(L.Solids[I].Min,Other.Solids[I].Min)>0 ||
+                       FVector::DistSquared2D(L.Solids[I].Max,Other.Solids[I].Max)>0) return false;
+            }
+            FVMesh Preview;
+            FVMLevel Direct;
+            Direct.VisitPlan=L.VisitPlan;
+            Direct.Generate(Seed,World,&Preview);
+            if(!FVMMapMeshCheck::Streamed(L,Seed,World,Preview)) return false;
+            Variants.Add(MoveTemp(L));
+        }
+        return true;
+    }
     // At this spacing an entire row of samples still fits in the narrowest
     // allowed alley, even with a generous horizontal clearance on each side.
     constexpr int Cell = 80;
@@ -162,6 +232,11 @@ static bool VMExportTerrain()
 bool VMMapTest()
 {
     if(FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest")) && !VMExportTerrain()) return false;
+    if(!VMMapValidation::Biomes())
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMMapTest biome profiles or streamed scene mismatch"));
+        return false;
+    }
     FVMLevel Original,Replay;
     TSet<FIntPoint> Dimensions;
     TSet<uint32> Signatures;
@@ -182,7 +257,7 @@ bool VMMapTest()
     {
         FVMRun Run;
         Run.Seed=481537+N*1867;
-        Run.VisitVersion=1;
+        Run.VisitVersion=FVMRun::CurrentVisit;
         Run.Leg=Original.Leg=Replay.Leg=Leg;
         Run.World=World;
         // Use legal route IDs, including mandatory boss and depot gates.

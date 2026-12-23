@@ -1,0 +1,33 @@
+# Run the route input replay against a Development package. Optional captures
+# use a separate process and disposable user folder. No player data is loaded.
+param([switch]$Capture, [int]$Width=1440, [int]$Height=810)
+$ErrorActionPreference='Stop'
+$Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+$Game=(Get-Item -LiteralPath "$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe").FullName
+$Out=Join-Path $Root ("Saved\Chart\"+[guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($Out) | Out-Null
+function Invoke-ChartReview([string]$Name,[string]$Flags) {
+    $Log="$Out\$Name.log"
+    $Common="-game -nosound -unattended -NoP4 -NoSplash -VMVerify -VMSeed=481537 -UseFixedTimeStep -FPS=60"
+    $Arguments="$Common $Flags -UserDir=""$Out\$Name"" -abslog=""$Log"""
+    $Process=Start-Process -FilePath $Game -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru
+    if($Process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Log) -or
+        (Select-String -LiteralPath $Log -Pattern 'VM FAIL|VM TIMEOUT|Assertion failed|Fatal error' -Quiet)){
+        throw "Chart review failed. Check $Log"
+    }
+}
+Invoke-ChartReview 'Input' '-nullrhi -VMChartTest'
+if(!(Select-String -LiteralPath "$Out\Input.log" -SimpleMatch 'VM CHART INPUT COMPLETE errors=0' -Quiet)){
+    throw "Missing input result. See $Out\Input.log"
+}
+"Route input passed. Logs in $Out"
+if($Capture) {
+    Invoke-ChartReview 'Art' "-RenderOffscreen -ForceRes -windowed -ResX=$Width -ResY=$Height -VMPictures -VMWorldReview"
+    $Review="$Out\Art\Saved\Review"
+    $Expected=@('48-Map','48-Boss','48-Sectors','48-Gate','49-Draft','49-Archive','49-Spool','49-Meteor',
+        '50-Branch-A','50-Branch-B','50-Unequipped','50-Path') + (0..5 | ForEach-Object {"50-Planet-$_"})
+    foreach($Label in $Expected) {
+        if(!(Test-Path -LiteralPath "$Review\$Label.png")){throw "Missing capture $Label in $Review"}
+    }
+    "Captured $($Expected.Count) frames in $Review"
+}

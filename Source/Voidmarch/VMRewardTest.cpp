@@ -1,10 +1,11 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
+#include "VMSurge.h"
 
 bool VMReward::Test()
 {
-    int SlotMasks[7]={};
+    int SlotMasks[int(EKind::Surge)+1]={};
     int Hands=0,NoGuns=0;
     for(int Op=0;Op<int(UE_ARRAY_COUNT(VM::Ops));++Op)
     for(int Sample=0;Sample<24;++Sample)
@@ -41,7 +42,9 @@ bool VMReward::Test()
                 !C.Roll.Level || !(R.PowerMask&(1<<C.Id)))) return false;
             if(C.Kind==EKind::Melee && (Copy.Blade!=C.Id || Copy.BladeRoll!=C.Roll || !C.Roll.Level ||
                 !(R.BladeMask&(1<<C.Id)))) return false;
-            Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade || C.Kind==EKind::Path;
+            if(C.Kind==EKind::Surge && (!VMSurge::Owned(Copy,C.Id) || C.Id!=VMSurge::Offer(R,K) ||
+                !VMSurge::Requirement(R,C.Id).IsEmpty() || Apply(C,Copy))) return false;
+            Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade || C.Kind==EKind::Path || C.Kind==EKind::Surge;
             Gun|=C.Kind==EKind::Gun;
         }
         if(!Keep || (Leg==1 && !Gun) || Paths!=(R.Boss() && K.Rank<3?(K.Rank==0?2:1):0)) return false;
@@ -49,7 +52,7 @@ bool VMReward::Test()
         NoGuns+=!Gun;
     }
     for(int Mask:SlotMasks) if(Mask!=7) return false;
-    UE_LOG(LogTemp,Display,TEXT("VM CACHE hands=%d withoutGun=%d categories=7 slots=3"),Hands,NoGuns);
+    UE_LOG(LogTemp,Display,TEXT("VM CACHE hands=%d withoutGun=%d categories=8 slots=3"),Hands,NoGuns);
     return NoGuns>0;
 }
 #endif // !UE_BUILD_SHIPPING

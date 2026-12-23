@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
+#include "VMRouteMap.h"
 #include "VMSuit.h"
 #include "VMTactics.h"
 #include "VMTraits.h"
@@ -14,6 +15,7 @@
 #include "VMCheckpoint.h"
 #include "VMLanAddress.h"
 #include "VMReward.h"
+#include "VMSurge.h"
 #include "VMImpact.h"
 #include "VMArena.h"
 #include "VMObjective.h"
@@ -193,6 +195,82 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview")))
+    {
+        P->MessageTime=0;
+        if(Step==12){P->Menu(VM::Archive);P->Panel=5;P->Selected=3;}
+        if(Step==33) Photo(TEXT("49-Archive"));
+        auto Scene=[&](int World,int Leg,int Route)
+        {
+            P->Menu(VM::None);
+            Run.World=World;
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.ChoiceBits=3<<2;
+            SetRoom(Leg,Route,false);
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Gate;
+            Run.Countdown=0;
+        };
+        if(Step==36) Scene(0,1,1);
+        if(Step==50) Run.Stage=VM::Reward;
+        auto Approach=[&](int Station)
+        {
+            P->SetActorLocation(Level.Stations[Station]+FVector(-147,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator::ZeroRotator);
+        };
+        if(Step==52)
+        {
+            Approach(0);
+            P->Interact();
+            const auto Hand=VMReward::Deal(Run,P->Kit);
+            for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Surge) P->Selected=I;
+        }
+        if(Step==66) Photo(TEXT("49-Draft"));
+        if(Step==68){P->Menu(VM::None);Run.Stage=VM::Gate;Approach(2);P->Interact();P->Selected=0;}
+        if(Step==73) Photo(TEXT("48-Map"));
+        if(Step==78) Scene(1,2,2);
+        if(Step==93){Run.Stake=3;Approach(2);P->Interact();}
+        if(Step==99) Photo(TEXT("48-Boss"));
+        if(Step==101) Scene(2,4,4);
+        if(Step==112){P->Kit.Surges=1;Approach(2);P->Interact();P->Selected=2;}
+        if(Step==117) Photo(TEXT("48-Sectors"));
+        if(Step>=120 && Step<300)
+        {
+            const int World=(Step-120)/30,Phase=(Step-120)%30;
+            if(Phase==0) Scene(World,1,1);
+            if(Phase==25) Photo(FString::Printf(TEXT("50-Planet-%d"),World));
+        }
+        if(Step==300) Scene(2,1,1);
+        if(Step==322)
+        {
+            P->SetActorLocation(Level.Stations[2]+FVector(-550,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator::ZeroRotator);
+        }
+        if(Step==333) Photo(TEXT("48-Gate"));
+        if(Step==335 || Step==370)
+        {
+            const auto A=P->Origin();
+            for(int J=-1;J<=1;J++)
+                SurgeFX(P,Step==335?VMSurge::Meteor:VMSurge::Spool,A+FVector(234,0,-77),A+FVector(545+100*J,221*J,-112),Run.Serial,true);
+        }
+        if(Step==346 || Step==377) Photo(Step==346?TEXT("49-Meteor"):TEXT("49-Spool"));
+        if(Step==384){P->Kit.Path=0;P->Kit.Rank=3;}
+        if(Step==404) Photo(TEXT("50-Branch-A"));
+        if(Step==405) P->Kit.Path=1;
+        if(Step==425) Photo(TEXT("50-Branch-B"));
+        if(Step==426){P->Kit.Path=-1;P->Kit.Rank=0;}
+        if(Step==446) Photo(TEXT("50-Unequipped"));
+        if(Step==450){Scene(0,3,3);Run.Stage=VM::Reward;}
+        if(Step==464)
+        {
+            Approach(0); P->Interact();
+            const auto Hand=VMReward::Deal(Run,P->Kit);
+            for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Id==1) P->Selected=I;
+        }
+        if(Step==488) Photo(TEXT("50-Path"));
+        if(Step==492){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        return;
+    }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
     {
         if(Step==12){P->Menu(VM::Bench);P->MessageTime=0;}
@@ -281,6 +359,60 @@ void AVMState::Verify(float Dt)
         PC->SetControlRotation(FRotator::ZeroRotator);
         P->View(.016f,0,0);
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMChartTest")))
+    {
+        P->Auto=false;
+        auto Press=[&](int32 When,FKey Input)
+        {
+            if(Step==When || Step==When+2) Key(Input,Step==When);
+        };
+        if(Step==10)
+        {
+            P->Menu(VM::None);
+            Run.World=0;
+            Run.Seed=481537;
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            SetRoom(1,1,false);
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Gate;
+            Run.Countdown=0;
+        }
+        if(Step==16) StandAt(2);
+        Press(21,EKeys::E);
+        if(Step==26) Check(P->Screen==VM::RouteMap && P->Selected==1 && P->Count()==3,TEXT("use opens map at medium"));
+        Press(28,EKeys::Three);
+        if(Step==33) Check(P->Screen==VM::RouteMap && P->Selected==2 && Run.Leg==1,TEXT("number selects without travel"));
+        Press(35,EKeys::Escape);
+        if(Step==40) Check(P->Screen==VM::None && Run.Stage==VM::Gate && !Run.ChoiceBits,TEXT("cancel route unchanged"));
+        Press(44,EKeys::E);
+        Press(50,EKeys::Gamepad_DPad_Up);
+        if(Step==55) Check(P->Selected==0 && P->Screen==VM::RouteMap,TEXT("controller inspects easy route"));
+        Press(56,EKeys::Gamepad_FaceButton_Right);
+        if(Step==61) Check(P->Screen==VM::None && Run.Stage==VM::Gate,TEXT("controller dismisses route"));
+        Press(62,EKeys::E);
+        Press(68,EKeys::Gamepad_DPad_Down);
+        Press(74,EKeys::Gamepad_FaceButton_Bottom);
+        if(Step==80)
+        {
+            Check(Run.Stage==VM::Fight && Run.Leg==2 && Run.Route==2 && Run.ChoiceBits==(3<<2) &&
+                P->Screen==VM::None && P->RoutePreviews.IsEmpty(),TEXT("controller commits hard once"));
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Gate;
+            Run.Countdown=0;
+            StandAt(2);
+        }
+        Press(88,EKeys::E);
+        if(Step==94) Check(P->Screen==VM::RouteMap && P->Count()==1,TEXT("boss map cannot change route"));
+        Press(96,EKeys::Enter);
+        if(Step==102)
+        {
+            Check(Run.Leg==3 && VMPressure::Hard(Run) && P->Screen==VM::None,TEXT("enter commits boss approach"));
+            UE_LOG(LogTemp,Display,TEXT("VM CHART INPUT COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMControls")))
     {
         P->Auto=false;
@@ -888,6 +1020,7 @@ void AVMState::Verify(float Dt)
             Check(VMTraits::Test(this,P),TEXT("operator passive alternatives"));
             Check(VMGear::Test(this,P),TEXT("rolled gear and permanent unlocks"));
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
+            Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
         }
         P->Auto=false;
         if(Step==4) Key(EKeys::RightMouseButton,true);
@@ -1069,7 +1202,7 @@ void AVMState::Verify(float Dt)
             for(int I=0;I<3;++I)
             {
                 const auto Kind=Hand[I].Kind;
-                if(Run.Leg==1?Kind==EKind::Gun:Run.Boss()?Kind==EKind::Path:Kind==EKind::Upgrade || Kind==EKind::Artifact)
+                if(Run.Leg==1?Kind==EKind::Gun:Run.Boss()?Kind==EKind::Path:Kind==EKind::Upgrade || Kind==EKind::Artifact || Kind==EKind::Surge)
                 {
                     Slot=I;
                     break;
@@ -1205,6 +1338,16 @@ void AVMState::Verify(float Dt)
             StandAt(2);
             Check(P->Focus()==2,TEXT("focused exit portal"));
             P->Interact();
+            if(Old<12)
+            {
+                const int Choices=Run.Path(1)<3?3:1;
+                Check(P->Screen==VM::RouteMap && Run.Leg==Old && P->RoutePreviews.Num()==Choices &&
+                    P->Selected==Choices/2,TEXT("gate opens a forecast before committing"));
+                P->Menu(VM::None);
+                Check(Run.Stage==VM::Gate && Run.Leg==Old,TEXT("backing out keeps the checkpoint"));
+                P->Interact();
+                P->Choose(P->Selected);
+            }
             Check(Run.Leg==Old+1 || (Old==12 && P->Screen==VM::Departure && P->Count()==2 &&
                 Run.Stage==VM::Gate && Run.CanResume),TEXT("gate advances or opens the ship decision"));
             if(Run.Leg==2 && Old==1)

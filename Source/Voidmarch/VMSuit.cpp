@@ -27,7 +27,9 @@ using V=FVector;
 using R=FRotator;
 constexpr uint32 Carbon=0x162334, Steel=0x46566C;
 const FName FaceTag(TEXT("OperatorFace"));
+const FName TorsoTag(TEXT("OperatorTorso"));
 const FName StudioTag(TEXT("OperatorStudio"));
+const FName RankTag(TEXT("ArmoryRankPreview"));
 const FName MysteryTag(TEXT("MysteryMark"));
 const FName RifleTag(TEXT("ArmoryRifle")),SupportUpperTag(TEXT("ArmoryUpper")),
     SupportLowerTag(TEXT("ArmoryLower")),SupportHandTag(TEXT("ArmoryHand"));
@@ -56,12 +58,52 @@ void Studio(FVMesh& M,uint32 Light)
             Shade|=uint32(FMath::RoundToInt(FMath::Lerp(double((A>>Shift)&255),double((B>>Shift)&255),Alpha)))<<Shift;
         return Shade;
     };
-    const uint32 Core=Mix(0xFF2C4564,Light,.19);
+    const uint32 Core=Mix(0xFF26314F,Light,.28);
     for(int J=0;J<64;++J)
         Ring(J*6.,(J+1)*6.,Mix(Core,Navy,FMath::SmoothStep(0.,63.,double(J))),0.);
-    Ring(190,191.5,Mix(Navy,Light,.28),-1);
-    Ring(197,198,Mix(Navy,Light,.14),-1);
+    // Offset halftone screen and broken rays at the edge of the silhouette.
+    // Restrict them to the preview area, outside the face and loadout text.
+    for(int S:{-1,1})
+    {
+        for(int Row=-7;Row<=7;++Row) for(int Col=0;Col<6;++Col)
+        {
+            const double Y=(103.+12*Col+(Row%2)*5)*S;
+            const double Z=Row*13.;
+            const double Radius=FMath::Sqrt(Y*Y+Z*Z);
+            const double D=3.1*(1.-FMath::SmoothStep(114.,184.,Radius));
+            if(D<.7) continue;
+            M.Quad({-.45,Y-D,Z},{-.45,Y,Z+D},{-.45,Y+D,Z},{-.45,Y,Z-D},
+                Mix(Navy,Light,.19));
+        }
+        for(int J=-4;J<=5;++J)
+        {
+            const double T=.23*J;
+            const double Y=FMath::Cos(T),Z=FMath::Sin(T);
+            const double Len=155.+(J%3)*9;
+            const V A(-.7,S*Y*Len,Z*Len);
+            const V B(-.7,S*Y*188,Z*188);
+            const V Shift(0,3*Z,-3*S*Y);
+            M.Tri(A,B,B+Shift,Mix(Navy,Light,J%3?.32:.58));
+        }
+    }
+    Ring(190,192,Mix(Navy,Light,.39),-1);
+    Ring(197,198,Mix(Navy,Light,.19),-1);
 }
+
+// The same support transform drives both the initial grip and a weapon swap.
+// Vary weight distribution, carry angle and eyeline between characters.
+struct FStance
+{
+    double Step,Spread,Raise,Pitch,Yaw,Roll;
+};
+constexpr FStance Stances[]={
+    {-11,19,1,-23,-52,-9}, {-4,14,-2,-32,-58,6}, {-15,19,4,-37,-48,9},
+    {9,20,2,-24,-58,-7}, {-2,14,-3,-16,-57,2}, {-6,21,1,-26,-57,8},
+    {-8,16,2,-14,-57,0}, {6,15,3,-32,-48,4}, {13,16,2,-36,-61,12},
+    {-12,21,3,-29,-54,8}, {-6,16,-2,-32,-60,-4}, {11,18,4,-17,-51,-9},
+    {-14,18,4,-37,-55,11}, {-7,19,0,-19,-56,-6}
+};
+static_assert(UE_ARRAY_COUNT(Stances)==UE_ARRAY_COUNT(VMSpecies::Palette));
 
 // A blank mannequin and a sealed container. No part of either model is
 // sampled from the concealed operator, equipment or suit finish.
@@ -146,10 +188,13 @@ V Joint(V A,V B,V Pole,double Length)
     return (A+B)*.5+Bend*FMath::Sqrt(FMath::Max(0.,Length*Length-.25*D.SizeSquared()));
 }
 
-void Link(UProceduralMeshComponent* Part,V From,V To,double Length)
+void Link(UProceduralMeshComponent* Part,V From,V To,double Length,bool Leg=false)
 {
     V Span=To-From;
-    Part->SetRelativeLocationAndRotation(From,Span.Rotation());
+    // A nearly vertical leg has an unstable yaw. Keep the painted knee
+    // and shin ridge facing forward as the ankle crosses under the hip.
+    const R Aim=Leg?FRotationMatrix::MakeFromXZ(Span,V::ForwardVector).Rotator():Span.Rotation();
+    Part->SetRelativeLocationAndRotation(From,Aim);
     Part->SetRelativeScale3D(V(FMath::Max(.1,Span.Size()/Length),1,1));
 }
 
@@ -183,7 +228,11 @@ void PoseArm(UProceduralMeshComponent* Upper,UProceduralMeshComponent* Lower,UPr
 bool Refit(USceneComponent* Root,int32 Op,int32 WeaponId)
 {
     UProceduralMeshComponent *Rifle=nullptr,*Upper=nullptr,*Lower=nullptr,*Hand=nullptr;
+    USceneComponent* Chest=nullptr;
     for(USceneComponent* Child:Root->GetAttachChildren())
+        if(Child && Child->ComponentHasTag(TorsoTag)) { Chest=Child; break; }
+    if(!Chest) return false;
+    for(USceneComponent* Child:Chest->GetAttachChildren())
     {
         auto* Part=Cast<UProceduralMeshComponent>(Child);
         if(!Part) continue;
@@ -210,6 +259,7 @@ void AVMPilot::Showcase(float Dt)
     using namespace VMSuit;
     constexpr int32 UnknownPilot=5,UnknownGear=6;
     int32 Item=-1,Category=-1,Finish=Kit.Coat,PreviewGun=Kit.Gun;
+    int32 Marks=0;
     if(Screen==VM::Roster)
     {
         Item=Panel==0?Selected:Kit.Op; Category=0;
@@ -245,7 +295,11 @@ void AVMPilot::Showcase(float Dt)
         if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
         else if(Card.Kind==EKind::Melee) { Item=Card.Id; Category=2; }
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
-        else if(Card.Kind==EKind::Path) { Item=Kit.Op; Category=0; }
+        else if(Card.Kind==EKind::Path)
+        {
+            Item=Kit.Op; Category=0;
+            Marks=VMSpecies::PathKey(Card.Id,Card.Tier);
+        }
     }
     // Resolve anonymity before building the mesh or looking up a species,
     // palette, weapon or proportion. Unlocking in place invalidates the key.
@@ -259,18 +313,20 @@ void AVMPilot::Showcase(float Dt)
     const bool Mystery=Category==UnknownPilot || Category==UnknownGear;
     const bool LootBlade=Category==2 && Screen==VM::Loot;
     int32 Key=Category<0?-1:(LootBlade?4:Category)*512+Finish*64+Item;
-    if(Mystery) Key=Category==UnknownPilot?HiddenPilotKey:HiddenItemKey;
+    constexpr int32 RankStride=32768;
+    if(Mystery) { Key=Category==UnknownPilot?HiddenPilotKey:HiddenItemKey; Marks=0; }
     else if(Category==0)
     {
         if(Screen==VM::Bench)
         {
             if(PreviewGun<0 || PreviewGun>=int32(UE_ARRAY_COUNT(VM::Guns))) PreviewGun=VM::Ops[Item].Gun;
             Key=ArmoryKey(Item,Finish,PreviewGun);
-            if(Key!=StandId && Stand.IsValid() && StandId>=ArmoryKey(0,0,0) &&
+            if(Key!=StandId && Stand.IsValid() && StandId>=ArmoryKey(0,0,0) && StandId<RankStride &&
                 StandId%512==Key%512 && Refit(Stand.Get(),Item,PreviewGun)) StandId=Key;
         }
         else
         {
+            Key+=Marks*RankStride;
             PreviewGun=VM::Ops[Item].Gun;
             // An operator's default equipment can itself be a secret.
             for(int32 I=0;I<VM::ArchiveRows[1];++I)
@@ -334,32 +390,50 @@ void AVMPilot::Showcase(float Dt)
             const uint32 Glow=0xFF000000|VMSpecies::Palette[Item].Glow;
             const double Width=VMSpecies::Width(Item);
             FVMesh Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower,Gun,Disk;
-            VMSpecies::Build({Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower},Item,C);
+            VMSpecies::Build({Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower},Item,C,Marks);
+            if(Marks)
+            {
+                FVMesh Sleeve;
+                VMArmory::RankPreview(Sleeve,C,Item,Marks);
+                Attach(Sleeve)->ComponentTags.Add(RankTag);
+            }
             VMArmory::WorldGun(Gun,PreviewGun);
             const auto Rest=VMArmory::SampleWeapon(VM::Guns[PreviewGun].Family,0.f);
-            Attach(Shell);
-            auto* Face=Attach(Head);
+            // Parent the complete carry pose to the chest. Breathing and
+            // weight shifts leave both grips intact and the feet planted.
+            auto* Chest=Attach(Shell);
+            Chest->ComponentTags.Add(TorsoTag);
+            auto Wear=[Chest](const FVMesh& Model)
+            {
+                auto* Part=Model.Attach(Chest,false);
+                Part->SetOnlyOwnerSee(true);
+                return Part;
+            };
+            auto* Face=Wear(Head);
             Face->ComponentTags.Add(FaceTag);
             Eyes.Attach(Face,false)->SetOnlyOwnerSee(true);
             FVMesh Background;
             Studio(Background,Glow);
             Attach(Background)->ComponentTags.Add(StudioTag);
-            const V RifleAt(28,16,34);
-            const R Hold(-31,-53,-4);
+            const FStance& StandPose=Stances[Item];
+            const V RifleAt(28,16,34+StandPose.Raise);
+            const R Hold(StandPose.Pitch,StandPose.Yaw,StandPose.Roll);
             const FTransform GunPose(Hold,RifleAt);
-            Attach(Gun,RifleAt,Hold)->ComponentTags.Add(RifleTag);
+            auto* Held=Wear(Gun);
+            Held->SetRelativeTransform(GunPose);
+            Held->ComponentTags.Add(RifleTag);
             for(double Side:{-1.,1.})
             {
-                V Hip(0,Side*11*Width,0), Ankle(-7*Side,17*Side*Width,-78);
+                V Hip(0,Side*11*Width,0), Ankle(StandPose.Step*Side,StandPose.Spread*Side*Width,-78);
                 V Knee=Joint(Hip,Ankle,V(1,Side*.18,0),41);
-                Link(Attach(Thigh),Hip,Knee,40);
-                Link(Attach(Shin),Knee,Ankle,40);
-                Attach(Boot,Ankle,R(0,Side*10,0));
+                Link(Attach(Thigh),Hip,Knee,40,true);
+                Link(Attach(Shin),Knee,Ankle,40,true);
+                Attach(Boot,Ankle,R(0,Side*14+StandPose.Step*.56,0));
                 FVMesh Glove;
                 VMArmory::GripModel(Glove,Side<0,C,Item);
-                auto* ArmPart=Attach(Upper);
-                auto* SleevePart=Attach(Lower);
-                auto* GlovePart=Attach(Glove);
+                auto* ArmPart=Wear(Upper);
+                auto* SleevePart=Wear(Lower);
+                auto* GlovePart=Wear(Glove);
                 if(Side<0)
                 {
                     ArmPart->ComponentTags.Add(SupportUpperTag);
@@ -373,8 +447,8 @@ void AVMPilot::Showcase(float Dt)
             Disk.Tube({0,0,-90},{0,0,-89},50,50,Glow,32);
             Disk.Tube({0,0,-89},{0,0,-88},48,45,Steel,32);
             Attach(Disk);
-            StandSize=164+VMSpecies::Crown(Item);
-            Lamp->SetIntensity(10.f);
+            StandSize=168+VMSpecies::Crown(Item);
+            Lamp->SetIntensity(12.f);
             Lamp->SetLightColor(FLinearColor(1.f,.91f,.84f));
             auto* Rim=NewObject<UPointLightComponent>(this);
             Rim->SetupAttachment(Root);
@@ -426,7 +500,7 @@ void AVMPilot::Showcase(float Dt)
         const double Span=Category==1?(Loot?428.:452.):LootBlade?398.:Category==3?(Loot?160.:225.):Loot?195.:408.;
         const double Size=Unit*Span/StandSize;
         Stand->SetRelativeScale3D(V(Size));
-        Stand->SetRelativeLocation(Loot?V(22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)):
+        Stand->SetRelativeLocation(Loot?V(22,Unit*(VMCacheLayout::PreviewX-(Marks?126.:0.)),-Unit*(VMCacheLayout::PreviewY+2*Wave)):
             V(22,Unit*347,Unit*150-(Gear?0.:Size*(StandSize*.5-94.))));
         if(Gear)
             Stand->SetRelativeRotation(LootBlade?R(4,-85+Wave*4,-5):R(8,-62+Wave*10+(Loot?0:InspectYaw),-6));
@@ -437,10 +511,31 @@ void AVMPilot::Showcase(float Dt)
         }
         for(USceneComponent* Part:Stand->GetAttachChildren())
         {
-            if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
+            if(Part && Part->ComponentHasTag(TorsoTag))
             {
-                const FTransform Rest(R(-19,8,0),V(7,0,71));
-                AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
+                const double Rhythm=InspectTime*1.8/VMSpecies::Width(Item)+Item*.51;
+                const double Breath=Shake*FMath::Sin(Rhythm);
+                const double Shift=Shake*FMath::Sin(Rhythm*.51);
+                Part->SetRelativeLocationAndRotation(V(0,.47*Shift,.84*Breath),
+                    R(Breath*1.31,Shift*3.8,Shift*1.54));
+                const double Nod=Item==0 || Item==3 || Item==5?-27.:Item==4?-19.:-23.;
+                const FTransform Rest(R(Nod,13,Stances[Item].Roll*.2),V(7,0,72),V(1.07));
+                for(USceneComponent* Head:Part->GetAttachChildren())
+                    if(Head && Head->ComponentHasTag(FaceTag) && Head->GetNumChildrenComponents()>0)
+                        AnimateFace(Head,Head->GetChildComponent(0),Rest,Item,InspectTime,Shake);
+            }
+            else if(Part && Marks && Part->ComponentHasTag(RankTag))
+            {
+                // Show the exact first-person bracer at inspection size next
+                // to the operator, with the chosen rank already fitted.
+                // The camera sits to the left of the inspection panel.
+                // Present the enamel and rank socket, away from the open cuff.
+                const double U=Unit*7.45;
+                const double Bias=FMath::RadiansToDegrees(FMath::Atan2(Unit*(VMCacheLayout::PreviewX+118),22.));
+                const R Angle(11,93+Bias,23+Wave*10);
+                const V At(22,Unit*(VMCacheLayout::PreviewX+118),-Unit*(VMCacheLayout::PreviewY-2));
+                const FTransform Sleeve(Angle,At-Angle.Vector()*(U*15.),V(U));
+                Part->SetRelativeTransform(Sleeve.GetRelativeTransform(Stand->GetRelativeTransform()));
             }
             else if(Part && Part->ComponentHasTag(MysteryTag))
             {
@@ -475,13 +570,15 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         }
     };
     const auto& Kit=Pilot->Kit;
-    if(LastOp!=Kit.Op || LastCoat!=Kit.Coat)
+    const int32 Marks=VMSpecies::PathKey(Kit.Path,Kit.Rank);
+    if(LastOp!=Kit.Op || LastCoat!=Kit.Coat || LastInsignia!=Marks)
     {
+        LastInsignia=Marks;
         LastOp=Kit.Op;
         LastCoat=Kit.Coat;
         const uint32 Paint=LastCoat?VM::Paint[LastCoat]:VMSpecies::Palette[LastOp].Armor;
         FVMesh Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower;
-        VMSpecies::Build({Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower},LastOp,Paint);
+        VMSpecies::Build({Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower},LastOp,Paint,Marks);
         Set(Torso,Shell);
         Set(Helmet,Head);
         Set(Eyes,Face,Helmet.Get());
@@ -657,8 +754,8 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
         if(Airborne) Ankle+=V(-S*12,0,9+7*S);
         Ankle=FMath::Lerp(Ankle,V(46.+8.*S,S*17.,FootZ+10.),double(Fall));
         V Knee=Joint(Hip,Ankle,V(1,S*.18,.01),41);
-        Link(Limb.Thigh.Get(),Hip,Knee,40);
-        Link(Limb.Shin.Get(),Knee,Ankle,40);
+        Link(Limb.Thigh.Get(),Hip,Knee,40,true);
+        Link(Limb.Shin.Get(),Knee,Ankle,40,true);
         Limb.Boot->SetRelativeLocationAndRotation(Ankle,R(-Height*.46+Fall*61,S*7.5,0));
 
         const V Shoulder=Shoulders[J];

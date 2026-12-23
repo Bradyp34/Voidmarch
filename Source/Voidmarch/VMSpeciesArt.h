@@ -28,7 +28,14 @@ namespace VMSpecies
     {
         FVMesh &Torso,&Head,&Eyes,&Thigh,&Shin,&Boot,&Upper,&Lower;
     };
-    void Build(FRig Mesh,int32 Op,uint32 Paint);
+    // Both the owner and the remote suit use this key to invalidate cached
+    // geometry when a specialization advances, or vanishes upon extraction.
+    constexpr int32 PathKey(int32 Path,int32 Rank)
+    {
+        return Path>=0 && Path<2 && Rank>0 && Rank<=3?3*Path+Rank:0;
+    }
+    void PathMarks(FVMesh& Forearm,int32 Op,int32 Insignia,bool FirstPerson);
+    void Build(FRig Mesh,int32 Op,uint32 Paint,int32 Insignia=0);
     double Width(int32 Op);
     double Crown(int32 Op);
     FTransform HeadPose(int32 Op,double Time,float Motion);

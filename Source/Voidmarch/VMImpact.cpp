@@ -1,4 +1,5 @@
 #include "VMImpact.h"
+#include "VMSurge.h"
 #include "VMGame.h"
 #include "Components/PointLightComponent.h"
 #include "CollisionQueryParams.h"
@@ -39,8 +40,23 @@ struct FHit
     int32 Element;
     float Radius,Age,Life,Phase;
     bool Foe,Surface;
+    int32 Surge=INDEX_NONE;
+    V From=V::ZeroVector;
+    bool Evolved=false;
     V Ray(double Angle) const {return X*FMath::Cos(Angle)+Y*FMath::Sin(Angle);}
 };
+
+const FInk& Pigment(const FHit& Hit)
+{
+    // Differentiate powers sharing an element without changing their damage.
+    static const FInk Solar={{255,244,142,247},{238,112,4,153},{58,10,1,7}};
+    static const FInk Magma={{255,136,58,245},{240,19,5,155},{49,2,3,4}};
+    static const FInk Heart={{255,101,174,232},{235,2,53,135},{51,2,22,11}};
+    if(Hit.Surge==VMSurge::Choir) return Solar;
+    if(Hit.Surge==VMSurge::Meteor) return Magma;
+    if(Hit.Surge==VMSurge::Blood) return Heart;
+    return Palette[Hit.Element];
+}
 
 // Quads share one non-colliding mesh, one material and one draw submission.
 // Reuse the same indices while the population changes. Unused quads collapse
@@ -123,7 +139,7 @@ struct FPainter
     const V View,Right,Up;
     const float R,T,Motion;
     FPainter(FBatch& B,const FHit& Hit,V Eye,float Size,float Move)
-        : Batch(B),H(Hit),Ink(Palette[H.Element]),Blast(H.Radius>0),
+        : Batch(B),H(Hit),Ink(Pigment(Hit)),Blast(H.Radius>0),
         View((Eye-H.At).GetSafeNormal()),Right(((FMath::Abs(View.Z)<.97?V::UpVector:V::ForwardVector)^View).GetSafeNormal()),
         Up(View^Right),R(Size),T(FMath::Lerp(.23f,H.Age/H.Life,Move)),Motion(Move) {}
 
@@ -529,8 +545,127 @@ struct FPainter
         }
     }
 
+    void Surge()
+    {
+        const float Width=R*.034f*Fade(T,.28f);
+        const C Gold(255,153,10,194);
+        const C Flare=H.Evolved?Gold:Ink.Hot;
+        // An evolved effect has a second, counter-rotating gold orbit.
+        // Draw broken arcs so they never cover the target's weak spot.
+        for(int Ring=0;Ring<=(H.Evolved?1:0);++Ring)
+        {
+            const float Span=R*(.48f+.37f*Ease(T*3)+Ring*.22f);
+            const float Offset=H.Phase+(Ring?-3.f:3.f)*T;
+            auto ArcPoint=[&](int Index)
+            {
+                const float A=Offset+Index*UE_TWO_PI/24;
+                return H.At+(Right*FMath::Cos(A)+Up*FMath::Sin(A))*Span;
+            };
+            for(int I=0;I<24;++I)
+            {
+                if(I%6==0) continue;
+                Trail(ArcPoint(I),ArcPoint(I+1),Width*.4f,Width*(I%6)*.55f,
+                    Ring?Gold:Ink.Edge,Ring?Gold:Ink.Hot);
+            }
+            for(int I=0;I<24;I+=6)
+            {
+                const V Point=ArcPoint(I);
+                Shard(Point-(Point-H.At)*.13,Point+(Point-H.At)*.22,Width*2,Ink.Crust,White,Flare);
+            }
+        }
+        if(H.Surge==VMSurge::Meteor)
+        {
+            // A dark faceted core stays legible against bright terrain and
+            // the flame underneath. Adjacent strikes arrive slightly apart.
+            const V Fall=V(.24,-.19,1)*R;
+            const float Flight=Unit(T*(2.6f+.28f*FMath::Sin(H.Phase)));
+            const V Rock=H.At+Fall*(3.6*(1-Flight*Flight))+View*R*.14;
+            const float Scale=R*Fade(T,.22f);
+            Trail(Rock+Fall*2.8,Rock,0,Scale*.26f,Ink.Crust,Ink.Edge);
+            for(int I=-1;I<=1;++I)
+            {
+                const V Point=Rock+Right*Scale*.16*I;
+                Shard(Point+Fall*(1.8-.6*FMath::Abs(I)),Point-Fall*.15,Scale*.12f,Ink.Edge,White,Flare);
+            }
+            const V Hub=Rock+View*Scale*.34;
+            auto Rim=[&](int I)
+            {
+                const float A=H.Phase+Flight*2+I*UE_PI/4;
+                return Hub+(Right*FMath::Cos(A)+Up*FMath::Sin(A))*Scale*(I%2?.24:.28);
+            };
+            for(int I=0;I<8;++I)
+            {
+                const V A=Rim(I),B=Rim(I+1),Knee=FMath::Lerp(Hub,A,.54)+View*Scale*.1;
+                Batch.Card(Hub,Knee,A,B,Soot,I%3?Ink.Crust:Ink.Edge,Ink.Crust,Ink.Edge,View);
+                if(!(I%2)) Trail(Knee+View,A+View,Width*.12f,Width*.66f,Ink.Edge,Flare);
+            }
+        }
+        else if(H.Surge==VMSurge::Wake)
+        {
+            // The dash leaves its origin behind the camera. Send a low
+            // front of ice across the ground to mark the control radius.
+            const float Span=(H.Evolved?500.f:300.f)*(.44f+.56f*Ease(T*4));
+            const float Height=Fade(H.Age/H.Life,.52f)*(.65f+.35f*Motion);
+            const V Center=H.At-V::UpVector*75;
+            for(int I=0;I<24;++I)
+            {
+                const V D=H.Ray(H.Phase+I*UE_PI/12);
+                const V A=Center+D*Span;
+                const V B=Center+H.Ray(H.Phase+(I+1)*UE_PI/12)*Span;
+                const V Tip=A+D*24+V::UpVector*((I%2?35:62)*Height);
+                Trail(A,B,3*Height,Height,Ink.Edge,Flare);
+                Shard(A-V::UpVector*15,Tip,11*Height,Ink.Crust,White,Ink.Edge);
+            }
+        }
+        else if(H.Surge==VMSurge::Spool || H.Surge==VMSurge::Choir || H.Surge==VMSurge::Thorns)
+        {
+            if(H.Surge==VMSurge::Choir)
+            {
+                const V Halo=H.At+Up*R*.84+View*R*.26;
+                for(int I=0;I<4;++I)
+                {
+                    const V Axis=I%2?Right:Up;
+                    const V Point=Halo+Axis*Width*(I<2?1:-1)*(I%2?7:15);
+                    Shard(Halo,Point,Width*2.4f,White,Ink.Hot,Ink.Edge);
+                }
+            }
+            // Leave space around the camera for the first-person weapon.
+            const V A=H.Surge==VMSurge::Spool?H.From:FMath::Lerp(H.From,H.At,.21)+Up*R*.48;
+            V Last=A;
+            for(int I=1;I<=12;++I)
+            {
+                const float U=I/12.f;
+                const float Amp=FMath::Sin(UE_PI*U)*R;
+                const float Angle=U*UE_TWO_PI+H.Phase+T*4;
+                V Point=FMath::Lerp(A,H.At,double(U));
+                if(H.Surge==VMSurge::Spool)
+                    Point+=Amp*(Right*FMath::Cos(Angle+I*9)*.27+Up*FMath::Sin(Angle+I*2)*.2);
+                else Point+=Amp*(Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle))*.51;
+                if(H.Surge==VMSurge::Thorns && !(I%3)) Shard(Last,Point,Width*2.5f,Ink.Crust,Flare,Ink.Edge);
+                else
+                {
+                    Trail(Last,Point,Width,Width*1.3f,Ink.Crust,Ink.Edge);
+                    Trail(Last+View,Point+View,Width*.4f,Width*.52f,Flare,White);
+                }
+                Last=Point;
+            }
+        }
+        else
+        {
+            for(int I=0;I<12;++I)
+            {
+                const float U=H.Surge==VMSurge::Edge?1-Ease(T*1.7f):Ease(T*2);
+                const V Dir=H.Ray(H.Phase+I*UE_TWO_PI/12+U*1.15);
+                const V Base=H.At+Dir*R*(.48+U*.87);
+                const V Tip=Base+(H.Surge==VMSurge::Wake?Up:Dir)*R*(I%2?.24:.47);
+                Shard(Base,Tip,Width*2.5f,Ink.Crust,Flare,Ink.Edge);
+            }
+        }
+    }
+
     void Draw()
     {
+        if(H.Surge!=INDEX_NONE) Surge();
         Scar();
         if(Blast) Erupt();
         switch(H.Element)
@@ -571,7 +706,7 @@ struct FPool
             Light->RegisterComponent();
             Lamp=Light;
         }
-        const C Color=Palette[H.Element].Edge;
+        const C Color=Pigment(H).Edge;
         Lamp->SetWorldLocation(H.At+H.N*Size*.47);
         Lamp->SetLightColor(FLinearColor(Color.R/255.f,Color.G/255.f,Color.B/255.f,1.f));
         Lamp->SetAttenuationRadius(Size*(H.Radius>0?2.8f:2.35f));
@@ -668,7 +803,7 @@ void Tick(AVMState* State,float Dt)
             for(int32 J=I+1;J<Hits.Num();++J)
             {
                 const auto& Newer=Hits[J];
-                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe) continue;
+                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe || Newer.Surge!=H.Surge) continue;
                 const double Separation=Size*(Blast?.24:.31);
                 if(V::DistSquared(Newer.At,H.At)<Separation*Separation) {Covered=true;break;}
             }
@@ -726,4 +861,26 @@ void Clear(AVMState* State)
     for(auto& Lamp:Pool.Lamps) if(Lamp.IsValid()) Lamp->DestroyComponent();
     State->ImpactPool.Reset();
 }
+}
+
+void AVMState::SurgeFX_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Evolved)
+{
+    if(Room!=Run.Serial || Id<0 || Id>=VMSurge::Count || GetNetMode()==NM_DedicatedServer) return;
+    if(IsValid(Pilot) && Pilot->IsLocallyControlled())
+    {
+        Pilot->SurgeFlash=Id;
+        Pilot->SurgeRoom=Room;
+        Pilot->SurgeLinked=Evolved;
+        Pilot->SurgeUntil=GetWorld()->GetTimeSeconds()+1.25;
+    }
+    constexpr int Elements[]={VM::Shock,VM::Heat,VM::Void,VM::Cold,VM::Heat,VM::Shock,VM::Toxic,VM::Void};
+    constexpr float Sizes[]={185,300,300,345,225,160,183,325};
+    static_assert(UE_ARRAY_COUNT(Elements)==VMSurge::Count && UE_ARRAY_COUNT(Sizes)==VMSurge::Count);
+    VMImpact::Spawn(this,To,FVector::UpVector,Elements[Id],Sizes[Id],true);
+    if(!ImpactPool || ImpactPool->Blasts.IsEmpty()) return;
+    auto& H=ImpactPool->Blasts.Last();
+    H.Surge=Id;
+    H.From=From;
+    H.Evolved=Evolved;
+    H.Life=Evolved?.95f:.78f;
 }
