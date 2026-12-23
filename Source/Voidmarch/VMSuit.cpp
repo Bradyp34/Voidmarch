@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMFabricator.h"
 #include "VMArchive.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
@@ -288,10 +289,12 @@ void AVMPilot::Showcase(float Dt)
             if(Candidate>=0 && Candidate<int32(UE_ARRAY_COUNT(VM::Guns))) PreviewGun=Candidate;
         }
     }
-    if(Screen==VM::Loot)
+    if(Screen==VM::Shop && !Panel){Item=Kit.Gun; Category=1;}
+    if(Screen==VM::Loot || (Screen==VM::Shop && Panel==1 && Selected>=0 && Selected<4))
     {
         using VMReward::EKind;
-        const auto Card=VMReward::Deal(State->Run,Kit)[FMath::Clamp(Selected,0,2)];
+        const auto Card=Screen==VM::Shop?VMFabricator::Offer(State->Run,Kit,Selected).Card:
+            VMReward::Deal(State->Run,Kit)[FMath::Clamp(Selected,0,2)];
         if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
         else if(Card.Kind==EKind::Melee) { Item=Card.Id; Category=2; }
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
@@ -311,7 +314,7 @@ void AVMPilot::Showcase(float Dt)
             (Finish>0 && VMArchive::Hidden(State->Run,4,Finish-1))) Category=UnknownGear;
     }
     const bool Mystery=Category==UnknownPilot || Category==UnknownGear;
-    const bool LootBlade=Category==2 && Screen==VM::Loot;
+    const bool LootBlade=Category==2 && (Screen==VM::Loot || Screen==VM::Shop);
     int32 Key=Category<0?-1:(LootBlade?4:Category)*512+Finish*64+Item;
     constexpr int32 RankStride=32768;
     if(Mystery) { Key=Category==UnknownPilot?HiddenPilotKey:HiddenItemKey; Marks=0; }
@@ -338,7 +341,7 @@ void AVMPilot::Showcase(float Dt)
                 }
         }
     }
-    const bool Hide=Screen==VM::Title || Screen==VM::Roster || Screen==VM::Archive || Screen==VM::Bench || Screen==VM::Loot;
+    const bool Hide=Screen==VM::Title || Screen==VM::Roster || Screen==VM::Archive || Screen==VM::Bench || Screen==VM::Loot || Screen==VM::Shop;
     if(Hide || WasHidden)
     {
         for(USceneComponent* Part:Eye->GetAttachChildren())

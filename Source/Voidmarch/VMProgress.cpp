@@ -149,6 +149,7 @@ int32 AVMPilot::PageTabs() const
     case VM::Archive:return 6;
     case VM::Settings:
     case VM::Keys:return 2;
+    case VM::Shop:
     case VM::Roster:return 2;
     default:return 1;
     }

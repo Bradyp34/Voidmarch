@@ -13,6 +13,7 @@
 #include "VMGun.h"
 #include "VMMenuPointer.h"
 #include "VMInputModes.h"
+#include "VMHandling.h"
 #include "VMLan.h"
 #include "VMCreature.h"
 #include "VMGame.generated.h"
@@ -59,6 +60,12 @@ struct FVMKit
     UPROPERTY() int32 Earned=0;
     UPROPERTY() int32 FieldSpent=0;
     UPROPERTY() int32 ShopSpent=0;
+    UPROPERTY() int32 StockStop=0;
+    UPROPERTY() int32 StockSold=0;
+    UPROPERTY() int32 StockFallback=0;
+    UPROPERTY() int32 TacticalTrim=0;
+    static constexpr int32 MaxTrim=60;
+    float TacticalCooldown() const {return 19.f-TacticalTrim*.1f;}
     UPROPERTY() int32 Downs=0;
     void Credit(int32 Amount){Money+=Amount; Earned+=Amount;}
     UPROPERTY() int32 Perk=-1;
@@ -104,6 +111,8 @@ struct FVMRun
     GENERATED_BODY()
     UPROPERTY() int32 Stage=VM::Base;
     UPROPERTY() float Countdown=0;
+    // 0 = waiting on a living player, 1/2 = approach and midfield, 3 = full access.
+    UPROPERTY() int32 WaveBand=3;
     UPROPERTY() int32 XP=0;
     // Highest reachable destination. A fresh campaign always launches on Earth.
     UPROPERTY() int32 Furthest=2;
@@ -161,7 +170,7 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
-    static constexpr int32 CurrentVisit=2;
+    static constexpr int32 CurrentVisit=3;
     UPROPERTY() int32 World=-1;
     UPROPERTY() int32 Leg=0;
     UPROPERTY() int32 Route=1;
@@ -300,6 +309,20 @@ struct FVMFoe
     UPROPERTY() float Arrival=0;
     UPROPERTY() int32 Pattern=0;
     UPROPERTY() int32 Spent=0;
+    // Cover tops are separate from the continuous terrain. The host moves
+    // the hit volume through the same arc the puppets show.
+    UPROPERTY() int32 Perch=INDEX_NONE;
+    UPROPERTY() float VaultRise=0;
+    int32 Landing=INDEX_NONE;
+    float JumpRetry=0;
+    bool Vaulting() const {return VaultRise>0;}
+    void Interrupt()
+    {
+        if(Vaulting() && Attack>.27f){Spent|=1;return;} // Complete the flight without hitting.
+        VaultRise=0;
+        Attack=0;
+    }
+    UPROPERTY() int32 Reinforcement=0;
     // The host owns status timers. Peers only need their visible elements.
     UPROPERTY() uint8 ElementMarks=0;
     TWeakObjectPtr<AVMPilot> Instigator;
@@ -319,6 +342,7 @@ struct FVMFoe
 };
 struct FVMPuppet
 {
+    int32 Reinforcement=0;
     TWeakObjectPtr<AActor> Actor;
     FVMCreature Model;
     TWeakObjectPtr<UProceduralMeshComponent> Gate;
@@ -405,6 +429,7 @@ public:
     int32 Seen=-1,Displayed=-1;
     float RunClock=0,WaveClock=0,AmbientClock=0;
     int32 Pending=0,SpawnIndex=0;
+    int32 OpeningBudget=0;
     FRandomStream Dice;
     bool Test=false;
     TArray<AVMPilot*> Team() const;
@@ -439,7 +464,7 @@ class AVMPilot : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AVMPilot();
+    AVMPilot(const FObjectInitializer& Initializer);
     virtual void BeginPlay() override;
     virtual void Tick(float Dt) override;
     virtual void Landed(const FHitResult& Hit) override;
@@ -485,6 +510,7 @@ public:
     UPROPERTY(Replicated) bool Sprinting=false;
     UPROPERTY(Replicated) bool Scoped=false;
     UPROPERTY() TObjectPtr<AVMState> State;
+    FVector DeploymentPoint=FVector::ZeroVector;
     FVMGun Weapon;
     FVMBody Body;
     TWeakObjectPtr<USceneComponent> Stand;
@@ -522,7 +548,9 @@ public:
     int32 PageTabs() const;
 
     int32 Rendered=-1,Screen=VM::None,Selected=0,Panel=0,LastRoom=-1,LastStage=-1;
-    float Aim=0,RunAlpha=0,Land=0,Kick=0,PitchKick=0,Recovery=0,Stride=0;
+    float Aim=0,RunAlpha=0,Land=0,Kick=0,Stride=0;
+    VMHandling::FRecoil Recoil;
+    void RecoilShot();
     float FireTimer=0,LocalDelay=0,JumpBuffer=0,Grace=0;
     int32 ReloadGun=-1,NextCue=0;
     float CuePhase=0,ReloadRetry=0;
@@ -532,7 +560,7 @@ public:
     int32 MapSerial=INDEX_NONE;
     FVMMenuPointer MenuPointer;
     FVMLan Lan;
-    float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
+    float Sens=.10f,ADSSens=1.f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     // Local readout. No progress or gameplay logic depends on cosmetic FX.
     int32 SurgeFlash=INDEX_NONE,SurgeRoom=INDEX_NONE;

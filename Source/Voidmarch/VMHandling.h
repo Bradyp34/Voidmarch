@@ -22,15 +22,69 @@ namespace VMHandling
 
     inline float Blend(float Aim) {return Aim*Aim*(3.f-2.f*Aim);}
 
-    // Exact solution of the coupled rise and decay. Sampling at different
-    // frame rates yields the same pitch at a given time after the shot.
-    inline void AdvanceRecoil(float& Pitch,float& Impulse,float Dt)
+    struct FRecoil
     {
-        constexpr float Rise=46.f,Return=10.f;
-        const float A=FMath::Exp(-Rise*Dt),B=FMath::Exp(-Return*Dt);
-        Pitch=Pitch*A+Impulse*(Rise/(Rise-Return))*(B-A);
-        Impulse*=B;
-    }
+        float Pitch=0,Yaw=0,Lift=0,Drift=0,Active=0;
+        int32 Gun=INDEX_NONE,Index=0;
+
+        void Fire(int32 Id,int32 Family,float Force,float AimBlend,float Stability,bool Crouched)
+        {
+            if(Id!=Gun) *this={};
+            Gun=Id;
+            // Pulse, splitbarrel, rail, needler, beam, cinder. Predictable
+            // lateral pulls let a player learn a burst and steer against it.
+            constexpr float Gain[]={3.05f,1.98f,1.82f,3.13f,2.65f,2.f};
+            static_assert(UE_ARRAY_COUNT(Gain)==UE_ARRAY_COUNT(Sights));
+            constexpr float Pattern[]={.12f,.22f,.28f,.07f,-.23f,-.36f,-.21f,.05f,.29f,.18f,-.28f,-.18f};
+            const float Rise=Force*Gain[Family]*(1.f-.37f*AimBlend)*(Crouched?.82f:1.f)/
+                             FMath::Sqrt(FMath::Max(1.f,Stability));
+            Lift=FMath::Min(11.f,Lift+Rise);
+            const float Side=(Id%2?-1.f:1.f)*(Family==2?.45f:1.f);
+            Drift=FMath::Clamp(Drift+Rise*Pattern[Index]*Side,-3.f,3.f);
+            Index=(Index+1)%UE_ARRAY_COUNT(Pattern);
+            Active=.13f;
+        }
+
+        void Advance(float Dt)
+        {
+            if(Gun==INDEX_NONE || Dt<=0) return;
+            // Exact spring response on either side of the end of a burst.
+            // Splitting there keeps the same recovery at 30, 60 and 120 Hz.
+            auto Step=[&](float Delta,float Decay)
+            {
+                if(Delta<=0) return;
+                constexpr float Rise=52.f;
+                const float A=FMath::Exp(-Rise*Delta),B=FMath::Exp(-Decay*Delta);
+                const float K=Rise/(Rise-Decay)*(B-A);
+                Pitch=Pitch*A+Lift*K;
+                Yaw=Yaw*A+Drift*K;
+                Lift*=B;
+                Drift*=B;
+            };
+            const float Burst=FMath::Min(Active,Dt);
+            Active-=Burst;
+            if(Active<=0) Index=0;
+            Step(Burst,2.35f);
+            Step(Dt-Burst,8.f);
+            if(Active<=0 && Pitch+Lift+FMath::Abs(Yaw)+FMath::Abs(Drift)<.0001f) *this={};
+        }
+
+        // Spend opposite input on the weapon first. Returning the camera
+        // after a compensated burst must not pull it below the target.
+        void Counter(float& YawDelta,float& PitchDelta)
+        {
+            auto Consume=[](float& Input,float& Offset,float& Load)
+            {
+                if(Input*Offset>=0) return;
+                const float Applied=FMath::Clamp(-Input,FMath::Min(0.f,Offset),FMath::Max(0.f,Offset));
+                Input+=Applied;
+                Offset-=Applied;
+                Load-=FMath::Clamp(Applied,FMath::Min(0.f,Load),FMath::Max(0.f,Load));
+            };
+            Consume(YawDelta,Yaw,Drift);
+            Consume(PitchDelta,Pitch,Lift);
+        }
+    };
 
     // Match pixels of travel near the reticle as the projection narrows.
     inline float LookScale(float HipFOV,float CurrentFOV)

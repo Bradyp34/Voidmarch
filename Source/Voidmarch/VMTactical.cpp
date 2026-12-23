@@ -171,7 +171,7 @@ void Alternate(AVMPilot& Pilot,FVector Aim,FVector Point,int32 Body,float& Radiu
             if(F.Boss || F.HP<=0) return;
             F.RecoilTravel=(F.Pos-Eye).GetSafeNormal2D()*(F.Type==1?155.:305.);
             F.Freeze=FMath::Max(F.Freeze,.7f);
-            F.Attack=0;
+            F.Interrupt();
             F.Wait=FMath::Max(F.Wait,.8f);
         });
         Pilot.Guard=FMath::Max(Pilot.Guard,float(FMath::Min(Hits,4)));
@@ -271,7 +271,7 @@ void AVMPilot::CastTactical(FVector AimDirection)
         if(Op==9) Point=AimPoint(*State,Here,AimDirection,370);
     }
 
-    Skill=19;
+    Skill=Kit.TacticalCooldown();
     TacticalTime=.65f;
     Reload=0;
     Scoped=Sprinting=false;
@@ -298,7 +298,7 @@ void AVMPilot::CastTactical(FVector AimDirection)
             if(F.Boss || F.HP<=0 || FVector::Dist(Core(F),Here)>Radius+45 || !State->Clear(Here,Core(F))) continue;
             F.RecoilTravel=(F.Pos-Here).GetSafeNormal2D()*(F.Type==1?125.:260.);
             F.Freeze=FMath::Max(F.Freeze,.36f);
-            F.Attack=0;
+            F.Interrupt();
             F.Wait=FMath::Max(.65f,F.Wait);
         }
         break;

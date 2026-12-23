@@ -1,5 +1,6 @@
 #pragma once
 #include "VMRouteMap.h"
+#include "VMEncounter.h"
 #include "VMPressure.h"
 #include "VMEconomy.h"
 #include "VMSurge.h"
@@ -158,7 +159,10 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(FString::Printf(TEXT("STOP %02d   /   CLEARED"),R.Leg),158,528,16,Rock,221,.5f);
     Print(TEXT("EXPEDITION     /     ROUTE MAP"),50,29,18,Rock,420);
     Print(Num==3?TEXT("Choose a route"):N.Boss()?TEXT("Boss approach"):TEXT("Depot approach"),48,55,47,Paper,585);
-    Print(FString::Printf(TEXT("STOP    /    %02d"),N.Leg),866,63,20,Muted,190,1);
+    const int Rooms=VMEncounter::Commitment(N);
+    Box(579,54,288,52,Ink,.95f);
+    Box(579,54,4,52,Gold);
+    Print(FString::Printf(TEXT("LOCKS FOR %d ROOM%s"),Rooms,Rooms==1?TEXT(""):TEXT("S")),724,67,21,Gold,257,.5f);
     Stroke(50,127,868,127,Muted,1,.35f);
     for(int I=0;I<Num;++I)
     {
@@ -178,7 +182,8 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         Star(341,B,14,Tint);
         if(Active) Star(341,B,7,Paper);
         Print(FString(Paths[Danger]).ToUpper(),372,B-45,26,Tint,165);
-        Print(FString::Printf(TEXT("%d hostiles"),VMPressure::EnemyCount(Room,Allies)),795,B-42,22,Paper,185,1);
+        Print(Room.Hold()?FString::Printf(TEXT("Waves   /   %d at once"),VMPressure::ActiveLimit(Room,Allies)):
+            FString::Printf(TEXT("%d hostiles"),VMPressure::EnemyCount(Room,Allies)),795,B-42,22,Paper,230,1);
         Print(FString::Printf(TEXT("%s    /    %s"),Terrain(Pilot.RoutePreviews[I].Plan),*Intel(Room)),372,B-9,19,Paper,423);
         const FString Power=VMSurge::Forecast(Room,Pilot.Kit);
         Print(FString::Printf(TEXT("+%d salvage     +%d XP"),VMEconomy::ClearPay(Room),Room.ClearXP()),372,B+21,17,Gold,198);
@@ -250,9 +255,9 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         N.Boss()?FString(VMArena::AttackTitle(N)):N.Cache()?FString(TEXT("Spend salvage at the fabricator")):
         Contract?FString::Printf(TEXT("%d extra salvage included in pay"),VMVisit::Bounty):VMObjective::Title(BossRoom);
     Print(Outlook,938,427,22,Paper,436);
-    Print(N.Hold() && R.VisitVersion?TEXT("This difficulty lasts through the boss and depot."):
-        N.Boss()?TEXT("Clear the boss to open the depot route."):N.Cache()?TEXT("Stock up before you leave the depot."):
-        TEXT("Choose a new difficulty at the next gate."),938,461,18,Muted,436);
+    Print(Rooms==3?TEXT("3 rooms   /   Objective, boss and depot raid"):
+        Rooms==2?TEXT("2 rooms left   /   Boss and depot raid"):
+        N.Cache()?TEXT("1 room left   /   Depot raid"):TEXT("1 room   /   Choose again at the next gate"),938,461,18,Gold,436);
     Print(TEXT("YOUR CACHE"),938,505,16,C,430);
     const FString Forecast=VMSurge::Forecast(N,Pilot.Kit);
     const FString LootNote=N.Boss() && Pilot.Kit.Rank<3?
@@ -273,6 +278,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     for(int I=1;I<=12;++I)
     {
         const float A=160+I*57;
+        if(I>=N.Leg && I<N.Leg+Rooms) Box(A-20,776,40,3,Gold);
         const uint32 Tone=I<=R.Leg?Rock:I==N.Leg?C:0x7489A7;
         if(I>1) Stroke(A-45,748,A-12,748,Tone,2,I<=N.Leg?.9f:.42f);
         if(I==N.Leg) Star(A,748,20,C);

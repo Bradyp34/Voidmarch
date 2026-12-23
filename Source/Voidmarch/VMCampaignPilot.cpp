@@ -57,6 +57,7 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     P->Auto=false;
     // Wait for one genuine attack at the entry before dodging or firing.
     // Otherwise a perfect run would never exercise incoming damage.
+    if(!S->Run.WaveBand){P->AddMovementInput(FVector::ForwardVector);return;}
     if(S->Run.Leg==1 && P->Kit.DamageTaken==0) return;
     const FVector Here=P->GetActorLocation(),Eye=P->Origin();
     const FVMFoe* Target=nullptr;
@@ -87,9 +88,10 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     if(Move.IsNearlyZero())
     {
         const bool Hold=S->Run.Hold() && S->Run.Charge<1;
-        if(Hold || (!Target && Nearest))
+        const bool Advance=!Hold && !Nearest && S->Run.WaveBand<3;
+        if(Advance || Hold || (!Target && Nearest))
         {
-            FVector Goal=Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
+            FVector Goal=Advance?S->Level.Stations[2]:Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
             if(Hold)
                 for(const auto& N:VMObjective::Nodes(S))
                     if(N.Active && !N.Complete){Goal=N.Pos;break;}
@@ -103,7 +105,8 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     if(Target || !Move.IsNearlyZero())
     {
         FRotator Look=Target?(AimAt-Eye).Rotation():Move.Rotation();
-        Look.Pitch=FMath::Clamp(Look.Pitch-P->PitchKick,-86.,86.);
+        Look.Pitch=FMath::Clamp(Look.Pitch-P->Recoil.Pitch,-86.,86.);
+        Look.Yaw-=P->Recoil.Yaw;
         PC->SetControlRotation(FMath::RInterpConstantTo(PC->GetControlRotation(),Look,Dt,540.f));
         Aligned=PC->GetControlRotation().Equals(Look,.1);
     }

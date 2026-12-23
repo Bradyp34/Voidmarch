@@ -38,7 +38,11 @@ bool ValidId(const FString& Id)
 bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
-    return VMSurge::Valid(K.Surges) && K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
+    return K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
+        K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
+        !(K.StockFallback&~K.StockSold) &&
+        K.TacticalTrim>=0 && K.TacticalTrim<=FVMKit::MaxTrim &&
+        VMSurge::Valid(K.Surges) && K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
         (K.Alt==0 || K.Alt==1) && (K.Trait==0 || K.Trait==1) &&
         K.GunRoll.Valid(VMGear::Firearm,K.Gun) && (!K.GunRoll.Level || K.GunRoll.Level==K.Tier) &&
         K.BladeRoll.Valid(VMGear::Melee,K.Blade) && K.PowerRoll.Valid(VMGear::Ordnance,K.Power) &&
@@ -360,6 +364,9 @@ bool Test()
     P->Kits[0].BladeRoll=FVMRoll::Make(RNG,VMGear::Melee,0,4);
     P->Kits[0].PowerRoll=FVMRoll::Make(RNG,VMGear::Ordnance,0,5);
     P->Kits[0].Trait=P->Kits[0].Alt=1;
+    P->Kits[0].StockStop=4;
+    P->Kits[0].StockSold=17;
+    P->Kits[0].TacticalTrim=10;
     P->Kits[0].Surges=3;
     A.Passives=A.Mastery=A.Tactics=1;
     auto Check=[&](int32 Points,bool Warning){
@@ -373,6 +380,7 @@ bool Test()
             Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5 &&
             Copy->Field[0].Roll==D.Roll && Copy->Kits[0].PowerRoll==P->Kits[0].PowerRoll &&
             Copy->Kits[0].BladeRoll==P->Kits[0].BladeRoll && Copy->Kits[0].Alt && Copy->Account.Tactics==1 &&
+            Copy->Kits[0].StockStop==4 && Copy->Kits[0].StockSold==17 && Copy->Kits[0].TacticalTrim==10 &&
             Copy->Kits[0].Trait && Copy->Kits[0].Surges==3 && Copy->Account.Passives==1;
     };
     if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
@@ -435,6 +443,12 @@ bool Test()
     P->Kits[0].Surges=1<<VMSurge::Count;
     if(Slot.Save(P,Notice)) return false;
     P->Kits[0].Surges=3;
+    P->Kits[0].StockSold=64;
+    if(Slot.Save(P,Notice)) return false;
+    P->Kits[0].StockSold=17;
+    P->Kits[0].TacticalTrim=FVMKit::MaxTrim+1;
+    if(Slot.Save(P,Notice)) return false;
+    P->Kits[0].TacticalTrim=10;
     P->Kits[0].Gun=999;
     TArray<uint8> Legacy;
     if(Slot.Save(P,Notice) || !UGameplayStatics::SaveGameToMemory(P,Legacy) ||

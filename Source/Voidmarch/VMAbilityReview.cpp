@@ -121,8 +121,7 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     if(Operators && Frame==6)
     {
         P->Act(0,0,P->Eye->GetForwardVector());
-        P->Kick=1;
-        P->Recovery+=P->Kit.Arm().Recoil/P->Kit.Stability();
+        P->RecoilShot();
     }
     if(Frame==(Operators && Id>=8?26:12))
     {

@@ -264,6 +264,7 @@ bool VMMapTest()
         Run.Route=Original.Route=Replay.Route=Leg==1?1:Leg%4==3?3:Leg%4==0?4:(N+Leg/4+Leg%4)%3;
         const int32 Seed=Run.Layout();
         Original.VisitPlan=Replay.VisitPlan=VMVisit::Plan(Run);
+        Original.LongRoute=Replay.LongRoute=Run.VisitVersion>=3;
         Original.Generate(Seed,World,nullptr);
         Replay.Generate(Seed,World,nullptr);
         const bool Same=Original.Start==Replay.Start && Original.Bounds==Replay.Bounds &&

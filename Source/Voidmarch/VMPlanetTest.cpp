@@ -73,6 +73,7 @@ void VMPlanetTest(AVMState* S,float Dt)
         // Keep real spawning, damage, wave accounting and grants. Skip downtime
         // and ordinary gunplay. Keep each boss alive until both peers see its cast.
         R.Countdown=0;
+        R.WaveBand=3;
         S->WaveClock=0;
         for(int32 I=0;I<S->Foes.Num();++I)
         {

@@ -29,6 +29,7 @@ namespace VMRouteMap
         L.Leg=R.Leg;
         L.Route=R.Route;
         L.VisitPlan=VMVisit::Plan(R);
+        L.LongRoute=R.VisitVersion>=3;
         L.Generate(R.Layout(),R.World,nullptr);
     }
     // Positions in a centred 1440x810 canvas.

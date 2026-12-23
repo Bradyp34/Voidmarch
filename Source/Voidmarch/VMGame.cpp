@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMEncounter.h"
 #include "VMArchive.h"
 #include "VMSquadView.h"
 #include "VMPressure.h"
@@ -227,6 +228,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     if(Run.Stage==VM::Base && Profile) P->Kit.Coat=Profile->FinishFor(P->Participant);
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+    P->DeploymentPoint=P->GetActorLocation();
     P->FaceStart();
     P->ResetDash();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -323,7 +325,8 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Run.Route=Route;
     Run.Serial++;
     Drops.Reset();
-    Run.Countdown=5;
+    Run.Countdown=0;
+    Run.WaveBand=0;
     Run.ResetEncounter();
     Run.Stage=VM::Fight;
     Dice.Initialize(Run.Layout());
@@ -331,7 +334,8 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     int32 Allies=FMath::Max(0,Team().Num()-1);
     Pending=VMPressure::EnemyCount(Run,Allies);
     Run.Remaining=Pending;
-    WaveClock=.04f;
+    OpeningBudget=Pending;
+    WaveClock=0;
     SpawnIndex=0;
     Rebuild();
     int32 I=0;
@@ -378,6 +382,7 @@ void AVMState::Rebuild()
     Level=FVMLevel();
     Level.Leg=Run.Leg; Level.Route=Run.Route;
     Level.VisitPlan=VMVisit::Plan(Run);
+    Level.LongRoute=Run.VisitVersion>=3;
     bool Stream=Run.World>=0 && FApp::CanEverRender();
 #if !UE_BUILD_SHIPPING
     // Accelerated fixture drivers can skip the countdown in one frame.
@@ -517,15 +522,20 @@ void AVMState::Tick(float Dt)
         if(!Alive) Finish(false);
         else if(!Paused)
         {
-            RunClock+=Dt;
+            if(Run.Stage==VM::Fight && !RoomMesh) VMEncounter::Advance(Run,Level,T);
+            if(Run.Stage!=VM::Fight || Run.WaveBand>0) RunClock+=Dt;
             Run.Elapsed=int32(RunClock);
             if(Run.Stage==VM::Fight)
             {
                 if(Run.Countdown>0) Run.Countdown=FMath::Max(0.f,Run.Countdown-FMath::Min(Dt,.1f));
-                else Simulate(FMath::Min(Dt,.075f));
-                if(Run.Countdown<=0)
+                else if(Run.WaveBand>0)
                 {
-                    if(Run.Hold()) VMObjective::Step(this,Dt);
+                    if(Run.Hold())
+                    {
+                        VMObjective::Step(this,Dt);
+                        VMEncounter::Secure(*this);
+                    }
+                    Simulate(FMath::Min(Dt,.075f));
                     if(Run.Boss()) VMArena::Step(this,Dt);
                 }
                 if(Run.Remaining<=0 && (!Run.Hold() || Run.Charge>=1)) Grant();
@@ -721,6 +731,9 @@ void AVMState::Tick(float Dt)
         {
             for(auto* P:Team())
             {
+                // The squad replay deliberately starts the room with the guest.
+                if(!HasAuthority() && P->IsLocallyControlled() && Run.WaveBand==0)
+                    P->AddMovementInput(FVector::ForwardVector);
                 if(HasAuthority()) P->Guard=60;
                 if(HasAuthority() && !P->IsLocallyControlled() && P->Grenade>0 && AmbientClock==0)
                 {
