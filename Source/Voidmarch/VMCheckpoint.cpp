@@ -42,7 +42,7 @@ bool ValidId(const FString& Id)
 bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
-    return VMEcho::Valid(K) && VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
+    return K.Conversion>=0 && K.Conversion<=3 && VMEcho::Valid(K) && VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
         !(K.Relics>>UE_ARRAY_COUNT(VM::Artifacts)) && K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
         K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
         !(K.StockFallback&~K.StockSold) &&
@@ -387,6 +387,8 @@ bool Test()
     P->Kits[0].Growth[0]=11;
     P->Kits[0].Insights=5;
     P->Kits[0].EchoBank=0x28005;
+    P->Kits[0].Conversion=3;
+    A.SeenConversions=10;
     P->Kits[0].Echoes=0x28001;
     A.SeenEchoes=0x28005;
     P->Kits[0].Pace=6;
@@ -410,6 +412,7 @@ bool Test()
             Copy->Kits[0].Trait && Copy->Kits[0].Surges==3 && Copy->Account.Passives==1 &&
             VMBuild::Has(Copy->Kits[0],0,3) && Copy->Kits[0].Insights==5 &&
             Copy->Kits[0].EchoBank==0x28005 && Copy->Kits[0].Echoes==0x28001 &&
+            Copy->Kits[0].Conversion==3 && Copy->Account.SeenConversions==10 &&
             Copy->Account.SeenEchoes==0x28005 &&
             Copy->Kits[0].Pace==6 && Copy->Kits[0].SurgeBank==11 &&
             Copy->Kits[0].FoundUpgrades==(1<<7) && Copy->Account.SeenUpgrades==(1<<7) &&

@@ -58,7 +58,7 @@ int32 FindCount(){return int32(VMSurge::Count)+UE_ARRAY_COUNT(VM::Artifacts)+Upg
 
 bool Valid(const FVMRun& R)
 {
-    return !(R.Secrets&~SecretMask) && !(R.SeenSurges>>VMSurge::Count) &&
+    return !(R.SeenConversions&~14) && !(R.Secrets&~SecretMask) && !(R.SeenSurges>>VMSurge::Count) &&
         !(R.SeenEchoes>>VMEchoPower::Count) && !(R.SeenRelics>>UE_ARRAY_COUNT(VM::Artifacts)) && !(R.SeenUpgrades>>UpgradeCount) &&
         !(R.SeenPowers>>UE_ARRAY_COUNT(VM::Powers)) && !(R.SeenAugments>>UE_ARRAY_COUNT(VM::Augments));
 }

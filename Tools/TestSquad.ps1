@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -47,8 +47,21 @@ foreach($Route in 0..2){
         $Arena=$Hit.Groups[1].Value
     }
 }
+$Expected=$null
+foreach($Peer in 'host','guest'){
+    $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
+    $Pattern="VM CONVERSION PASS $Peer (modes=([1-3])/([1-3]) shots=[1-9]\d* mask=(\d+))"
+    $Results=@(Select-String -LiteralPath $Log -Pattern $Pattern)
+    if($Results.Count -ne 1){throw "Expected one conversion result in $Log"}
+    $Groups=$Results[0].Matches[0].Groups
+    if($Groups[2].Value -eq $Groups[3].Value -or (1 -shl [int]$Groups[3].Value) -ne [int]$Groups[4].Value){
+        throw "Expected distinct conversions and only the guest's shot to count as discovered. Inspect $Log"
+    }
+    if($Expected -and $Expected -ne $Groups[1].Value){throw "Conversion results differ. Inspect $ClientLog and $ServerLog"}
+    $Expected=$Groups[1].Value
+}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

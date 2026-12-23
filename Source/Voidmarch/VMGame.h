@@ -76,6 +76,7 @@ struct FVMKit
     UPROPERTY() int32 Insights=0;
     UPROPERTY() int32 Echoes=0;
     UPROPERTY() int32 EchoBank=0;
+    UPROPERTY() int32 Conversion=0;
     UPROPERTY() int32 EchoTrial=INDEX_NONE;
     UPROPERTY() int32 EchoProgress=0;
     UPROPERTY() float EchoUntil=0;
@@ -116,7 +117,8 @@ struct FVMKit
     const VM::FArm& Arm() const {return VM::Guns[Gun];}
     float MaxHP() const {return VM::Ops[Op].HP+Vitality;}
     int32 Price(int32 I) const;
-    float Strength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f)*GunRoll.Bonus(VMGear::Power);}
+    float BaseStrength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f)*GunRoll.Bonus(VMGear::Power);}
+    float Strength() const;
     int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f)*GunRoll.Bonus(VMGear::Capacity));}
     float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f)*GunRoll.Bonus(VMGear::Loading));}
     float Period() const {return Arm().Period/(Cycle*(Mod==1?1.22f:1.f)*GunRoll.Bonus(VMGear::Speed));}
@@ -167,6 +169,7 @@ struct FVMRun
     UPROPERTY() int32 SeenUpgrades=0;
     UPROPERTY() int32 SeenAugments=0;
     UPROPERTY() int32 SeenEchoes=0;
+    UPROPERTY() int32 SeenConversions=0;
     UPROPERTY() bool ChallengeRoster=false;
     UPROPERTY() int32 Mastery=0;
     UPROPERTY() int32 Tactics=0;
@@ -470,6 +473,8 @@ public:
     int32 Seen=-1,Displayed=-1;
     TSharedPtr<struct FVMVaultView> VaultView;
     TSharedPtr<struct FVMJunctionView> JunctionView;
+    TSharedPtr<struct FVMConversionView> ConversionView;
+    UFUNCTION(NetMulticast,Unreliable) void ConversionFX(AVMPilot* Pilot,int32 Mode,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Hit,int32 Index,bool Weak);
     UFUNCTION(NetMulticast,Unreliable) void EchoFX(AVMPilot* OwnerPilot,int32 Id,FVector_NetQuantize10 At,int32 Serial);
     float RunClock=0,WaveClock=0,AmbientClock=0;
     int32 Pending=0,SpawnIndex=0;
@@ -515,6 +520,18 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Replicated) FVMKit Kit;
+    // Combat-only state. A pending pair belongs to one pilot, room and spawn.
+    UPROPERTY(Replicated) int32 PrimeFoe=INDEX_NONE;
+    UPROPERTY(Replicated) float PrimeTime=0;
+    UPROPERTY(Replicated) bool PrimeWeak=false;
+    int32 PrimeSpawn=0,PrimeGun=INDEX_NONE;
+    struct FAftershock
+    {
+        int32 Foe,Spawn;
+        float Delay,Power;
+        bool Weak;
+    };
+    TArray<FAftershock,TInlineAllocator<8>> Aftershocks;
     UPROPERTY(Replicated) int32 Cargo=INDEX_NONE;
     UPROPERTY(Replicated) float Reload=0;
     UPROPERTY(Replicated) float Grenade=0;

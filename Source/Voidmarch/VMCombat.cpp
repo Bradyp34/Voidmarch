@@ -4,6 +4,7 @@
 #include "VMSurge.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
+#include "VMConversion.h"
 #include "VMHandling.h"
 #include "VMMelee.h"
 #include "VMObjective.h"
@@ -191,17 +192,6 @@ void AVMPilot::Wound(float Damage)
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
     if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
 }
-namespace
-{
-float SphereHit(const FVector& Start,const FVector& D,const FVector& Center,float Radius)
-{
-    FVector To=Center-Start;
-    float Along=To|D;
-    float Delta=Radius*Radius-(To^D).SizeSquared();
-    if(Delta<0 || Along+FMath::Sqrt(Delta)<0) return BIG_NUMBER;
-    return FMath::Max(0.f,Along-FMath::Sqrt(Delta));
-}
-}
 void AVMPilot::Shoot(FVector D)
 {
     if(FireTimer>(IsLocallyControlled()?0.f:.03f) || Reload>0 || Swing>0 || Kit.Ammo<=0) return;
@@ -230,6 +220,7 @@ void AVMPilot::Shoot(FVector D)
     const auto Targets=Aimed?VMObjective::Nodes(State):TArray<VMObjective::FNode>();
     bool Triggered=false;
     int WeakContact=INDEX_NONE;
+    VMConversion::FShot Shot;
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
         FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1 || Settled)?D:FMath::VRandCone(D,FMath::DegreesToRadians(Cone));
@@ -243,7 +234,7 @@ void AVMPilot::Shoot(FVector D)
             // Nonblocking props can enclose the camera. Never catch an
             // outbound shot at distance zero while the pilot looks away.
             if(((At-Start)|Ray)<=0) continue;
-            const float Hit=SphereHit(Start,Ray,At,Node.Radius);
+            const float Hit=VMConversion::Sphere(Start,Ray,At,Node.Radius);
             if(Hit>=Wall) continue;
             Wall=Hit;
             Normal=(Start+Ray*Hit-At).GetSafeNormal(UE_SMALL_NUMBER,-Ray);
@@ -259,16 +250,12 @@ void AVMPilot::Shoot(FVector D)
             FVMFoe& F=State->Foes[I];
             if(F.HP<=0 || !State->Puppets.IsValidIndex(I) || !State->Puppets[I].Actor.IsValid()) continue;
             auto& Model=State->Puppets[I].Model;
-            float Radius=(F.Type==0?42:F.Type==1?64:48)*F.Size();
-            FVector Center=Model.Core();
-            float Extra=Piercing?6:0;
-            float Hit=SphereHit(Start,Ray,Center,Radius+Extra);
-            if(F.Type==1) Hit=FMath::Min(Hit,SphereHit(Start,Ray,Center-FVector(0,0,62*F.Size()),36*F.Size()+Extra));
-            float Weak=SphereHit(Start,Ray,Model.WeakSpot(),(F.Type==0?14:18)*F.Size()+Extra);
-            Hit=FMath::Min(Hit,Weak);
+            float Weak;
+            const float Hit=VMConversion::Intersect(F,Model,Start,Ray,Piercing?6:0,Weak);
             if(Hit>=Limit) continue;
             if(Piercing)
             {
+                Shot.Record(Lane,I,Hit,Start+Ray*Hit,Weak<Wall);
                 if(Contacts.Num()<8)
                 {
                     auto& C=Contacts.AddDefaulted_GetRef();
@@ -291,6 +278,7 @@ void AVMPilot::Shoot(FVector D)
         }
         if(Best!=INDEX_NONE)
         {
+            Shot.Record(Lane,Best,Limit,Point,WeakHit);
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
             Kit.GunRoll.Affect(State->Foes[Best]);
             if(WeakHit && WeakContact==INDEX_NONE) WeakContact=Best;
@@ -298,7 +286,9 @@ void AVMPilot::Shoot(FVector D)
         }
         const bool HitBody=Best!=INDEX_NONE;
         const bool Contact=HitBody || Wall<10000;
-        const int32 Blast=FMath::RoundToInt(Kit.GunRoll.Radius()*(Arm.Family==5 && Contact?320:Arm.Family==3 && Lane==0 && HitBody?170:0));
+        const bool Reflected=Lane==0 && !Target && Shot.Foe==INDEX_NONE && Kit.Conversion==VMConversion::Bank &&
+            VMConversion::Bounce(*this,Ray,Wall,Normal,WeakContact);
+        const int32 Blast=FMath::RoundToInt(Kit.GunRoll.Radius()*(Arm.Family==5 && Contact && !Reflected?320:Arm.Family==3 && Lane==0 && HitBody?170:0));
         // Sample up to three pellets as before. Every pellet still deals
         // damage, and piercing shots carry intervening contacts separately.
         if(Lane<3)
@@ -310,7 +300,11 @@ void AVMPilot::Shoot(FVector D)
             C.Blast=Blast;
         }
         if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true,Kit.GunRoll);
+        // A reflected center ray spends the whole volley. Additional pellets
+        // must not also hit enemies along the original line of fire.
+        if(Reflected) break;
     }
+    Shot.Resolve(*this);
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
 #if !UE_BUILD_SHIPPING
     // Compare the tracer and the barrel in the same pose. The next pilot
@@ -388,10 +382,10 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             const FVector Core=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
             if(Thrown)
             {
-                if(SphereHit(Here,D,Core,(F.Type==0?42:F.Type==1?64:48)*F.Size())<=Range)
+                if(VMConversion::Sphere(Here,D,Core,(F.Type==0?42:F.Type==1?64:48)*F.Size())<=Range)
                     Range=FMath::Min(Range,float((Core-Here)|D));
             }
-            else Range=FMath::Min(Range,SphereHit(Here,D,F.Pos+FVector(0,0,F.Type==0?47:110),91*F.Size()));
+            else Range=FMath::Min(Range,VMConversion::Sphere(Here,D,F.Pos+FVector(0,0,F.Type==0?47:110),91*F.Size()));
         }
         const FVector Point=Here+D*FMath::Max(0.f,Range-(Thrown?2.f:9.f));
         State->AbilityCast(this,Cue,Point,State->Run.Serial);

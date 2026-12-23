@@ -1,4 +1,5 @@
 #include "VMSquadView.h"
+#include "VMConversion.h"
 #include "VMGame.h"
 #include "VMTactics.h"
 #include "VMTalents.h"
@@ -49,7 +50,8 @@ FLoadout Inspect(const FVMKit& K,const TCHAR* StockAction)
     const auto& Op=VM::Ops[K.Op];
     const FString GunStats=!K.GunRoll.Level && K.Tier>0?
         FString::Printf(TEXT("Lv %d"),K.Tier):K.GunRoll.Summary();
-    Out.Slots[VMArmory::Gun]={FString(VM::Prefix[K.Mod])+K.Arm().Name,GunStats};
+    Out.Slots[VMArmory::Gun]={FString(VM::Prefix[K.Mod])+K.Arm().Name,
+        K.Conversion?FString(VMConversion::Name(K.Conversion))+TEXT("   /   ")+GunStats:GunStats};
     Out.Slots[VMArmory::Blade]={VM::Blades[K.Blade],K.BladeRoll.Summary()};
     Out.Slots[VMArmory::Ordnance]={VM::Powers[K.Power],K.PowerRoll.Summary()};
     Out.Slots[VMArmory::Active]={K.Alt?VMTactics::Name(K.Op):Op.Skill,

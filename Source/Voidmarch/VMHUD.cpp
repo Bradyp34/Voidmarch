@@ -7,6 +7,7 @@
 #include "VMRelic.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
+#include "VMConversionPanel.h"
 #include "VMSurge.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
@@ -219,6 +220,8 @@ void AVMHUD::DrawHUD()
         }
         if(R.Stage==Fight)
         {
+            if(!Large && K.HP>0)
+                VMConversionPanel::Guidance(*P,W,H,Point,Rect,Label,Line,Diamond);
             // Keep markers above the actual interactable so the sight never
             // covers a target with its own name. Stack off-screen directions.
             int Left=0,Right=0;
@@ -712,6 +715,13 @@ void AVMHUD::DrawHUD()
             {
                 FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
                 if(!Mission) Label(Objective,37,115,20,Paper);
+                if(R.Stage==Gate && R.Cache() && !Ship)
+                {
+                    Rect(32,149,340,62,Ink,.87f);
+                    Rect(32,149,3,62,Mint);
+                    Label(TEXT("Fabricator    /    Free conversions"),46,155,18,Mint,0,310);
+                    Label(TEXT("Change how your shots work."),46,182,16,Paper,0,310);
+                }
                 if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
                 {
                     auto Next=R;
@@ -807,6 +817,13 @@ void AVMHUD::DrawHUD()
                     Label(FString::Printf(TEXT("%s    %.1fs"),Effect,P->Buff>0?P->Buff:P->Guard),38,H-253,16,Gold);
                 }
             }
+            if(!BaseNow && K.Conversion!=VMConversion::Stock)
+            {
+                const uint32 Tint=VMConversion::Color(K.Conversion);
+                Rect(W-205,H-143,173,28,Ink,.83f);
+                VMConversionPanel::Glyph(K.Conversion,W-184,H-129,Tint,Line);
+                Label(VMConversion::Name(K.Conversion),W-163,H-140,17,Tint,0,123);
+            }
             Rect(W-339,H-113,307,81,Ink,.83f);
             Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
             Label(K.Tier?FString::Printf(TEXT("%s   Lv %d"),K.Arm().Name,K.Tier):FString(K.Arm().Name),W-319,H-101,23,Paper,0,185);
@@ -832,6 +849,11 @@ void AVMHUD::DrawHUD()
                 TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt;
             Rect(X-153,Y+131,306,44,Ink,.9f);
             Label(Action,X,Y+140,21,AtJunction?GridTint:Ice,.5f,291);
+            if(Focus==0 && R.Stage==Gate && R.Cache())
+            {
+                Rect(X-153,Y+175,306,29,Ink,.9f);
+                Label(TEXT("Free gun conversions    /    Tab 3"),X,Y+177,17,Mint,.5f,290);
+            }
         }
         if(BaseNow && Focus<0)
         {
@@ -1306,6 +1328,8 @@ void AVMHUD::DrawHUD()
         const int Page=P->Screen, Rows=P->Count();
         const int Section=P->Panel;
         const bool EchoArchive=Page==Archive && Section==6;
+        const bool ModArchive=Page==Archive && Section==7;
+        const bool ModShop=Page==Shop && Section==2;
         const bool EchoPack=Page==Backpack && Section==VMBuild::Tabs(K);
         const int Start=P->First;
         const int Selected=FMath::Clamp(P->Selected,0,FMath::Max(0,Rows-1));
@@ -1387,7 +1411,7 @@ void AVMHUD::DrawHUD()
         }
         if(P->PageTabs()>1)
         {
-            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Run finds"),TEXT("Echoes")};
+            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Run finds"),TEXT("Echoes"),TEXT("Mods")};
             constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes")};
             const int Tabs=P->PageTabs();
             const float Span=595.f/Tabs;
@@ -1395,7 +1419,7 @@ void AVMHUD::DrawHUD()
             {
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
                     Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
-                    Page==Shop?(I?TEXT("Rotating stock   /   6 offers"):TEXT("Upgrades & services")):
+                    Page==Shop?(I==2?TEXT("Conversions   /   Free"):I?TEXT("Rotating stock   /   6"):TEXT("Upgrades & services")):
                     Page==Archive?Books[I]:Page==Backpack?(I==VMBuild::Tabs(K)?TEXT("Echoes"):VMBuild::Tab(K,I)):Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
@@ -1769,7 +1793,17 @@ void AVMHUD::DrawHUD()
                     continue;
                 }
             }
-            if(EchoArchive || EchoPack)
+            if(ModShop || ModArchive)
+            {
+                const int Id=ModArchive?I+1:VMConversion::Option(R,I);
+                const bool Hidden=ModArchive && VMConversion::Hidden(R,Id);
+                Main=Hidden?TEXT("???"):VMConversion::Name(Id);
+                Equipped=ModShop && K.Conversion==Id;
+                Tint=Hidden?Muted:VMConversion::Color(Id);
+                Detail=Hidden?TEXT("Undiscovered"):ModArchive?TEXT("Field tested"):
+                    Equipped?TEXT("Installed"):Id==VMConversion::Stock?TEXT("Restore"):TEXT("Install free");
+            }
+            else if(EchoArchive || EchoPack)
             {
                 const int Id=EchoArchive?I:VMEcho::Item(K,I);
                 const bool Known=Id>=0 && Id<VMEchoPower::Count && (!EchoArchive || (R.SeenEchoes&(1<<Id)));
@@ -1931,7 +1965,7 @@ void AVMHUD::DrawHUD()
                     Accent=Tint;
                 }
             }
-            if(Page==Shop)
+            if(Page==Shop && !ModShop)
             {
                 MainSpace=340;
                 const auto O=Section?VMFabricator::Offer(R,K,I):VMFabricator::FOffer{};
@@ -2213,12 +2247,15 @@ void AVMHUD::DrawHUD()
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
                 Page==Roster && Section==0?172:495-MainSpace);
         }
-        if(Page==Shop)
+        if(ModShop || ModArchive)
+            VMConversionPanel::Details(*P,W,H,ModArchive?Selected+1:VMConversion::Option(R,Selected),
+                ModArchive,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
+        else if(Page==Shop)
         {
             Label(Section?TEXT("One of each per pilot. New stock at the next depot."):
                 TEXT("Each upgrade raises future prices. Service prices stay fixed."),49,209+Rows*52+8,18,Muted,0,590);
             Label(Section?TEXT("Replaced equipment drops beside you."):
-                PadInput?TEXT("LB / RB    Browse six rotating offers"):TEXT("TAB    Browse six rotating offers"),
+                PadInput?TEXT("LB / RB    Browse stock and free conversions"):TEXT("TAB    Browse stock and free conversions"),
                 49,209+Rows*52+36,18,Ice,0,590);
         }
         if(Rows>9)
@@ -2522,7 +2559,8 @@ void AVMHUD::DrawHUD()
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
         if((Page==Archive && Section>=5) || (EchoPack && (R.Stage!=Gate || !K.EchoBank)))
             Footer=PadInput?TEXT("D-pad   Inspect"):TEXT("W / S   Inspect");
-        if(Page==Shop) Footer=PadInput?TEXT("D-pad   Inspect       A   Buy"):TEXT("W / S   Inspect       ENTER   Buy");
+        if(ModShop) Footer=PadInput?TEXT("D-pad   Inspect       A   Fit"):TEXT("W / S   Inspect       ENTER   Fit");
+        else if(Page==Shop) Footer=PadInput?TEXT("D-pad   Inspect       A   Buy"):TEXT("W / S   Inspect       ENTER   Buy");
         if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
         if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
         if(Page==Bench) Footer=PadInput?TEXT("D-pad   Navigate       A   Select       B   Back"):
@@ -2530,7 +2568,7 @@ void AVMHUD::DrawHUD()
         if(P->SwapWith>=0) Footer=PadInput?TEXT("A   Swap       B   Cancel"):TEXT("Enter or click   Swap       Esc or RMB   Cancel");
         else if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);
-        if(P->Stand.IsValid() && (Page==Roster || Page==Bench || (Page==Archive && !EchoArchive)) && P->MessageTime<=0)
+        if(P->Stand.IsValid() && (Page==Roster || Page==Bench || (Page==Archive && !EchoArchive && !ModArchive)) && P->MessageTime<=0)
         {
             const float Mid=(W+694)*.5f;
             Rect(Mid-122,H-72,244,35,Ink,.86f);

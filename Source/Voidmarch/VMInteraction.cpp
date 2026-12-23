@@ -6,6 +6,7 @@
 #include "VMControls.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
+#include "VMConversion.h"
 #include "VMRouteMap.h"
 #include "VMSurge.h"
 #include "VMBuild.h"
@@ -58,6 +59,7 @@ void AVMPilot::Menu(int32 Id)
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
+    if(Id==VM::Shop && State) MapSerial=State->Run.Serial;
     if(Id==VM::Junction && State)
     {
         MapSerial=State->Run.Serial;
@@ -101,7 +103,7 @@ int32 AVMPilot::Count() const
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
         case VM::Junction:
         case VM::EchoVault:return 2;
-        case VM::Archive:return Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::Archive:return Panel==7?3:Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
@@ -110,7 +112,7 @@ int32 AVMPilot::Count() const
         case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
-        case VM::Shop:return Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
+        case VM::Shop:return Panel==2?3:Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?FMath::Max(1,int(FMath::CountBits(uint64(Kit.EchoBank)))):
@@ -140,6 +142,12 @@ void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
     if(Screen==VM::Archive && Panel>=5) return;
+    if(Screen==VM::Shop && Panel==2)
+    {
+        if(!Near(0) || MapSerial!=State->Run.Serial){Menu(VM::None);return;}
+        Act(95,MapSerial*4+VMConversion::Option(State->Run,Slot),FVector::ForwardVector);
+        return;
+    }
     if(Screen==VM::Junction)
     {
         if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial ||
@@ -395,6 +403,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     if(Action==92){VMEcho::Accept(*this,Value);return;}
     if(Action==93){VMEcho::Toggle(*this,Value);return;}
     if(Action==94){VMJunction::Commit(*this,Value);return;}
+    if(Action==95){VMConversion::Equip(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)
     {

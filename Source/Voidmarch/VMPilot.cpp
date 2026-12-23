@@ -4,6 +4,7 @@
 #include "VMRouteMap.h"
 #include "VMEchoLayout.h"
 #include "VMJunctionLayout.h"
+#include "VMConversion.h"
 #include "VMSpeciesArt.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
@@ -70,6 +71,9 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
+    DOREPLIFETIME(AVMPilot,PrimeFoe);
+    DOREPLIFETIME(AVMPilot,PrimeTime);
+    DOREPLIFETIME(AVMPilot,PrimeWeak);
     DOREPLIFETIME(AVMPilot,Cargo);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
@@ -690,6 +694,11 @@ void AVMPilot::Tell_Implementation(const FString& Text,int32 Cue)
 }
 void AVMPilot::Confirm_Implementation(float Amount,bool Critical,bool Kill)
 {
-    HitMark=1; Crit=Critical || Kill; ShownDamage=Amount;
+    // A fork's confirmations arrive together. Keep the primary weak hit.
+    const bool SameBurst=Kit.Conversion==VMConversion::Fork && HitMark==1;
+    ShownDamage=SameBurst?ShownDamage+Amount:Amount;
+    Crit=Critical || Kill || (SameBurst && Crit);
+    HitMark=1;
+    if(SameBurst && !Kill) return;
     if(State) State->Sound(Kill?10:9,Kill?.51f:.22f,Critical?1.35f:1);
 }
