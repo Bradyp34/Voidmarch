@@ -19,7 +19,7 @@ inline constexpr FArtifact Artifacts[]={
  {TEXT("Starling"),TEXT("Gain a burst of speed after a kill"),0xFFE575},
  {TEXT("Second heart"),TEXT("Survive one lethal hit with 35 HP"),0xFA6376},
  {TEXT("Reactor"),TEXT("Every fifth kill triggers a blast"),0xFF723C},
- {TEXT("Bounty"),TEXT("Earn 3 more salvage per kill"),0xFAE343},
+ {TEXT("Bounty"),TEXT("Earn 1 more salvage per kill"),0xFAE343},
  {TEXT("Carapace"),TEXT("Take 15% less damage"),0x8BF9CA},
  {TEXT("Split core"),TEXT("Weak hits deal 30% extra damage"),0xBC9DF8},
  {TEXT("Rewind"),TEXT("A melee kill instantly readies your tactical"),0xADD0FC},

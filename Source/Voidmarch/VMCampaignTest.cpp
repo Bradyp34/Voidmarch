@@ -72,6 +72,7 @@ struct FTest
         {
             Expected.HP=Expected.MaxHP(); Expected.Ammo=Expected.MaxAmmo(); Expected.Claimed=false;
             Expected.Frags=Expected.Shots=Expected.WeakHits=Expected.DamageDone=Expected.DamageTaken=Expected.Rescues=0;
+            Expected.Earned=Expected.FieldSpent=Expected.ShopSpent=Expected.Downs=0;
             if(!Loaded->Field.IsEmpty()) return false;
         }
         const auto Drops=S.Drops;
@@ -203,8 +204,8 @@ struct FTest
         }
         Kills+=Enemies;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
-        Credits+=(P.Kit.Has(7)?6:3)*Enemies+(Boss()?12:0);
-        Credits+=Depot()?12:Boss()?37:13+7*Path();
+        Credits+=(P.Kit.Has(7)?4:3)*Enemies+(Boss()?12:0);
+        Credits+=Depot()?12:Boss()?37:13+7*Path()+(Path()==2?4:0);
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
             return TEXT("kill and clear salvage or premature XP");
         if(Combat)
@@ -276,26 +277,27 @@ struct FTest
             {
                 for(int Slot:{3,4})
                 {
-                    const int Cost=58+12*Expected.Purchases;
+                    const int Cost=58+9*Expected.Purchases+18*(Slot==3?Expected.CycleBuys:Expected.DamageBuys);
                     if(Credits-Spent<Cost) break;
                     ++Expected.Purchases;
                     P.Choose(Slot);
-                    if(Slot==3) Expected.Cycle+=.12f;
-                    else Expected.Damage+=.14f;
+                    if(Slot==3) {Expected.Cycle+=.12f; ++Expected.CycleBuys;}
+                    else {Expected.Damage+=.14f; ++Expected.DamageBuys;}
                     Spent+=Cost;
                 }
             }
-            else if(!Combat && Credits>=46+12*Expected.Purchases)
+            else if(!Combat && Credits>=46+9*Expected.Purchases)
             {
                 P.Choose(0);
                 Expected.Mag+=.2f;
                 Expected.Ammo=Expected.MaxAmmo();
-                Spent=46+12*Expected.Purchases;
+                Spent=46+9*Expected.Purchases;
                 ++Expected.Purchases;
             }
             P.Menu(VM::None);
             Credits-=Spent;
             Expected.Money=Credits;
+            Expected.ShopSpent+=Spent;
             if(Credits<0 || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0))
                 return TEXT("fabricator debit or upgrade");
         }

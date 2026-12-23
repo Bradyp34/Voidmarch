@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMHandling.h"
 #include "VMObjective.h"
+#include "VMEconomy.h"
 #include "VMNav.h"
 #include "VMTalents.h"
 #include "Camera/CameraComponent.h"
@@ -60,7 +61,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         {
             auto& K=P->Kit;
             K.Frags++;
-            K.Money+=(F.Boss?15:3)+(K.Has(7)?3:0);
+            VMEconomy::Payout(this,P,F.Boss);
             if(K.HP>0)
             {
                 if(K.Op==10) K.Heal(3);
@@ -139,7 +140,7 @@ void AVMPilot::Wound(float Damage)
     Kit.HP=FMath::Max(0.f,Kit.HP-Damage);
     Guard=.35f;
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
-    if(Kit.HP<=0) {Rescue.Reset(); Revive=0;}
+    if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
 }
 namespace
 {

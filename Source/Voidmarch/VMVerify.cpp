@@ -58,6 +58,12 @@ bool CheckSun(AActor* Rig)
 // bindings in memory and never overwrite player controls or save data.
 void AVMState::Verify(float Dt)
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMEconomy")))
+    {
+        extern void VMEconomyTest(AVMState*,float);
+        VMEconomyTest(this,Dt);
+        return;
+    }
     // A campaign owns a separate clock and profile. Never enter the
     // baseline verifier's protected combat or accelerated route.
     static const bool Campaign=FParse::Param(FCommandLine::Get(),TEXT("VMCampaign"));

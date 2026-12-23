@@ -113,6 +113,7 @@ void AVMState::BankSector()
     {
         K.Ammo=K.MaxAmmo(); K.Heal(K.MaxHP()); K.Claimed=false;
         K.Frags=K.Shots=K.WeakHits=K.DamageDone=K.DamageTaken=K.Rescues=0;
+        K.Earned=K.FieldSpent=K.ShopSpent=K.Downs=0;
     }
     Profile->Timers.Reset();
     Run.SavedWorld=Next.World; Run.SavedLeg=1;

@@ -117,6 +117,7 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
             Color=A.Color;
         }
         K.Money-=D.Cost;
+        K.FieldSpent+=D.Cost;
         Drops.RemoveAt(I);
         P->ForceNetUpdate();
         ForceNetUpdate();

@@ -3,6 +3,7 @@
 #include "VMImpact.h"
 #include "VMObjective.h"
 #include "VMArena.h"
+#include "VMEconomy.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -140,7 +141,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
 {
     P->Cargo=INDEX_NONE;
     const int32 Offset[]={0,-1,1,2};
-    if(P->IsLocallyControlled()) P->Participant=TEXT("Captain");
+    if(P->IsLocallyControlled() && P->Participant.IsEmpty()) P->Participant=TEXT("Captain");
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->FaceStart();
@@ -246,7 +247,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     if(!Run.Cache() && Level.Spawns.Num()>2)
     {
         FVMDrop Crate;
-        Crate.Cost=27+Run.World*5+Run.Depth()*2;
+        Crate.Cost=VMEconomy::Crate(Run);
         Crate.Seed=Run.Layout();
         int32 Slot=1+Dice.RandRange(0,Level.Spawns.Num()-2);
         // A field cache must never hide a mission target. Preserve the RNG stream.
@@ -329,12 +330,13 @@ void AVMState::Grant()
     {
         if(P->Kit.HP<=0) P->Kit.HP=35;
         P->Kit.Heal(P->Kit.Op==1?12:6);
-        P->Kit.Money+=Run.Cache()?12:Run.Boss()?37:13+Run.Route*7;
+        P->Kit.Credit(VMEconomy::ClearPay(Run));
         P->Tell(TEXT("Area clear   /   Recover the cache"),13);
     }
 }
 void AVMState::Finish(bool Win)
 {
+    VMEconomy::Record(this,Win);
     Run.Stage=Win?VM::Extracted:VM::Lost;
     Run.CanResume=false;
     Run.TotalKills+=Run.Kills;
