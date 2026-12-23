@@ -7,5 +7,7 @@ public class Voidmarch : ModuleRules
     PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
     PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent", "NetCore", "SlateCore" });
     PrivateDependencyModuleNames.Add("ApplicationCore");
+    if (Target.Configuration != UnrealTargetConfiguration.Shipping)
+        PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
  }
 }

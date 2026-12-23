@@ -100,6 +100,12 @@ bool CheckPressure()
 // bindings in memory and never overwrite player controls or save data.
 void AVMState::Verify(float Dt)
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMPerf")))
+    {
+        extern void VMPerf(AVMState*);
+        VMPerf(this);
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMEconomy")))
     {
         extern void VMEconomyTest(AVMState*,float);
