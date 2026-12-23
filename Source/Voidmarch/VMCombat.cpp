@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMHandling.h"
+#include "VMObjective.h"
 #include "VMNav.h"
 #include "VMTalents.h"
 #include "Camera/CameraComponent.h"
@@ -171,11 +172,27 @@ void AVMPilot::Shoot(FVector D)
     if(Kit.Op==11) Cone*=.72f;
     TArray<FVMContact> Contacts;
     Contacts.Reserve(Arm.Lanes>1?3:1);
+    const auto& Run=State->Run;
+    const bool Aimed=Run.Hold() && Run.Stage==VM::Fight && Run.Countdown<=0 && Run.Charge<1 &&
+        (Run.World==1 || Run.World==5);
+    const auto Targets=Aimed?VMObjective::Nodes(State):TArray<VMObjective::FNode>();
+    bool Triggered=false;
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
         FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1 || Settled)?D:FMath::VRandCone(D,FMath::DegreesToRadians(Cone));
         FVector Normal=FVector::ZeroVector;
-        const float Wall=State->Trace(Start,Ray,10000,&Normal);
+        float Wall=State->Trace(Start,Ray,10000,&Normal);
+        const VMObjective::FNode* Target=nullptr;
+        for(const auto& Node:Targets)
+        {
+            if(Node.Complete) continue;
+            const FVector At=VMObjective::Center(Run,Node);
+            const float Hit=SphereHit(Start,Ray,At,Node.Radius);
+            if(Hit>=Wall) continue;
+            Wall=Hit;
+            Normal=(Start+Ray*Hit-At).GetSafeNormal(UE_SMALL_NUMBER,-Ray);
+            Target=&Node;
+        }
         float Limit=Wall;
         int32 Best=INDEX_NONE;
         bool WeakHit=false;
@@ -208,6 +225,12 @@ void AVMPilot::Shoot(FVector D)
             else {Best=I; Limit=Hit; WeakHit=Weak<Wall;}
         }
         FVector Point=Start+Ray*FMath::Max(0.f,Limit-1.f);
+        // Resolve at most one objective per trigger, even with multiple pellets.
+        if(Target && Best==INDEX_NONE && !Triggered)
+        {
+            VMObjective::Strike(this,*Target);
+            Triggered=true;
+        }
         if(Best!=INDEX_NONE)
         {
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
@@ -250,6 +273,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         constexpr int32 E[]={VM::Kinetic,VM::Kinetic,VM::Shock,VM::Cold,VM::Void};
         FVector Impact=Here+D*FMath::Min(Kit.Blade==2 || Kit.Blade==3?215.f:129.f,State->Trace(Here,D,240)-3)-FVector(0,0,38);
         TGuardValue<bool> Melee(IsMelee,true);
+        VMObjective::Melee(this,D);
         State->Burst(Impact,VMTalents::MeleeRadius(Kit,Size[Kit.Blade]),Damage[Kit.Blade]*Kit.Damage,E[Kit.Blade],this);
     }
     if(Which==3 && Grenade<=0)

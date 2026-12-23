@@ -19,6 +19,8 @@ class UProceduralMeshComponent;
 class USoundWave;
 class AVMPilot;
 namespace VMImpact { struct FPool; }
+namespace VMObjective { struct FVisual; }
+namespace VMArena { struct FVisual; }
 
 // A single unreliable event carries the visible lanes of a shot plus any
 // pierced bodies. Only the host decides which objects were struck.
@@ -125,9 +127,22 @@ struct FVMRun
     UPROPERTY() int32 NextWorld=0;
     UPROPERTY() bool CanResume=false;
     UPROPERTY() float Charge=0;
+    UPROPERTY() int32 ObjectiveStep=0;
+    UPROPERTY() int32 ObjectiveMask=0;
+    UPROPERTY() float ObjectiveTime=0;
+    UPROPERTY() float ArenaTime=0;
+    UPROPERTY() int32 ArenaCycle=0;
+    UPROPERTY() int32 ArenaPhase=0;
+    UPROPERTY() FVector ArenaPoint=FVector::ZeroVector;
+    void ResetEncounter()
+    {
+        Charge=ObjectiveTime=ArenaTime=0;
+        ObjectiveStep=ObjectiveMask=ArenaCycle=ArenaPhase=0;
+        ArenaPoint=FVector::ZeroVector;
+    }
     bool Cache() const {return Leg>0 && Leg%4==0;}
     bool Boss() const {return Leg%4==3;}
-    bool Hold() const {return Leg%4==2 && Route!=0;}
+    bool Hold() const {return Leg%4==2;}
     int32 Depth() const {return Leg-Leg/4;}
     int32 Threat() const {return FMath::Min(8,Elapsed/240);}
     int32 Layout() const {return int32(uint32(Seed)^uint32(World+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
@@ -275,6 +290,8 @@ public:
     void Resume();
     void BankSector();
     TSharedPtr<VMImpact::FPool> ImpactPool;
+    TSharedPtr<VMObjective::FVisual> ObjectiveView;
+    TSharedPtr<VMArena::FVisual> ArenaView;
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
     UPROPERTY(Replicated) TArray<FString> History;
@@ -333,6 +350,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Replicated) FVMKit Kit;
+    UPROPERTY(Replicated) int32 Cargo=INDEX_NONE;
     UPROPERTY(Replicated) float Reload=0;
     UPROPERTY(Replicated) float Grenade=0;
     // The support hand is busy only for the throw. The ability cooldown can

@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #include "VMReward.h"
 #include "VMImpact.h"
+#include "VMArena.h"
+#include "VMObjective.h"
 #include "VMRelic.h"
 #include "Components/DirectionalLightComponent.h"
 #include "VMTalents.h"
@@ -147,6 +149,8 @@ void AVMState::Verify(float Dt)
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
+            Check(VMArena::Test(this,P),TEXT("planet boss hazards and safe counters across phases"));
+            Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));
             Check(CheckMenuPointer(),TEXT("wheel navigation survives mouse drift until intentional hover or click"));
             Photo(TEXT("01-Base"));
         }
@@ -250,6 +254,12 @@ void AVMState::Verify(float Dt)
             if(Stage==6 || Stage==7) Photo(TEXT("06-Telegraph"));
             break;
         }
+    }
+    if(Stage==4 && Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMPlanetPictures")))
+    {
+        extern bool VMPlanetReview(AVMState*,AVMPilot*,APlayerController*,int32);
+        if(!VMPlanetReview(this,P,PC,Step)) FPlatformMisc::RequestExitWithStatus(false,3);
+        return;
     }
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMImpactTest")))
     {

@@ -72,6 +72,8 @@ void AVMState::Resume()
     {
         Run.Stage=VM::Gate; Pending=Run.Remaining=0;
         Run.Countdown=0; Run.Charge=C.Charge;
+        Run.ObjectiveStep=C.ObjectiveStep;
+        Run.ObjectiveMask=C.ObjectiveMask;
     }
     if(Cleared || !Profile->Field.IsEmpty()) Drops=Profile->Field;
     // Earlier checkpoints used flat floors and different wall positions.

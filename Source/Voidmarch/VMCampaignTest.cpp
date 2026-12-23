@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMObjective.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -40,7 +41,7 @@ struct FTest
         return Gate=='E'?0:Gate=='H'?2:1;
     }
     int Path() const { return Exit(Leg-1); }
-    bool Relay() const { return (Leg==2 || Leg==6 || Leg==10) && Path()!=0; }
+    bool Mission() const { return Leg==2 || Leg==6 || Leg==10; }
     void Next(EStep To) { Step=To; Frames=0; }
 
     // Recreate the state the same way BeginPlay does. Retain the increasing
@@ -94,7 +95,8 @@ struct FTest
         }
         if(Bank) return P.Skill==0 && P.Grenade==0 && P.Buff==0;
         if(R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
-            R.Charge!=Old.Charge || !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
+            R.Charge!=Old.Charge || R.ObjectiveStep!=Old.ObjectiveStep || R.ObjectiveMask!=Old.ObjectiveMask ||
+            !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
         for(int I=0;I<Drops.Num();++I)
         {
             // Restore can project a pickup onto the new terrain.
@@ -121,7 +123,7 @@ struct FTest
             return TEXT("insufficient free commit for the next room");
         const auto& R=S.Run;
         if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
-            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Relay() || R.Countdown!=5 ||
+            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() || R.Countdown!=5 ||
             R.Kills!=Kills || R.XP!=XP || R.Points!=Points || P.Kit.Claimed || P.Kit.Money!=Credits)
             return TEXT("wrong destination, starting kit or account");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
@@ -132,7 +134,7 @@ struct FTest
         if(Choice[Leg-1]>=0) Enemies+=Path()==2?3:Path()==0?-2:0;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
-        if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=Relay() ||
+        if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=(Mission() && Path()!=0) ||
             (S.Level.Plan==EVMPlan::Pit || S.Level.Plan==EVMPlan::Colonnade)!=Boss())
             return TEXT("objective and terrain disagree");
         if(!Combat && Leg==2 && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
@@ -159,9 +161,7 @@ struct FTest
         S.WaveClock=0;
         for(int I=0;I<S.Foes.Num();++I)
             if(S.Foes[I].HP>0) S.DamageFoe(I,100000,VM::Kinetic,&P);
-        // Leave the relay unoccupied until the last kill. The normal tick
-        // must still require a six-second hold before opening the chest.
-        if(S.Run.Hold() && S.Run.Remaining==0 && !S.Run.Charge) PlaceAt(S,P,0);
+        if(S.Run.Hold() && S.Run.Remaining==0) VMObjective::DriveTest(&S,&P);
     }
 
     bool At(AVMState& S,AVMPilot& P,APlayerController& PC,int Station,float Dt) const
@@ -188,7 +188,7 @@ struct FTest
         if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=Enemies))
             return TEXT("combat did not exercise damage and every arrival");
         if(R.Stage!=VM::Reward || S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies ||
-            R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Relay()?1.f:0.f))
+            R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Mission()?1.f:0.f))
             return TEXT("reward before objective or last wave");
         for(int I=0;I<Enemies;++I)
         {

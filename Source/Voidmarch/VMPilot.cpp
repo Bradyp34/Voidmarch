@@ -58,6 +58,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
+    DOREPLIFETIME(AVMPilot,Cargo);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
     DOREPLIFETIME(AVMPilot,TacticalTime); DOREPLIFETIME(AVMPilot,CastPower);

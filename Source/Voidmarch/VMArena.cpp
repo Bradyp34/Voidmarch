@@ -1,0 +1,385 @@
+#include "VMArena.h"
+#include "VMGame.h"
+#include "VMesh.h"
+#include "Components/CapsuleComponent.h"
+
+namespace VMArena
+{
+using V=FVector;
+static V Z(double H) { return V(0,0,H); }
+static V Ray(double A) { return V(FMath::Cos(A),FMath::Sin(A),0); }
+static V Feet(const AVMPilot* P) { return P->GetActorLocation()-Z(P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()); }
+
+static const FVMFoe* Source(const AVMState* S)
+{
+    const FVMRun& R=S->Run;
+    if(R.Stage!=VM::Fight || !R.Boss() || R.Countdown>0 || R.World<0 || R.World>5) return nullptr;
+    return S->Foes.FindByPredicate([](const FVMFoe& F){ return F.Boss && F.HP>0 && F.Arrival>=1; });
+}
+
+static float Windup(const FVMRun& R) { return 2.85f-.22f*R.ArenaPhase; }
+// One replicated clock covers both impacts. The crater becomes a refuge
+// during the second warning, even if the target or boss has since moved.
+static constexpr float Scatter=1.75f;
+static bool Shards(const FVMRun& R) { return R.World==4 && R.ArenaTime<=Scatter; }
+static float UntilHit(const FVMRun& R)
+{
+    return R.ArenaTime-(R.World==4 && !Shards(R)?Scatter:0.f);
+}
+
+// A single immutable footprint drives damage on the host and cues on every peer.
+// The strike locks both its aim and the boss phase at the start of the warning.
+struct FPattern
+{
+    V U,W;
+    TArray<V,TInlineAllocator<8>> Centers;
+    double Inner=0,Outer=0;
+    explicit FPattern(const FVMRun& R)
+    {
+        const int32 Phase=R.ArenaPhase;
+        const V C=R.ArenaPoint;
+        const double Angle=(R.ArenaCycle-1)*UE_DOUBLE_PI*.25+R.Leg*.17;
+        U=Ray(Angle);
+        W=V(-U.Y,U.X,0);
+        Centers.Add(C);
+        switch(R.World)
+        {
+        case 0:
+            Outer=180+Phase*20;
+            for(int32 I=0;I<2+Phase;++I)
+                Centers.Add(C+Ray(Angle+(I%2)*UE_DOUBLE_PI+(I/2)*UE_DOUBLE_PI*.5)*370);
+            break;
+        case 1: Outer=615+Phase*95; break;
+        case 2: break; // Whole arena, occluded by cover.
+        case 3:
+            Centers[0]+=U*440;
+            Inner=270-Phase*25;
+            Outer=625+Phase*40;
+            break;
+        case 4:
+            Outer=305+Phase*24;
+            if(Shards(R))
+            {
+                Outer=172+Phase*15;
+                Centers.Reset();
+                for(int32 I=0;I<6+Phase;++I)
+                    Centers.Add(C+Ray(2*UE_DOUBLE_PI*I/(6+Phase)+R.ArenaCycle)*510);
+            }
+            break;
+        case 5: Outer=115+Phase*20; break;
+        }
+    }
+
+    bool Exposed(const AVMState* S,V At,bool Crouched) const
+    {
+        const FVMRun& R=S->Run;
+        if(R.World==1 && At.Z-S->Level.Floor(At)>22) return false;
+        if(R.World==2) return !Crouched && S->Clear(R.ArenaPoint,At+Z(90));
+        if(R.World==5)
+        {
+            V D=At-R.ArenaPoint;
+            double X=FMath::Abs(D|U),Y=FMath::Abs(D|W);
+            return FMath::Max(X,Y)<=1450 && FMath::Min(X,Y)<=Outer;
+        }
+        for(V C:Centers)
+        {
+            const double D=V::Dist2D(At,C);
+            if(D>=Inner && D<=Outer) return true;
+        }
+        return false;
+    }
+};
+
+void Step(AVMState* S,float Dt)
+{
+    if(!S->HasAuthority() || Dt<=0) return;
+    FVMRun& R=S->Run;
+    const FVMFoe* Boss=Source(S);
+    if(!Boss)
+    {
+        R.ArenaTime=0;
+        R.ArenaCycle=0;
+        return;
+    }
+    // Each warning applies once, even inside overlapping footprints.
+    const bool Armed=R.ArenaTime>0;
+    const float Next=R.ArenaTime-FMath::Min(Dt,.1f);
+    if(Armed && Next<=(R.World==4 && !Shards(R)?Scatter:0.f))
+    {
+        const FPattern Shape(R);
+        if(R.World==4 && !Shards(R)) S->FX(R.ArenaPoint,R.ArenaPoint,0xFF6826,Shape.Outer,11);
+        for(AVMPilot* P:S->Team())
+            if(P->Kit.HP>0 && Shape.Exposed(S,Feet(P),P->bIsCrouched))
+                P->Wound(18.f+5*R.ArenaPhase+R.Leg*.4f);
+    }
+    R.ArenaTime=Next;
+    if(Armed) return;
+    if(R.ArenaCycle && R.ArenaTime>-(5.3f-.8f*R.ArenaPhase)) return;
+    TArray<AVMPilot*> Crew=S->Team();
+    Crew.RemoveAll([](const AVMPilot* P){return P->Kit.HP<=0;});
+    if(Crew.IsEmpty()) return;
+    R.ArenaPoint=Feet(Crew[R.ArenaCycle%Crew.Num()]);
+    R.ArenaPoint.Z=S->Level.Floor(R.ArenaPoint);
+    if(R.World==2) R.ArenaPoint=V(Boss->Pos)+Z(100);
+    ++R.ArenaCycle;
+    R.ArenaPhase=Boss->Phase();
+    R.ArenaTime=Windup(R)+(R.World==4?Scatter:0);
+}
+
+bool Safe(const AVMState* S,const AVMPilot* P)
+{
+    return !P || P->Kit.HP<=0 || S->Run.ArenaTime<=0 || !Source(S)
+        || !FPattern(S->Run).Exposed(S,Feet(P),P->bIsCrouched);
+}
+
+FString Hint(const AVMState* S,const AVMPilot* P)
+{
+    const FVMRun& R=S->Run;
+    if(!P || P->Kit.HP<=0 || R.ArenaTime<=0 || !Source(S)) return {};
+    static const TCHAR* Names[]={TEXT("Thorn bloom"),TEXT("Moonquake"),TEXT("Solar flare"),TEXT("Ice ring"),TEXT("Meteor fall"),TEXT("Rift cross")};
+    static const TCHAR* Dodge[]={TEXT("Leave the thorns"),TEXT("Jump at impact or run out"),TEXT("Crouch or take cover"),TEXT("Move inside or out"),TEXT("Leave the crater"),TEXT("Move between beams")};
+    const bool Risk=!Safe(S,P);
+    const TCHAR* Cue=Risk ? Dodge[R.World] : TEXT("Safe");
+    if(Risk && R.World==1 && R.ArenaTime<=.55f) Cue=TEXT("Jump now");
+    if(Risk && Shards(R)) Cue=TEXT("Return to crater or run out");
+    return FString::Printf(TEXT("%s   %.1fs   /   %s"),Shards(R)?TEXT("Fragments"):Names[R.World],UntilHit(R),Cue);
+}
+
+struct FVisual
+{
+    TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+    int32 Cycle=0;
+    bool Fired=false;
+    float Wait=0;
+};
+
+void Clear(AVMState* S)
+{
+    if(!S->ArenaView) return;
+    if(auto* M=S->ArenaView->Mesh.Get()) M->DestroyComponent();
+    S->ArenaView.Reset();
+}
+
+void Visuals(AVMState* S,float Dt)
+{
+    const FVMRun& R=S->Run;
+    if(S->GetNetMode()==NM_DedicatedServer || !R.ArenaCycle || R.ArenaTime<-.38f || !Source(S))
+    {
+        Clear(S);
+        return;
+    }
+    if(!S->ArenaView) S->ArenaView=MakeShared<FVisual>();
+    FVisual& View=*S->ArenaView;
+    const bool Fired=R.ArenaTime<=0;
+    View.Wait-=Dt;
+    const int32 Beat=2*R.ArenaCycle+int(Shards(R));
+    if(View.Cycle!=Beat || Fired!=View.Fired)
+    {
+        S->Sound(Fired?11:6,.65f,Fired?.78f:1.25f);
+        View.Cycle=Beat;
+        View.Fired=Fired;
+    }
+    else if(View.Wait>0) return;
+    View.Wait=1.f/16;
+    if(!View.Mesh.IsValid())
+    {
+        auto* M=NewObject<UProceduralMeshComponent>(S);
+        M->SetCanEverAffectNavigation(false);
+        M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        M->SetGenerateOverlapEvents(false);
+        M->SetCastShadow(false);
+        M->RegisterComponent();
+        View.Mesh=M;
+    }
+
+    static constexpr uint32 Tint[]={0xff80fb60,0xffc29fff,0xffffac33,0xff67e7ff,0xffff6826,0xffff459b};
+    const uint32 Light=Fired?0xfffff8ce:Tint[R.World],Hot=0xffff3e37;
+    const double T=1.-FMath::Max(0.f,UntilHit(R))/(Shards(R)?Scatter:Windup(R));
+    const double Burst=Fired?1.+R.ArenaTime/.38:0.;
+    const double H=5.+Burst*135.;
+    const V C=R.ArenaPoint;
+    const FPattern Shape(R);
+    FVMesh Art;
+    auto Floor=[&](V P){ P.Z=S->Level.Floor(P)+6; return P; };
+    auto Line=[&](V A,V B,double Width,uint32 Color)
+    {
+        Art.Tube(Floor(A),Floor(B),Width,Width,Color,5);
+    };
+    if(Shards(R) && !Fired)
+    {
+        for(int I=0;I<32;++I)
+            Line(C+Ray(I*UE_DOUBLE_PI/16)*240,C+Ray((I+1)*UE_DOUBLE_PI/16)*240,4,0xFF79F8BE);
+    }
+    if(R.World==2)
+    {
+        Art.Oval(C,V(40+36*T),Light);
+        Art.Tube(Floor(C),C,15,6,Light);
+        for(int32 I=0;I<48;++I)
+        {
+            const V D=Ray(2*UE_DOUBLE_PI*I/48);
+            const double Range=S->Trace(C,D,4800);
+            for(double X=55;X<Range;X+=145)
+                Line(C+D*X,C+D*FMath::Min(X+55+88*T,Range),Fired?10:4,Light);
+        }
+    }
+    else if(R.World==5)
+    {
+        for(V D:{Shape.U,Shape.W})
+        {
+            const V N(-D.Y,D.X,0);
+            for(int I=-20;I<20;++I)
+            {
+                const V A=C+D*(I*72.5),B=A+D*72.5;
+                for(int Sign:{-1,1})
+                {
+                    V Edge=N*(Sign*Shape.Outer);
+                    Line(A+Edge,B+Edge,5,Light);
+                    if(I%2==0) Line(A+Edge*T,B+Edge*T,4,Hot);
+                }
+                if(Fired) Art.Tube(Floor(A),Floor(A)+Z(H),10,2,Light,6);
+            }
+        }
+    }
+    else for(const V& Center:Shape.Centers)
+    {
+        const double Inner=Shape.Inner,Outer=Shape.Outer;
+        const int Count=Outer>400?64:32;
+        for(int I=0;I<Count;++I)
+        {
+            const V A=Ray(2*UE_DOUBLE_PI*I/Count),B=Ray(2*UE_DOUBLE_PI*(I+1)/Count);
+            Line(Center+A*Outer,Center+B*Outer,5,Light);
+            if(Inner) Line(Center+A*Inner,Center+B*Inner,5,Light);
+            if(I%2==0)
+            {
+                const double Clock=Inner+(Outer-Inner)*T;
+                Line(Center+A*Clock,Center+B*Clock,5,Hot);
+                Line(Center+A*(Outer-33),Center+A*Outer,4,Hot);
+                const V Base=Floor(Center+A*(Outer-12));
+                if(R.World==0 || R.World==3)
+                    Art.Tube(Base,Base+Z(H+28*T)-A*18,9+Burst*8,1,Light,5);
+                if(Fired && R.World==1)
+                    Art.Tube(Base,Base+Z(H*.55),10,3,Light,6);
+            }
+        }
+        const V Base=Floor(Center);
+        if(R.World==4)
+        {
+            const V Head=Base+Z(20+(1.-T)*1100);
+            Art.Oval(Head,V(25+45*Burst),Light);
+            Art.Tube(Head,Head+Z(170),20,1,Hot);
+        }
+        if(!Inner && Fired)
+            for(int I=0;I<12;++I)
+            {
+                V A=Ray(I*UE_DOUBLE_PI/6);
+                V Root=Floor(Center+A*Outer*.5);
+                Art.Tube(Root,Root+A*45+Z(H),12,1,Light,5);
+            }
+    }
+    Art.Apply(View.Mesh.Get());
+}
+
+// Disposable solo verification. Exercise the same server transition as a
+// live cast, including the cancellation path and the real pilot damage gate.
+bool Test(AVMState* S,AVMPilot* P)
+{
+    if(!S || !P || !S->HasAuthority() || S->GetNetMode()!=NM_Standalone ||
+        P->State!=S || S->Team().Num()!=1 || P->bIsCrouched) return false;
+    TGuardValue<FVMRun> RestoreRun(S->Run,FVMRun{});
+    TGuardValue<FVMLevel> RestoreLevel(S->Level,FVMLevel{});
+    TGuardValue<TArray<FVMFoe>> RestoreFoes(S->Foes,TArray<FVMFoe>{});
+    TGuardValue<FVMKit> RestoreKit(P->Kit,FVMKit{});
+    TGuardValue<float> RestoreGuard(P->Guard,0.f),RestoreHarm(P->Harm,0.f),RestoreVolume(P->Volume,0.f);
+    const V Origin=P->GetActorLocation(),Standing=Z(P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+    auto Place=[&](V At){ P->SetActorLocation(At,false,nullptr,ETeleportType::TeleportPhysics); };
+    FVMRun& R=S->Run;
+    R.Stage=VM::Fight;
+    FVMFoe& Boss=S->Foes.AddDefaulted_GetRef();
+    Boss.Boss=true;
+    Boss.Pos=V(600,0,85);
+    Boss.MaxHP=100;
+    Boss.Arrival=1;
+    int32 Cases=0;
+    auto Check=[&]()
+    {
+        for(int32 Planet=0;Planet<6;++Planet)
+        for(int32 Leg:{3,7,11})
+        for(int32 Phase=0;Phase<3;++Phase)
+        {
+            Place(Standing);
+            P->Kit.HP=100;
+            P->Guard=0;
+            Boss.HP=Phase==0?100:Phase==1?55:20;
+            R.Leg=Leg;
+            R.World=Planet;
+            R.ArenaCycle=0;
+            R.ArenaTime=0;
+            Step(S,.05f);
+            if(R.ArenaCycle!=1 || R.ArenaTime<2 || R.ArenaPhase!=Phase || Hint(S,P).IsEmpty()) return false;
+            const FPattern Shape(R);
+            if(!Shape.Exposed(S,V::ZeroVector,false)) return false;
+            V Refuge=Shape.W*940;
+            if(Planet==0) Refuge=(Shape.U+Shape.W)*230;
+            if(Planet==1) Refuge=Z(65);
+            if(Planet==2)
+            {
+                if(!Shape.Exposed(S,Refuge,false) || Shape.Exposed(S,Refuge,true)) return false;
+                S->Level.Solids.Add(FBox(V(240,-1250,0),V(360,1250,400)));
+            }
+            if(Planet==3) Refuge=Shape.Centers[0];
+            if(Planet==4) Refuge=Shape.U*850;
+            if(Planet==5) Refuge=(Shape.U+Shape.W)*190;
+            if(Shape.Exposed(S,Refuge,false)) return false;
+            Place(Standing+Refuge);
+            if(Planet==4)
+            {
+                R.ArenaTime=Scatter+.01f;
+                Step(S,.02f);
+                if(P->Kit.HP!=100 || !Shards(R) || !Safe(S,P)) return false;
+                Place(Standing);
+                if(!Safe(S,P)) return false;
+            }
+            R.ArenaTime=.01f;
+            Step(S,.02f);
+            if(P->Kit.HP!=100 || !Hint(S,P).IsEmpty()) return false;
+            S->Level.Solids.Reset();
+            Place(Standing);
+            R.ArenaTime=-6;
+            Step(S,.05f);
+            if(R.ArenaCycle!=2 || R.ArenaTime<2) return false;
+            Boss.HP=20; // Crossing a threshold must not retarget or enlarge the active cast.
+            while(UntilHit(R)>.11f) Step(S,.1f);
+            if(P->Kit.HP!=100 || R.ArenaPhase!=Phase) return false;
+            R.ArenaTime=(Planet==4?Scatter:0.f)+.01f;
+            Step(S,.02f);
+            const float Left=P->Kit.HP;
+            if(Left>=100 || Left<=0) return false;
+            P->Guard=0;
+            Step(S,.05f);
+            if(P->Kit.HP!=Left) return false;
+            if(Planet==4)
+            {
+                Place(Standing+FPattern(R).Centers[0]);
+                R.ArenaTime=.01f;
+                if(Safe(S,P)) return false;
+                Step(S,.02f);
+                if(P->Kit.HP>=Left) return false;
+                Place(Standing);
+                P->Kit.HP=Left;
+            }
+            R.ArenaTime=-6;
+            Step(S,.05f);
+            Boss.HP=0;
+            R.ArenaTime=.01f;
+            Step(S,.02f);
+            if(P->Kit.HP!=Left || R.ArenaCycle || R.ArenaTime>0) return false;
+            ++Cases;
+        }
+        return true;
+    };
+    const bool Pass=Check();
+    Place(Origin);
+    UE_LOG(LogTemp,Display,TEXT("VM ARENA verified %d/54 world=%d leg=%d phase=%d"),Cases,R.World,R.Leg,R.ArenaPhase);
+    return Pass;
+}
+}
