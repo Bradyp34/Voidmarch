@@ -4,9 +4,12 @@
 
 ### Development playtest · Expeditions
 
+- [VOID-42](Verification/VOID-42.md) rotates opening terrain and enemy lineups, mixes two objectives and two boss hazards per planet and introduces optional patrols worth 24 extra salvage per pilot. Enemy health rises more sharply toward the end of an expedition.
+- Records show the expedition seed, elapsed time, first clear and damage taken by the crew. Version 3 saves preserve earlier checkpoints under their original encounter rules. Back up Saved before upgrading.
+
 - [VOID-40](Verification/VOID-40.md) starts every new campaign on Earth. Luna and Mars are open on the route. Defeating the final boss on a new planet permanently secures its first-clear award and the next destination.
 - At the final depot, choose **Extract** to bank the ship bonus or **Push deeper** to keep the build and face stronger waves. A wipe keeps half the carried bonus, rounded down. The Outer Ruins end with extraction.
-- **Continue expedition** restores a saved squad and the pending bonus. Starting over asks for confirmation. Keep a copy of Saved before upgrading to schema 2.
+- **Continue expedition** restores a saved squad and the pending bonus. Starting over asks for confirmation.
 
 ### Development playtest · Combat pressure and returning squads
 

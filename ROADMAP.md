@@ -26,7 +26,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | --- | --- |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
-| VOID-42 · Repeated visits and pacing | Compare early routes across seeds, investigate new objectives, boss variants and rare events. Measure whether a full human run fits 52–65 minutes. |
+| VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |
 | VOID-43 · Ascension | After the first Outer Ruins victory, prototype opt-in modifiers with visible tier rewards. Tune after the base route playtest. |
 
 **In playtest · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**

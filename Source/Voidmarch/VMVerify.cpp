@@ -890,7 +890,13 @@ void AVMState::Verify(float Dt)
                 (VMVisit::Patrol(Run,Run.Leg+1,1)!=VMVisit::EPatrol::None ||
                  VMVisit::Patrol(Run,Run.Leg+1,2)!=VMVisit::EPatrol::None))
             {
-                PC->SetControlRotation((Level.Stations[2]-P->Origin()).Rotation());
+                if(GateStep==1)
+                {
+                    const FVector Spot=Level.Stations[0]+FVector(-190,-262,92);
+                    P->SetActorLocation(Spot);
+                    PC->SetControlRotation((Level.Stations[2]+FVector(0,0,135)-P->Origin()).Rotation());
+                    P->HitMark=P->MessageTime=0;
+                }
                 if(GateStep==3) Photo(TEXT("42-Patrol"));
                 return;
             }

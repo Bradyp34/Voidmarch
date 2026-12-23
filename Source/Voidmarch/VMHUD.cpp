@@ -397,6 +397,12 @@ void AVMHUD::DrawHUD()
             if(BaseNow && (I==1 || I==4)) B-=53;
             if(!BaseNow && I==0 && R.Stage==Gate) B+=55;
             float BoxWidth=FMath::Clamp(float(Name.Len()*9+32),88.f,182.f);
+            if(R.Stage==Gate && I>0)
+            {
+                A=FMath::Clamp(A,BoxWidth*.5f+5,W-BoxWidth*.5f-5);
+                if(A-BoxWidth*.5f<372) B=FMath::Max(B,Ship || R.Cache()?256.f:214.f);
+                if(A+BoxWidth*.5f>W-257) B=FMath::Max(B,Fade<.45f?350.f:142.f);
+            }
             Rect(A-BoxWidth*.5f,B-39,BoxWidth,27,Ink,.86f);
             Label(Name.ToUpper(),A,B-36,17,C,.5f,BoxWidth-10);
             Diamond(A,B,7,C);

@@ -1,0 +1,43 @@
+Build,Seed,Planet,Outcome,Seconds,Kills,Taken,Shots,Downs
+Baseline,483404,Earth,Cleared,443,118,195,186,0
+Baseline,483404,Luna,Cleared,444,143,280,233,0
+Baseline,483404,Mars,Cleared,455,168,255,296,0
+Baseline,483404,Europa,Cleared,453,193,78,318,0
+Baseline,483404,Asteroid Belt,Cleared,465,218,39,401,0
+Baseline,483404,Outer Ruins,Cleared,482,244,90,494,0
+Baseline,483404,Total,Extracted,2742,1084,937,1928,0
+Current,483404,Earth,Cleared,467,122,220,194,0
+Current,483404,Luna,Cleared,480,143,371,248,0
+Current,483404,Mars,Cleared,507,169,401,371,0
+Current,483404,Europa,Cleared,502,194,79,422,0
+Current,483404,Asteroid Belt,Cleared,543,223,213,577,0
+Current,483404,Outer Ruins,Cleared,551,249,210,669,0
+Current,483404,Total,Extracted,3050,1100,1494,2481,0
+Baseline,481537,Earth,Cleared,437,118,160,181,0
+Baseline,481537,Luna,Cleared,439,143,209,231,0
+Baseline,481537,Mars,Cleared,477,168,217,295,0
+Baseline,481537,Europa,Cleared,492,194,146,385,0
+Baseline,481537,Asteroid Belt,Cleared,462,218,56,380,0
+Baseline,481537,Outer Ruins,Cleared,474,244,100,481,0
+Baseline,481537,Total,Extracted,2781,1085,888,1953,0
+Current,481537,Earth,Cleared,449,122,198,186,0
+Current,481537,Luna,Cleared,490,147,290,277,0
+Current,481537,Mars,Cleared,507,169,295,362,0
+Current,481537,Europa,Cleared,536,194,197,467,0
+Current,481537,Asteroid Belt,Cleared,538,219,163,551,0
+Current,481537,Outer Ruins,Cleared,537,245,169,695,0
+Current,481537,Total,Extracted,3057,1096,1312,2538,0
+Baseline,734129,Earth,Cleared,430,118,231,188,0
+Baseline,734129,Luna,Cleared,439,143,157,218,0
+Baseline,734129,Mars,Cleared,450,168,136,249,0
+Baseline,734129,Europa,Cleared,450,193,27,282,0
+Baseline,734129,Asteroid Belt,Cleared,440,218,79,354,0
+Baseline,734129,Outer Ruins,Cleared,457,244,128,445,0
+Baseline,734129,Total,Extracted,2666,1084,758,1736,0
+Current,734129,Earth,Cleared,472,118,163,190,0
+Current,734129,Luna,Cleared,453,143,144,224,0
+Current,734129,Mars,Cleared,472,168,146,279,0
+Current,734129,Europa,Cleared,490,193,81,358,0
+Current,734129,Asteroid Belt,Cleared,524,219,197,517,0
+Current,734129,Outer Ruins,Cleared,543,245,148,646,0
+Current,734129,Total,Extracted,2954,1086,879,2214,0

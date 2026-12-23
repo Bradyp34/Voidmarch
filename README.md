@@ -35,6 +35,25 @@ Choose **Settings → Controls** for separate mouse and keyboard or controller l
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Repeat expeditions · VOID-42
+
+Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
+
+After the first or second recovery stop, a **+24** gate can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. Clear that room to earn 24 bonus salvage per player. The other gates keep their usual difficulty.
+
+The **Records** panel shows the seed, first clear, elapsed expedition time and crew damage taken on each planet. Existing checkpoints retain their original encounters, even after continuing. Back up Saved before upgrading. Earlier games cannot save over a version 3 profile.
+
+| Planet | Alternate objective | Alternate boss attack |
+| --- | --- | --- |
+| Earth | Hold the three relay pads in order. Each needs 2.5 uncontested seconds. | Cross the briar wall before the thorns erupt. |
+| Luna | Stand in each gold ring and shoot its dish. | Leave the fault lane or jump just before impact. |
+| Mars | Carry the two central cells to their matching sinks. | Jump the dust front or take cover. |
+| Europa | Melee the glowing anchors in order. | Move to either hollow or leave the twin floes. |
+| Asteroid Belt | Collect ore from three rings in any order with no timer. | Leave the row of craters, then dodge the perpendicular debris. |
+| Outer Ruins | Shoot the three runes, then retrace the last two steps of the pattern. | Stand between the rails of the rift lattice. |
+
+[Repeat visit tests and pacing](Verification/VOID-42.md)
+
 ## Planet objectives and boss attacks · VOID-28
 
 For quick solo testing, open **Planet tour.cmd** in the extracted Development build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
@@ -204,6 +223,7 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\TestPlanets.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged -Combat
+.\Tools\TestVisits.ps1
 .\Tools\TestExpedition.ps1
 .\Tools\TestSquad.ps1
 .\Tools\Bundle.ps1
@@ -216,6 +236,7 @@ After the editor target builds, run the following from the project root in Power
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
 - **TestCampaign** pushes through all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
 - **TestExpedition** runs a host and a guest through three sessions with full process restarts. [Check the expected balances and older save formats](Verification/VOID-41.md).
+- **TestVisits** uses actual combat and the same solo Hard purchase policy for three seeds. Pass `-BaselineGame` with the inner Windows executable to compare two builds. Its private CSV goes under Saved/Visits.
 - The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
 
 ## Evidence from the baseline
