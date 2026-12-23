@@ -4,7 +4,7 @@
 
 bool VMReward::Test()
 {
-    int SlotMasks[6]={};
+    int SlotMasks[7]={};
     int Hands=0,NoGuns=0;
     for(int Op=0;Op<int(UE_ARRAY_COUNT(VM::Ops));++Op)
     for(int Sample=0;Sample<24;++Sample)
@@ -35,10 +35,13 @@ bool VMReward::Test()
                 ++Paths;
             }
             if(C.Kind==EKind::Upgrade && C.Tier!=(R.Boss() || R.Route==2?2:1)) return false;
-            if(C.Kind==EKind::Gun && (Copy.Gun==K.Gun || !R.GunAllowed(Copy.Gun))) return false;
+            if(C.Kind==EKind::Gun && ((R.Leg==1 && Copy.Gun==K.Gun) || Copy.GunRoll!=C.Roll || !R.GunAllowed(Copy.Gun))) return false;
             if(C.Kind==EKind::Artifact && (!Copy.Has(C.Id) || K.Has(C.Id))) return false;
-            if((C.Kind==EKind::Spell || C.Kind==EKind::Grenade) && (Copy.Power==K.Power || Copy.Power!=C.Id)) return false;
-            Keep|=Copy.Gun==K.Gun && Copy.Power==K.Power;
+            if((C.Kind==EKind::Spell || C.Kind==EKind::Grenade) && (Copy.PowerRoll!=C.Roll || Copy.Power!=C.Id ||
+                !C.Roll.Level || !(R.PowerMask&(1<<C.Id)))) return false;
+            if(C.Kind==EKind::Melee && (Copy.Blade!=C.Id || Copy.BladeRoll!=C.Roll || !C.Roll.Level ||
+                !(R.BladeMask&(1<<C.Id)))) return false;
+            Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade || C.Kind==EKind::Path;
             Gun|=C.Kind==EKind::Gun;
         }
         if(!Keep || (Leg==1 && !Gun) || Paths!=(R.Boss() && K.Rank<3?(K.Rank==0?2:1):0)) return false;
@@ -46,7 +49,7 @@ bool VMReward::Test()
         NoGuns+=!Gun;
     }
     for(int Mask:SlotMasks) if(Mask!=7) return false;
-    UE_LOG(LogTemp,Display,TEXT("VM CACHE hands=%d withoutGun=%d categories=6 slots=3"),Hands,NoGuns);
+    UE_LOG(LogTemp,Display,TEXT("VM CACHE hands=%d withoutGun=%d categories=7 slots=3"),Hands,NoGuns);
     return NoGuns>0;
 }
 #endif // !UE_BUILD_SHIPPING

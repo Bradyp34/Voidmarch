@@ -14,6 +14,6 @@ foreach($Frame in 0..699){
     if($Image.LastWriteTime -lt $Started -or !$Image.Length){throw "Stale image $Frame"}
 }
 $Samples=Get-ChildItem -LiteralPath $Dir -Filter '*.pcm'|Where-Object LastWriteTime -ge $Started
-if($Samples.Count -ne 68 -or @($Samples|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -ne 68){throw "Cue export mismatch"}
+if($Samples.Count -ne 82 -or @($Samples|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -ne 82){throw "Cue export mismatch"}
 (Select-String -Path $Log -SimpleMatch 'VM REEL scene=').Line
-"700 frames and 68 PCM cues verified."
+"700 frames and 82 PCM cues verified."

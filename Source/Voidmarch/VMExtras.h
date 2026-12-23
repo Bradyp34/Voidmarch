@@ -63,17 +63,22 @@ inline TArray<FKey> PadDefaults()
         EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_RightThumbstick,
         EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_Special_Left,EKeys::Gamepad_DPad_Up};
 }
+// Archive rows skip the starter inventory without renumbering saved IDs.
+inline constexpr int ArchiveRows[]={12,22,13,4,3};
+inline constexpr int GunId(int I){return I<2?I+1:I+2;}
+inline constexpr int PowerIndex(int I){return I<9?I-2:I-1;}
 inline int32 Price(int32 Panel,int32 ID)
 {
-    if(Panel==0) return 2+ID/4;
-    if(Panel==1) return 1+ID/8;
-    return Panel==3?2:1;
+    if(Panel==0) return ID<2?3+ID:7+ID;
+    if(Panel==1) return ID<2?2+ID:4+ID/2;
+    if(Panel==2) return ID<2 || ID==3 || ID==4?2:5+ID/2;
+    return Panel==3?5+ID*3:1;
 }
 inline FString UnlockName(int32 P,int32 I)
 {
-    if(P==0)return Ops[I+5].Name;
-    if(P==1)return Guns[I+6].Name;
-    if(P==2)return I<2?Blades[I+3]:Powers[I+1];
+    if(P==0)return Ops[I+2].Name;
+    if(P==1)return Guns[GunId(I)].Name;
+    if(P==2)return I<3?Blades[I+2]:Powers[PowerIndex(I)];
     if(P==3)return Augments[I];
     return Coats[I+1];
 }

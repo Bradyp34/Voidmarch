@@ -17,8 +17,7 @@ struct FTimbre
     EVoice Voice;
     float Root,Interval;
 };
-// Use the same note and interval from cast through recovery. Match the order
-// of Powers and Ops in VMData so related abilities sound like a family.
+// Use the same note and interval from cast through recovery. Indexed by cue ID.
 constexpr FTimbre Voices[]={
     {EVoice::Metal,196,1.50f},  // Shatter
     {EVoice::Arc,370,1.41f},
@@ -41,13 +40,18 @@ constexpr FTimbre Voices[]={
     {EVoice::Spores,392,1.50f},
     {EVoice::Cycle,494,1.25f},
     {EVoice::Glass,415,1.20f},
-    {EVoice::Shield,196,1.25f}
+    {EVoice::Shield,196,1.25f},
+    {EVoice::Glass,622,1.41f},  // Glacier
+    {EVoice::Gravity,123,1.20f}, // Singularity
+    {EVoice::Arc,392,1.33f},    // Thunder lance
+    {EVoice::Fire,185,1.41f}    // Solar eruption
 };
 static_assert(UE_ARRAY_COUNT(Voices)==UE_ARRAY_COUNT(VM::Powers)+UE_ARRAY_COUNT(VM::Ops));
 
 bool ValidCue(int32 Id,int32 Beat)
 {
-    return Id>=0 && Id<int32(UE_ARRAY_COUNT(Voices)) && Beat>=0 && Beat<4 && (Beat!=1 || Id<2);
+    return Id>=0 && Id<int32(UE_ARRAY_COUNT(Voices)) && Beat>=0 && Beat<4 &&
+        (Beat!=1 || VM::IsGrenade(PowerIndex(Id)));
 }
 }
 
@@ -91,7 +95,7 @@ TArray<int16> RenderCue(int32 Id,int32 Beat)
     {
         // A quiet rising pair. The longer gap identifies an operator tactical.
         Layer(0,104,H+196,H+196,.34f,5);
-        Layer(Id<TacticalBase?39:69,140,Upper+196,Upper+196,.29f,6);
+        Layer(IsPower(Id)?39:69,140,Upper+196,Upper+196,.29f,6);
     }
     else if(Beat==1)
     {

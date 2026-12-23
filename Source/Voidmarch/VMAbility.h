@@ -6,9 +6,14 @@ class AVMPilot;
 
 namespace VMAbility
 {
-    // IDs 0..7 are ordnance. IDs 8..21 follow the operator roster.
+    // Keep the original cues and multiplayer marker bits stable. Inventory
+    // power IDs 8+ follow the tactical block in the presentation catalog.
     constexpr int32 TacticalBase=8;
-    constexpr int32 Count=22;
+    constexpr int32 AddedPowers=22;
+    constexpr int32 Count=26;
+    constexpr int32 PowerId(int32 Power){return Power<TacticalBase?Power:Power+(AddedPowers-TacticalBase);}
+    constexpr bool IsPower(int32 Id){return Id>=0 && Id<Count && (Id<TacticalBase || Id>=AddedPowers);}
+    constexpr int32 PowerIndex(int32 Id){return IsPower(Id)?(Id<TacticalBase?Id:Id-(AddedPowers-TacticalBase)):INDEX_NONE;}
     struct FAccent;
     struct FMarker
     {
@@ -19,7 +24,7 @@ namespace VMAbility
         bool Local=false,Sloped=false;
         TSharedPtr<FAccent> Accent;
     };
-    void StartAccent(FMarker& Marker,const AVMPilot* Owner,FVector Peak,float Radius,float Motion);
+    void StartAccent(FMarker& Marker,FVector Forward,FVector Peak,float Radius,float Motion,double SweepDegrees);
     void AdvanceAccent(FMarker& Marker,float Motion);
 #if !UE_BUILD_SHIPPING
     bool ValidateAccents();

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMNav.h"
 #include "VMRejoin.h"
 #include "GameFramework/PlayerController.h"
@@ -147,8 +148,8 @@ int32 AVMPilot::PageTabs() const
     {
     case VM::Bench:return 3;
     case VM::Archive:return 5;
-    case VM::Keys:
-    case VM::Roster:return 2;
+    case VM::Keys:return 2;
+    case VM::Roster:return 3;
     default:return 1;
     }
 }
@@ -156,21 +157,22 @@ void AVMPilot::Buy(int32 Book,int32 Slot)
 {
     if(!IsLocallyControlled()){Tell(TEXT("The host manages squad unlocks"),6);return;}
     auto& R=State->Run;
-    constexpr int CountByBook[]={9,18,6,4,3};
-    if(Book<0 || Book>=5 || Slot<0 || Slot>=CountByBook[Book]) return;
+    if(Book<0 || Book>=5 || Slot<0 || Slot>=VM::ArchiveRows[Book]) return;
     bool Owned=R.HasUnlock(Book,Slot);
     if(Owned && Book<3){Tell(TEXT("Already available"),6);return;}
     if(!Owned)
     {
+        const auto Gate=VMArchive::Requirement(R,Book,Slot);
+        if(!Gate.IsEmpty()){Tell(Gate,6);return;}
         int Cost=VM::Price(Book,Slot);
         if(R.Points<Cost){Tell(TEXT("Earn points with XP and boss kills"),6);return;}
         R.Points-=Cost;
-        if(Book==0) R.Unlocked|=1<<(5+Slot);
-        if(Book==1) R.GunMask|=1<<(6+Slot);
+        if(Book==0) R.Unlocked|=1<<(2+Slot);
+        if(Book==1) R.GunMask|=1<<VM::GunId(Slot);
         if(Book==2)
         {
-            if(Slot<2) R.BladeMask|=1<<(3+Slot);
-            else R.PowerMask|=1<<(1+Slot);
+            if(Slot<3) R.BladeMask|=1<<(Slot+2);
+            else R.PowerMask|=1<<VM::PowerIndex(Slot);
         }
         if(Book==3) R.PerkMask|=1<<Slot;
         if(Book==4) R.CoatMask|=1<<(1+Slot);

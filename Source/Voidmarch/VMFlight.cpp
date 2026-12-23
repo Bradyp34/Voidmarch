@@ -16,7 +16,7 @@ void BuildWake(FVMThrown& Shot,USceneComponent* Root)
 {
     if(!FApp::CanEverRender()) return;
     FVMesh Mesh;
-    const uint32 Tint=VMAbility::Color(Shot.Type)|0xE0000000u;
+    const uint32 Tint=VMAbility::Color(VMAbility::PowerId(Shot.Type))|0xE0000000u;
     auto Radial=[](double Phase,double Radius,double Depth)
     {
         return FVector(-Depth,Radius*FMath::Cos(Phase),Radius*FMath::Sin(Phase));
@@ -32,6 +32,27 @@ void BuildWake(FVMThrown& Shot,USceneComponent* Root)
                 Mesh.Tube(Radial(A+.39*J,10,0),Radial(A+.39*(J+1),10,0),.75,.75,Tint,4);
             Mesh.Tube(Radial(A,7,2),Radial(A+.16,9,48+10*I),1.32,0,0xC9FF8544,5);
             Mesh.Tube(Radial(A,7,2),Radial(A+.08,8,16+3*I),.98,0,0xF9FFF6B3,5);
+        }
+    }
+    else if(Shot.Type==8)
+    {
+        // A fan of ice needles narrows into a single wake.
+        for(int I=0;I<6;++I)
+        {
+            const double A=UE_TWO_PI*I/6;
+            Mesh.Tube(Radial(A,10,0),Radial(A,3,I%2?41:75),2.7,.1,I%2?0xB7F6FBFF:Tint,4);
+            Mesh.Tube(Radial(A,8,4),Radial(A,17,12),1.1,.1,Tint,4);
+        }
+    }
+    else if(Shot.Type==9)
+    {
+        // Concentric rings pinch down behind the miniature singularity.
+        for(int I=0;I<4;++I)
+        {
+            const double R=13-2.7*I;
+            for(int J=0;J<10;++J)
+                Mesh.Tube(Radial(.2*UE_PI*J,R,6+17*I),Radial(.2*UE_PI*(J+1),R,6+17*I),
+                    1.,.64,I%2?0xBC8954F6:Tint,4);
         }
     }
     else
@@ -124,14 +145,14 @@ bool Advance(AVMState* State,FVMThrown& Shot,float Remaining)
         const FVector Normal=Hit.Normal.GetSafeNormal();
         Shot.At+=Delta*Hit.Time+Normal*(.2+Hit.PenetrationDepth);
         Shot.Normal=Normal;
-        if(Shot.Type==1 || Normal.IsNearlyZero()) return true;
+        if(Shot.Type==1 || Shot.Type==8 || Normal.IsNearlyZero()) return true;
         Shot.Velocity+=Gravity*(Step*Hit.Time);
         const double Speed=Shot.Velocity|Normal;
         if(Speed<0)
         {
             const FVector Tangent=Shot.Velocity-Normal*Speed;
             Shot.Velocity=Tangent*.68-Normal*(Speed*.36);
-            if(Speed<-90) VMAbility::FlightCue(State,Shot.At,Shot.Type,true);
+            if(Speed<-90) VMAbility::FlightCue(State,Shot.At,VMAbility::PowerId(Shot.Type),true);
             ++Shot.Bounces;
         }
         // Bound repeated zero-time contacts in corners. A resting grenade
@@ -151,17 +172,20 @@ bool Advance(AVMState* State,FVMThrown& Shot,float Remaining)
 // that lands at the aim point under the current world's gravity.
 void AVMState::Toss_Implementation(AVMPilot* Pilot, FVector_NetQuantize10 A, FVector_NetQuantize10 B, int32 Type, int32 Room)
 {
-    if(!IsValid(Pilot) || Run.Serial!=Room || Type<0 || Type>1) return;
+    if(!IsValid(Pilot) || Run.Serial!=Room || !VM::IsGrenade(Type)) return;
     FVMThrown& Shot=Thrown.AddDefaulted_GetRef();
     Shot.Pilot=Pilot;
     Shot.Type=Type;
     Shot.Room=Room;
     Shot.At=A;
     Shot.Gravity=Run.World==1?1030:Run.World==4?1205:1607;
-    Shot.Duration=FMath::Clamp(float(FVector::Dist(A,B))/(Type==0?2050.f:2460.f),.22f,1.f);
-    Shot.Fuse=Type==0?FMath::Clamp(Shot.Duration+.22f,.62f,1.12f):Shot.Duration+.05f;
+    const bool Bank=Type==0 || Type==9;
+    const float Speed=Type==9?1850.f:Type==8?2270.f:Type==0?2050.f:2460.f;
+    Shot.Duration=FMath::Clamp(float(FVector::Dist(A,B))/Speed,.22f,1.f);
+    Shot.Fuse=Bank?FMath::Clamp(Shot.Duration+.22f,.62f,1.12f):Shot.Duration+.05f;
     Shot.Velocity=(B-A)/Shot.Duration+FVector(0,0,.5f*Shot.Gravity*Shot.Duration);
     Shot.Factor=Pilot->Kit.Payload;
+    Shot.Roll=Pilot->Kit.PowerRoll;
     auto* Obj=GetWorld()->SpawnActor<AActor>();
     auto* Root=NewObject<USceneComponent>(Obj);
     Obj->SetRootComponent(Root);
@@ -194,7 +218,7 @@ void AVMState::Flight(float Dt)
         if(Before<=0)
         {
             if(Shot.Visual.IsValid()) Shot.Visual->SetActorHiddenInGame(false);
-            VMAbility::FlightCue(this,Shot.At,Shot.Type,false);
+            VMAbility::FlightCue(this,Shot.At,VMAbility::PowerId(Shot.Type),false);
         }
         const float Frame=FMath::Min(Shot.Age,Shot.Fuse)-FMath::Max(0.f,Before);
         const int32 Bounces=Shot.Bounces;
@@ -213,11 +237,20 @@ void AVMState::Flight(float Dt)
         Thrown.RemoveAtSwap(J);
         if(HasAuthority() && Impact.Room==Run.Serial)
         {
-            const bool Arc=Impact.Type==1;
-            const float Radius=(Arc?495:428)*FMath::Sqrt(Impact.Factor);
+            const bool Arc=Impact.Type==1,Ice=Impact.Type==8,Pull=Impact.Type==9;
+            const float Radius=(Arc?495:Ice?460:Pull?670:428)*FMath::Sqrt(Impact.Factor)*Impact.Roll.Radius();
+            const float Damage=(Arc?165:Ice?132:Pull?120:204)*Impact.Factor*Impact.Roll.Strength();
+            const int32 Element=Arc?VM::Shock:Ice?VM::Cold:Pull?VM::Void:VM::Kinetic;
             const FVector Normal=Contact || Impact.Resting?Impact.Normal:Level.FloorNormal(Impact.At);
-            AbilityImpact(Impact.Pilot.Get(),Impact.Type,Impact.At,Radius,Impact.Room,Normal);
-            Burst(Impact.At,Radius,(Arc?165:204)*Impact.Factor,Arc?VM::Shock:VM::Kinetic,Impact.Pilot.Get(),false,true);
+            AbilityImpact(Impact.Pilot.Get(),VMAbility::PowerId(Impact.Type),Impact.At,Radius,Impact.Room,Normal);
+            Burst(Impact.At,Radius,Damage,Element,Impact.Pilot.Get(),Pull,true,Impact.Roll);
+            if(Ice)
+                for(auto& F:Foes)
+                {
+                    const FVector Core=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
+                    if(F.HP<=0 || FVector::Dist(Impact.At,Core)>Radius+45*F.Size() || !Clear(Impact.At,Core)) continue;
+                    F.Freeze=FMath::Max(F.Freeze,F.Boss?.28f:1.6f);
+                }
         }
     }
 }

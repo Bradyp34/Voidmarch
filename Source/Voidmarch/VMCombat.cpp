@@ -1,9 +1,11 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMHandling.h"
 #include "VMObjective.h"
 #include "VMEconomy.h"
 #include "VMNav.h"
 #include "VMTalents.h"
+#include "VMTraits.h"
 #include "Camera/CameraComponent.h"
 
 void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
@@ -11,20 +13,25 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
     if(!Foes.IsValidIndex(I) || Foes[I].HP<=0 || Run.Stage!=VM::Fight) return;
     FVMFoe& F=Foes[I];
     const bool Shielded=F.Shield>0;
-    if(P && !P->Proc) Amount=VMTalents::Hit(*P,F,Amount);
+    const int32 BaseTrait=P && !P->Kit.Trait?P->Kit.Op:INDEX_NONE;
+    if(P && !P->Proc)
+    {
+        Amount=VMTalents::Hit(*P,F,Amount);
+        Amount=VMTraits::Hit(*P,F,Amount,Element,Critical);
+    }
     if(Critical) Amount*=P && P->Kit.Has(9)?2.392f:1.84f;
     if(Element==VM::Heat || Element==VM::Toxic)
     {
         F.Burn=Element==VM::Heat?2.6f:1.5f;
         F.ElementMarks=(F.ElementMarks&~3)|(Element==VM::Heat?1:2);
         F.Instigator=P;
-        if(P && P->Kit.Op==3 && Element==VM::Heat) Amount*=1.35f;
+        if(BaseTrait==3 && Element==VM::Heat) Amount*=1.35f;
     }
     if(Element==VM::Cold || Element==VM::Void)
     {
-        F.Slow=Element==VM::Cold?(P && P->Kit.Op==7?2.8f:1.45f):.44f;
+        F.Slow=Element==VM::Cold?(BaseTrait==7?2.8f:1.45f):.44f;
         F.ElementMarks=(F.ElementMarks&~12)|(Element==VM::Cold?4:8);
-        if(P && P->Kit.Op==4 && Element==VM::Void) P->Skill=FMath::Max(0.f,P->Skill-.45f);
+        if(BaseTrait==4 && Element==VM::Void) P->Skill=FMath::Max(0.f,P->Skill-.45f);
     }
     if(P && P->FirstShot && P->Kit.Has(3) && !P->Proc)
     {
@@ -35,7 +42,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
     float Initial=F.Shield+F.HP;
     if(F.Shield>0)
     {
-        float Factor=Element==VM::Shock?(P && P->Kit.Op==6?3.5f:2.1f):Element==VM::Void?1.4f:.83f;
+        float Factor=Element==VM::Shock?(BaseTrait==6?3.5f:2.1f):Element==VM::Void?1.4f:.83f;
         float Used=FMath::Min(Amount*Factor,F.Shield);
         F.Shield-=Used;
         Amount=FMath::Max(0.f,Amount-Used/Factor);
@@ -52,7 +59,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         float Applied=Initial-F.Shield-F.HP;
         P->Confirm(Applied,Critical,F.HP<=0);
         P->Kit.DamageDone+=FMath::RoundToInt(Applied);
-        if(Critical) P->Kit.WeakHits++;
+        if(Critical){++P->Kit.WeakHits;VMArchive::OnWeakHit(*P);}
     }
     bool Detonate=false;
     if(F.HP<=0)
@@ -61,18 +68,19 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         {
             auto& K=P->Kit;
             K.Frags++;
+            VMArchive::OnKill(*P,F.Boss,Element,Critical);
             VMEconomy::Payout(this,P,F.Boss);
             if(K.HP>0)
             {
-                if(K.Op==10) K.Heal(3);
+                if(BaseTrait==10) K.Heal(3);
                 if(K.Has(0)) K.Heal(5);
                 if(K.Has(2)) P->Grenade=FMath::Max(0.f,P->Grenade-1.2f);
                 if(K.Has(4)) P->Rush=2.5f;
-                if(K.Op==8 && Element==VM::Void) P->Guard=FMath::Max(1.8f,P->Guard);
-                if(K.Op==12) P->Energy=1;
+                if(BaseTrait==8 && Element==VM::Void) P->Guard=FMath::Max(1.8f,P->Guard);
+                if(BaseTrait==12) P->Energy=1;
                 if(P->IsMelee && !P->Proc)
                 {
-                    if(K.Op==9) K.Ammo=K.MaxAmmo();
+                    if(BaseTrait==9) K.Ammo=K.MaxAmmo();
                     if(K.Has(10)) P->Skill=0;
                 }
                 Detonate=K.Has(6) && K.Frags%5==0;
@@ -85,6 +93,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
     if(!P || P->Proc) return;
+    VMTraits::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
     TGuardValue<bool> Chain(P->Proc,true);
     VMTalents::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
     if(Detonate) Burst(Core,465,124,VM::Heat,P);
@@ -104,7 +113,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         }
     }
 }
-void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet)
+void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet,const FVMRoll& Roll)
 {
     if(!HasAuthority()) return;
     if(!Quiet) FX(Point,Point,VM::Tints[Element],Radius,11);
@@ -121,13 +130,14 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
             if(VMNav::Walkable(Level,F.Pos,Toward,58*F.Size())) F.Pos=Toward;
             F.Slow=2.45f;
         }
+        Roll.Affect(F);
         DamageFoe(I,Damage*(1-.35f*FMath::Min(1.f,Dist/Radius)),Element,P);
     }
 }
 void AVMPilot::Wound(float Damage)
 {
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
-    if(Kit.Op==0 || Kit.Op==5 || Kit.Op==13) Damage*=.84f;
+    Damage=VMTraits::Incoming(*this,Damage);
     if(Kit.Has(8)) Damage*=.85f;
     Damage=VMTalents::Wound(*this,Damage);
     Kit.DamageTaken+=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
@@ -140,6 +150,7 @@ void AVMPilot::Wound(float Damage)
     }
     Kit.HP=FMath::Max(0.f,Kit.HP-Damage);
     Guard=.35f;
+    if(Damage>0 && Kit.HP>0) VMTraits::Injured(*this);
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
     if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
 }
@@ -171,7 +182,7 @@ void AVMPilot::Shoot(FVector D)
     float Cone=Arm.Spread/Kit.Stability();
     if(Scoped) Cone*=Arm.Lanes==1?0.f:.72f;
     else Cone*=1.f+float(GetVelocity().Size2D())*.00072f;
-    if(Kit.Op==11) Cone*=FocusedShot()?.35f:.72f;
+    if(Kit.Op==11 && !Kit.Trait) Cone*=FocusedShot()?.35f:.72f;
     TArray<FVMContact> Contacts;
     Contacts.Reserve(Arm.Lanes>1?3:1);
     const auto& Run=State->Run;
@@ -225,6 +236,7 @@ void AVMPilot::Shoot(FVector D)
                     C.Normal=-Ray;
                     C.Foe=C.Pierced=true;
                 }
+                Kit.GunRoll.Affect(F);
                 State->DamageFoe(I,Strength,Arm.Element,this,Weak<Wall);
             }
             else {Best=I; Limit=Hit; WeakHit=Weak<Wall;}
@@ -239,11 +251,12 @@ void AVMPilot::Shoot(FVector D)
         if(Best!=INDEX_NONE)
         {
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
+            Kit.GunRoll.Affect(State->Foes[Best]);
             State->DamageFoe(Best,Strength*Range*(Arm.Family==5?.42f:1.f),Arm.Element,this,WeakHit);
         }
         const bool HitBody=Best!=INDEX_NONE;
         const bool Contact=HitBody || Wall<10000;
-        const int32 Blast=Arm.Family==5 && Contact?320:Arm.Family==3 && Lane==0 && HitBody?170:0;
+        const int32 Blast=FMath::RoundToInt(Kit.GunRoll.Radius()*(Arm.Family==5 && Contact?320:Arm.Family==3 && Lane==0 && HitBody?170:0));
         // Sample up to three pellets as before. Every pellet still deals
         // damage, and piercing shots carry intervening contacts separately.
         if(Lane<3)
@@ -254,7 +267,7 @@ void AVMPilot::Shoot(FVector D)
             C.Foe=HitBody;
             C.Blast=Blast;
         }
-        if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true);
+        if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true,Kit.GunRoll);
     }
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
 }
@@ -279,22 +292,26 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         FVector Impact=Here+D*FMath::Min(Kit.Blade==2 || Kit.Blade==3?215.f:129.f,State->Trace(Here,D,240)-3)-FVector(0,0,38);
         TGuardValue<bool> Melee(IsMelee,true);
         VMObjective::Melee(this,D);
-        State->Burst(Impact,VMTalents::MeleeRadius(Kit,Size[Kit.Blade]),Damage[Kit.Blade]*Kit.Damage,E[Kit.Blade],this);
+        State->Burst(Impact,VMTalents::MeleeRadius(Kit,Size[Kit.Blade])*Kit.BladeRoll.Radius(),
+            Damage[Kit.Blade]*Kit.Damage*Kit.BladeRoll.Strength(),E[Kit.Blade],this,false,false,Kit.BladeRoll);
     }
     if(Which==3 && Grenade<=0)
     {
-        int I=Kit.Power;
+        const int32 I=Kit.Power;
+        if(I<0 || I>=int32(UE_ARRAY_COUNT(VM::Powers))) return;
+        const bool Thrown=VM::IsGrenade(I);
+        const int32 Cue=VMAbility::PowerId(I);
         Reload=0;
         Scoped=Sprinting=false;
         ThrowTime=.55f;
         CastPower=I;
-        Grenade=I==7?18:9;
+        Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge();
         VMTalents::Ordnance(*this);
         if(I==7)
         {
-            State->AbilityCast(this,I,Here,State->Run.Serial);
-            Restore(56);
-            State->AbilityImpact(this,I,Here,0,State->Run.Serial,FVector::UpVector);
+            State->AbilityCast(this,Cue,Here,State->Run.Serial);
+            Restore(56*Kit.PowerRoll.Strength());
+            State->AbilityImpact(this,Cue,Here,0,State->Run.Serial,FVector::UpVector);
             return;
         }
         float Range=State->Trace(Here,D,1850);
@@ -303,16 +320,16 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             // The spell can burst just ahead of its target. A physical
             // grenade must enter the swept volume before its range fuse.
             const FVector Core=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
-            if(I<2)
+            if(Thrown)
             {
                 if(SphereHit(Here,D,Core,(F.Type==0?42:F.Type==1?64:48)*F.Size())<=Range)
                     Range=FMath::Min(Range,float((Core-Here)|D));
             }
             else Range=FMath::Min(Range,SphereHit(Here,D,F.Pos+FVector(0,0,F.Type==0?47:110),91*F.Size()));
         }
-        const FVector Point=Here+D*FMath::Max(0.f,Range-(I<2?2.f:9.f));
-        State->AbilityCast(this,I,Point,State->Run.Serial);
-        if(I<2)
+        const FVector Point=Here+D*FMath::Max(0.f,Range-(Thrown?2.f:9.f));
+        State->AbilityCast(this,Cue,Point,State->Run.Serial);
+        if(Thrown)
         {
             FVector Hand=Here+D*42-GetActorRightVector()*15-FVector(0,0,12);
             if(Range<83 || !State->Clear(Here,Hand)) Hand=Here;
@@ -324,6 +341,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         PendingSpell=I;
         SpellPoint=Point;
         SpellFactor=Kit.Payload;
+        SpellRoll=Kit.PowerRoll;
     }
     if(Which==4 && Skill<=0)
     {
@@ -337,9 +355,27 @@ void AVMPilot::ReleaseSpell()
     const int32 Id=PendingSpell;
     PendingSpell=INDEX_NONE;
     if(!State || PendingRoom!=State->Run.Serial || Kit.HP<=0 || State->Run.Stage>=VM::Lost) return;
-    constexpr int32 Element[]={VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
-    constexpr float Size[]={531,520,572,645,736},Damage[]={172,136,144,104,85};
-    const float Radius=Size[Id-2]*FMath::Sqrt(SpellFactor);
-    State->AbilityImpact(this,Id,SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
-    State->Burst(SpellPoint,Radius,Damage[Id-2]*SpellFactor,Element[Id-2],this,Id==5 || Id==6,true);
+    struct FSpell {int32 Element; float Radius,Damage;};
+    constexpr FSpell Spells[]={
+        {},{},{VM::Heat,531,172},{VM::Cold,520,136},{VM::Toxic,572,144},
+        {VM::Void,645,104},{VM::Void,736,85},{},{},{},{VM::Shock,260,292},{VM::Heat,630,124}
+    };
+    static_assert(UE_ARRAY_COUNT(Spells)==UE_ARRAY_COUNT(VM::Powers));
+    if(Id<0 || Id>=int32(UE_ARRAY_COUNT(Spells)) || Spells[Id].Radius<=0) return;
+    const auto& Spell=Spells[Id];
+    const float Radius=Spell.Radius*FMath::Sqrt(SpellFactor)*SpellRoll.Radius();
+    float Damage=Spell.Damage*SpellFactor*SpellRoll.Strength();
+    // A target already ignited by a teammate or a gun fuels the whole
+    // eruption. Read the prior marks before applying any new burning.
+    if(Id==11)
+        for(const auto& F:State->Foes)
+        {
+            if(F.HP<=0 || F.Burn<=0 || (F.ElementMarks&3)!=1) continue;
+            const FVector Core=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
+            if(FVector::Dist(SpellPoint,Core)>Radius+45*F.Size() || !State->Clear(SpellPoint,Core)) continue;
+            Damage*=1.65f;
+            break;
+        }
+    State->AbilityImpact(this,VMAbility::PowerId(Id),SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
+    State->Burst(SpellPoint,Radius,Damage,Spell.Element,this,Id==5 || Id==6,true,SpellRoll);
 }

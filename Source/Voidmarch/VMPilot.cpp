@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMTactics.h"
 #include "VMCacheLayout.h"
 #include "VMControls.h"
 #include "VMHandling.h"
@@ -186,7 +187,8 @@ void AVMPilot::Tick(float Dt)
         }
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
-    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*(Kit.Coat+8*Kit.Op)));
+    static_assert(UE_ARRAY_COUNT(VM::Powers)<=16);
+    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+16*(Kit.Coat+8*Kit.Op)));
     if(Rendered!=VisualKey)
     {
         Rendered=VisualKey;
@@ -267,7 +269,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
         Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,
-        ThrowPhase(),Shake,Kit.ReloadTime(),Stride,Kit.Op,TacticalPhase());
+        ThrowPhase(),Shake,Kit.ReloadTime(),Stride,Kit.Alt?VMTactics::Visual(Kit.Op):Kit.Op,TacticalPhase());
 }
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 {
@@ -332,7 +334,7 @@ void AVMPilot::Drive(float Dt)
     {
         Energy=FMath::Max(0.f,Energy-Dt/5.5f);
         if(Energy<=0) Sprinting=false;
-    } else Energy=FMath::Min(1.f,Energy+Dt*(Kit.Op==2?.5f:.31f));
+    } else Energy=FMath::Min(1.f,Energy+Dt*(Kit.Op==2 && !Kit.Trait?.5f:.31f));
     Motion(Dt,Sprinting,Scoped);
     if(Rescue.IsValid())
     {

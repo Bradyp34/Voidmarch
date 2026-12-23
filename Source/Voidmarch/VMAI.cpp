@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMesh.h"
@@ -122,17 +123,19 @@ namespace VMNav
 
     // Each group starts with one shooter and one closing threat, in
     // seeded order. Easy and Hard add three more slots, including one
-    // or two casters respectively. Bosses keep their own role and move
-    // set. Their escorts use the same mixed pairs as Medium.
+    // or two casters respectively. The leader keeps its own role. Apply
+    // the objective's mix to the escorts and subsequent depot raid.
     static bool CasterSlot(const FVMRun& Run,int32 Index)
     {
-        const int32 Size=Run.Cache()?3:Run.Route==0 || Run.Route==2?5:2;
+        const bool LegacyDepot=Run.Cache() && !Run.VisitVersion;
+        const int32 Rank=VMPressure::Difficulty(Run);
+        const int32 Size=LegacyDepot?3:Rank==1?2:5;
         const int32 Offset=Index-int32(Run.Boss());
         const int32 Slot=Offset%Size;
         FRandomStream Group(int32(uint32(Run.Layout())^((uint32(Offset/Size)+1u)*0x914ac3b7u)));
         if (Slot<2) return Slot==Group.RandRange(0,1);
-        if (Run.Cache()) return false;
-        return (Slot==Group.RandRange(2,4))!=(Run.Route==2);
+        if (LegacyDepot) return false;
+        return (Slot==Group.RandRange(2,4))!=(Rank==2);
     }
 
     FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll)
@@ -164,7 +167,11 @@ namespace VMNav
         }
         else if(Escort) F.Type=Patrol==VMVisit::EPatrol::IronGuard?1:2;
         else if (CasterSlot(Run,Slot)) F.Type=2;
-        else F.Type=Pick<(Run.Route==0?76:Run.Route==2?45:62)?0:1;
+        else
+        {
+            const int32 Rank=VMPressure::Difficulty(Run);
+            F.Type=Pick<(Rank==0?76:Rank==2?45:62)?0:1;
+        }
 
         const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type];
         F.MaxHP=F.HP=Base*VMPressure::HealthScale(Run,Allies,Boss)*(.94f+.024f*(F.Variant%6));
@@ -185,11 +192,13 @@ namespace VMNav
     {
         if (Run.Leg==1 && Spawned==1) return 1.30f;
         if (Run.Boss() && Spawned==1) return 1.46f;
-        if (Run.Cache()) return .85f;
-        const bool Hard=Run.Route==2 || Run.Boss();
-        const int32 Pack=Hard?5:Run.Route==0?3:4;
-        const float Gap=Hard?.46f:Run.Route==0?.68f:.56f;
-        const float Pause=Hard?.96f:Run.Route==0?1.52f:1.24f;
+        if (Run.Cache() && !Run.VisitVersion) return .85f;
+        const bool Hard=VMPressure::Hard(Run);
+        const bool Assault=Hard || Run.Boss();
+        const bool Easy=VMPressure::Difficulty(Run)==0;
+        const int32 Pack=Assault?5:Easy?3:4;
+        const float Gap=Hard && Run.VisitVersion?.38f:Assault?.46f:Easy?.68f:.56f;
+        const float Pause=Hard && Run.VisitVersion?.74f:Assault?.96f:Easy?1.52f:1.24f;
         return FMath::Max(.22f,(Spawned%Pack==0?Pause:Gap)/VMPressure::Pace(Run,Allies));
     }
 
@@ -559,11 +568,12 @@ void AVMState::Simulate(float Dt)
     using namespace VMNav;
     const TArray<AVMPilot*> Party=Team();
     const int32 Allies=FMath::Max(0,Party.Num()-1);
-    const bool Hard=Run.Route==2;
+    const bool Hard=VMPressure::Hard(Run);
+    const bool Aggressive=Hard && Run.VisitVersion;
     if (Pending>0)
     {
         const int32 Active=Run.Remaining-Pending;
-        const int32 Cap=FMath::Min(9,4+int(Hard)+VMPressure::Progress(Run)/7+Allies);
+        const int32 Cap=VMPressure::ActiveLimit(Run,Allies);
         WaveClock-=Dt;
         if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.37f);
         if (WaveClock<=0 && Active<Cap)
@@ -595,6 +605,8 @@ void AVMState::Simulate(float Dt)
             else F.RecoilTravel=FVector::ZeroVector;
             F.PathTime=0;
         }
+        F.ControlLock=FMath::Max(0.f,F.ControlLock-Dt);
+        F.RootTime=FMath::Max(0.f,F.RootTime-Dt);
         if(F.Freeze>0){F.Freeze-=Dt;continue;}
         F.Slow=FMath::Max(0.f,F.Slow-Dt);
         if (F.Slow<=0) F.ElementMarks&=~12;
@@ -604,9 +616,12 @@ void AVMState::Simulate(float Dt)
         {
             const int32 Previous=FMath::CeilToInt(4*F.Burn);
             F.Burn=FMath::Max(0.f,F.Burn-Dt);
-            if (F.Burn<=0) F.ElementMarks&=~3;
+            const bool Burning=(F.ElementMarks&3)==1;
             if (Previous>FMath::CeilToInt(4*F.Burn))
                 DamageFoe(Index,3.f,VM::Kinetic,F.Instigator.Get());
+            if (F.Burn<=0) F.ElementMarks&=~3;
+            if (Burning && F.Boss && F.HP<=0 && F.Instigator.IsValid())
+                VMArchive::OnKill(*F.Instigator.Get(),true,VM::Heat,false);
             if (F.HP<=0) continue;
         }
 
@@ -632,7 +647,7 @@ void AVMState::Simulate(float Dt)
             WaveClock=FMath::Min(WaveClock,.32f);
             FX(Muzzle,Muzzle,0xFF401F,177,15);
         }
-        const float Tempo=(1+.12f*Phase)*(F.Slow>0?.62f:1.f);
+        const float Tempo=(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
         const bool Visible=Clear(Muzzle,Aim,2);
         const bool CanStrike=Visible && (T!=2 || Clear(Muzzle,Feet+FVector(0,0,14),2));
         const int32 Tint=Phase==2 ? 0xFF2444 : VMNav::Light[T];
@@ -642,6 +657,16 @@ void AVMState::Simulate(float Dt)
         {
             const bool Open=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             int32 Move=Choose(F,Distance,Open);
+            // Hard pursuers close an exposed lane rather than chasing a
+            // perpetual strafe. Crossfire and fan volleys force direction
+            // changes. Preserve the boss's authored move and phase order.
+            if(Aggressive && !F.Boss)
+            {
+                if(T==0 && Open && Distance>245 && Distance<650) Move=Leap;
+                if(T==1 && Open && Distance>320 && Distance<958 && Move==Slam) Move=Rush;
+                if(Move==Dart && (Index+F.Sequence)%3!=0)
+                    Move=(Index+F.Sequence)%2?Volley:Scatter;
+            }
             float Limit=F.Range()*.96f;
             if(Move==Leap) Limit=F.Boss?1420:650;
             if(Move==Rush) Limit=F.Boss?1420:958;
@@ -654,6 +679,12 @@ void AVMState::Simulate(float Dt)
                 F.Target=Move==Slam?FVector(F.Pos):Feet;
                 if (Shoots(Move) && Distance>800 && (Hard || F.Boss || (Index+F.Sequence)%2==0))
                     F.Target=LeadShot(*this,Muzzle,Feet,Victim->GetVelocity());
+                if(Aggressive && !F.Boss && (Move==Leap || Move==Rush))
+                {
+                    const FVector Lead=LeadShot(*this,Muzzle,Feet,Victim->GetVelocity()*.50);
+                    if(FVector::Dist2D(F.Pos,Lead)<=Limit && Walkable(Level,F.Pos,Lead,Clearance))
+                        F.Target=Lead;
+                }
                 F.Source=F.Pos;
                 F.Pattern=Move;
                 F.Spent=0;
@@ -756,8 +787,7 @@ void AVMState::Simulate(float Dt)
                     if(Lift>190+45*(Scale-1) || Lift< -120) continue;
                     if(!Clear(Projectile?Impact:Muzzle,Now)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
-                    const float Pressure=1+.035f*Run.Depth()+.04f*Run.Threat()+.05f*Run.World+
-                        .03f*Allies+(Hard?.09f:0.f);
+                    const float Pressure=VMPressure::DamageScale(Run,Allies);
                     const float Power=F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
                     const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush);
                     P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f));
@@ -768,8 +798,15 @@ void AVMState::Simulate(float Dt)
             if (F.Attack>=1)
             {
                 F.Attack=0;
-                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f);
+                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f)*(Aggressive?.75f:1.f);
             }
+        }
+        else if(F.RootTime>0)
+        {
+            // Root stops pursuit without suppressing attacks or turning.
+            // Forced displacement and committed charges still resolve.
+            F.Speed=0;
+            F.PathTime=0;
         }
         else
         {

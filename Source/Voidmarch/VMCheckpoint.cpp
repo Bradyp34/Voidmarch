@@ -21,7 +21,8 @@ namespace
 constexpr uint32 Magic=0x50434D56; // VMCP
 // v2 added expedition stakes. v3 records the encounter rules so a v2
 // game cannot reroll the layout or erase the choice on its next save.
-constexpr uint32 Version=3;
+// v4 adds item rolls, alternate abilities and the revised starter masks.
+constexpr uint32 Version=4;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -37,6 +38,9 @@ bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
     return K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
+        (K.Alt==0 || K.Alt==1) && (K.Trait==0 || K.Trait==1) &&
+        K.GunRoll.Valid(VMGear::Firearm,K.Gun) && (!K.GunRoll.Level || K.GunRoll.Level==K.Tier) &&
+        K.BladeRoll.Valid(VMGear::Melee,K.Blade) && K.PowerRoll.Valid(VMGear::Ordnance,K.Power) &&
         K.Gun>=0 && K.Gun<int32(UE_ARRAY_COUNT(VM::Guns)) &&
         K.Mod>=0 && K.Mod<int32(UE_ARRAY_COUNT(VM::Prefix)) &&
         K.Blade>=0 && K.Blade<int32(UE_ARRAY_COUNT(VM::Blades)) &&
@@ -64,8 +68,9 @@ bool Valid(const UVMProfile& P)
         C.VisitVersion<0 || C.VisitVersion>1) return false;
     if(A.Furthest<0 || A.Furthest>=6 || A.NextWorld<0 || A.NextWorld>=6 ||
         A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
-        A.Points<0 || A.Points>1000000000 || (A.GunMask&63)!=63 ||
-        (A.BladeMask&7)!=7 || (A.PowerMask&135)!=135 || (A.Unlocked&31)!=31 ||
+        A.Points<0 || A.Points>1000000000 || (A.GunMask&9)!=9 ||
+        (A.BladeMask&3)!=3 || (A.PowerMask&129)!=129 || (A.Unlocked&3)!=3 ||
+        (A.Mastery&~16383) || (A.Tactics&~A.Mastery) || (A.Secrets&~31) || (A.Passives&~16383) ||
         P.Debriefs.Num()>7 || P.Crew.Num()>4 || P.Crew.Num()!=P.Kits.Num() ||
         (!P.Timers.IsEmpty() && P.Timers.Num()!=P.Crew.Num()) || P.Field.Num()>256 ||
         !ValidKit(P.Inventory)) return false;
@@ -81,6 +86,9 @@ bool Valid(const UVMProfile& P)
     for(const auto& D:P.Field)
     {
         if(D.ID<=0 || D.ID>1000000000 || Seen.Contains(D.ID) || D.Pos.ContainsNaN() ||
+            !D.Roll.Valid(D.Gun>=0?VMGear::Firearm:D.Blade>=0?VMGear::Melee:VMGear::Ordnance,
+                D.Gun>=0?D.Gun:D.Blade>=0?D.Blade:D.Power) ||
+            (D.Gun>=0 && D.Roll.Level && D.Tier!=D.Roll.Level) ||
             D.Pos.GetAbsMax()>1000000 || D.Gun< -1 || D.Gun>=int32(UE_ARRAY_COUNT(VM::Guns)) ||
             D.Mod<0 || D.Mod>=int32(UE_ARRAY_COUNT(VM::Prefix)) ||
             D.Blade< -1 || D.Blade>=int32(UE_ARRAY_COUNT(VM::Blades)) ||
@@ -171,6 +179,13 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
     if(Ar.IsError() || Reader.IsError() || Reader.Tell()!=Bytes.Num()) return EStatus::Damaged;
     Candidate->Migrate();
     auto& Account=Candidate->Account;
+    if(Tag!=Magic || Schema<4)
+    {
+        // Tagged archives can omit properties equal to their original
+        // defaults. Never revoke original starts when upgrading a profile.
+        Account.Unlocked|=31; Account.GunMask|=63;
+        Account.BladeMask|=7; Account.PowerMask|=135;
+    }
     // A suspended expedition keeps its original encounters across upgrades.
     // Schema 2 already has valid stake and first-clear data.
     if(Tag!=Magic || Schema<3)
@@ -338,6 +353,13 @@ bool Test()
     P->Timers={FVector(12,8,4),FVector(2,3,1)};
     auto& D=P->Field.AddDefaulted_GetRef();
     D.ID=73; D.Gun=1; D.Ammo=5;
+    FRandomStream RNG(273906);
+    D.Tier=3;
+    D.Roll=FVMRoll::Make(RNG,VMGear::Firearm,1,3);
+    P->Kits[0].BladeRoll=FVMRoll::Make(RNG,VMGear::Melee,0,4);
+    P->Kits[0].PowerRoll=FVMRoll::Make(RNG,VMGear::Ordnance,0,5);
+    P->Kits[0].Trait=P->Kits[0].Alt=1;
+    A.Passives=A.Mastery=A.Tactics=1;
     auto Check=[&](int32 Points,bool Warning){
         auto* Copy=Slot.Load(Notice);
         return Copy && Notice.IsEmpty()!=Warning && Copy->Crew==P->Crew &&
@@ -346,14 +368,17 @@ bool Test()
             Copy->Account.Points==Points && Copy->Checkpoint.World==1 &&
             Copy->Account.VisitVersion==1 && Copy->Checkpoint.VisitVersion==1 &&
             Copy->Checkpoint.Stage==VM::Gate && Copy->Checkpoint.Leg==5 &&
-            Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5;
+            Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5 &&
+            Copy->Field[0].Roll==D.Roll && Copy->Kits[0].PowerRoll==P->Kits[0].PowerRoll &&
+            Copy->Kits[0].BladeRoll==P->Kits[0].BladeRoll && Copy->Kits[0].Alt && Copy->Account.Tactics==1 &&
+            Copy->Kits[0].Trait && Copy->Account.Passives==1;
     };
     if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
     A.Points=1;
     if(!Slot.Save(P,Notice) || !Check(1,false)) return false;
     A.Points=2;
     TArray<uint8> Data;
-    if(!Encode(P,Data) || Data[4]!=3) return false;
+    if(!Encode(P,Data) || Data[4]!=Version) return false;
     auto V1=Data;
     V1[4]=1;
     UVMProfile* Upgraded=nullptr;
@@ -362,6 +387,10 @@ bool Test()
         Upgraded->Account.ClearMask!=3 || Upgraded->Crew!=P->Crew ||
         Upgraded->Account.VisitVersion || Upgraded->Checkpoint.VisitVersion) return false;
     auto V2=Data;
+    auto V3=Data;
+    V3[4]=3;
+    if(Decode(V3,Upgraded)!=EStatus::Good || Upgraded->Account.Unlocked!=31 || Upgraded->Account.GunMask!=63 ||
+        Upgraded->Account.PowerMask!=135 || Upgraded->Account.BladeMask!=7) return false;
     V2[4]=2;
     if(Decode(V2,Upgraded)!=EStatus::Good || Upgraded->Account.ClearMask!=1 ||
         Upgraded->Account.VisitVersion || Upgraded->Checkpoint.VisitVersion) return false;

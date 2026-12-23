@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMTactics.h"
+#include "VMTraits.h"
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
 #include "VMPressure.h"
@@ -166,6 +168,41 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMProgressReview")))
+    {
+        if(Step==12)
+        {
+            Run.XP=610; Run.Points=7; Run.Mastery=1;
+            P->Menu(VM::Roster); P->Panel=2; P->Selected=1;
+        }
+        if(Step==32) Photo(TEXT("45-Abilities"));
+        if(Step==36){P->Menu(VM::Archive); P->Selected=6;}
+        if(Step==56) Photo(TEXT("45-Secret"));
+        if(Step==60)
+        {
+            P->Menu(VM::None);
+            Launch(0,false,false);
+            SetRoom(6,2);
+            Grant();
+            FRandomStream Chance(46817);
+            P->Kit.GunRoll=FVMRoll::Make(Chance,VMGear::Firearm,0,2);
+            P->Kit.Tier=2;
+            P->Kit.BladeRoll=FVMRoll::Make(Chance,VMGear::Melee,0,1);
+            P->Kit.PowerRoll=FVMRoll::Make(Chance,VMGear::Ordnance,0,1);
+            P->MessageTime=0;
+        }
+        if(Step==68){ Run.Countdown=0; P->Menu(VM::Backpack); }
+        if(Step==80) Photo(TEXT("45-Gear"));
+        if(Step==84)
+        {
+            P->Menu(VM::Loot);
+            const auto Cards=VMReward::Deal(Run,P->Kit);
+            for(int J=0;J<3;++J) if(Cards[J].Roll.Level) P->Selected=J;
+        }
+        if(Step==104) Photo(TEXT("45-Cache"));
+        if(Step==109){Test=false; FPlatformMisc::RequestExitWithStatus(false,0);}
+        return;
+    }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMOperatorReview")))
     {
         // Show locked pilots through the same preview as an actual fresh profile.
@@ -340,7 +377,7 @@ void AVMState::Verify(float Dt)
         Check(P->NearestDrop()==D.ID,TEXT("loot focus resolves the intended item"));
     };
     auto SameWeapon=[](const FVMKit& A,const FVMKit& B){
-        return A.Gun==B.Gun && A.Mod==B.Mod && A.Tier==B.Tier;
+        return A.Gun==B.Gun && A.Mod==B.Mod && A.Tier==B.Tier && A.GunRoll==B.GunRoll;
     };
     if(Stage==0)
     {
@@ -404,6 +441,12 @@ void AVMState::Verify(float Dt)
                     P->Act(10+VM::Roster,I,FVector::ForwardVector);
                     Check(P->Kit.Op==I && P->Kit.Gun==VM::Ops[I].Gun && P->Kit.Power==VM::Ops[I].Power,
                         TEXT("planet tour operator and starting kit"));
+                    P->Act(10+VM::Roster,201,FVector::ForwardVector);
+                    Check(P->Kit.Alt==1,TEXT("planet tour tactical choice"));
+                    P->Act(10+VM::Roster,203,FVector::ForwardVector);
+                    Check(P->Kit.Trait==1,TEXT("planet tour passive choice"));
+                    P->Act(10+VM::Roster,202,FVector::ForwardVector);
+                    P->Act(10+VM::Roster,200,FVector::ForwardVector);
                 }
                 StandAt(VM::Bench-1);
                 for(int I=0;I<int(UE_ARRAY_COUNT(VM::Guns));++I)
@@ -478,7 +521,11 @@ void AVMState::Verify(float Dt)
         if(Step==7)
         {
             P->Choose(2);
-            Check(P->Kit.Op==2,TEXT("equip Strider"));
+            Check(P->Kit.Op==0 && Run.Unlocked==3 && Run.GunMask==9 && Run.PowerMask==129 && Run.BladeMask==3,
+                TEXT("fresh roster and locked Strider"));
+            P->Choose(1);
+            Check(P->Kit.Op==1 && !P->Kit.PowerRoll.Level && !P->Kit.GunRoll.Level && !P->Kit.BladeRoll.Level,
+                TEXT("equip Mender with plain starting items"));
             P->Menu(VM::Roster); P->Choose(0); P->Menu(VM::None);
             StandAt(1); P->Interact();
             Check(P->Screen==VM::Bench,TEXT("armory station"));
@@ -647,6 +694,9 @@ void AVMState::Verify(float Dt)
         if(Step==1)
         {
             Check(VMTalents::Test(this,P),TEXT("operator specializations and inactive controls"));
+            Check(VMTactics::Test(this,P),TEXT("operator tactical alternatives"));
+            Check(VMTraits::Test(this,P),TEXT("operator passive alternatives"));
+            Check(VMGear::Test(this,P),TEXT("rolled gear and permanent unlocks"));
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
         }
         P->Auto=false;
@@ -851,7 +901,8 @@ void AVMState::Verify(float Dt)
             if(Run.Leg==1)
             {
                 Acquired=P->Kit;
-                Check(Acquired.Gun==Pick.Id && Acquired.Mod==Pick.Mod && Acquired.Tier==Pick.Tier,TEXT("offered weapon keeps modifier and tier"));
+                Check(Acquired.Gun==Pick.Id && Acquired.Mod==Pick.Mod && Acquired.Tier==Pick.Tier &&
+                    Acquired.GunRoll==Pick.Roll && Pick.Roll.Level>0,TEXT("offered weapon keeps modifier, tier and roll"));
             }
             return;
         }

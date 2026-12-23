@@ -974,7 +974,7 @@ void BladeModel(FVMesh& M,int32 Index)
 
 void PowerModel(FVMesh& M,int32 Index)
 {
-    const uint32 Tint=VMAbility::Color(Index)|0xFF000000u;
+    const uint32 Tint=VMAbility::Color(VMAbility::PowerId(Index))|0xFF000000u;
     if(Index==0)
     {
         // Shatter. Dark segmented casing, live orange fuse, spoon and pin.
@@ -1066,6 +1066,56 @@ void PowerModel(FVMesh& M,int32 Index)
             if(Index==6) M.Tube({0,S*7.,2},{0,S*4.,7},1.5,0,White,5);
         }
         if(Index==6) M.Tube({0,0,0},{0,0,9},2,.53,Steel,6);
+    }
+    if(Index==8)
+    {
+        // A hexagonal cryogenic flask held between two pressure collars.
+        M.Tube({0,0,-4.6},{0,0,4.6},3.47,3.47,Tint,6);
+        for(int S:{-1,1})
+        {
+            M.Tube({0,0,3.6*S},{0,0,5.1*S},4.4,4.4,Alloy,6);
+            M.Tube({0,0,5.1*S},{0,0,6.8*S},4.,1.68,White,6);
+            M.Tube({0,0,6.8*S},{0,0,7.28*S},1.63,1.63,Tint,6);
+        }
+        for(int I=0;I<6;++I)
+        {
+            const R Turn(0,60.*I,0);
+            const V At=Turn.RotateVector({3.92,0,0});
+            Plate(M,At,{1.2,1.6,7.6},0x305A89,.2,Turn);
+            M.Tube(At+V(0,0,2.63),At*1.43+V(0,0,-2.66),.91,0,0xFFE4FAFF,4);
+        }
+    }
+    if(Index==9)
+    {
+        // A dark core suspended in two tilted gyroscopes.
+        M.Oval(V::ZeroVector,V(3.77),0x100D21);
+        for(int S:{-1,1})
+        {
+            const R Cross(39.*S,0,0);
+            auto Orbit=[&](int I){return Cross.RotateVector(R(0,0,20.*I).RotateVector({0,0,5.46+.48*S}));};
+            for(int I=0;I<18;++I) M.Tube(Orbit(I),Orbit(I+1),.65,.65,I%3?Tint:Brass,6);
+            M.Tube({0,3.2*S,0},{0,6.32*S,0},1.32,.82,Alloy,6);
+            M.Oval({0,6.37*S,0},V(.84),Tint,R::ZeroRotator,6,4);
+        }
+    }
+    if(Index==10)
+    {
+        // Three jagged strokes form the lightning lance.
+        M.Tube({0,1.31,7.1},{0,-3.36,.21},.17,1.22,Tint,4);
+        M.Tube({0,-3.36,.21},{0,3.36,-.21},1.22,1.22,0xFFFFFECC,4);
+        M.Tube({0,3.36,-.21},{0,-1.31,-7.1},1.22,.17,Tint,4);
+        for(int S:{-1,1})
+            M.Tube({0,5.3*S,1.4*S},{0,2.7*S,5.54*S},.76,.1,Brass,5);
+    }
+    if(Index==11)
+    {
+        M.Oval(V::ZeroVector,V(2.37,3.54,3.54),0xFFFFBD32,R::ZeroRotator,10,5);
+        for(int I=0;I<10;++I)
+        {
+            const R Spin(0,0,I*36.);
+            M.Tube(Spin.RotateVector({0,0,3.9}),Spin.RotateVector({0,1.62,I%2?6.2:8.1}),
+                1.19,.04,Tint,4);
+        }
     }
 }
 
@@ -1349,7 +1399,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     // Uncurl around the heel of the palm as the grenade leaves the hand.
     // The wrist and forearm stay on the shared pose through the follow-through.
     const V Hinge(0,-2.2,-3.9);
-    const float Release=!Tactical && PowerId<2?Ease(.411f,.513f,T):Ease(.14f,.35f,T);
+    const float Release=!Tactical && VM::IsGrenade(PowerId)?Ease(.411f,.513f,T):Ease(.14f,.35f,T);
     const FQuat Open=R(0,0,66.*Ability.Reach*Release).Quaternion();
     Fingers->SetRelativeLocationAndRotation(Hinge-Open.RotateVector(Hinge),Open);
     auto Sleeve = [&](FPart& Part,V Elbow,V Wrist)

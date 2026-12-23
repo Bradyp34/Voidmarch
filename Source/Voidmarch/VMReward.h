@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "VMGear.h"
 #include "Containers/StaticArray.h"
 
 struct FVMRun;
@@ -7,12 +8,13 @@ struct FVMKit;
 
 namespace VMReward
 {
-    enum class EKind : uint8 { Gun, Grenade, Spell, Upgrade, Artifact, Path };
+    enum class EKind : uint8 { Gun, Grenade, Spell, Upgrade, Artifact, Path, Melee };
 
     struct FCard
     {
         EKind Kind=EKind::Upgrade;
         int32 Id=0,Mod=0,Tier=1;
+        FVMRoll Roll{};
         bool operator==(const FCard&) const = default;
     };
     using FHand=TStaticArray<FCard,3>;
@@ -21,6 +23,7 @@ namespace VMReward
     FHand Deal(const FVMRun& R,const FVMKit& K);
     FString Name(const FCard& C,const FVMKit& K);
     FString Detail(const FCard& C,const FVMKit& K);
+    const TCHAR* PowerDescription(int32 Id);
     bool Apply(const FCard& C,FVMKit& K);
     bool Test();
 }

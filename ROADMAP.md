@@ -27,7 +27,8 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |
-| VOID-44 · Operator identities | [Species, tactics, gear and effects](Verification/VOID-44.md). Compare silhouettes and combat readability in Planet tour before adding endgame systems. |
+| VOID-45 · Hard routes and progression | [Playtest notes](Verification/VOID-45.md). Check depot raids, item comparisons, fresh-profile unlock pacing and both ability slots through Mars. |
+| VOID-44 · Operator identities | [Approved playtest](Verification/VOID-44.md) promoted to main and tagged `playtest/VOID-44`. |
 | VOID-43 · Ascension | On hold for the operator playtest. After the first Outer Ruins victory, prototype opt-in modifiers with visible tier rewards. |
 
 **In playtest · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**

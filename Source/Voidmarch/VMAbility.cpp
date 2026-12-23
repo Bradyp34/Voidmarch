@@ -1,6 +1,7 @@
 #include "VMAbility.h"
 #include "VMImpact.h"
 #include "VMAbilityAudio.h"
+#include "VMTactics.h"
 #include "VMGame.h"
 #include "VMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -18,9 +19,11 @@ constexpr FStyle Styles[]={
     {0xFFDA82,Pulse},{0x62FFBF,Mend},{0xFFBE48,Haste},{0xFF894B,Flame},
     {0xCA90FF,Spiral},{0x75DFFF,Guard},{0x80C6FF,Arc},{0xA1F3FF,Frost},
     {0xB284FF,Spiral},{0xFFD05B,Haste},{0xA4FF97,Mend},{0xFFE698,Haste},
-    {0x65EFFF,Frost},{0x86AAFF,Guard}
+    {0x65EFFF,Frost},{0x86AAFF,Guard},
+    {0x51BDFF,Frost},{0xEC67D6,Spiral},{0xFFDD4E,Arc},{0xFF5B29,Flame}
 };
-static_assert(UE_ARRAY_COUNT(Styles)==Count && UE_ARRAY_COUNT(VM::Ops)+TacticalBase==Count);
+static_assert(UE_ARRAY_COUNT(Styles)==Count && UE_ARRAY_COUNT(VM::Ops)+TacticalBase==AddedPowers);
+static_assert(UE_ARRAY_COUNT(VM::Ops)+UE_ARRAY_COUNT(VM::Powers)==Count && Count<=31);
 AVMPilot* Viewer(AVMState* S)
 {
     return Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(S,0));
@@ -28,7 +31,7 @@ AVMPilot* Viewer(AVMState* S)
 
 // Keep the perimeter independent of the moving effects. The pilot can
 // read blast coverage through the entire cast, even with motion off.
-void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=false)
+void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=false,V Aim=V::ZeroVector)
 {
     auto* Eye=Viewer(S);
     if(!Eye || V::DistSquared(Eye->Origin(),At)>FMath::Square(3300.)) return;
@@ -40,7 +43,13 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
     const V Up=V::UpVector;
     const float R=Glint?13.f:Radius>0?Radius:65.f;
     const float W=Glint?1.35f:Radius<=0?1.55f:Local?3.5f:2.1f;
-    const int32 Sectors=Glint?6:Radius<=0?18:48;
+    const double Threshold=IsValid(Owner) && Owner->Kit.Alt && !IsPower(Id) && Radius>0?
+        VMTactics::ConeDot(Owner->Kit.Op):-1.;
+    const bool Sweep=Threshold>0;
+    const V Facing=IsValid(Owner)?Owner->GetActorForwardVector().GetSafeNormal2D():V::ForwardVector;
+    const V Forward=Sweep && Aim.SizeSquared2D()>UE_SMALL_NUMBER?Aim.GetSafeNormal2D():Facing;
+    const double SweepDegrees=Sweep?2.*FMath::RadiansToDegrees(FMath::Acos(Threshold)):360.;
+    const int32 Sectors=Glint?6:Radius<=0?18:Sweep?16:48;
     FVMesh Mesh;
     auto Ray=[](double Degrees){return FRotator(0,Degrees,0).Vector();};
     auto Beam=[&](V A,V B,double Width,uint32 Tint)
@@ -85,11 +94,18 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
         }
         return End;
     };
-    const double Tilt=Id*17;
+    const double Tilt=Sweep?Forward.Rotation().Yaw-SweepDegrees*.5:Id*17;
+    if(Sweep)
+    {
+        // Trace dashed radial edges over the same floor profile as the rim.
+        for(double Angle:{Tilt,Tilt+SweepDegrees})
+            for(int32 J=1;J<12;J+=2)
+                Beam(Edge(Ray(Angle)*(J/12.)),Edge(Ray(Angle)*((J+1)/12.)),W,Glow);
+    }
     const bool Team=Style.Shape==Guard || Style.Shape==Mend;
     for(int32 N=0;N<Sectors;++N)
     {
-        const double Angle=360.*N/Sectors+Tilt;
+        const double Angle=SweepDegrees*N/Sectors+Tilt;
         const V D=Ray(Angle),Side=Up^D;
         if(Glint)
         {
@@ -98,7 +114,7 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
         }
         const V Rim=Edge(D);
         if(N%(Quiet?2:3)!=0)
-            Beam(Rim,Edge(Ray(Angle+348./Sectors)),W,Glow);
+            Beam(Rim,Edge(Ray(Angle+SweepDegrees*(29./30.)/Sectors)),W,Glow);
         if(N%(Radius>0?(Quiet?8:4):3)) continue;
         const V A=Rim;
         const double Height=Radius>0?(Quiet?28.:53.):42.;
@@ -174,15 +190,15 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
     Actor->SetActorLocation(At);
     Mesh.Attach(Root,false);
     const float Life=Glint?.15f:Team?.95f:Local?.83f:.61f;
-    const float Spin=Style.Shape==Spiral?-48.f:Team?18.f:0;
+    const float Spin=Sweep?0.f:Style.Shape==Spiral?-48.f:Team?18.f:0;
     auto& Marker=S->Markers.Add_GetRef(FMarker{Actor,At,0,Life,Spin,Id,Local,Sloped,{}});
-    if(!Glint) StartAccent(Marker,Owner,Peak,Radius>0?float(Ring):0,Eye->Shake);
+    if(!Glint) StartAccent(Marker,Forward,Peak,Radius>0?float(Ring):0,Eye->Shake,SweepDegrees);
 }
 }
 
 const TCHAR* Name(int32 Id)
 {
-    return Id<TacticalBase?VM::Powers[Id]:VM::Ops[Id-TacticalBase].Skill;
+    return IsPower(Id)?VM::Powers[PowerIndex(Id)]:VM::Ops[Id-TacticalBase].Skill;
 }
 uint32 Color(int32 Id) {return Styles[Id].Tint;}
 
@@ -246,7 +262,8 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
     AbilityMask|=1<<Id;
 #endif
     if(GetNetMode()==NM_DedicatedServer) return;
-    if(Id<2)
+    const int32 Power=VMAbility::PowerIndex(Id);
+    if(VM::IsGrenade(Power))
     {
 #if !UE_BUILD_SHIPPING
         if(Test && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityTest"))) return;
@@ -256,16 +273,18 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
             for(int32 I=0;I<Thrown.Num();++I)
             {
                 const auto& Shot=Thrown[I];
-                if(Shot.Room!=Room || Shot.Type!=Id || Shot.Pilot.Get()!=Pilot) continue;
+                if(Shot.Room!=Room || Shot.Type!=Power || Shot.Pilot.Get()!=Pilot) continue;
                 if(auto* Visual=Shot.Visual.Get()) Visual->Destroy();
                 Thrown.RemoveAt(I);
                 break;
             }
         }
     }
-    constexpr int32 Elements[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,VM::Void};
-    if(Id<int32(UE_ARRAY_COUNT(Elements)) && Radius>0)
-        VMImpact::Spawn(this,Point,Normal,Elements[Id],Radius,Normal.IsNearlyZero());
+    constexpr int32 Elements[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,
+        VM::Void,INDEX_NONE,VM::Cold,VM::Void,VM::Shock,VM::Heat};
+    static_assert(UE_ARRAY_COUNT(Elements)==UE_ARRAY_COUNT(VM::Powers));
+    if(Power!=INDEX_NONE && Elements[Power]!=INDEX_NONE && Radius>0)
+        VMImpact::Spawn(this,Point,Normal,Elements[Power],Radius,Normal.IsNearlyZero());
     const bool Own=IsValid(Pilot) && Pilot->IsLocallyControlled();
     VMAbility::Sound(this,Point,Id,2,Own?.75f:.52f);
     if(Own)
@@ -283,7 +302,7 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
                 VMAbility::Field(this,Pilot,Id,Member->GetActorLocation(),0);
         if(Radius>0) VMAbility::Field(this,Pilot,Id,Point,Radius);
     }
-    else VMAbility::Field(this,Pilot,Id,Point,Radius);
+    else VMAbility::Field(this,Pilot,Id,Point,Radius,false,Normal);
 }
 
 void AVMPilot::UpdateCues()
@@ -297,9 +316,9 @@ void AVMPilot::UpdateCues()
     else if(State->Run.Stage==VM::Fight && Kit.HP>0)
     {
         if(LastCuePower==Kit.Power && PreviousCooldown>0 && Grenade<=0)
-            VMAbility::Sound(State,Origin(),Kit.Power,3,.43f);
+            VMAbility::Sound(State,Origin(),VMAbility::PowerId(Kit.Power),3,.43f);
         if(LastCueOp==Kit.Op && PreviousSkill>0 && Skill<=0)
-            VMAbility::Sound(State,Origin(),VMAbility::TacticalBase+Kit.Op,3,.43f);
+            VMAbility::Sound(State,Origin(),VMAbility::TacticalBase+(Kit.Alt?VMTactics::Visual(Kit.Op):Kit.Op),3,.43f);
     }
     LastCuePower=Kit.Power;
     LastCueOp=Kit.Op;

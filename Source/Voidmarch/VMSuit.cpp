@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMTactics.h"
 #include "VMCacheLayout.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -122,9 +123,9 @@ void AVMPilot::Showcase(float Dt)
     }
     if(Screen==VM::Archive)
     {
-        if(Panel==0){Item=Selected+5;Category=0;}
-        if(Panel==1){Item=Selected+6;Category=1;}
-        if(Panel==2){Item=Selected<2?Selected+3:Selected+1;Category=Selected<2?2:3;}
+        if(Panel==0){Item=Selected+2;Category=0;}
+        if(Panel==1){Item=VM::GunId(Selected);Category=1;}
+        if(Panel==2){Item=Selected<3?Selected+2:VM::PowerIndex(Selected);Category=Selected<3?2:3;}
         if(Panel==4){Item=Kit.Op;Finish=Selected+1;Category=0;}
     }
     if(Screen==VM::Bench){Item=Selected;Category=Panel+1;}
@@ -133,10 +134,12 @@ void AVMPilot::Showcase(float Dt)
         using VMReward::EKind;
         const auto Card=VMReward::Deal(State->Run,Kit)[FMath::Clamp(Selected,0,2)];
         if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
+        else if(Card.Kind==EKind::Melee) { Item=Card.Id; Category=2; }
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
         else if(Card.Kind==EKind::Path) { Item=Kit.Op; Category=0; }
     }
-    const int Key=Category<0?-1:Category*512+Finish*64+Item;
+    const bool LootBlade=Category==2 && Screen==VM::Loot;
+    const int Key=Category<0?-1:(LootBlade?4:Category)*512+Finish*64+Item;
     const bool Hide=Screen==VM::Title || Screen==VM::Roster || Screen==VM::Archive || Screen==VM::Bench || Screen==VM::Loot;
     if(Hide || WasHidden)
     {
@@ -229,6 +232,8 @@ void AVMPilot::Showcase(float Dt)
             auto Bounds=static_cast<USceneComponent*>(Part)->CalcBounds(FTransform::Identity);
             Part->SetRelativeLocation(-Bounds.Origin);
             StandSize=FMath::Max(1.,2*Bounds.BoxExtent.GetMax());
+            // A hammer needs more vertical clearance than a spear of the same length.
+            if(LootBlade) StandSize=FMath::Max<double>(StandSize,5.*Bounds.BoxExtent.Z);
         }
         Lamp->SetRelativeLocation(V(.36,-.14,.39)*StandSize);
     }
@@ -253,11 +258,16 @@ void AVMPilot::Showcase(float Dt)
             LP->GetProjectionData(LP->ViewportClient->Viewport,Projection))
             Unit=44.*Scale/(VX*Projection.ProjectionMatrix.M[0][0]);
         const bool Loot=Screen==VM::Loot;
-        const double Span=Category==1?428.:Category==3?160.:Loot?195.:408.;
+        const double Span=Category==1?428.:LootBlade?398.:Category==3?160.:Loot?195.:408.;
         const double Size=Unit*Span/StandSize;
         Stand->SetRelativeScale3D(V(Size));
         Stand->SetRelativeLocation(Loot?V(22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)):
             V(22,Unit*347,Unit*150-Size*(StandSize*.5-94.)));
+        if(LootBlade)
+        {
+            Stand->SetRelativeRotation(R(4,-85+Wave*4,-5));
+            return;
+        }
         if(Category==0)
         {
             const double Azimuth=FMath::RadiansToDegrees(FMath::Atan2(Stand->GetRelativeLocation().Y,22.));
@@ -313,9 +323,6 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         Set(Torso,Shell);
         Set(Helmet,Head);
         Set(Eyes,Face,Helmet.Get());
-        FVMesh Insignia;
-        VMArmory::AbilityModel(Insignia,LastOp,true);
-        Set(Bracer,Insignia);
         for(int32 J=0;J<2;++J)
         {
             auto& Limb=Side[J];
@@ -324,6 +331,14 @@ void FVMBody::Refresh(AVMPilot* Pilot)
             Set(Limb.Thigh,Thigh); Set(Limb.Shin,Shin); Set(Limb.Boot,Boot);
             Set(Limb.Upper,Upper); Set(Limb.Lower,Lower); Set(Limb.Glove,Glove);
         }
+    }
+    const int32 TacticalIndex=Kit.Alt?VMTactics::Visual(Kit.Op):Kit.Op;
+    if(LastTactical!=TacticalIndex)
+    {
+        LastTactical=TacticalIndex;
+        FVMesh Insignia;
+        VMArmory::AbilityModel(Insignia,LastTactical,true);
+        Set(Bracer,Insignia);
     }
     if(LastGun!=Kit.Gun)
     {
@@ -463,7 +478,7 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     VMArmory::FAbilityPose Ability;
     if(!Down && Wave<=0 && Phase>0 && Phase<1)
     {
-        Ability=VMArmory::SampleAbility(UsingSkill?Kit.Op:LastPower,UsingSkill,Phase,Motion);
+        Ability=VMArmory::SampleAbility(UsingSkill?LastTactical:LastPower,UsingSkill,Phase,Motion);
     }
     Payload->SetVisibility(!UsingSkill && Ability.Scale>0);
     Bracer->SetVisibility(UsingSkill && Ability.Scale>0);

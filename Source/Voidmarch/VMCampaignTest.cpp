@@ -16,13 +16,16 @@ namespace VMCampaign
 // fixture for the 12 legs, including the forced exits and solo enemy budgets.
 constexpr const TCHAR* Plans[]={TEXT("EEEEE"),TEXT("HHHHH"),TEXT("EHMHE")};
 constexpr int Choice[]={-1,0,-1,-1,1,2,-1,-1,3,4,-1,-1,-1};
-constexpr int Medium[]={0,6,7,9,3,8,9,11,3,10,11,16,3};
+constexpr int Medium[]={0,6,7,9,7,8,9,11,9,10,11,16,11};
 
 enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
 
 struct FTest
 {
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
+    // Optional balance probe. Keep the same automated pilot and gear policy as
+    // the Easy combat run and report defeat separately from a broken assertion.
+    const bool HardProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHardProbe"));
     int Seed=0,Plan=0,World=0,Leg=1,Rooms=0,Reloads=0;
     EStep Step=EStep::Roster;
     int Frames=0,Enemies=0,Kills=0,BossMask=0,Credits=0,XP=0,Points=0;
@@ -31,7 +34,7 @@ struct FTest
     bool ShieldRelic=false;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
-    const TCHAR* Gates() const { return Plans[Plan]; }
+    const TCHAR* Gates() const { return Plans[HardProbe?1:Plan]; }
     bool Boss() const { return Leg==3 || Leg==7 || Leg==11; }
     bool Depot() const { return Leg==4 || Leg==8 || Leg==12; }
     int Exit(int At) const
@@ -134,9 +137,12 @@ struct FTest
             R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
             return TEXT("incorrect route, clears or stake on entry");
         EntryTime=R.Elapsed;
-        Enemies=Medium[Leg];
-        if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
-        if(Choice[Leg-1]>=0) Enemies+=Path()==2?3:Path()==0?-2:0;
+        Enemies=Medium[Leg]+World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
+        const int Sector=(Leg-1)/4;
+        const int Difficulty=(Boss() || Depot())?Exit(1+4*Sector):Path();
+        if(Depot()) Enemies+=Difficulty==2?3+Sector:Difficulty==0?-1:0;
+        else if(Boss()) Enemies+=Difficulty==2?2+Sector:0;
+        else Enemies+=Difficulty==2?4+Sector:Difficulty==0?-2:0;
         if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Enemies+=4;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
@@ -251,7 +257,7 @@ struct FTest
                 if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2)) Pick=I;
                 ++Paths;
             }
-            if(C.Kind==EKind::Gun && (C.Id==P.Kit.Gun || !S.Run.GunAllowed(C.Id))) return TEXT("invalid gun offer");
+            if(C.Kind==EKind::Gun && ((S.Run.Leg==1 && C.Id==P.Kit.Gun) || !S.Run.GunAllowed(C.Id))) return TEXT("invalid gun offer");
         }
         if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Path<0?2:1):0)) return TEXT("missing specialization");
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
@@ -259,11 +265,12 @@ struct FTest
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];
         if(!Apply(C,Expected)) return TEXT("unusable card");
-        constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path")};
+        constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path"),TEXT("melee")};
         Reward=FString::Printf(TEXT("%s%d-mod%d-tier%d"),Kinds[int(C.Kind)],C.Id,C.Mod,C.Tier);
         Expected.Claimed=true;
         Expected.Ammo=Expected.MaxAmmo();
-        const int Drops=S.Drops.Num()+int(Expected.Gun!=P.Kit.Gun || Expected.Power!=P.Kit.Power);
+        const int Drops=S.Drops.Num()+int(C.Kind==EKind::Gun || C.Kind==EKind::Grenade ||
+            C.Kind==EKind::Spell || C.Kind==EKind::Melee);
         P.Choose(Pick);
         if(!Combat) P.Act(10+VM::Loot,(Pick+1)%3,FVector::ForwardVector);
         if(P.Screen!=VM::None || S.Drops.Num()!=Drops ||
@@ -444,8 +451,8 @@ struct FTest
             break;
         case EStep::Armory:
             if(!At(S,P,*PC,1,Dt)) break;
-            P.Interact(); P.Choose(2); P.Menu(VM::None);
-            if(P.Kit.Gun!=2 || P.Kit.Power!=7) return TEXT("equip Railcaster");
+            P.Interact(); P.Choose(0); P.Menu(VM::None);
+            if(P.Kit.Gun!=0 || P.Kit.Power!=7) return TEXT("equip starter pulse rifle");
             Next(EStep::Launch);
             break;
         case EStep::Launch:
@@ -497,6 +504,14 @@ void VMCampaignTest(AVMState* S,float Dt)
     const auto Memory=FPlatformMemory::GetStats();
     UE_LOG(LogTemp,Display,TEXT("VM TEST process peak working set %.0f MiB, peak commit %.0f MiB"),
         Memory.PeakUsedPhysical/1048576.,Memory.PeakUsedVirtual/1048576.);
+    if(Test.HardProbe && Error && FCString::Strcmp(Error,TEXT("squad wipe"))==0)
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM HARD PROBE wipe seed=%d leg=%d rooms=%d kills=%d remaining=%d"),
+            Test.Seed,Test.Leg,Test.Rooms,S->Run.Kills,S->Run.Remaining);
+        S->Test=false;
+        FPlatformMisc::RequestExitWithStatus(false,0);
+        return;
+    }
     if(Error)
     {
         auto Team=S->Team();

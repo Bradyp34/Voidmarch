@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/SaveGame.h"
 #include "VMExtras.h"
+#include "VMGear.h"
 #include "VMAbility.h"
 #include "VMSuit.h"
 #include "VMLevel.h"
@@ -42,6 +43,11 @@ struct FVMKit
 {
     GENERATED_BODY()
     UPROPERTY() int32 Op=0;
+    UPROPERTY() int32 Alt=0;
+    UPROPERTY() int32 Trait=0;
+    UPROPERTY() FVMRoll GunRoll;
+    UPROPERTY() FVMRoll BladeRoll;
+    UPROPERTY() FVMRoll PowerRoll;
     // Operator specialization belongs to this expedition, including transfers.
     UPROPERTY() int32 Path=-1;
     UPROPERTY() int32 Rank=0;
@@ -82,11 +88,11 @@ struct FVMKit
     const VM::FArm& Arm() const {return VM::Guns[Gun];}
     float MaxHP() const {return VM::Ops[Op].HP+Vitality;}
     int32 Price(int32 I) const;
-    float Strength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f);}
-    int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f));}
-    float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f));}
-    float Period() const {return Arm().Period/(Cycle*(Mod==1?1.22f:1.f));}
-    float Stability() const {return Handling*(Mod==2?1.9f:1.f);}
+    float Strength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f)*GunRoll.Bonus(VMGear::Power);}
+    int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f)*GunRoll.Bonus(VMGear::Capacity));}
+    float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f)*GunRoll.Bonus(VMGear::Loading));}
+    float Period() const {return Arm().Period/(Cycle*(Mod==1?1.22f:1.f)*GunRoll.Bonus(VMGear::Speed));}
+    float Stability() const {return Handling*(Mod==2?1.9f:1.f)*GunRoll.Bonus(VMGear::Stability);}
     void Heal(float Amount){HP=FMath::Min(MaxHP(),HP+Amount);}
 };
 
@@ -121,9 +127,14 @@ struct FVMRun
         Points+=Settled;
         Stake=0;
     }
-    UPROPERTY() int32 GunMask=63;
-    UPROPERTY() int32 BladeMask=7;
-    UPROPERTY() int32 PowerMask=135;
+    UPROPERTY() int32 GunMask=9;
+    UPROPERTY() int32 BladeMask=3;
+    UPROPERTY() int32 PowerMask=129;
+    UPROPERTY() int32 Secrets=0;
+    UPROPERTY() int32 Mastery=0;
+    UPROPERTY() int32 Tactics=0;
+    UPROPERTY() int32 Passives=0;
+    int32 Level() const {return XP/150+1;}
     UPROPERTY() int32 PerkMask=0;
     UPROPERTY() int32 CoatMask=1;
     bool OwnsFinish(int32 I) const
@@ -137,9 +148,9 @@ struct FVMRun
     UPROPERTY() int32 SavedCount=0;
     bool HasUnlock(int32 P,int32 I) const
     {
-        if(P==0) return (Unlocked&(1<<(5+I)))!=0;
-        if(P==1) return (GunMask&(1<<(6+I)))!=0;
-        if(P==2) return I<2?(BladeMask&(1<<(3+I)))!=0:(PowerMask&(1<<(I+1)))!=0;
+        if(P==0) return (Unlocked&(1<<(2+I)))!=0;
+        if(P==1) return (GunMask&(1<<VM::GunId(I)))!=0;
+        if(P==2) return I<3?(BladeMask&(1<<(I+2)))!=0:(PowerMask&(1<<VM::PowerIndex(I)))!=0;
         if(P==3) return (PerkMask&(1<<I))!=0;
         return (CoatMask&(1<<(I+1)))!=0;
     }
@@ -159,7 +170,7 @@ struct FVMRun
     UPROPERTY() int32 Kills=0;
     UPROPERTY() int32 Elapsed=0;
     UPROPERTY() int32 Points=0;
-    UPROPERTY() int32 Unlocked=31;
+    UPROPERTY() int32 Unlocked=3;
     UPROPERTY() int32 Best=0;
     UPROPERTY() int32 Victories=0;
     UPROPERTY() int32 TotalKills=0;
@@ -196,6 +207,7 @@ struct FVMDrop
     UPROPERTY() FVector Pos=FVector::ZeroVector;
     UPROPERTY() int32 ID=0;
     UPROPERTY() int32 Gun=-1;
+    UPROPERTY() FVMRoll Roll;
     UPROPERTY() int32 Mod=0;
     UPROPERTY() int32 Tier=0;
     UPROPERTY() int32 Ammo=0;
@@ -288,6 +300,7 @@ struct FVMFoe
     UPROPERTY() uint8 ElementMarks=0;
     TWeakObjectPtr<AVMPilot> Instigator;
     float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
+    float RootTime=0, ControlLock=0;
     // Host integrates a short push along walkable ground. Peers receive Pos.
     FVector RecoilTravel=FVector::ZeroVector;
     float Duration=1;
@@ -321,6 +334,7 @@ struct FVMThrown
     TWeakObjectPtr<UProceduralMeshComponent> Wake;
     FVector At=FVector::ZeroVector, Velocity=FVector::ZeroVector;
     float Age=-.265f, Gravity=0, Duration=0, Fuse=0, Factor=1;
+    FVMRoll Roll;
     int32 Type=0, Room=0, Bounces=0;
     bool Resting=false;
     FVector Normal=FVector::UpVector;
@@ -405,7 +419,7 @@ public:
     void SpawnFoe(bool Boss);
     void Grant();
     void DamageFoe(int32 Index,float Amount,int32 Element,AVMPilot* P,bool Critical=false);
-    void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false,bool Quiet=false);
+    void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false,bool Quiet=false,const FVMRoll& Roll=FVMRoll());
     FVMOffer Offer(int32 Slot) const;
     FVector Waypoint(FVector From,FVector End,float Clearance=53.f) const;
     bool Clear(FVector A,FVector B,float Margin=0) const;
@@ -443,6 +457,7 @@ public:
     int32 PendingSpell=INDEX_NONE,PendingRoom=0;
     FVector SpellPoint=FVector::ZeroVector;
     float SpellFactor=1;
+    FVMRoll SpellRoll;
     void ReleaseSpell();
     void UpdateCues();
     int32 LastCueRoom=-1,LastCuePower=-1,LastCueOp=-1;
