@@ -54,13 +54,28 @@ The file rehearsal cannot establish Unreal deserialization, automatic rollback o
 
 ## Evidence and release decision
 
+**Hold stable release.** One Windows development PC passed the checks below. A separate Windows PC without Unreal, a fresh runtime install, physical input and a real two-PC network are still required. No public release was published.
+
+| Candidate | Verified value |
+| --- | --- |
+| Source | [c358c66](https://github.com/Bradyp34/Voidmarch/commit/c358c660b15566a8ec1f2c5f5326980746403926a1bd28841abb4250bd68a874) · `candidate/VOID-32-0.2.0-rc.1` |
+| Toolchain | Unreal Engine 5.7.4, Win64 Shipping, full cook, 22 December 2026 |
+| Archive | `Voidmarch-0.2.0-rc.1-Windows.zip` · 268,304,540 bytes · 24 entries |
+| SHA-256 | `dc888fe2ef3b583078cf988c057791e5d4dbae54ea6108ead7ea2c8d7ffd72d7` |
+
+The host now starts the listener after loading the base. The initial archive attempt was discarded when verification detected that the launcher changed during packaging. A fresh compile and full cook passed. All 115 tracked source, content, configuration and build inputs compared with the build copy matched. The final archive passed the allowlist, runtime installer, bootstrap target, decompression, content and sidecar checks.
+
+On the extracted archive, the Shipping host bound the loopback gameplay port. A second Shipping process joined through the direct guest option and wrote a new identity from its client pawn into its own temporary settings. Neither process exited before the test stopped them. The title menu was tested separately in Development.
+
+The offline recovery rehearsal used a real disposable VOID-28 save and settings. It detected a truncated copy and restored both original hashes. The migration through a gameplay restart below ran in Development. A Shipping checkpoint resume, playthrough and rollback on the clean PC remain unverified.
+
 An isolated packaging rehearsal on 22 December 2026 used synthetic Windows headers and placeholder profile bytes. The round trip and recovery checks passed. The verifier rejected a wrong checksum, embedded save, duplicate file, path traversal, DLL disguised as an EXE, incorrect launcher target and header-only checkpoint. No synthetic file belongs in a release.
 
 An untested clean PC, a missing runtime dependency, a damaged save or a broken rollback keeps the stable release blocked.
 
 ## Integrated Windows playtest
 
-The packaged Development build passed 179 checks on a separate extracted copy with seed 483404, plus the scripted screenshot route. A five-resolution controller pass checked 36 conditions and four image dimensions at each size. The 720p confirmation prompt now names the pending swap. A second process reused the remapped settings and verified that the new triggers fired, then restored the defaults. Controller input and device loss were simulated.
+The packaged Development build passed 179 checks on a separate extracted copy with seed 483404, plus the scripted screenshot route. The final campaign rerun covered 216 accelerated rooms and 12 live Earth rooms. A five-resolution controller pass checked 36 conditions and four image dimensions at each size. The 720p confirmation prompt now names the pending swap. A second process reused the remapped settings and verified that the new triggers fired, then restored the defaults. Controller input and device loss were simulated.
 
 | Test | Result |
 | --- | --- |
