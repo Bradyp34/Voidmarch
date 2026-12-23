@@ -95,10 +95,14 @@ void AVMHUD::DrawHUD()
     if(R.Stage>=Lost)
     {
         Rect(0,0,W,H,Ink,.83f);
-        Mark(X,Y-184,1.45f);
-        Label(R.Stage==Lost?TEXT("SQUAD LOST"):TEXT("SECTOR SECURED"),X,Y-117,62,R.Stage==Lost?Red:Mint,.5f);
-        Label(FString::Printf(TEXT("%s    /    Room %d of 9    /    %d kills    /    %d salvage    /    %02d:%02d"),Worlds[R.World],R.Depth(),R.Kills,K.Money,R.Elapsed/60,R.Elapsed%60),X,Y-20,25,Paper,.5f);
-        Label(FString::Printf(TEXT("%d unlock points available at the base"),R.Points),X,Y+39,22,Gold,.5f);
+        Mark(X,Y-254,1.45f);
+        Label(R.Stage==Lost?TEXT("SQUAD LOST"):TEXT("SECTOR SECURED"),X,Y-187,62,R.Stage==Lost?Red:Mint,.5f);
+        const auto Outfit=FVMOutfit::Capture(K);
+        Label(Outfit.Suit,X,Y-99,24,Paper,.5f,1000);
+        Label(Outfit.Gear,X,Y-65,20,Muted,.5f,1000);
+        Label(TEXT("GATES     ")+R.Difficulty(),X,Y-31,19,Ice,.5f,1000);
+        Label(FString::Printf(TEXT("%s    /    Room %d of 9    /    %d kills    /    %d salvage    /    %02d:%02d"),Worlds[R.World],R.Depth(),R.Kills,K.Money,R.Elapsed/60,R.Elapsed%60),X,Y+9,25,Paper,.5f);
+        Label(FString::Printf(TEXT("%d unlock points available at the base"),R.Points),X,Y+48,22,Gold,.5f);
         Label(FString::Printf(TEXT("%d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f);
         Label(P->HasAuthority()?TEXT("[ ENTER ]    Return to base       [ M ]    Main menu"):TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
         return;
@@ -358,7 +362,8 @@ void AVMHUD::DrawHUD()
             if(Point(Friend->GetActorLocation()+FVector(0,0,121),Q))
             {
                 const bool Carrier=Mission && R.World==2 && Friend->Cargo>=0;
-                const FString Ally=FString(Ops[Friend->Kit.Op].Name)+(Carrier?TEXT("   /   CELL"):TEXT(""));
+                FString Ally=FString(Ops[Friend->Kit.Op].Name)+(Carrier?TEXT("   /   CELL"):TEXT(""));
+                if(BaseNow) Ally+=FString(TEXT("   /   "))+Coats[Friend->Kit.Coat];
                 Label(Friend->Kit.HP>0?Ally:TEXT("HOLD ")+P->Button(UseKey)+TEXT("   /   REVIVE"),Q.X,Q.Y,19,Friend->Kit.HP>0?Mint:Red,.5);
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
             }
@@ -953,10 +958,19 @@ void AVMHUD::DrawHUD()
                 const bool IsPerk=I<4;
                 Main=IsPerk?Augments[I]:Coats[I-4];
                 MainSpace=364;
-                Locked=IsPerk?!(R.PerkMask&(1<<I)):!(R.CoatMask&(1<<(I-4)));
+                Locked=IsPerk?!(R.PerkMask&(1<<I)):!R.OwnsFinish(I-4);
                 Equipped=IsPerk?K.Perk==I:K.Coat==I-4;
                 Detail=IsPerk?TEXT("Augment"):TEXT("Finish");
                 if(!IsPerk && I>4) Tint=Paint[I-4];
+                if(On && !IsPerk)
+                {
+                    Caption=Locked?TEXT("PREVIEW    /    LOCKED"):Equipped?TEXT("SUIT    /    EQUIPPED"):TEXT("PREVIEW    /    OWNED");
+                    Heading=Main;
+                    Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
+                    Line2=Locked?TEXT("Unlock in Archive > Finishes."):Equipped?TEXT("Your squad sees this finish."):TEXT("Select to equip this finish.");
+                    Line3=TEXT("Saved with your profile on this host.");
+                    Accent=Tint;
+                }
             }
             if(Page==Bench)
             {
@@ -1003,6 +1017,15 @@ void AVMHUD::DrawHUD()
                     Line2=FString::Printf(TEXT("%d XP until the next point"),150-R.XP%150);
                     Line3=FString::Printf(TEXT("%d points available"),R.Points);
                     Accent=Tint;
+                    if(Section==4)
+                    {
+                        Accent=Paint[I+1];
+                        Caption=Owned?TEXT("SQUAD FINISH    /    OWNED"):TEXT("PREVIEW    /    LOCKED");
+                        Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
+                        Line2=!P->HasAuthority()?TEXT("The host manages squad unlocks."):Owned?
+                            (Equipped?TEXT("Select to restore Factory."):TEXT("Select to equip this finish.")):TEXT("Select to unlock and equip.");
+                        Line3=TEXT("Equip owned finishes at Operators.");
+                    }
                 }
             }
             if(Page==Launch)
@@ -1079,7 +1102,11 @@ void AVMHUD::DrawHUD()
                     Accent=Tint;
                 }
             }
-            if(Page==Records) Main=TEXT("Close");
+            if(Page==Records)
+            {
+                Main=S->History.IsValidIndex(I)?S->History[I].Summary:FString(TEXT("No completed runs yet"));
+                MainSpace=495;
+            }
             if(Page==Pause)
             {
                 const TCHAR* Options[]={TEXT("Resume"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
@@ -1183,11 +1210,28 @@ void AVMHUD::DrawHUD()
         }
         if(Page==Records)
         {
-            Label(FString::Printf(TEXT("%d kills     /     %d best run     /     %d revives"),R.TotalKills,R.Best,R.LifetimeRevives),50,287,20,Paper,0,590);
-            Label(FString::Printf(TEXT("%d lifetime damage     /     %s unlocked"),R.LifetimeDamage,Worlds[FMath::Clamp(R.Furthest,0,5)]),50,323,19,Muted,0,590);
-            Label(TEXT("RECENT EXPEDITIONS"),50,380,16,Ice);
-            if(S->History.IsEmpty()) Label(TEXT("No completed runs yet"),51,420,20,Muted);
-            for(int I=0;I<FMath::Min(7,S->History.Num());I++) Label(S->History[I],51,416+I*39,20,Paper,0,586);
+            Label(TEXT("LIFETIME"),50,596,16,Ice);
+            Label(FString::Printf(TEXT("%d kills     /     %d best run     /     %d revives"),R.TotalKills,R.Best,R.LifetimeRevives),50,629,20,Paper,0,590);
+            Label(FString::Printf(TEXT("%d lifetime damage     /     %s unlocked"),R.LifetimeDamage,Worlds[FMath::Clamp(R.Furthest,0,5)]),50,665,19,Muted,0,590);
+            if(S->History.IsValidIndex(Selected))
+            {
+                const auto& Entry=S->History[Selected];
+                const float L=W-682,T=(H-464)*.5f;
+                const int Count=FMath::Min(4,Entry.Loadouts.Num());
+                Rect(L,T,632,149+79*Count,Ink,.96f);
+                Rect(L,T,4,149+79*Count,Ice);
+                Label(TEXT("GATE DIFFICULTIES"),L+29,T+20,16,Ice);
+                Label(Entry.Difficulty.IsEmpty()?FString(TEXT("Unavailable for this record")):Entry.Difficulty,L+28,T+50,23,Paper,0,570);
+                Label(Count?TEXT("FINAL LOADOUTS"):TEXT("LOADOUTS UNAVAILABLE"),L+29,T+101,16,Ice);
+                for(int I=0;I<Count;++I)
+                {
+                    const auto& Outfit=Entry.Loadouts[I];
+                    const float Top=T+143+79*I;
+                    Line(L+29,Top-9,L+602,Top-9,Muted,1,.32f);
+                    Label(Outfit.Suit,L+29,Top,22,Paper,0,570);
+                    Label(Outfit.Gear,L+29,Top+32,18,Muted,0,570);
+                }
+            }
         }
         if(Page==Pause)
         {
@@ -1208,6 +1252,7 @@ void AVMHUD::DrawHUD()
         }
         Line(48,H-93,644,H-93,Muted,1,.30f);
         FString Footer=TEXT("W / S   Navigate       ENTER   Select");
+        if(Page==Records) Footer=TEXT("W / S   Review       ENTER   Close");
         if(P->PageTabs()>1) Footer+=TEXT("       TAB   Next tab");
         if(!Splash) Footer+=TEXT("       P   Back");
         Label(Footer,51,H-65,18,Ice,0,588);

@@ -27,6 +27,7 @@ extern bool VMWeaponTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMWeaponReview(AVMState* State,AVMPilot* Pilot,APlayerController* PC,int32 Step,float Dt);
 extern bool VMHandlingTest(AVMState* State,AVMPilot* Pilot);
 extern bool VMNavTest(AVMState* State);
+extern bool VMRecordTest(const UVMProfile* Profile);
 
 namespace
 {
@@ -681,6 +682,11 @@ void AVMState::Verify(float Dt)
             Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && Run.CanResume && Run.SavedWorld==1 &&
                 Run.SavedLeg==1 && Run.NextWorld==1,TEXT("three boss gates and extraction to saved Luna run"));
             Banked=P->Kit;
+            Check(History.Num()==1 && History[0].Summary.Contains(TEXT("Earth")) &&
+                History[0].Summary.Contains(TEXT("Extracted")) && History[0].Loadouts.Num()==1 &&
+                History[0].Loadouts[0].Gear.Contains(Banked.Arm().Name) &&
+                History[0].Difficulty==TEXT("Medium   /   Medium   /   Medium   /   Medium   /   Medium"),
+                TEXT("debrief retains five gate choices across resume and the final loadout"));
             Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0 && Banked.Rank==3,TEXT("extraction retains relics, upgrades, paths and lifetime stats"));
             Photo(TEXT("08-Extraction"));
             Next();
@@ -699,21 +705,42 @@ void AVMState::Verify(float Dt)
             Check(Run.HasUnlock(0,0) && Run.Points==Points-VM::Price(0,0),TEXT("operator unlock applies correct point cost"));
         }
         if(Step==12) Photo(TEXT("09-Upgrades"));
-        if(Step==16)
+        if(Step==13)
+        {
+            P->Panel=4; P->Choose(1);
+            Check(P->Kit.Coat==2 && Run.OwnsFinish(2),TEXT("Archive unlock equips Ice glass"));
+            P->Menu(VM::None); StandAt(0); P->Interact(); P->Panel=1;
+            P->Choose(4); P->Selected=6;
+        }
+        if(Step==17)
+        {
+            Check(P->Screen==VM::Roster && P->Stand.IsValid() && P->StandId==128+P->Kit.Op &&
+                P->Kit.Coat==0 && Profile->FinishFor(P->Participant)==0,TEXT("preview owned finish without equipping"));
+            P->MessageTime=0;
+            Photo(TEXT("09-Finish"));
+        }
+        if(Step==20)
+        {
+            P->Choose(6); P->Choose(7);
+            Check(P->Kit.Coat==2 && !Run.OwnsFinish(3) && Profile->FinishFor(P->Participant)==2,
+                TEXT("equip owned finish and reject locked Orchid"));
+        }
+        if(Step==23)
         {
             P->Menu(VM::None);
             StandAt(3); P->Interact();
             Check(P->Screen==VM::Launch && P->Count()>=7,TEXT("resume option at physical launch station"));
             P->Selected=6;
         }
-        if(Step==20) Photo(TEXT("10-Continue"));
-        if(Step==24)
+        if(Step==27) Photo(TEXT("10-Continue"));
+        if(Step==31)
         {
             P->Choose(6);
             Check(Run.Stage==VM::Fight && Run.World==1 && Run.Leg==1 && Run.SavedWorld==1 && Run.Kills==0 &&
                 P->Kit.HP==P->Kit.MaxHP() && P->Kit.Ammo==P->Kit.MaxAmmo() && P->Kit.Relics==Banked.Relics &&
                 P->Kit.Mag==Banked.Mag && SameWeapon(P->Kit,Banked) && P->Kit.Path==Banked.Path && P->Kit.Rank==3 &&
                 Run.HasUnlock(0,0),TEXT("continue Luna with earned kit, chosen path and account unlock"));
+            Check(P->Kit.Coat==2 && Run.ChoiceBits==0,TEXT("current finish overrides banked kit and new sector clears gate choices"));
             Index=1; Next();
         }
         return;
@@ -738,12 +765,28 @@ void AVMState::Verify(float Dt)
     if(Stage==13 && Step>2)
     {
         Check(Run.Stage==VM::Lost && !Run.CanResume,TEXT("death clears the checkpoint and opens debrief"));
-        if(++Index==6)
+        Check(Run.OwnsFinish(2) && P->Kit.Coat==2 && Profile->FinishFor(P->Participant)==2 &&
+            History.Num()==Index+1 && History[0].Summary.Contains(TEXT("Lost")) &&
+            History[0].Summary.Contains(VM::Worlds[Index]),TEXT("wipe retains owned finish and records destination and loss"));
+        if(++Index==6) { EnterBase(); Next(); }
+        else {EnterBase();Step=0;Time=0;Stage=12;}
+        return;
+    }
+    if(Stage==14)
+    {
+        if(Step==4)
+        {
+            Check(VMRecordTest(Profile),TEXT("mixed save migration preserves summaries and ownership after a wipe"));
+            StandAt(4); P->Interact();
+            Check(P->Screen==VM::Records && P->Count()==6 && P->Kit.Coat==2,TEXT("base records and equipped finish after wipe"));
+            P->Selected=5; P->MessageTime=0;
+        }
+        if(Step==8) Photo(TEXT("11-Records"));
+        if(Step==12)
         {
             UE_LOG(LogTemp,Display,TEXT("VM VERIFY COMPLETE errors=%d"),Errors);
             FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
             Test=false;
         }
-        else {EnterBase();Step=0;Time=0;Stage=12;}
     }
 }

@@ -77,7 +77,8 @@ struct FTest
         }
         const auto Drops=S.Drops;
         S.Profile=Loaded;
-        S.History=Loaded->History;
+        Loaded->Migrate();
+        S.History=Loaded->Debriefs;
         S.Run=Loaded->Account;
         S.Run.Serial=Old.Serial;
         S.EnterBase();
@@ -340,6 +341,13 @@ struct FTest
             return Entry(S,P);
         }
         const bool Last=World==5;
+        FString Expected;
+        for(int32 I=0;I<5;++I)
+        {
+            if(I) Expected+=TEXT("   /   ");
+            Expected+=Gates()[I]=='E'?TEXT("Easy"):Gates()[I]=='H'?TEXT("Hard"):TEXT("Medium");
+        }
+        if(S.History.IsEmpty() || S.History[0].Difficulty!=Expected) return TEXT("debrief gate sequence");
         if(R.Victories!=World+1 || R.NextWorld!=(World+1)%6 || R.Furthest!=FMath::Min(World+1,5) ||
             R.CanResume==Last || S.Profile->Account.CanResume==Last || S.History.Num()!=World+1 ||
             R.Kills!=Kills || (Combat && (!P.Kit.Shots || !P.Kit.DamageDone))) return TEXT("extraction or resume status");

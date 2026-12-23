@@ -63,6 +63,7 @@ int32 AVMPilot::Count() const
         case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
         case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
+        case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
         case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
         case VM::Settings:return 7;
@@ -245,6 +246,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         else
         {
             if(R.Boss()) R.Points+=R.Leg==11?2:1;
+            if(Route<=2) R.ChoiceBits|=(Route+1)<<(2*R.Leg);
             State->SetRoom(R.Leg+1,Route);
         }
         return;
@@ -342,8 +344,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         else if(Value>=104 && Value<108)
         {
             const int32 I=Value-104;
-            if(!(R.CoatMask&(1<<I))){Tell(TEXT("Unlock this finish in the Archive"),6);return;}
-            Kit.Coat=I;
+            if(!EquipFinish(I)) return;
+            State->Save(false);
             Tell(VM::Coats[I],7);
         }
         return;

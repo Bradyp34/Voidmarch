@@ -9,6 +9,7 @@ struct FVMBody
 {
     void Update(AVMPilot* Pilot,float Dt);
     FVector Muzzle() const;
+    int32 DisplayedFinish() const {return LastCoat;}
     // Largest mismatch in centimetres between weapon, gloves and forearms.
     float ContactError() const;
 private:
