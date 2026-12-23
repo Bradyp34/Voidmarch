@@ -10,10 +10,12 @@ Use Planet tour.cmd to test any destination from room 2. Choose Play and use the
 
 LOCAL NETWORK
 The host opens Host LAN.cmd. Stay in the lobby while the other players join.
-Guests open Voidmarch.exe, press the tilde key and enter open followed by a space and the host's LAN address. Use a separate installation on each computer.
+Guests open Voidmarch.exe, choose Join LAN, enter the host's private IPv4 address and select Connect. Type a period between numbers or use the D-pad to change each part. Use matching builds on a trusted network.
 The host controls deployment and saves. Continue can restore the same squad or a subset. Anyone left out must wait until a new run starts.
 
 CONTROLS
+Settings lets you remap keyboard, mouse and controller actions, adjust the HUD and enable high contrast. Delete or X clears the highlighted binding. Select Restore defaults to reset the current device.
+On controller use the sticks to move and look. Y interacts, RT fires, LT aims, X reloads, A jumps and B crouches. Press Menu to pause. Use the D-pad to navigate and A to choose.
 WASD and mouse     Move and look
 Shift              Sprint forward
 Space and C        Jump and crouch

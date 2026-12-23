@@ -3,7 +3,7 @@
 namespace VM
 {
 enum EStage : int32 { Base, Fight, Reward, Gate, Lost, Extracted };
-enum EScreen : int32 { None, Roster, Bench, Archive, Launch, Records, Settings, Loot, Pause, Shop, Title, Keys, Backpack };
+    enum EScreen : int32 { None, Roster, Bench, Archive, Launch, Records, Settings, Loot, Pause, Shop, Title, Keys, Backpack, JoinLan };
 enum EElement : int32 { Kinetic, Shock, Heat, Cold, Toxic, Void };
 inline constexpr uint32 Ink=0x07121E, Paper=0xEFF6FF, Ice=0x70ECFF, Muted=0xA0B8CA, Gold=0xFFCC67, Red=0xFF695B, Mint=0x79F8BE;
 inline constexpr uint32 Tints[]={0x65CCFF,0xF9DC73,0xFF8547,0x8CFAF9,0xB0F255,0xD293FF};

@@ -11,6 +11,7 @@
 #include "VMLevel.h"
 #include "VMGun.h"
 #include "VMMenuPointer.h"
+#include "VMLan.h"
 #include "VMCreature.h"
 #include "VMGame.generated.h"
 
@@ -461,6 +462,7 @@ public:
     void ReloadAudio();
     int32 First=0;
     FVMMenuPointer MenuPointer;
+    FVMLan Lan;
     float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     bool Crit=false,Auto=false,WantsSprint=false,WantsScope=false,WasDown=false,BlockTrigger=false;

@@ -15,11 +15,15 @@ Use the mouse to look, left click to fire and right click to aim. R reloads.
 Hold Tab for the map. Use E to interact and I to inspect your build.
 Open the chest after a fight, choose a reward and gather at a gate.
 Use Continue at the globe to resume. Starting a new run replaces the checkpoint.
+On controller use the sticks to move and look. Y interacts, RT fires, LT aims,
+X reloads, A jumps and B crouches. Use the D-pad to navigate and A to select.
+Use Settings to remap actions, adjust the HUD or enable high contrast.
 
 TRUSTED LOCAL NETWORK
 Install the same build on each PC. The host starts Host LAN.cmd and remains
 in the lobby. Guests start Voidmarch.exe, select Join LAN on the title screen
 and enter the host's private IPv4 address. The game uses UDP port 7777.
+Type periods between numbers or change them with the D-pad. Select Connect.
 Use a trusted private network. Do not expose the host to the internet.
 Up to three guests may join before deployment. The host owns the checkpoint.
 Bring back the original squad to resume. Continuing with a smaller crew

@@ -394,6 +394,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     {
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
         else if(Screen==VM::Settings) Menu(FromPage);
+        else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }
@@ -433,7 +434,38 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
-        for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
+        if(Screen==VM::JoinLan)
+        {
+            if(Step) Lan.Digits=0;
+            if(Selected<4)
+            {
+                const FKey Pad[]={EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,
+                    EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+                for(int I=0;I<=9;I++) if(Tap(I?Keys[I-1]:EKeys::Zero) || Tap(Pad[I]))
+                {
+                    PadActive=false;
+                    Lan.Type(Selected,I);
+                    return;
+                }
+                if(Tap(EKeys::Period) || Tap(EKeys::Decimal) || Tap(EKeys::Tab)){Choose(Selected);return;}
+                if(Tap(EKeys::BackSpace))
+                {
+                    Lan.Octets[Selected]/=10;
+                    Lan.Digits=FMath::Max(0,Lan.Digits-1);
+                    return;
+                }
+                const bool LeftHeld=PC->IsInputKeyDown(EKeys::Left) || (!WaitNeutral && PC->IsInputKeyDown(EKeys::Gamepad_DPad_Left));
+                const bool RightHeld=PC->IsInputKeyDown(EKeys::Right) || (!WaitNeutral && PC->IsInputKeyDown(EKeys::Gamepad_DPad_Right));
+                Lan.Repeat-=Dt;
+                if(Prev || NextTab || ((LeftHeld!=RightHeld) && Lan.Repeat<=0))
+                {
+                    Lan.Step(Selected,Prev || LeftHeld?-1:1);
+                    Lan.Repeat=Prev || NextTab?.34f:.055f;
+                    return;
+                }
+            }
+        }
+        else for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
         int32 VX=0,VY=0;
         float MX=0,MY=0;
         PC->GetViewportSize(VX,VY);
@@ -456,7 +488,14 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             if(Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
+                if(Screen==VM::JoinLan && Selected!=Row+First) Lan.Digits=0;
                 Selected=Row+First;
+                if(Clicked && Screen==VM::JoinLan && Selected<4)
+                {
+                    if(Next.X>421) Lan.Step(Selected,Next.X<537?-1:1);
+                    else Lan.Digits=0;
+                    return;
+                }
                 if(Clicked){Choose(Selected);return;}
             }
         }

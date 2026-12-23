@@ -876,7 +876,7 @@ void AVMHUD::DrawHUD()
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
             TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
-            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory")
+            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory"),TEXT("Join LAN")
         };
         constexpr const TCHAR* Terrain[]={TEXT("Overgrown foothills"),TEXT("Lunar highlands"),TEXT("Basalt canyons"),TEXT("Glacial shelf"),TEXT("Orbital refinery"),TEXT("Lost citadel")};
         constexpr uint32 Orbits[]={0x65E8AC,0xD4E4EE,0xFF936A,0x86D6FF,0xFFD080,0xC699FF};
@@ -920,6 +920,7 @@ void AVMHUD::DrawHUD()
         if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
+        if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d points     /     %d extractions"),R.XP,R.Points,R.Victories);
         if(Page==Backpack)
@@ -959,9 +960,19 @@ void AVMHUD::DrawHUD()
             float MainSpace=264;
             if(Splash)
             {
-                constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Quit")};
+                constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Join LAN"),TEXT("Quit")};
                 Main=Options[I];
-                Detail=I==0?TEXT("Enter orbital base"):I==1?TEXT("Video, sound & controls"):TEXT("Exit to desktop");
+                Detail=I==0?TEXT("Enter orbital base"):I==1?TEXT("Video, sound & controls"):I==2?TEXT("Connect to a local host"):TEXT("Exit to desktop");
+            }
+            if(Page==JoinLan)
+            {
+                if(I<4) Main=FString::Printf(TEXT("Part %d       %d"),I+1,P->Lan.Octets[I]);
+                else Main=I==4?TEXT("Connect"):TEXT("Return to title");
+                if(I==4)
+                {
+                    Detail=P->Lan.Address();
+                    Tint=P->Lan.Allowed()?Mint:Gold;
+                }
             }
             if(Page==Roster && Section==0)
             {
@@ -1193,6 +1204,11 @@ void AVMHUD::DrawHUD()
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-Start+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+10,Splash?24:22,Locked?0x8695A4:On?Paper:0xC9D9E5,0,MainSpace);
+            if(Page==JoinLan && I<4)
+            {
+                Label(TEXT("-"),479,Top+8,24,On?Ice:Muted,.5f);
+                Label(TEXT("+"),590,Top+8,24,On?Ice:Muted,.5f);
+            }
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,495-MainSpace);
         }
         if(Rows>9)
@@ -1309,6 +1325,13 @@ void AVMHUD::DrawHUD()
         {
             Label(FString::Printf(TEXT("%s     /     %s     /     %s"),Op.Name,K.Arm().Name,Powers[K.Power]),51,619,20,Paper,0,590);
             if(R.CanResume) Label(TEXT("Starting a new run replaces your checkpoint."),51,662,17,Gold);
+        }
+        if(Page==JoinLan)
+        {
+            Label(PadInput?TEXT("Left / right changes a number. Press A for the next part."):
+                TEXT("Type each number and press period to advance."),50,565,19,Ice,0,590);
+            Label(TEXT("Use the same build on a trusted network."),50,608,18,Muted,0,590);
+            Label(TEXT("The host starts Host LAN.cmd and waits in the base."),50,639,18,Muted,0,590);
         }
         Line(48,H-93,644,H-93,Muted,1,.30f);
         FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");

@@ -264,6 +264,21 @@ void AVMState::Verify(float Dt)
     {
         P->Auto=false;
         if(Step==2) P->Binds=VM::Defaults();
+        if(Step==5)
+        {
+            P->Choose(2);
+            Check(P->Screen==VM::JoinLan && P->Count()==6,TEXT("title opens direct LAN join"));
+            auto& Addr=P->Lan;
+            Addr.Type(0,8);
+            Check(!Addr.Allowed(),TEXT("LAN selector refuses public addresses"));
+            Addr.Digits=0;
+            for(int D:{1,9,2}) Addr.Type(0,D);
+            Addr.Step(3,-2);
+            Check(Addr.Allowed() && Addr.Address()==TEXT("192.168.1.255"),TEXT("LAN selector bounds octets"));
+            Addr.Step(3,47);
+            Photo(TEXT("00-LAN"));
+        }
+        if(Step==7) P->Choose(5);
         if(Step==9)
         {
             Check(P->Screen==VM::Title,TEXT("opening title"));
