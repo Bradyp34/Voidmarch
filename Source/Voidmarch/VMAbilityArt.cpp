@@ -15,7 +15,7 @@ struct FAccent
     TArray<V> Points,Normals;
     TArray<FColor> Colors;
     V Peak,Forward;
-    double R=0;
+    double R=0,SweepRadians=UE_TWO_PI;
     uint32 Bright=0,Glow=0,Edge=0;
     int32 LastFrame=INDEX_NONE,Uploaded=0;
     bool Full=false;
@@ -87,7 +87,8 @@ struct FAccent
         const double W=(Full?1.:.68)*Fade;
         for(int32 I=0;I<N;++I)
         {
-            const double A=UE_TWO_PI*I/N;
+            const bool Sweep=SweepRadians<UE_TWO_PI;
+            const double A=Sweep?FMath::Atan2(Forward.Y,Forward.X)+SweepRadians*((I+.5)/N-.5):UE_TWO_PI*I/N;
             const double Stagger=(I*7%13)/13.;
             const double T=Unit((U-.15*Stagger)*1.22);
             const double Open=Out(T),Lift=FMath::Sin(T*UE_PI);
@@ -95,6 +96,65 @@ struct FAccent
             const double Size=.75+.48*Stagger;
             switch(Id)
             {
+            case 22: // Glacier. Frost races outward and fractures into a fan.
+            {
+                const V Base=D*(R*(.3+.47*Open))+Up(6);
+                const V Tip=Base+D*(39*Lift)+Up(162*Size*Lift);
+                Stroke(Peak*(1-Open)+D*(.16*R*Open)+Up(6),Base,1.9*W,5.2*W,Edge,Bright);
+                Splinter(Base,Tip,17*W);
+                for(int S:{-1,1}) Splinter(FMath::Lerp(Base,Tip,.37),
+                    Tip+Side*(47*Lift*S)-Up(35*Lift),8*W);
+                break;
+            }
+            case 23: // Singularity. Two tipped orbital planes contract to the core.
+            {
+                const V Core=Peak+Up(54*Lift);
+                const double Range=R*(.73-.65*Open)+12;
+                for(int Sign:{-1,1})
+                {
+                    auto Orbit=[&](double Angle)
+                    {
+                        return Core+Forward*(Range*FMath::Cos(Angle))
+                            +(Right*.69+Up(.40*Sign))*(Range*FMath::Sin(Angle));
+                    };
+                    const double Angle=A+Sign*T*2.3;
+                    const V P=Orbit(Angle);
+                    Stroke(P,Orbit(Angle+5./N),6*W,1.6*W,Bright,Glow);
+                    Stroke(P,FMath::Lerp(P,Core,.42),2.4*W,.1,Glow,Edge);
+                }
+                break;
+            }
+            case 24: // Thunder lance. A staggered vertical strike with short forks.
+            {
+                const double H=425*Size*(1.-Open*.55);
+                V Prev=Peak;
+                for(int J=1;J<=5;++J)
+                {
+                    const double F=J*.2;
+                    const double Twist=FMath::Sin(J*8.+I*5.+U*43);
+                    const V Tip=Peak+Up(F*H)+D*((R*.14+33*Twist)*F)+Side*(17*Twist);
+                    Stroke(Prev,Tip,3.2*W,2.3*W,J%2?Bright:Glow,Glow);
+                    if(J==2) Stroke(Tip,Tip+D*(R*.52)+Up(42*Twist-56),3*W,.1,Glow,Edge);
+                    Prev=Tip;
+                }
+                break;
+            }
+            case 25: // Solar eruption. Arcing jets of plasma fold onto the floor.
+            {
+                auto At=[&](double X)
+                {
+                    return Peak*(1-X)+D*(R*(.39+.43*Stagger)*X)+Up(6+208*Size*FMath::Sin(UE_PI*X));
+                };
+                V Prev=At(FMath::Max(0.,Open-.5));
+                for(int J=1;J<=4;++J)
+                {
+                    const V Tip=At(FMath::Max(0.,Open-(4-J)*.125));
+                    Stroke(Prev,Tip,J*3.3*W,(J+1)*3.3*W,J<3?Edge:Glow,J==4?Bright:Glow);
+                    Prev=Tip;
+                }
+                Splinter(Prev,Prev+Up(74*Lift)+D*36,10*W);
+                break;
+            }
             case 0: // Shatter. Drag, gravity and tumbling chips.
             {
                 const V V0=D*(R*(.42+.44*Stagger));
@@ -172,9 +232,10 @@ struct FAccent
             case 5: // Gravity. A helical collapse about the contact point.
             case 16: // Vesper. Two wings fold toward the caster.
             {
-                const double Range=R*(.94-.81*Open);
+                const double Range=R*(Sweep?.13+.81*Open:.94-.81*Open);
                 const V Center=Id==5?Peak+Up(72*Lift):Up(36);
-                const V Tip=Center+Ray(A+T*2)*Range;
+                const double Angle=A+(Sweep?0.:T*2);
+                const V Tip=Center+Ray(Angle)*Range;
                 if(Id==5)
                 {
                     V Prev=Tip;
@@ -187,7 +248,7 @@ struct FAccent
                 }
                 else for(int S:{-1,1})
                 {
-                    const V Wing=Tip+Ray(A+2*T+S*.63)*(74*Lift)+Up((14+38*Lift)*Size);
+                    const V Wing=Tip+Ray(Angle+S*.63)*(74*Lift)+Up((14+38*Lift)*Size);
                     Stroke(Tip,Wing,8*W,2*W,Glow,Bright);
                     Stroke(Wing,Wing+D*39-Up(18),6*W,.2,Glow,Edge);
                 }
@@ -340,7 +401,7 @@ void AdvanceAccent(FMarker& Marker,float Motion)
     Art->Flush(Art->Mesh.Get());
 }
 
-void StartAccent(FMarker& Marker,const AVMPilot* Owner,FVector Peak,float Radius,float Motion)
+void StartAccent(FMarker& Marker,FVector Forward,FVector Peak,float Radius,float Motion,double SweepDegrees)
 {
     if(!FApp::CanEverRender() || !Marker.Actor.IsValid()) return;
     auto* Actor=Marker.Actor.Get();
@@ -360,7 +421,8 @@ void StartAccent(FMarker& Marker,const AVMPilot* Owner,FVector Peak,float Radius
     Art.Mesh=Mesh;
     Art.Peak=Peak;
     Art.R=Radius;
-    Art.Forward=IsValid(Owner)?Owner->GetActorForwardVector().GetSafeNormal2D():FVector::ForwardVector;
+    Art.Forward=Forward;
+    Art.SweepRadians=SweepDegrees<360.?FMath::DegreesToRadians(SweepDegrees):UE_TWO_PI;
     Art.Full=Marker.Local && Motion>.5f;
     const uint32 Tint=Color(Marker.Id);
     Art.Bright=Art.Full?0xDFE2FEFFu:0x72D7FFFFu;

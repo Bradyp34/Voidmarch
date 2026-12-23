@@ -1,5 +1,6 @@
 #include "VMAbilityPose.h"
 #include "VMAbility.h"
+#include "VMData.h"
 #include "VMGun.h"
 #include "VMesh.h"
 
@@ -17,7 +18,9 @@ namespace
         using E=ERune;
         constexpr E Kit[]={E::Breach,E::Restore,E::Surge,E::Ember,E::Gravity,E::Guard,E::Arc,
             E::Frost,E::Pull,E::Sickle,E::Graft,E::Focus,E::Nova,E::Rampart};
-        constexpr E Powers[]={E::Breach,E::Arc,E::Ember,E::Frost,E::Venom,E::Gravity,E::Rift,E::Restore};
+        constexpr E Powers[]={E::Breach,E::Arc,E::Ember,E::Frost,E::Venom,E::Gravity,E::Rift,E::Restore,
+            E::Frost,E::Gravity,E::Arc,E::Ember};
+        static_assert(UE_ARRAY_COUNT(Powers)==UE_ARRAY_COUNT(VM::Powers));
         return Tactical?Kit[Index]:Powers[Index];
     }
 }
@@ -29,11 +32,11 @@ void AbilityModel(FVMesh& Mesh,int32 Index,bool Tactical)
     if(!Tactical)
     {
         PowerModel(Mesh,Index);
-        if(Index<2) return;
+        if(VM::IsGrenade(Index)) return;
     }
     // Split arcs on spell foci, a framed insignia on the operator's bracer.
     // Strokes are solid meshes so teammates can read them from either side.
-    const uint32 Glow=VMAbility::Color(Tactical?VMAbility::TacticalBase+Index:Index)|0xff000000u;
+    const uint32 Glow=VMAbility::Color(Tactical?VMAbility::TacticalBase+Index:VMAbility::PowerId(Index))|0xff000000u;
     const uint32 Rim=(Glow&0xFFFFFFu)|0x47000000u;
     auto Line=[&](FVector A,FVector B,float Width,uint32 Ink)
     {
@@ -183,24 +186,26 @@ FAbilityPose SampleAbility(int32 Index,bool Tactical,float Phase,float Motion)
     if(Phase<=0 || Phase>=1) return Pose;
     auto Step=[Phase](float A,float B){return FMath::SmoothStep(A,B,Phase);};
     Pose.Reach=Step(0,.205f)*(1-Step(.711f,1));
-    if(!Tactical && Index<2)
+    if(!Tactical && VM::IsGrenade(Index))
     {
         // The live grenade appears 265 ms after input. End the held prop at
         // that instant and follow through without rendering a second grenade.
         constexpr float Release=.265f/.55f;
         const float Throw=Step(.23f,Release), Follow=Step(Release,.65f);
-        // Shatter rolls over the shoulder, Arc is flicked out sidearm.
-        // Both paths meet Toss's camera-space hand offset at Release.
-        const bool Bank=Index==0;
+        // Every path meets Toss's camera-space hand offset at Release.
+        struct FThrowPath {FVector Draw,Arc,Follow; FRotator Grip,Snap; double Roll;};
+        static const FThrowPath Throws[]={
+            {{-12,-5,3},{-4,-1,7},{10,0,-6},{34,2,-29},{-41,0,14},-35}, // Shatter overhand
+            {{-9,-8,-4},{1,-6,2},{9,6,1},{-14,-21,-58},{-5,43,32},67}, // Arc sidearm
+            {{-10,2,-6},{-2,4,-1},{9,-3,6},{-24,5,16},{42,-8,-12},21}, // Glacier underhand
+            {{-4,-7,5},{-7,3,2},{6,8,-4},{22,-10,-61},{-13,29,61},114} // Singularity twist
+        };
+        const auto& Path=Throws[Index<2?Index:Index-6];
         const float Cock=Motion*(1-Throw);
         const float Whip=Motion*FMath::Sin(UE_PI*Throw);
-        Pose.Palm=FVector(42,-15,-12)
-            +(Bank?FVector(-12,-5,3):FVector(-9,-8,-4))*Cock
-            +(Bank?FVector(-4,-1,7):FVector(1,-6,2))*Whip
-            +(Bank?FVector(10,0,-6):FVector(9,6,1))*(Follow*Motion);
-        Pose.Wrist=FRotator(5,12,0)+(Bank?FRotator(34,2,-29):FRotator(-14,-21,-58))*Cock
-            +(Bank?FRotator(-41,0,14):FRotator(-5,43,32))*(Follow*Motion);
-        Pose.Face=FRotator(0,0,Bank?-35*Cock:67*Cock);
+        Pose.Palm=FVector(42,-15,-12)+Path.Draw*Cock+Path.Arc*Whip+Path.Follow*(Follow*Motion);
+        Pose.Wrist=FRotator(5,12,0)+Path.Grip*Cock+Path.Snap*(Follow*Motion);
+        Pose.Face=FRotator(0,0,Path.Roll*Cock);
         Pose.Scale=Phase<Release?Step(.12f,.2f):0;
         return Pose;
     }
@@ -233,10 +238,14 @@ FAbilityPose SampleAbility(int32 Index,bool Tactical,float Phase,float Motion)
         {{-4, 4,-7},{ 1,-6, 6},{ 1,-5, 0},{ 43,22,-54},-24}, // Warden
         {{-4,-2,-3},{ 6, 3, 1},{ 2, 0, 1},{ 25, 2,-12},  2}, // Harrier
         {{ 0,-6, 2},{ 2, 4,-4},{-6,-1, 3},{ -6,14,-43},-33}, // Relay
-        {{-8, 2, 6},{ 3,-3,-8},{ 1,-4, 2},{-36,15, 11},  9}  // Bastion
+        {{-8, 2, 6},{ 3,-3,-8},{ 1,-4, 2},{-36,15, 11},  9}, // Bastion
+        {{-7, 3, 6},{11,-3,-5},{ 7, 0, 2},{ 14, 2,-22},-24}, // Thunder lance
+        {{-6,-6,-6},{ 3, 7, 7},{ 2,-6, 0},{ 39,28,-63}, 96}  // Solar eruption
     };
-    static_assert(UE_ARRAY_COUNT(Actions)==VMAbility::Count-2);
-    const auto& Action=Actions[(Tactical?VMAbility::TacticalBase+Index:Index)-2];
+    static_assert(UE_ARRAY_COUNT(Actions)==VMAbility::Count-4);
+    // The two grenade pairs use Throws instead of spell gestures.
+    const int32 Id=Tactical?VMAbility::TacticalBase+Index:VMAbility::PowerId(Index);
+    const auto& Action=Actions[Id-(Id>=VMAbility::AddedPowers?4:2)];
     const float Push=Step(.23f,Tactical?.53f:.235f/.55f);
     const float Wave=FMath::Sin(UE_PI*Push)*Motion;
     const float Return=Step(.55f,.78f);

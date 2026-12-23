@@ -17,7 +17,7 @@ private:
     FPart Torso, Helmet, Eyes, Rifle, Cell, Bolt, Tool, Payload, Bracer;
     struct FLimb { FPart Thigh, Shin, Boot, Upper, Lower, Glove; };
     FLimb Side[2];
-    int32 LastOp=-1, LastCoat=-1, LastGun=-1, LastBlade=-1, LastPower=-1;
+    int32 LastOp=-1, LastCoat=-1, LastGun=-1, LastBlade=-1, LastPower=-1, LastTactical=-1;
     FVector BarrelEnd=FVector::ZeroVector;
     FTransform Support=FTransform::Identity;
     bool HoldingCell=false;

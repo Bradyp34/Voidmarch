@@ -10,12 +10,18 @@ inline constexpr uint32 Tints[]={0x65CCFF,0xF9DC73,0xFF8547,0x8CFAF9,0xB0F255,0x
 inline constexpr const TCHAR* Worlds[]={TEXT("Earth"),TEXT("Luna"),TEXT("Mars"),TEXT("Europa"),TEXT("Asteroid Belt"),TEXT("Outer Ruins")};
 inline constexpr const TCHAR* Stations[]={TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),TEXT("Records"),TEXT("Settings")};
 inline constexpr uint32 StationColors[]={Ice,Gold,Mint,0xFF9045,0xB1AAFF,0xB9E3FF};
-inline constexpr const TCHAR* Paths[]={TEXT("Easy"),TEXT("Medium"),TEXT("Hard"),TEXT("Boss gate"),TEXT("Recovery"),TEXT("Extract")};
+inline constexpr const TCHAR* Paths[]={TEXT("Easy"),TEXT("Medium"),TEXT("Hard"),TEXT("Boss gate"),TEXT("Depot raid"),TEXT("Extract")};
 inline constexpr uint32 PathColors[]={Mint,Ice,Red,Gold,0xC586FF,Gold};
 inline constexpr const TCHAR* Elements[]={TEXT("Kinetic"),TEXT("Shock"),TEXT("Incendiary"),TEXT("Cryo"),TEXT("Corrosive"),TEXT("Void")};
 inline constexpr const TCHAR* Prefix[]={TEXT(""),TEXT("Overclocked "),TEXT("Stabilized "),TEXT("High-capacity "),TEXT("Volatile "),TEXT("Quickdraw ")};
 inline constexpr const TCHAR* Blades[]={TEXT("Chainblade"),TEXT("Grav hammer"),TEXT("Volt spear"),TEXT("Rime pike"),TEXT("Null cleaver")};
-inline constexpr const TCHAR* Powers[]={TEXT("Shatter grenade"),TEXT("Arc grenade"),TEXT("Ember sigil"),TEXT("Cryo prism"),TEXT("Venom bloom"),TEXT("Gravity well"),TEXT("Rift anchor"),TEXT("Mender glyph")};
+// Power IDs are stored in player profiles and suspended expeditions. Append only.
+inline constexpr const TCHAR* Powers[]={
+    TEXT("Shatter grenade"),TEXT("Arc grenade"),TEXT("Ember sigil"),TEXT("Cryo prism"),
+    TEXT("Venom bloom"),TEXT("Gravity well"),TEXT("Rift anchor"),TEXT("Mender glyph"),
+    TEXT("Glacier grenade"),TEXT("Singularity grenade"),TEXT("Thunder lance"),TEXT("Solar eruption")
+};
+inline constexpr bool IsGrenade(int32 P){return P==0 || P==1 || P==8 || P==9;}
 struct FArm {const TCHAR* Name; int32 Family,Element,Clip; float Impact,Period,Load,Spread,Recoil; int32 Lanes;};
 inline constexpr FArm Guns[]={
  {TEXT("Pulse rifle"),0,Kinetic,32,27,.092f,1.43f,.98f,.46f,1},

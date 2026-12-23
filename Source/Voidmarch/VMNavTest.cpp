@@ -128,6 +128,35 @@ namespace VMNav
         return true;
     }
 
+    static bool RootTest(AVMState& State)
+    {
+        // The deployment lane is clear. Suppress attacks and fresh arrivals
+        // while a single pursuer is frozen, rooted, then free to move.
+        TGuardValue<TArray<FVMFoe>> Enemies(State.Foes,{});
+        TGuardValue<int32> Pending(State.Pending,0);
+        FVMFoe& F=State.Foes.AddDefaulted_GetRef();
+        F.Pos=State.Level.Start+FVector(95,0,0);
+        F.Yaw=0;
+        F.Arrival=1;
+        F.Wait=2;
+        F.HP=F.MaxHP=100;
+        constexpr float Dt=1.f/16.f;
+        F.Freeze=Dt;
+        F.RootTime=3*Dt;
+        F.ControlLock=4*Dt;
+        F.RecoilTravel=FVector(12,0,0);
+        State.Simulate(Dt);
+        const FVector Pushed=F.Pos;
+        if(F.RootTime!=2*Dt || F.ControlLock!=3*Dt || Pushed.X<=State.Level.Start.X+95 || F.Yaw!=0) return false;
+        F.RecoilTravel=FVector::ZeroVector;
+        State.Simulate(Dt);
+        if(!F.Pos.Equals(Pushed,.01) || F.Speed!=0 || F.Yaw==0) return false;
+        State.Simulate(Dt);
+        if(F.RootTime>0 || F.Pos.X>=Pushed.X || F.ControlLock!=Dt) return false;
+        State.Simulate(Dt);
+        return F.ControlLock==0;
+    }
+
     static bool AttackTest()
     {
         TSet<int32> Seen;
@@ -287,6 +316,11 @@ bool VMNavTest(AVMState* State)
     if (!VMNav::PressureTest(*State))
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest pack timing, lead or boss follow-up mismatch"));
+        return false;
+    }
+    if (!VMNav::RootTest(*State))
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest root, displacement or control immunity timing mismatch"));
         return false;
     }
     if(!VMNav::SurfaceTest(State)) return false;

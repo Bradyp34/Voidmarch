@@ -17,7 +17,7 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     const int32 Tick=Step-1, Scene=Tick/100, Frame=Tick%100;
     static const bool Operators=FParse::Param(FCommandLine::Get(),TEXT("VMOperatorCasts"));
     if(Tick>=(Operators?1600:1400)) return true;
-    constexpr int32 Ids[]={0,1,2,3,4,5,6,7,8,9,13,10,6,6};
+    constexpr int32 Ids[]={0,1,2,3,4,5,6,7,22,23,24,25,6,6};
     const int32 Id=Operators?(Scene<2?Scene:Scene-2+VMAbility::TacticalBase):Ids[Scene];
     if(Tick==0)
     {
@@ -25,7 +25,7 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         for(int32 I=0;I<VMAbility::Count;++I)
             for(int32 Beat=0;Beat<4;++Beat)
             {
-                if(Beat==1 && I>1) continue;
+                if(Beat==1 && !VM::IsGrenade(VMAbility::PowerIndex(I))) continue;
                 const auto PCM=VMAbility::RenderCue(I,Beat);
                 const auto Bytes=MakeArrayView(reinterpret_cast<const uint8*>(PCM.GetData()),PCM.Num()*int32(sizeof(int16)));
                 const FString File=Dir/FString::Printf(TEXT("Cue-%02d-%d.pcm"),I,Beat);
@@ -52,8 +52,8 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         Before=S->AbilityEvents;
         P->Shake=(!Operators && Scene==13)?0:1;
         P->Kit=FVMKit();
-        P->Kit.Power=Id<8?Id:0;
-        P->Kit.Op=Id<8?0:Id-8;
+        P->Kit.Power=VMAbility::IsPower(Id)?VMAbility::PowerIndex(Id):0;
+        P->Kit.Op=VMAbility::IsPower(Id)?0:Id-VMAbility::TacticalBase;
         if(Operators)
         {
             if(Id==1) P->Kit.Op=2;
@@ -88,7 +88,7 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
                 S->Foes[I].Pos=Origin+FVector(620+70*I,I==1?-223:I==2?221:439,0);
             }
         }
-        PC->SetControlRotation(FRotator(Id==0?-21.:Operators?-6.:Id>=8?-16.:-9.,0,0));
+        PC->SetControlRotation(FRotator(Id==0 || Id==23?-21.:Operators?-6.:-9.,0,0));
         if(Together) for(int32 I=0;I<3;++I)
         {
             if(!Allies[I].IsValid())
@@ -126,7 +126,7 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     }
     if(Frame==(Operators && Id>=8?26:12))
     {
-        P->Act(Id>=8?4:3,0,P->Eye->GetForwardVector());
+        P->Act(VMAbility::IsPower(Id)?3:4,0,P->Eye->GetForwardVector());
         if(Together) for(int32 I=0;I<3;++I)
         {
             if(!Allies[I].IsValid()) return false;

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMPressure.h"
 #include "VMVisit.h"
 #include "VMReward.h"
@@ -190,6 +191,8 @@ void AVMState::BeginPlay()
             Run.GunMask=(1<<UE_ARRAY_COUNT(VM::Guns))-1;
             Run.BladeMask=(1<<UE_ARRAY_COUNT(VM::Blades))-1;
             Run.PowerMask=(1<<UE_ARRAY_COUNT(VM::Powers))-1;
+            Run.Passives=Run.Tactics=Run.Mastery=Run.Unlocked;
+            Run.PerkMask=15;
         }
         History=Profile->Debriefs;
         EnterBase();
@@ -258,9 +261,11 @@ void AVMState::EnterBase()
     int32 I=0;
     for(auto* P:Team())
     {
-        int32 Op=P->Kit.Op,Perk=P->Kit.Perk;
+        int32 Op=P->Kit.Op,Perk=P->Kit.Perk,Alt=P->Kit.Alt,Trait=P->Kit.Trait;
         P->Kit=FVMKit();
         P->Kit.Perk=Perk;
+        P->Kit.Alt=Alt;
+        P->Kit.Trait=Trait;
         P->Kit.Op=Op;
         P->Kit.Gun=VM::Ops[Op].Gun;
         P->Kit.Blade=VM::Ops[Op].Blade;
@@ -322,12 +327,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Dice.Initialize(Run.Layout());
     Foes.Reset();
     int32 Allies=FMath::Max(0,Team().Num()-1);
-    // Recovery stays brief. More dangerous gates field a larger pack
-    // and a boss gets reinforcements even on the first planet.
-    Pending=Run.Cache()?3+Allies:4+2*Run.Depth()/3+Run.World+Run.Threat()+Allies*3+
-        VMPressure::Progress(Run)/5+
-        (Run.Boss()?(Leg==11?6:3):Route==2?5:Route==0?0:2);
-    if(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None) Pending+=VMVisit::Escorts;
+    Pending=VMPressure::EnemyCount(Run,Allies);
     Run.Remaining=Pending;
     WaveClock=.04f;
     SpawnIndex=0;
@@ -421,14 +421,21 @@ FVMOffer AVMState::Offer(int32 Slot) const
 }
 void AVMState::Grant()
 {
+    const int32 PreviousMastery=Run.Mastery;
+    VMArchive::OnClear(*this);
     if(Run.Leg==11) SecureWorld();
     Run.Stage=VM::Reward;
     // Boss points are paid on gate entry so replaying a checkpoint cannot duplicate them.
     for(auto* P:Team())
     {
         if(P->Kit.HP<=0) P->Kit.HP=35;
-        P->Kit.Heal(P->Kit.Op==1?12:6);
+        P->Kit.Heal(P->Kit.Op==1 && !P->Kit.Trait?12:6);
         P->Kit.Credit(VMEconomy::ClearPay(Run));
+        if((Run.Mastery&~PreviousMastery)&(1<<P->Kit.Op))
+        {
+            P->Tell(TEXT("Mastery earned   /   New tactical at Operators"),13);
+            continue;
+        }
         P->Tell(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None?
             FString::Printf(TEXT("Patrol cleared   /   +%d bonus salvage"),VMVisit::Bounty):
             FString(TEXT("Area clear   /   Recover the cache")),13);

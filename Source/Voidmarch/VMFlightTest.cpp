@@ -82,6 +82,15 @@ bool VMFlightTest(AVMState* S,AVMPilot* P)
     S->Flight(.35f);
     Check(S->Thrown.IsEmpty() && S->Foes[0].Shield<5000 && S->Foes[1].Shield==5000,
         TEXT("Arc contact bursts on the near side of cover only"));
+    S->Toss(P,A,End,8,Room);
+    S->Flight(.35f);
+    Check(S->Thrown.IsEmpty() && S->Foes[0].Freeze==1.6f && S->Foes[1].Freeze==0 &&
+        S->Foes[1].Shield==5000,TEXT("Glacier freezes only the exposed side of the wall"));
+    Clear();
+    S->Toss(P,A,End,9,Room);
+    S->Flight(.35f);
+    Check(S->Thrown.Num()==1 && S->Thrown[0].Bounces==1 && S->Thrown[0].Velocity.X<0,
+        TEXT("Singularity rebounds before its timed implosion"));
     Wall->DestroyComponent();
     S->Level.Solids.Pop();
     Clear();
@@ -102,7 +111,7 @@ bool VMFlightTest(AVMState* S,AVMPilot* P)
     Clear();
 
     int32 ShatterDamage=0;
-    for(int32 Type:{0,1})
+    for(int32 Type:{0,1,8,9})
     {
         Target(A+FVector(230,0,25));
         S->Toss(P,A,End,Type,Room);
@@ -110,12 +119,41 @@ bool VMFlightTest(AVMState* S,AVMPilot* P)
         const int32 Applied=P->Kit.DamageDone;
         const float Shield=S->Foes[0].Shield;
         Check(S->Thrown.IsEmpty() && Applied>0 && Shield<5000 && S->Foes[0].HP==1000,
-            Type?TEXT("Arc hits shield before range fuse"):TEXT("Shatter hits shield before timed fuse"));
+            TEXT("grenade hits shield before fuse"));
+        if(Type==8) Check(S->Foes[0].Freeze==1.6f,TEXT("Glacier freezes a direct hit"));
+        if(Type==9) Check(S->Foes[0].Pos.X<A.X+230 && S->Foes[0].Slow>0,TEXT("Singularity pulls an exposed target"));
         S->Flight(2.f);
         Check(P->Kit.DamageDone==Applied && S->Foes[0].Shield==Shield,
-            Type?TEXT("Arc applies damage once"):TEXT("Shatter applies damage once"));
+            TEXT("grenade applies damage once"));
         if(Type==0) ShatterDamage=Applied;
-        else Check(Applied>ShatterDamage*1.5f,TEXT("Arc shock has shield advantage"));
+        if(Type==1) Check(Applied>ShatterDamage*1.5f,TEXT("Arc shock has shield advantage"));
+        Clear();
+    }
+    // An in-flight grenade must retain the old item's roll after a swap.
+    Target(A+FVector(230,0,25));
+    Target(A+FVector(230,513,25)); // outside base radius plus body margin
+    P->Kit.PowerRoll.Level=3;
+    P->Kit.PowerRoll.First=VMGear::Radius*100+20;
+    P->Kit.PowerRoll.Second=VMGear::Power*100+10;
+    S->Toss(P,A,End,0,Room);
+    P->Kit.PowerRoll=FVMRoll();
+    S->Flight(.385f);
+    Check(S->Thrown.IsEmpty() && 5000-S->Foes[0].Shield>ShatterDamage*1.35f &&
+        S->Foes[1].Shield<5000,TEXT("swapped grenade retains level, radius and damage"));
+    Clear();
+    for(int32 Stat:{int32(VMGear::Root),int32(VMGear::Stun)})
+    {
+        Target(A+FVector(230,0,25));
+        P->Kit.PowerRoll.Level=1;
+        P->Kit.PowerRoll.First=Stat*100+8;
+        P->Kit.PowerRoll.Second=VMGear::Cooldown*100+10;
+        S->Toss(P,A,End,0,Room);
+        P->Kit.PowerRoll=FVMRoll();
+        S->Flight(.385f);
+        const auto& Foe=S->Foes[0];
+        Check(Foe.ControlLock>0 && (Stat==VMGear::Root?
+            Foe.RootTime>.79f && !Foe.Freeze:Foe.Freeze>.79f && !Foe.RootTime),
+            TEXT("swapped grenade retains only the rolled control effect"));
         Clear();
     }
     S->Toss(P,A,End,1,Room);

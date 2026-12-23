@@ -10,7 +10,7 @@
 
 FString FVMDrop::Label() const
 {
-    if(Gun>=0) return FString::Printf(TEXT("%s%s   T%d"),VM::Prefix[Mod],VM::Guns[Gun].Name,Tier);
+    if(Gun>=0) return FString(VM::Prefix[Mod])+VM::Guns[Gun].Name;
     if(Blade>=0) return VM::Blades[Blade];
     if(Power>=0) return VM::Powers[Power];
     return FString::Printf(TEXT("Mystery relic   /   %d salvage"),Cost);
@@ -39,6 +39,7 @@ void AVMState::DiscardGun(AVMPilot* P)
 {
     FVMDrop D;
     D.Gun=P->Kit.Gun; D.Mod=P->Kit.Mod;
+    D.Roll=P->Kit.GunRoll;
     D.Tier=P->Kit.Tier; D.Ammo=P->Kit.Ammo;
     AddDrop(D,P->GetActorLocation()+P->GetActorRightVector()*62);
 }
@@ -49,18 +50,25 @@ void AVMState::RollDrop(FVMFoe& F)
     if(!F.Boss && (R.FRand()>.19f || Run.Remaining==0)) return;
     FVMDrop D;
     int Roll=R.RandRange(0,9);
-    if(Roll<6 || F.Boss)
+    const int Tier=FMath::Max(1,Offer(0).Tier-(F.Boss?0:R.RandRange(0,1)));
+    if(Roll<4)
     {
         auto OfferData=Offer(R.RandRange(0,5));
-        D.Gun=OfferData.Gun; D.Tier=FMath::Max(1,OfferData.Tier-1);
-        D.Mod=R.RandRange(1,5); D.Ammo=VM::Guns[D.Gun].Clip;
+        D.Gun=OfferData.Gun; D.Tier=Tier;
+        D.Roll=FVMRoll::Make(R,VMGear::Firearm,D.Gun,Tier);
+        D.Mod=R.RandRange(1,5);
+        FVMKit Base; Base.Gun=D.Gun; Base.Mod=D.Mod; Base.GunRoll=D.Roll;
+        D.Ammo=Base.MaxAmmo();
     }
     else
     {
         bool Tool=Roll>=8;
         TArray<int32> Choices;
-        for(int I=0;I<(Tool?5:8);I++) if((Tool?Run.BladeMask:Run.PowerMask)&(1<<I)) Choices.Add(I);
+        const int Count=Tool?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
+        for(int I=0;I<Count;I++) if((Tool?Run.BladeMask:Run.PowerMask)&(1<<I)) Choices.Add(I);
+        if(Choices.IsEmpty()) return;
         int ID=Choices[R.RandRange(0,Choices.Num()-1)];
+        D.Roll=FVMRoll::Make(R,Tool?VMGear::Melee:VMGear::Ordnance,ID,Tier);
         if(Tool) D.Blade=ID; else D.Power=ID;
     }
     AddDrop(D,F.Pos);
@@ -130,11 +138,12 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
         if(D.Gun>=0)
         {
             Old.Gun=K.Gun;Old.Mod=K.Mod;Old.Tier=K.Tier;Old.Ammo=K.Ammo;
+            Old.Roll=K.GunRoll; K.GunRoll=D.Roll;
             K.Gun=D.Gun;K.Mod=D.Mod;K.Tier=D.Tier;K.Ammo=FMath::Min(D.Ammo,K.MaxAmmo());
             P->Reload=0;
         }
-        else if(D.Power>=0){Old.Power=K.Power;K.Power=D.Power;}
-        else {Old.Blade=K.Blade;K.Blade=D.Blade;}
+        else if(D.Power>=0){Old.Power=K.Power;Old.Roll=K.PowerRoll;K.Power=D.Power;K.PowerRoll=D.Roll;}
+        else {Old.Blade=K.Blade;Old.Roll=K.BladeRoll;K.Blade=D.Blade;K.BladeRoll=D.Roll;}
         AddDrop(Old,D.Pos);
         P->Tell(D.Label(),7);
     }

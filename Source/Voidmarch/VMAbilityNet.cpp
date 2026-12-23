@@ -43,9 +43,10 @@ void VMAbility::NetReview(AVMState* State,float Dt)
     }
     if(!Local || Squad.Num()!=4) return;
 
-    // Four independent spell and tactical IDs. Avoid the operators who
+    // Four independent ordnance and tactical IDs. Avoid the operators who
     // intentionally reset ordnance cooldowns when casting their tactical.
     constexpr int32 Operators[]={0,1,5,6};
+    constexpr int32 Powers[]={8,9,10,11};
     if(State->Run.Stage==VM::Base && Host)
     {
         TSet<FString> Profiles;
@@ -55,7 +56,7 @@ void VMAbility::NetReview(AVMState* State,float Dt)
         if(Test.Wait<1.f) return;
         for(int32 I=0;I<4;++I)
         {
-            Squad[I]->Kit.Power=2+I;
+            Squad[I]->Kit.Power=Powers[I];
             Squad[I]->Kit.Op=Operators[I];
             Squad[I]->ForceNetUpdate();
         }
@@ -64,13 +65,14 @@ void VMAbility::NetReview(AVMState* State,float Dt)
         return;
     }
     if(State->Run.Stage!=VM::Fight || State->Run.Countdown>0) return;
-    constexpr int32 Spells=(1<<2)|(1<<3)|(1<<4)|(1<<5);
+    int32 Spells=0;
+    for(int32 Power:Powers) Spells|=1<<PowerId(Power);
     int32 Expected=Spells,Ready=0,Active=0;
     for(int32 Op:Operators) Expected|=1<<(TacticalBase+Op);
     for(auto* P:Squad)
     {
-        Ready|=(1<<P->Kit.Power) | (1<<(TacticalBase+P->Kit.Op));
-        if(P->Grenade>0) Active|=1<<P->Kit.Power;
+        Ready|=(1<<PowerId(P->Kit.Power)) | (1<<(TacticalBase+P->Kit.Op));
+        if(P->Grenade>0) Active|=1<<PowerId(P->Kit.Power);
         if(P->Skill>0) Active|=1<<(TacticalBase+P->Kit.Op);
     }
     if(Ready!=Expected) return;

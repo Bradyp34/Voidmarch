@@ -24,9 +24,19 @@ constexpr const TCHAR* PowerText[]={
     TEXT("Poison a group and eat through armor."),
     TEXT("Pull nearby enemies into a void blast."),
     TEXT("Drag enemies together across a wider area."),
-    TEXT("Restore 56 HP to you and your squad.")
+    TEXT("Restore health to you and your squad."),
+    TEXT("Freeze enemies in a cryo burst on contact."),
+    TEXT("Bounce a timed charge that pulls enemies inward."),
+    TEXT("A concentrated shock strike breaks shields."),
+    TEXT("Erupt in a wide blaze. Burning targets amplify it.")
 };
 int Value(const FCard& C) { return Amount[C.Id]*(C.Tier==2?3:2)/2; }
+}
+
+const TCHAR* PowerDescription(int32 Id)
+{
+    static_assert(UE_ARRAY_COUNT(PowerText)==UE_ARRAY_COUNT(VM::Powers));
+    return PowerText[Id];
 }
 
 FHand Deal(const FVMRun& R,const FVMKit& K)
@@ -36,7 +46,7 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
     FRandomStream Roll(int32(uint32(R.Layout())^0x9d721587u^uint32(K.Op+1)*0x78a4c329u));
     FHand Cards;
     int N=0;
-    const int Tier=R.Boss() || R.Route==2?2:1;
+    const int Tier=R.Boss() || VMPressure::Hard(R)?2:1;
     TArray<int32,TInlineAllocator<12>> Relics;
     for(int I=0;I<int(UE_ARRAY_COUNT(VM::Artifacts));++I)
         if(!K.Has(I)) Relics.Add(I);
@@ -47,18 +57,26 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         {
             TArray<int32,TInlineAllocator<24>> List;
             for(int I=0;I<int(UE_ARRAY_COUNT(VM::Guns));++I)
-                if(I!=K.Gun && R.GunAllowed(I)) List.Add(I);
-            // The six starting weapons are unlocked even on a fresh account.
-            const int Gun=List.IsEmpty()?(K.Gun+1)%6:List[Roll.RandRange(0,List.Num()-1)];
-            return {Kind,Gun,Roll.RandRange(1,5),VMPressure::GunTier(R)};
+                if((I!=K.Gun || R.Leg>1) && R.GunAllowed(I)) List.Add(I);
+            if(List.IsEmpty()) return {EKind::Upgrade,0,0,Tier};
+            const int Gun=List[Roll.RandRange(0,List.Num()-1)];
+            const int Level=VMPressure::GunTier(R);
+            return {Kind,Gun,Roll.RandRange(1,5),Level,FVMRoll::Make(Roll,VMGear::Firearm,Gun,Level)};
         }
-        if(Kind==EKind::Spell || Kind==EKind::Grenade)
+        if(Kind==EKind::Spell || Kind==EKind::Grenade || Kind==EKind::Melee)
         {
-            const int First=Kind==EKind::Spell?2:0,Last=First==2?7:1;
-            const bool Skip=K.Power>=First && K.Power<=Last;
-            int Id=Roll.RandRange(First,Last-int(Skip));
-            if(Skip && Id>=K.Power) ++Id;
-            return {Kind,Id};
+            const bool Blade=Kind==EKind::Melee;
+            const int Mask=Blade?R.BladeMask:R.PowerMask;
+            const int Limit=Blade?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
+            TArray<int32,TInlineAllocator<12>> List;
+            for(int I=0;I<Limit;++I)
+                if((Mask&(1<<I)) && (Blade || VM::IsGrenade(I)==(Kind==EKind::Grenade))) List.Add(I);
+            // A higher level or a different pair of attributes can make a
+            // second copy of an equipped item worth choosing.
+            if(List.IsEmpty()) return {EKind::Upgrade,0,0,Tier};
+            const int Id=List[Roll.RandRange(0,List.Num()-1)];
+            const int Level=VMPressure::GunTier(R);
+            return {Kind,Id,0,Level,FVMRoll::Make(Roll,Blade?VMGear::Melee:VMGear::Ordnance,Id,Level)};
         }
         if(Kind==EKind::Artifact) return {Kind,Relics[Roll.RandRange(0,Relics.Num()-1)]};
         // Advance through a shuffled deck by stop so one roll cannot
@@ -80,8 +98,8 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
     // room introduces both equipment slots. Later rooms can omit guns.
     if(!N) Cards[N++]=Draw(!Relics.IsEmpty() && R.Leg!=1 && Roll.FRand()<.2f?EKind::Artifact:EKind::Upgrade);
     if(R.Leg==1) Cards[N++]=Draw(EKind::Gun);
-    TArray<EKind,TInlineAllocator<5>> Pool;
-    for(EKind Kind:{EKind::Gun,EKind::Grenade,EKind::Spell,EKind::Upgrade,EKind::Artifact})
+    TArray<EKind,TInlineAllocator<6>> Pool;
+    for(EKind Kind:{EKind::Gun,EKind::Grenade,EKind::Spell,EKind::Melee,EKind::Upgrade,EKind::Artifact})
     {
         if(Kind==EKind::Artifact && (Relics.IsEmpty() || R.Leg==1 || Roll.FRand()>.34f)) continue;
         if(Kind==EKind::Gun && R.Cache() && Roll.FRand()<.65f) continue;
@@ -104,6 +122,7 @@ FString Name(const FCard& C,const FVMKit& K)
     switch(C.Kind)
     {
     case EKind::Gun: return FString(VM::Prefix[C.Mod])+VM::Guns[C.Id].Name;
+    case EKind::Melee: return VM::Blades[C.Id];
     case EKind::Grenade:
     case EKind::Spell: return VM::Powers[C.Id];
     case EKind::Artifact: return VM::Artifacts[C.Id].Name;
@@ -117,9 +136,9 @@ FString Detail(const FCard& C,const FVMKit& K)
     switch(C.Kind)
     {
     case EKind::Gun:
-        return FString::Printf(TEXT("Tier %d   /   %s   /   %s"),C.Tier,VM::Elements[VM::Guns[C.Id].Element],VM::Families[VM::Guns[C.Id].Family]);
+    case EKind::Melee:
     case EKind::Grenade:
-    case EKind::Spell: return PowerText[C.Id];
+    case EKind::Spell: return C.Roll.Summary();
     case EKind::Artifact: return VM::Artifacts[C.Id].Benefit;
     case EKind::Path: return VMTalents::Benefit(K.Op,C.Id,C.Tier);
     default: return FString::Printf(TEXT("+%d%s %s"),Value(C),C.Id==6?TEXT(""):TEXT("%"),Bonuses[C.Id]);
@@ -131,13 +150,19 @@ bool Apply(const FCard& C,FVMKit& K)
     switch(C.Kind)
     {
     case EKind::Gun:
-        if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Guns)) || C.Id==K.Gun || C.Mod<1 || C.Mod>5 || C.Tier<1) return false;
-        K.Gun=C.Id; K.Mod=C.Mod; K.Tier=C.Tier; K.Ammo=K.MaxAmmo();
+        if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Guns)) || C.Mod<1 || C.Mod>5 || C.Tier<1) return false;
+        if(C.Tier!=C.Roll.Level || !C.Roll.Valid(VMGear::Firearm,C.Id)) return false;
+        K.Gun=C.Id; K.Mod=C.Mod; K.Tier=C.Tier; K.GunRoll=C.Roll; K.Ammo=K.MaxAmmo();
+        break;
+    case EKind::Melee:
+        if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Blades)) || C.Roll.Level<=0 || C.Tier!=C.Roll.Level || !C.Roll.Valid(VMGear::Melee,C.Id)) return false;
+        K.Blade=C.Id; K.BladeRoll=C.Roll;
         break;
     case EKind::Spell:
     case EKind::Grenade:
-        if(C.Id==K.Power || C.Id<0 || C.Id>=8 || (C.Id<2)!=(C.Kind==EKind::Grenade)) return false;
-        K.Power=C.Id;
+        if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Powers)) || VM::IsGrenade(C.Id)!=(C.Kind==EKind::Grenade) ||
+            C.Roll.Level<=0 || C.Tier!=C.Roll.Level || !C.Roll.Valid(VMGear::Ordnance,C.Id)) return false;
+        K.Power=C.Id; K.PowerRoll=C.Roll;
         break;
     case EKind::Artifact:
         if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Artifacts)) || K.Has(C.Id)) return false;

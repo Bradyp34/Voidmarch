@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMReward.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
@@ -63,12 +64,11 @@ void AVMPilot::Menu(int32 Id)
 }
 int32 AVMPilot::Count() const
 {
-    constexpr int ArchiveRows[]={9,18,6,4,3};
     switch(Screen)
     {
-        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):8;
-        case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
-        case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):Panel==1?8:4;
+        case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
+        case VM::Archive:return VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
             return State && State->Run.World<5 && State->Run.World<State->Run.Furthest && !VMObjective::Tour(State)?2:1;
@@ -325,10 +325,11 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         auto Chosen=Kit;
         if(!VMReward::Apply(Card,Chosen)) return;
         if(Card.Kind==VMReward::EKind::Gun) State->DiscardGun(this);
-        else if(Card.Kind==VMReward::EKind::Spell || Card.Kind==VMReward::EKind::Grenade)
+        else if(Card.Kind==VMReward::EKind::Spell || Card.Kind==VMReward::EKind::Grenade || Card.Kind==VMReward::EKind::Melee)
         {
             FVMDrop Old;
-            Old.Power=Kit.Power;
+            if(Card.Kind==VMReward::EKind::Melee){Old.Blade=Kit.Blade; Old.Roll=Kit.BladeRoll;}
+            else {Old.Power=Kit.Power; Old.Roll=Kit.PowerRoll;}
             State->AddDrop(Old,GetActorLocation()+GetActorRightVector()*62);
         }
         const FString Label=VMReward::Name(Card,Kit);
@@ -393,11 +394,16 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         {
             if((R.Unlocked&(1<<Value))==0){Tell(TEXT("Unlock this operator in the Archive"),6);return;}
             const auto& Op=VM::Ops[Value];
+            if(Kit.Op!=Value) Kit.Trait=Kit.Alt=0;
             Kit.Op=Value; Kit.Gun=Op.Gun; Kit.Power=Op.Power; Kit.Blade=Op.Blade; Kit.HP=Op.HP;
             FireTimer=Reload=0;
             Kit.Ammo=Kit.MaxAmmo();
             Show(VM::None);
             Tell(Op.Name,7);
+        }
+        else if(Value>=200 && Value<=203)
+        {
+            VMArchive::Equip(*this,Value-200);
         }
         else if(Value>=100 && Value<104)
         {
@@ -430,7 +436,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             if(!(R.BladeMask&(1<<I)) && Op.Blade!=I){Tell(TEXT("Unlock this weapon in the Archive"),6);return;}
             Kit.Blade=I;
         }
-        else if(Value>=200 && Value<208)
+        else if(Value>=200 && Value<200+int(UE_ARRAY_COUNT(VM::Powers)))
         {
             const int32 I=Value-200;
             if(!(R.PowerMask&(1<<I)) && Op.Power!=I){Tell(TEXT("Unlock this ordnance in the Archive"),6);return;}
