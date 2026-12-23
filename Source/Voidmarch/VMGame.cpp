@@ -115,9 +115,35 @@ void AVMMode::PreLogin(const FString& Options,const FString& Address,const FUniq
 void AVMMode::RestartPlayer(AController* Player)
 {
     Super::RestartPlayer(Player);
+    if(Player && Player->GetPawn() && !Player->IsLocalController()) Guests.Add(Player);
     auto* S=GetGameState<AVMState>();
     if(S && S->Seen>=0 && Player)
         if(auto* P=Cast<AVMPilot>(Player->GetPawn())) S->Place(P,FMath::Max(0,S->Team().Num()-1));
+}
+void AVMMode::Logout(AController* Exiting)
+{
+    Super::Logout(Exiting);
+    // PawnLeavingGame destroys a remote pawn before Logout. Consume its
+    // controller registration once, even if the pawn is already unreachable.
+    if(!Guests.Remove(Exiting) || GetWorld()->bIsTearingDown || IsEngineExitRequested()) return;
+    auto* S=GetGameState<AVMState>();
+    if(!S || S->Run.Stage<VM::Fight || S->Run.Stage>VM::Gate) return;
+    const auto Remaining=S->Team();
+    int32 Cancelled=0;
+    for(auto* P:Remaining)
+    {
+        if(!Remaining.Contains(P->Rescue.Get()) && (P->Revive>0 || !P->Rescue.IsExplicitlyNull()))
+        {
+            P->Rescue.Reset();
+            P->Revive=0;
+            P->ForceNetUpdate();
+            ++Cancelled;
+        }
+        P->Tell(FString::Printf(TEXT("Guest left   /   %d in squad"),Remaining.Num()),6);
+    }
+    // Reward and gate checks read Team() directly. The next ordinary save
+    // commits these survivors without banking partial combat or unpaid loot.
+    UE_LOG(LogTemp,Display,TEXT("VM GUEST LEFT crew=%d stage=%d cancelled=%d"),Remaining.Num(),S->Run.Stage,Cancelled);
 }
 AVMState::AVMState()
 {
@@ -487,6 +513,13 @@ void AVMState::Tick(float Dt)
     VMImpact::Tick(this,Dt);
 #if !UE_BUILD_SHIPPING
     if(Test && HasAuthority()) Verify(Dt);
+    static const bool DisconnectCheck=FParse::Param(FCommandLine::Get(),TEXT("VMDisconnectCheck"));
+    if(DisconnectCheck)
+    {
+        extern void VMDisconnectCheck(AVMState*);
+        VMDisconnectCheck(this);
+        return;
+    }
     if(bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMFinishCheck")))
     {
         extern void VMFinishCheck(AVMState*);
