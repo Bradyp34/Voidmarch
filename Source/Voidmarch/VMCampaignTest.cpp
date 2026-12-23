@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMObjective.h"
@@ -94,7 +95,7 @@ struct FTest
             return false;
         }
         if(Pushed && (P.Skill!=0 || P.Grenade!=0 || P.Buff!=0)) return false;
-        if(R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
+        if(R.VisitVersion!=1 || R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
             R.Charge!=Old.Charge || R.ObjectiveStep!=Old.ObjectiveStep || R.ObjectiveMask!=Old.ObjectiveMask ||
             !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
         for(int I=0;I<Drops.Num();++I)
@@ -136,6 +137,7 @@ struct FTest
         Enemies=Medium[Leg];
         if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
         if(Choice[Leg-1]>=0) Enemies+=Path()==2?3:Path()==0?-2:0;
+        if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Enemies+=4;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
         if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=(Mission() && Path()!=0) ||
@@ -215,6 +217,7 @@ struct FTest
         }
         Credits+=(P.Kit.Has(7)?4:3)*Enemies+(Boss()?12:0);
         Credits+=Depot()?12:Boss()?37:13+7*Path()+(Path()==2?4:0);
+        if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Credits+=24;
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
             return TEXT("kill and clear salvage or premature XP");
         if(Combat)

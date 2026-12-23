@@ -1,5 +1,6 @@
 #include "VMObjective.h"
 #include "VMGame.h"
+#include "VMVisit.h"
 #include "VMesh.h"
 
 namespace VMObjective
@@ -78,6 +79,26 @@ void Coolant(FVMesh& M,uint32 C)
     for(int I=0;I<4;I++) M.Tube(Radial(I*90,24,32),Radial(I*90,24,95),4,4,Ceramic,6);
     M.Tube(Up(106),Up(113),13,10,Hull,8);
     M.Box(Up(117),V(12,37,8),0xFF8039);
+}
+
+// One lit collar for sink A, two for B. The spokes fan out when a
+// corresponding cell is travelling, leaving the centre open for delivery.
+void Radiator(FVMesh& M,uint32 C,int Collars,bool Open)
+{
+    M.Tube(Up(-5),Up(25),83,76,Hull,10);
+    M.Tube(Up(25),Up(91),55,40,Alloy,10);
+    for(int I=0;I<Collars;++I)
+        M.Tube(Up(35+I*25),Up(46+I*25),62,60,C,10);
+    for(int I=0;I<8;++I)
+    {
+        const double Angle=I*45;
+        const V Base=Radial(Angle,72,25);
+        const V Tip=Radial(Angle,Open?104:52,Open?126:147);
+        M.Tube(Base,Tip,11,6,Ceramic,5);
+        M.Tube(Tip,Tip+Up(13),7,7,C,5);
+    }
+    M.Tube(Up(91),Up(100),49,52,Hull,10);
+    M.Tube(Up(100),Up(103),37,37,C,10);
 }
 
 void Furnace(FVMesh& M,uint32 C,int Loaded)
@@ -181,7 +202,7 @@ void Footprint(FVMesh& M,const FVMLevel& Level,const FNode& Node)
     // Ground the full interaction boundary, including on sloping terrain.
     auto Surface=[&](double A)
     {
-        V Value=Node.Pos+Radial(A,Node.Radius);
+        V Value=Node.Pos+Radial(A,Node.Halo>0?Node.Halo:Node.Radius);
         Value.Z=Level.Floor(Value)+4;
         return Value-Node.Pos;
     };
@@ -235,13 +256,15 @@ void Render(AVMState* S,float Dt)
     }
     FVisual& View=*S->ObjectiveView;
     View.Age+=Dt;
+    const bool Alt=VMVisit::Alternate(R);
     for(int I=0;I<Markers.Num();I++)
     {
         const auto& Node=Markers[I];
         auto& Part=View.Parts[I];
         const V Target=Center(R,Node)-Node.Pos;
         const bool Live=Node.Active && !Node.Complete;
-        const int Units=R.World==0?FMath::FloorToInt(R.Charge*20):R.ObjectiveStep;
+        const float Progress=Alt?FMath::Clamp(R.Charge*3-Node.Id,0.f,1.f):R.Charge;
+        const int Units=R.World==0?FMath::FloorToInt(Progress*20):R.ObjectiveStep;
         const int Key=Units*32+int(Node.Tint==VM::Red)*16+Node.Id*4+int(Node.Complete)*2+int(Live);
         if(Part.Appearance!=Key || !Part.Body.IsValid())
         {
@@ -251,7 +274,7 @@ void Render(AVMState* S,float Dt)
             Part.Compass.Reset();
             const uint32 Tint=Live?(Node.Tint|0xFF000000u):Node.Complete?0xFF74EFC0:0x73758F;
             FVMesh Model;
-            if(Node.Complete && R.World!=0 && !(R.World==2 && Node.Id==2))
+            if(Node.Complete && R.World!=0 && !(R.World==2 && Node.Id>=2))
             {
                 // Leave a low confirmation plate, never an intact false target.
                 Model.Tube(Up(-3),Up(9),44,34,Hull,8);
@@ -262,10 +285,38 @@ void Render(AVMState* S,float Dt)
             {
                 case 0: Nursery(Model,Tint,Units); break;
                 case 1: Dish(Model,Target,Node.Radius,Tint); break;
-                case 2: if(Node.Id==2) Furnace(Model,Tint,Units); else Coolant(Model,Tint); break;
-                case 3: Anchor(Model,Target,Node.Radius,Tint); break;
-                case 4: Hoop(Model,Node.Radius,Tint); break;
-                case 5: Glyph(Model,Target,Node.Radius,Tint,Node.Id); break;
+                case 2:
+                    if(Node.Id<2) Coolant(Model,Tint);
+                    else if(Alt) Radiator(Model,Tint,Node.Id-1,Live);
+                    else Furnace(Model,Tint,Units);
+                    break;
+                case 3:
+                    Anchor(Model,Target,Node.Radius,Tint);
+                    if(Alt) for(int J=0;J<=I;++J)
+                    {
+                        const V Gem=Target+V(0,24*J-12*I,108);
+                        Model.Tube(Gem-Up(13),Gem,0,9,Tint,4);
+                        Model.Tube(Gem,Gem+Up(13),9,0,Tint,4);
+                    }
+                    break;
+                case 4:
+                    Hoop(Model,Node.Radius,Tint);
+                    if(Alt) for(int J=-1;J<=1;++J)
+                    {
+                        const V Vein(0,48*J,Node.Radius-29*FMath::Abs(J));
+                        Model.Tube(Vein-Up(48),Vein,0,21,0xD78138,5);
+                        Model.Tube(Vein,Vein+Up(58),21,0,0xFFFFDB6A,5);
+                    }
+                    break;
+                case 5:
+                    Glyph(Model,Target,Node.Radius,Tint,Node.Id);
+                    if(Alt && R.ObjectiveStep>=3)
+                        for(int J=0;J<12;++J)
+                        {
+                            const V A=Radial(J*30,94),B=Radial(J*30+23,94);
+                            Model.Tube(Target+V(0,A.X,A.Y),Target+V(0,B.X,B.Y),4,1,Tint,5);
+                        }
+                    break;
             }
             if(Part.Body.IsValid()) Model.Apply(Part.Body.Get());
             else Part.Body=Model.Attach(Root);
@@ -275,7 +326,7 @@ void Render(AVMState* S,float Dt)
             if(Live)
             {
                 FVMesh Cue;
-                if(R.World==0 || R.World==2 || R.World==4)
+                if(R.World==0 || R.World==2 || R.World==4 || Node.Halo>0)
                     Footprint(Cue,S->Level,Node);
                 else
                 {
@@ -291,7 +342,7 @@ void Render(AVMState* S,float Dt)
                 Part.Compass->SetRelativeLocation(Node.Pos);
             }
         }
-        if(Part.Compass.IsValid() && (R.World==1 || R.World==3 || R.World==5))
+        if(Part.Compass.IsValid() && Node.Halo<=0 && (R.World==1 || R.World==3 || R.World==5))
         {
             FRotator Spin=Part.Body->GetRelativeRotation();
             Spin.Roll=View.Age*32;

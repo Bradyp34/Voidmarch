@@ -23,6 +23,7 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMVisitTest();
 extern void VMCampaignTest(AVMState* State,float Dt);
 extern bool VMImpactTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
 extern bool VMTerrainTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
@@ -64,6 +65,7 @@ bool CheckPressure()
 {
     FVMRun R;
     R.Seed=483404;
+    R.VisitVersion=1;
     R.Route=1;
     float Health=0,Delay=10,BossScale=0;
     int Tier=0;
@@ -368,6 +370,7 @@ void AVMState::Verify(float Dt)
         if(Step==48)
         {
             Check(VMMapTest(),TEXT("seeded layout validation"));
+            Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
@@ -740,7 +743,11 @@ void AVMState::Verify(float Dt)
             RewardStep=GateStep=0;
             Run.Countdown=0;
             WaveClock=0;
-            if(Run.Hold()){StandAt(0); Run.Charge=FMath::Max(Run.Charge,.98f);}
+            if(Run.Hold() && !Run.Remaining)
+            {
+                VMObjective::DriveTest(this,P);
+                VMObjective::Step(this,.075f);
+            }
             for(int I=0;I<Foes.Num();I++)
             {
                 if(Foes[I].HP<=0) continue;

@@ -1,5 +1,6 @@
 #include "VMObjective.h"
 #include "VMGame.h"
+#include "VMVisit.h"
 
 namespace VMObjective
 {
@@ -12,6 +13,7 @@ int32 Rune(const FVMRun& R,int32 Step)
 {
     // Six possible orders. The layout seed is stable on peers and after resume.
     const uint32 Key=GetTypeHash(uint32(R.Layout())*2654435761u);
+    if(Step==3 || Step==4) Step=4-Step;
     return (Key%3+Step*((Key>>16)&1?1:2))%3;
 }
 
@@ -20,11 +22,10 @@ bool Live(const FVMRun& R)
     return R.Stage==VM::Fight && R.Hold() && R.Countdown<=0 && R.Charge<1;
 }
 
-bool Occupied(const AVMState* S)
+bool Occupied(const AVMState* S,FVector Where,float Radius)
 {
-    const FVector Where=S->Level.Stations[0];
     return S->Foes.ContainsByPredicate([&](const FVMFoe& F){
-        return F.HP>0 && F.Arrival>=1 && FVector::Dist2D(Where,F.Pos)<=400;
+        return F.HP>0 && F.Arrival>=1 && FVector::Dist2D(Where,F.Pos)<=Radius;
     });
 }
 
@@ -56,7 +57,9 @@ void Credit(AVMState* S,const FNode& Node)
     FVMRun& R=S->Run;
     R.ObjectiveMask|=1<<Node.Id;
     ++R.ObjectiveStep;
-    R.Charge=float(R.ObjectiveStep)/(R.World==2?2.f:3.f);
+    // Reveal both previous symbols for the return trip of the echo.
+    if(R.World==5 && R.ObjectiveStep==3 && VMVisit::Alternate(R)) R.ObjectiveMask=1<<Node.Id;
+    R.Charge=float(R.ObjectiveStep)/Steps(R);
     if(R.Charge>=1) R.ObjectiveTime=0;
     const FVector C=Center(R,Node);
     S->FX(C,C,Node.Tint,120,R.Charge>=1?13:5);
@@ -90,6 +93,34 @@ FString Title(int32 World)
     return World>=0 && World<6?Titles[World]:TEXT("");
 }
 
+FString Title(const FVMRun& R)
+{
+    constexpr const TCHAR* Titles[]={TEXT("Seed relay"),TEXT("Close circuit"),TEXT("Split cooling"),
+        TEXT("Fault line"),TEXT("Drift harvest"),TEXT("Echo cipher")};
+    return R.World>=0 && R.World<6 && VMVisit::Alternate(R)?FString(Titles[R.World]):Title(R.World);
+}
+
+int32 Steps(const FVMRun& R)
+{
+    // Earth uses continuous capture progress, including between relays.
+    if(R.World==0) return 1;
+    if(R.World==2) return 2;
+    if(R.World==5 && VMVisit::Alternate(R)) return 5;
+    return 3;
+}
+
+bool InRange(const AVMPilot* P,const FNode& Node)
+{
+    return Node.Halo<=0 || FVector::Dist2D(Node.Pos,P->GetActorLocation())<=Node.Halo;
+}
+
+bool Relevant(const AVMPilot* P,const FNode& Node,bool Escort)
+{
+    if(!P->State || P->State->Run.World!=2) return true;
+    if(P->Cargo<0) return (Node.Id>=2)==Escort;
+    return Node.Id>=2 && (!VMVisit::Alternate(P->State->Run) || Node.Id==P->Cargo+2);
+}
+
 FVector Center(const FVMRun& R,const FNode& Node)
 {
     constexpr int Height[]={90,165,65,80,110,115};
@@ -109,19 +140,47 @@ TArray<FNode> Nodes(const AVMState* S)
         Out.Add(FNode{Pos,Radius,Enabled && !Done,Done,MoveTemp(Name),Tint,I});
     };
     const FVector Hub=L.Stations[0];
-    if(R.World==0)
+    const bool Alt=VMVisit::Alternate(R);
+    if(R.World==0 && !Alt)
     {
-        Add(Hub,400,TEXT("Seed vault"),Occupied(S)?VM::Red:VM::Mint);
+        Add(Hub,400,TEXT("Seed vault"),Occupied(S,Hub,400)?VM::Red:VM::Mint);
         return Out;
     }
     const FVector First=L.Spawns[0];
     const double Side=(R.Layout()&8?1:-1)*L.Bounds.Max.Y*.68;
     const FVector A=Flank(L,FVector(-320,Side,0),First);
     const FVector B=Flank(L,FVector(L.Bounds.Max.X*.58,-Side,0),A);
+    if(R.World==0)
+    {
+        const FVector Beds[]={Hub,A,B};
+        for(int32 I=0;I<3;++I)
+        {
+            const bool Active=I==R.ObjectiveStep;
+            Add(Beds[I],235,FString::Printf(TEXT("Relay %d"),I+1),
+                Active && Occupied(S,Beds[I],235)?VM::Red:VM::Mint,Active);
+        }
+        return Out;
+    }
     if(R.World==2)
     {
         int32 Carried=0;
         for(auto* P:S->Team()) if(P->Kit.HP>0 && P->Cargo>=0 && P->Cargo<2) Carried|=1<<P->Cargo;
+        if(Alt)
+        {
+            // Both pickup rings fit the hub clearance. Two pilots can leave
+            // together, each with their own independently recoverable cell.
+            const uint32 Colors[]={VM::Ice,0xFFBF58};
+            for(int I=0;I<2;++I)
+            {
+                FVector Cell=Hub+FVector(0,I?180:-180,0);
+                Cell.Z=L.Floor(Cell);
+                Add(Cell,145,I?TEXT("Cell B"):TEXT("Cell A"),Colors[I],true,(Carried&(1<<I))!=0);
+            }
+            for(int I=0;I<2;++I)
+                Add(I?B:A,205,I?TEXT("Sink B"):TEXT("Sink A"),Colors[I],(Carried&(1<<I))!=0,
+                    (R.ObjectiveMask&(1<<I))!=0);
+            return Out;
+        }
         Add(A,155,TEXT("Cell A"),VM::Ice,true,(Carried&1)!=0);
         Add(B,155,TEXT("Cell B"),VM::Ice,true,(Carried&2)!=0);
         Add(Hub,220,TEXT("Furnace"),0xFF9247,Carried!=0,R.Charge>=1);
@@ -132,9 +191,16 @@ TArray<FNode> Nodes(const AVMState* S)
     {
         switch(R.World)
         {
-        case 1: Add(Points[I],51,FString::Printf(TEXT("Dish %d"),I+1),0xFBD965); break;
-        case 3: Add(Points[I],55,FString::Printf(TEXT("Anchor %d"),I+1),0x74F6FF); break;
-        case 4: Add(Points[I],190,FString::Printf(TEXT("Ring %d"),I+1),0xCAFF55,I==R.ObjectiveStep); break;
+        case 1:
+            Add(Points[I],51,FString::Printf(TEXT("Dish %d"),I+1),0xFBD965);
+            if(Alt) Out.Last().Halo=240;
+            break;
+        case 3:
+            Add(Points[I],55,FString::Printf(TEXT("Anchor %d"),I+1),0x74F6FF,!Alt || I==R.ObjectiveStep);
+            break;
+        case 4:
+            Add(Points[I],190,FString::Printf(TEXT("%s %d"),Alt?TEXT("Ore"):TEXT("Ring"),I+1),0xCAFF55,Alt || I==R.ObjectiveStep);
+            break;
         case 5: Add(Points[I],55,Runes[I],RuneColors[I],I==Rune(R,R.ObjectiveStep)); break;
         }
     }
@@ -146,10 +212,33 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
     const auto& R=S->Run;
     const int32 N=R.ObjectiveStep;
     if(R.Charge>=1) return R.Remaining>0?TEXT("Secured  /  Clear remaining hostiles"):TEXT("Secured");
+    if(VMVisit::Alternate(R))
+    {
+        switch(R.World)
+        {
+        case 0:
+            for(const auto& Node:Nodes(S)) if(Node.Active && Node.Tint==VM::Red)
+                return FString::Printf(TEXT("Relay %d contested  /  Clear the circle"),N+1);
+            return FString::Printf(TEXT("Hold relay %d of 3  /  Keep enemies out"),N+1);
+        case 1:
+            for(const auto& Node:Nodes(S)) if(Node.Active && InRange(P,Node))
+                return FString::Printf(TEXT("Shoot dish %d from inside its ring"),Node.Id+1);
+            return TEXT("Enter a gold ring, then shoot its dish");
+        case 2:
+            if(P->Cargo>=0) return P->Cargo?TEXT("Deliver cell B to gold sink B"):TEXT("Deliver cell A to blue sink A");
+            if(!Nodes(S).ContainsByPredicate([](const FNode& Node){return Node.Id<2 && Node.Active;}))
+                return TEXT("Escort your crew to the marked sinks");
+            return TEXT("Take a cell from the central depot");
+        case 3: return FString::Printf(TEXT("[%s] Melee lit anchor %d of 3"),*P->Button(VM::MeleeKey),N+1);
+        case 4: return TEXT("Pass through all three ore rings  /  Any order");
+        case 5: return FString::Printf(TEXT("Shoot %s  /  %s > %s > %s > %s > %s"),Runes[Rune(R,N)],
+            Runes[Rune(R,0)],Runes[Rune(R,1)],Runes[Rune(R,2)],Runes[Rune(R,3)],Runes[Rune(R,4)]);
+        }
+    }
     switch(R.World)
     {
     case 0:
-        if(Occupied(S)) return TEXT("Contested  /  Clear the red circle");
+        if(Occupied(S,S->Level.Stations[0],400)) return TEXT("Contested  /  Clear the red circle");
         return FString::Printf(TEXT("Hold the circle  /  Keep it clear for %.1f s"),6*(1-R.Charge));
     case 1: return FString::Printf(TEXT("Shoot the gold dish cores  /  %d of 3"),N);
     case 2:
@@ -171,6 +260,7 @@ void Strike(AVMPilot* P,const FNode& Target)
     auto& R=S->Run;
     if(!S->HasAuthority() || !Live(R) || P->Kit.HP<=0 || Target.Complete ||
         (R.ObjectiveMask&(1<<Target.Id))!=0) return;
+    if(!InRange(P,Target) || (R.World==3 && VMVisit::Alternate(R) && Target.Id!=R.ObjectiveStep)) return;
     if(R.World==5 && Target.Id!=Rune(R,R.ObjectiveStep))
     {
         Restart(S,TEXT("Wrong rune  /  Sequence reset"));
@@ -200,16 +290,24 @@ void Step(AVMState* S,float Dt)
     const auto Points=Nodes(S);
     if(Points.IsEmpty()) return;
     const auto Team=S->Team();
+    const bool Alt=VMVisit::Alternate(R);
     if(R.World==0)
     {
-        if(!Occupied(S) && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(Points[0],P);}))
+        if(!Points.IsValidIndex(R.ObjectiveStep)) return;
+        const auto& Bed=Points[R.ObjectiveStep];
+        if(!Occupied(S,Bed.Pos,Bed.Radius) && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(Bed,P);}))
         {
-            R.Charge=FMath::Min(1.f,R.Charge+Dt/6);
-            if(R.Charge>=1)
+            // Unoccupied pads retain progress. A squad cannot charge more
+            // than one relay per tick by standing at all three in advance.
+            const float Goal=Alt?(R.ObjectiveStep+1)/3.f:1.f;
+            R.Charge=FMath::Min(Goal,R.Charge+Dt/(Alt?7.5f:6.f));
+            if(R.Charge>=Goal)
             {
-                R.ObjectiveStep=R.ObjectiveMask=1;
-                const FVector C=Center(R,Points[0]);
-                S->FX(C,C,VM::Mint,240,13);
+                ++R.ObjectiveStep;
+                R.ObjectiveMask|=1<<Bed.Id;
+                const FVector C=Center(R,Bed);
+                S->FX(C,C,VM::Mint,240,R.Charge>=1?13:5);
+                S->ForceNetUpdate();
             }
         }
         return;
@@ -228,10 +326,11 @@ void Step(AVMState* S,float Dt)
         {
             if(P->Cargo>=0)
             {
-                if(Inside(Points[2],P))
+                const auto& Sink=Points[Alt?P->Cargo+2:2];
+                if(Inside(Sink,P))
                 {
                     FNode Cell=Points[P->Cargo];
-                    Cell.Pos=Points[2].Pos;
+                    Cell.Pos=Sink.Pos;
                     Credit(S,Cell);
                     P->Cargo=INDEX_NONE;
                 }
@@ -242,10 +341,17 @@ void Step(AVMState* S,float Dt)
                 if((Busy&(1<<I)) || !Inside(Points[I],P)) continue;
                 Busy|=1<<I;
                 P->Cargo=I;
-                P->Tell(TEXT("Coolant acquired  /  Return to furnace"),5);
+                P->Tell(Alt?(I?TEXT("Cell B  /  Find gold sink B"):TEXT("Cell A  /  Find blue sink A")):
+                    TEXT("Coolant acquired  /  Return to furnace"),5);
                 break;
             }
         }
+        return;
+    }
+    if(Alt)
+    {
+        for(const auto& N:Points)
+            if(N.Active && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(N,P);})) Credit(S,N);
         return;
     }
     if(R.ObjectiveStep>0)

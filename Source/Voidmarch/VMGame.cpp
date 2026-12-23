@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMPressure.h"
+#include "VMVisit.h"
 #include "VMReward.h"
 #include "VMImpact.h"
 #include "VMCheckpoint.h"
@@ -283,7 +284,8 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
         Run.ClearedHere=false;
         Run.NextWorld=0;
         Run.World=World;
-        Run.Seed=FMath::RandRange(100000,999999);
+        Run.Seed=VMVisit::NewSeed(Run);
+        Run.VisitVersion=VMObjective::Tour(this)?0:1;
 #if !UE_BUILD_SHIPPING
         FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
 #endif
@@ -317,6 +319,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Pending=Run.Cache()?3+Allies:4+2*Run.Depth()/3+Run.World+Run.Threat()+Allies*3+
         VMPressure::Progress(Run)/5+
         (Run.Boss()?(Leg==11?6:3):Route==2?5:Route==0?0:2);
+    if(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None) Pending+=VMVisit::Escorts;
     Run.Remaining=Pending;
     WaveClock=.04f;
     SpawnIndex=0;
@@ -364,6 +367,7 @@ void AVMState::Rebuild()
     FVMesh Art;
     Level=FVMLevel();
     Level.Leg=Run.Leg; Level.Route=Run.Route;
+    Level.VisitPlan=VMVisit::Plan(Run);
     bool Stream=Run.World>=0 && FApp::CanEverRender();
 #if !UE_BUILD_SHIPPING
     // Accelerated fixture drivers can skip the countdown in one frame.
@@ -417,7 +421,9 @@ void AVMState::Grant()
         if(P->Kit.HP<=0) P->Kit.HP=35;
         P->Kit.Heal(P->Kit.Op==1?12:6);
         P->Kit.Credit(VMEconomy::ClearPay(Run));
-        P->Tell(TEXT("Area clear   /   Recover the cache"),13);
+        P->Tell(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None?
+            FString::Printf(TEXT("Patrol cleared   /   +%d bonus salvage"),VMVisit::Bounty):
+            FString(TEXT("Area clear   /   Recover the cache")),13);
     }
 }
 void AVMState::Finish(bool Win,bool Pushing)

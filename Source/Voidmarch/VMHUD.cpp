@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMArena.h"
 #include "VMObjective.h"
+#include "VMVisit.h"
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
 #include "VMReward.h"
@@ -158,7 +159,7 @@ void AVMHUD::DrawHUD()
         if(Mission && R.World==2)
         {
             const bool Escort=!Nodes.ContainsByPredicate([](const auto& N){return N.Id<2 && N.Active;});
-            for(auto& Node:Nodes) Node.Active&=(Node.Id==2)==(P->Cargo>=0 || Escort);
+            for(auto& Node:Nodes) Node.Active&=VMObjective::Relevant(P,Node,Escort);
         }
         if(R.Stage==Fight)
         {
@@ -375,6 +376,8 @@ void AVMHUD::DrawHUD()
                 int J=R.Path(I-1);
                 if(J>2 && I!=2) continue;
                 C=PathColors[J];Name=Ship?TEXT("Departure"):Paths[J];
+                if(VMVisit::Patrol(R,R.Leg+1,J)!=VMVisit::EPatrol::None)
+                    Name+=FString::Printf(TEXT("  +%d"),VMVisit::Bounty);
             }
             else continue;
             FVector2D Q;
@@ -463,13 +466,13 @@ void AVMHUD::DrawHUD()
             uint32 Accent=R.Charge>=1?Mint:Ice;
             for(const auto& Node:Nodes) if(Node.Active && !Node.Complete){Accent=Node.Tint;break;}
             const bool Race=R.World==4 && R.ObjectiveTime>0 && R.Charge<1;
-            const int Steps=R.World==0?1:R.World==2?2:3;
+            const int Steps=VMObjective::Steps(R);
             const FString Value=Race?FString::Printf(TEXT("%.1f s"),R.ObjectiveTime):
                 Steps==1?FString::Printf(TEXT("%d%%"),FMath::FloorToInt(R.Charge*100)):
                 FString::Printf(TEXT("%d / %d"),FMath::RoundToInt(R.Charge*Steps),Steps);
             Rect(32,Top,416,81,Ink,.88f);
             Rect(32,Top,3,81,Accent);
-            Label(VMObjective::Title(R.World).ToUpper(),46,Top+6,18,Accent,0,215);
+            Label(VMObjective::Title(R).ToUpper(),46,Top+6,18,Accent,0,215);
             Label(FString::Printf(TEXT("%d hostile%s"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")),433,Top+7,16,Paper,1,95);
             Label(Value,319,Top+6,18,Race && R.ObjectiveTime<4?Red:Accent,1,58);
             Label(VMObjective::Instruction(S,P),46,Top+33,18,Paper,0,388);
@@ -499,6 +502,28 @@ void AVMHUD::DrawHUD()
             {
                 FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
                 if(!Mission) Label(Objective,37,115,20,Paper);
+                if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
+                {
+                    auto Next=R;
+                    ++Next.Leg;
+                    const FString Ahead=Next.Hold()?VMObjective::Title(Next):FString(VMArena::AttackTitle(Next));
+                    Label((Next.Hold()?TEXT("Next   /   "):TEXT("Boss hazard   /   "))+Ahead,37,144,17,Gold,0,310);
+                }
+                if((R.Stage==Gate && R.Cache() && !Ship) || (R.Stage==Fight && !Mission))
+                {
+                    for(int Route:{1,2})
+                    {
+                        const bool Preview=R.Stage==Gate;
+                        if(!Preview && Route!=R.Route) continue;
+                        const auto Patrol=VMVisit::Patrol(R,R.Leg+int(Preview),Route);
+                        if(Patrol==VMVisit::EPatrol::None) continue;
+                        Rect(32,149,334,62,Ink,.87f);
+                        Rect(32,149,3,62,Gold);
+                        Label(FString::Printf(TEXT("%s   /   %s"),Paths[Route],VMVisit::Name(Patrol)),46,155,18,Gold,0,310);
+                        Label(FString::Printf(TEXT("+%d %s    /    +%d salvage each"),VMVisit::Escorts,
+                            Patrol==VMVisit::EPatrol::IronGuard?TEXT("bulwarks"):TEXT("casters"),VMVisit::Bounty),46,182,16,Paper,0,310);
+                    }
+                }
                 if(Ship && !Tour)
                 {
                     Rect(32,149,340,65,Ink,.85f);
@@ -555,6 +580,8 @@ void AVMHUD::DrawHUD()
         {
             FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Paths[R.Path(Focus-1)];
             const bool ExitGate=Ship && Focus==2;
+            if(R.Stage==Gate && Focus>0 && VMVisit::Patrol(R,R.Leg+1,R.Path(Focus-1))!=VMVisit::EPatrol::None)
+                Prompt+=FString::Printf(TEXT("   /   +%d salvage"),VMVisit::Bounty);
             if(ExitGate && CanPush) Prompt=TEXT("Extract or push deeper");
             const FString Action=ExitGate && !P->HasAuthority()?FString(TEXT("Host chooses departure")):
                 TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt;
@@ -1149,8 +1176,12 @@ void AVMHUD::DrawHUD()
                     Heading=Push?Worlds[R.World+1]:TEXT("Orbital base");
                     if(Push)
                     {
-                        Line1=FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(R.World+1));
-                        Line2=FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(R.World+1));
+                        auto Next=R;
+                        ++Next.World;
+                        Next.Leg=2;
+                        Line1=FString::Printf(TEXT("First objective    /    %s"),*VMObjective::Title(Next));
+                        Next.Leg=3;
+                        Line2=FString::Printf(TEXT("First hazard    /    %s"),VMArena::AttackTitle(Next));
                         Line3=TEXT("Keep your gear, upgrades and salvage.");
                     }
                     else
@@ -1184,8 +1215,8 @@ void AVMHUD::DrawHUD()
                     Line1=I==6?FString::Printf(TEXT("Saved squad    /    %d"),FMath::Max(1,R.SavedCount)):
                         Locked && I>0?FString::Printf(TEXT("Defeat the final boss on %s."),Worlds[I-1]):
                         I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
-                    Line2=I==6?Detail:FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(I));
-                    Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
+                    Line2=I==6?Detail:FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Objective"):TEXT("Featured objective"),*VMObjective::Title(I));
+                    Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Boss hazard"):TEXT("Featured hazard"),VMArena::AttackTitle(I));
                     if(I==6 && HostReview && (!Review.Problem.IsEmpty() || Review.Smaller))
                     {
                         Caption=Review.Smaller?TEXT("REVIEW REQUIRED"):TEXT("CANNOT CONTINUE");
@@ -1465,6 +1496,10 @@ void AVMHUD::DrawHUD()
                 Rect(L,T,4,149+79*Count,Ice);
                 Label(TEXT("GATE DIFFICULTIES"),L+29,T+20,16,Ice);
                 Label(Entry.Difficulty.IsEmpty()?FString(TEXT("Unavailable for this record")):Entry.Difficulty,L+28,T+50,23,Paper,0,570);
+                if(Entry.ExpeditionSeconds>=0)
+                    Label(FString::Printf(TEXT("%sRun %02d:%02d   /   Seed %d   /   Crew took %d here"),
+                        Entry.FirstClear?TEXT("First clear   /   "):TEXT(""),Entry.ExpeditionSeconds/60,Entry.ExpeditionSeconds%60,
+                        Entry.Seed,Entry.CrewTaken),L+29,T+79,16,Gold,0,570);
                 Label(Count?TEXT("FINAL LOADOUTS"):TEXT("LOADOUTS UNAVAILABLE"),L+29,T+101,16,Ice);
                 for(int I=0;I<Count;++I)
                 {

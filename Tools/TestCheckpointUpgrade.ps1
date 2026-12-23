@@ -5,9 +5,11 @@ param(
     [Parameter(Mandatory)][string]$LegacyExe,
     [string]$GameExe="$PSScriptRoot\..\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe",
     [switch]$PrepareOnly,
-    [switch]$VersionOne
+    [switch]$VersionOne,
+    [switch]$VersionTwo
 )
 $ErrorActionPreference='Stop'
+if($VersionOne -and $VersionTwo){throw 'Select a single previous save version.'}
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Token=[guid]::NewGuid().ToString('N')
 $Run="$Root\Saved\CheckpointUpgrade\$Token"
@@ -30,9 +32,10 @@ function Invoke-CheckpointGame([string]$Exe,[string]$Name,[string]$Extra){
 
 # Start in Reward with the sole pilot's claim complete. The old server
 # advances to Gate on its own and snapshots the real participant, timers,
-# inventory and floor item. The synthetic host has no network identifier.
+# inventory and floor item. Schema 2 also carries the first Earth push.
+$Progress=if($VersionTwo){'Furthest=2,ClearMask=1,Stake=3,Pushes=1,PriorKills=118,PriorSeconds=443'}else{'Furthest=1'}
 $Commands=@(
-    'set VMState Run (Stage=2,Serial=2,Seed=481537,World=1,Furthest=1,Leg=5,Route=4,Kills=17)',
+    "set VMState Run (Stage=2,Serial=2,Seed=481537,World=1,$Progress,Leg=5,Route=4,Kills=17)",
     'set VMState Drops ((Pos=(X=215,Y=0,Z=0),ID=73,Gun=1,Mod=2,Tier=3,Ammo=5))',
     'set VMPilot Kit (Op=1,Gun=2,Ammo=3,Relics=17,Money=137,HP=93,Claimed=True)',
     'set VMPilot Skill 12','set VMPilot Grenade 8','set VMPilot Buff 4'
@@ -48,9 +51,11 @@ $null=Invoke-CheckpointGame $LegacyExe 'Legacy' "-Exec=""$Fixture"""
 $Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
 $Bytes=[IO.File]::ReadAllBytes($Source)
 $Raw=[Text.Encoding]::ASCII.GetString($Bytes)
-if($VersionOne){
-    if(!$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne 1 -or $Raw.Substring(16,4) -cne 'GVAS'){
-        throw "Expected a version 1 checkpoint from the pre-expedition build. See $Run\Legacy.log"
+if($VersionOne -or $VersionTwo){
+    $Schema=if($VersionTwo){2}else{1}
+    if($Bytes.Length -le 20 -or !$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne $Schema -or
+        $Raw.Substring(16,4) -cne 'GVAS' -or $Raw -match 'VisitVersion\x00'){
+        throw "Expected a version $Schema checkpoint. See $Run\Legacy.log"
     }
 }elseif(!$Raw.StartsWith('GVAS') -or $Raw -match '(Path|Rank|Debriefs)\x00'){
     throw "Expected an unversioned v0.1.0 checkpoint. See $Run\Legacy.log"
@@ -64,9 +69,11 @@ if($PrepareOnly){return}
 $Target="$Run\Candidate\Saved_$Token\CheckpointTests\Legacy.gvas"
 [IO.Directory]::CreateDirectory((Split-Path -Parent $Target)) | Out-Null
 Copy-Item -LiteralPath $Source -Destination $Target
-$Result=Invoke-CheckpointGame $GameExe 'Candidate' '-VMVerify -VMCheckpointFixture'
+$Checks='-VMVerify -VMCheckpointFixture'
+if($VersionTwo){$Checks+=' -VMCheckpointV2'}
+$Result=Invoke-CheckpointGame $GameExe 'Candidate' $Checks
 if($Result -notmatch 'VM CHECKPOINT LEGACY PASS'){throw "Checkpoint upgrade failed. See $Run\Candidate.log"}
 if((Get-FileHash -LiteralPath $Source).Hash -ne (Get-FileHash -LiteralPath $Target).Hash){
     throw 'The legacy fixture changed during verification.'
 }
-"Verified the original gate, host, kit, timers and pickup. Logs in $Run"
+"Verified the original encounters, gate, host, kit, timers, pickup and expedition progress. Logs in $Run"

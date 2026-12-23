@@ -72,6 +72,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
         if(!VMRejoin::Commit(*this,IDs)) return;
     }
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
+    Run.VisitVersion=C.VisitVersion;
     Run.ChoiceBits=C.ChoiceBits;
     Run.Pushes=C.Pushes; Run.Stake=C.Stake;
     Run.PriorKills=C.PriorKills; Run.PriorSeconds=C.PriorSeconds;

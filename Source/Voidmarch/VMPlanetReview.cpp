@@ -3,6 +3,7 @@
 #include "VMArena.h"
 #include "VMNav.h"
 #include "VMObjective.h"
+#include "VMVisit.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
@@ -20,11 +21,16 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Review"));
     static const TCHAR* Names[]={TEXT("Earth"),TEXT("Luna"),TEXT("Mars"),TEXT("Europa"),TEXT("Belt"),TEXT("Ruins")};
     auto& R=S->Run;
+    const bool Variant=FParse::Param(FCommandLine::Get(),TEXT("VMVisitPictures"));
     if(Frame==0)
     {
         if(Step==1 && !IFileManager::Get().MakeDirectory(*Dir,true)) return false;
         R.World=World;
         R.Seed=280001+World;
+        R.VisitVersion=Variant?1:0;
+        R.Leg=Boss?3:2;
+        if(Variant)
+            while(!(Boss?VMVisit::AlternateBoss(R):VMVisit::Alternate(R))) ++R.Seed;
         S->SetRoom(Boss?3:2,Boss?3:1,false);
         S->Pending=0;
         R.Remaining=Boss?1:0;
@@ -78,8 +84,8 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
                 P->MessageTime=0;
             }
             const auto Nodes=VMObjective::Nodes(S);
-            const auto* Target=Nodes.FindByPredicate([World](const VMObjective::FNode& N)
-                {return N.Active && !N.Complete && (World!=2 || N.Id==2);});
+            const auto* Target=Nodes.FindByPredicate([P](const VMObjective::FNode& N)
+                {return N.Active && !N.Complete && VMObjective::Relevant(P,N);});
             if(!Target) return false;
             // Dish faces, hieroglyphs and race gates face the entry route.
             // Prefer a three-quarter view and step sideways if blocked.
@@ -113,7 +119,7 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         if(R.Stage!=VM::Fight || R.World!=World || R.Boss()!=Boss ||
             (Boss && (!VMArena::WarningVisible(S) || VMArena::Hint(S,P).IsEmpty())) ||
             (!Boss && VMObjective::Nodes(S).IsEmpty())) return false;
-        const FString Name=FString::Printf(TEXT("28-%d-%s%s.png"),World,Names[World],Boss?TEXT("-Boss"):TEXT(""));
+        const FString Name=FString::Printf(TEXT("%d-%d-%s%s.png"),Variant?42:28,World,Names[World],Boss?TEXT("-Boss"):TEXT(""));
         FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);
         UE_LOG(LogTemp,Display,TEXT("VM PLANET PICTURE %s"),*Name);
     }

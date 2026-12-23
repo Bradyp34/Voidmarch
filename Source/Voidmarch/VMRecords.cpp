@@ -79,8 +79,12 @@ void AVMState::RecordDebrief(bool Win,bool Pushing)
     Entry.Summary=FString::Printf(TEXT("%s    /    %s    /    %d kills    /    %02d:%02d"),
         VM::Worlds[Run.World],Pushing?TEXT("Pushed on"):Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60);
     Entry.Difficulty=Run.Difficulty();
+    Entry.ExpeditionSeconds=Run.PriorSeconds+Run.Elapsed;
+    Entry.Seed=Run.Seed;
+    Entry.FirstClear=Run.ClearedHere;
     for(auto* P:Team())
     {
+        Entry.CrewTaken+=P->Kit.DamageTaken;
         auto Outfit=FVMOutfit::Capture(P->Kit);
         if(P->IsLocallyControlled()) Entry.Loadouts.Insert(MoveTemp(Outfit),0);
         else Entry.Loadouts.Add(MoveTemp(Outfit));

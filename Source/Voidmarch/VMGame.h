@@ -146,6 +146,8 @@ struct FVMRun
     bool GunAllowed(int I) const {return (GunMask&(1<<I))!=0;}
     void Earn(int Reward){ Points+=(XP+Reward)/150-XP/150; XP+=Reward; }
     UPROPERTY() int32 Seed=1;
+    // Absent on older checkpoints. Keep their original layout and encounters.
+    UPROPERTY() int32 VisitVersion=0;
     UPROPERTY() int32 World=-1;
     UPROPERTY() int32 Leg=0;
     UPROPERTY() int32 Route=1;
@@ -220,6 +222,10 @@ struct FVMDebrief
     GENERATED_BODY()
     UPROPERTY() FString Summary;
     UPROPERTY() FString Difficulty;
+    UPROPERTY() int32 ExpeditionSeconds=-1;
+    UPROPERTY() int32 Seed=0;
+    UPROPERTY() bool FirstClear=false;
+    UPROPERTY() int32 CrewTaken=0;
     UPROPERTY() TArray<FVMOutfit> Loadouts;
 };
 

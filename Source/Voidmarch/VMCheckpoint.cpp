@@ -19,8 +19,9 @@ namespace
 // inside a fixed little-endian envelope. Reject future schemas before UE
 // sees the payload, even when an older, readable backup is present.
 constexpr uint32 Magic=0x50434D56; // VMCP
-// v2 adds expedition stakes. A v1 game must refuse to write these saves.
-constexpr uint32 Version=2;
+// v2 added expedition stakes. v3 records the encounter rules so a v2
+// game cannot reroll the layout or erase the choice on its next save.
+constexpr uint32 Version=3;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -58,7 +59,9 @@ bool Valid(const UVMProfile& P)
             R.Stake>=0 && R.Stake<=35 && R.PriorKills>=0 && R.PriorKills<=100000000 &&
             R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
     };
-    if(!Progress(A)) return false;
+    const auto& C=P.Checkpoint;
+    if(!Progress(A) || A.VisitVersion<0 || A.VisitVersion>1 ||
+        C.VisitVersion<0 || C.VisitVersion>1) return false;
     if(A.Furthest<0 || A.Furthest>=6 || A.NextWorld<0 || A.NextWorld>=6 ||
         A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
         A.Points<0 || A.Points>1000000000 || (A.GunMask&63)!=63 ||
@@ -87,8 +90,8 @@ bool Valid(const UVMProfile& P)
         Seen.Add(D.ID);
     }
     if(!A.CanResume) return true;
-    const auto& C=P.Checkpoint;
-    if(!Progress(C) || C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
+    if(!Progress(C) || C.VisitVersion!=A.VisitVersion ||
+        C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
         C.Stake!=A.Stake || C.Pushes!=A.Pushes) return false;
     if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>12 || C.Route<0 || C.Route>4 ||
         (C.Stage!=VM::Gate && C.Stage!=VM::Fight) || C.Kills<0 || C.Kills>1000000000 ||
@@ -168,6 +171,10 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
     if(Ar.IsError() || Reader.IsError() || Reader.Tell()!=Bytes.Num()) return EStatus::Damaged;
     Candidate->Migrate();
     auto& Account=Candidate->Account;
+    // A suspended expedition keeps its original encounters across upgrades.
+    // Schema 2 already has valid stake and first-clear data.
+    if(Tag!=Magic || Schema<3)
+        Account.VisitVersion=Candidate->Checkpoint.VisitVersion=0;
     if(Tag!=Magic || Schema==1)
     {
         // On the old route, reaching a planet meant extracting from all
@@ -323,6 +330,7 @@ bool Test()
     auto& A=P->Account;
     A.CanResume=true; A.SavedCount=2; A.SavedWorld=A.World=1;
     A.Stage=VM::Gate; A.SavedLeg=A.Leg=5; A.Route=4; A.Seed=481537;
+    A.VisitVersion=1; A.ClearMask=1;
     P->Checkpoint=A;
     P->Crew={TEXT("00000000000000000000000000000001"),TEXT("Captain")};
     P->Kits.SetNum(2);
@@ -336,6 +344,7 @@ bool Test()
             Copy->Kits.Num()==2 && Copy->Kits[0].Gun==2 && Copy->Kits[0].Ammo==3 &&
             Copy->Kits[1].Money==137 && Copy->Timers==P->Timers &&
             Copy->Account.Points==Points && Copy->Checkpoint.World==1 &&
+            Copy->Account.VisitVersion==1 && Copy->Checkpoint.VisitVersion==1 &&
             Copy->Checkpoint.Stage==VM::Gate && Copy->Checkpoint.Leg==5 &&
             Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5;
     };
@@ -344,13 +353,23 @@ bool Test()
     if(!Slot.Save(P,Notice) || !Check(1,false)) return false;
     A.Points=2;
     TArray<uint8> Data;
-    if(!Encode(P,Data)) return false;
+    if(!Encode(P,Data) || Data[4]!=3) return false;
     auto V1=Data;
     V1[4]=1;
     UVMProfile* Upgraded=nullptr;
     if(Decode(V1,Upgraded)!=EStatus::Good || !Upgraded || Upgraded->Account.Furthest!=2 ||
         Upgraded->Account.Stake || !Upgraded->Account.CanResume || Upgraded->Checkpoint.World!=1 ||
-        Upgraded->Account.ClearMask!=3 || Upgraded->Crew!=P->Crew) return false;
+        Upgraded->Account.ClearMask!=3 || Upgraded->Crew!=P->Crew ||
+        Upgraded->Account.VisitVersion || Upgraded->Checkpoint.VisitVersion) return false;
+    auto V2=Data;
+    V2[4]=2;
+    if(Decode(V2,Upgraded)!=EStatus::Good || Upgraded->Account.ClearMask!=1 ||
+        Upgraded->Account.VisitVersion || Upgraded->Checkpoint.VisitVersion) return false;
+    A.VisitVersion=P->Checkpoint.VisitVersion=2;
+    if(Valid(*P)) return false;
+    A.VisitVersion=1; P->Checkpoint.VisitVersion=0;
+    if(Valid(*P)) return false;
+    P->Checkpoint.VisitVersion=1;
     P->Checkpoint.Stake=3;
     if(Valid(*P)) return false;
     P->Checkpoint.Stake=0;
@@ -404,8 +423,14 @@ bool TestLegacy(AVMState& S)
     const FSlot Fixture(FPaths::ProjectSavedDir()/TEXT("CheckpointTests/Legacy.gvas"));
     FString Notice;
     auto* P=Fixture.Load(Notice);
+    const bool V2=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointV2"));
+    auto Progress=[V2](const FVMRun& R)
+    {
+        return R.VisitVersion==0 && R.Stake==(V2?3:0) && R.Pushes==(V2?1:0) &&
+            R.PriorSeconds==(V2?443:0) && R.PriorKills==(V2?118:0) && (!V2 || R.ClearMask==1);
+    };
     if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
-        P->Account.Furthest!=2 || P->Account.NextWorld || P->Account.Stake || P->Account.Pushes ||
+        P->Account.Furthest!=2 || P->Account.NextWorld || !Progress(P->Account) || !Progress(P->Checkpoint) ||
         P->Crew.Num()!=1 || P->Crew[0]!=TEXT("Captain") || P->Kits.Num()!=1 ||
         P->Timers.Num()!=1 || !P->Timers[0].Equals(FVector(12,8,4),.05) ||
         P->Field.Num()!=1 || P->Field[0].ID!=73 || P->Field[0].Gun!=1 ||
@@ -423,11 +448,15 @@ bool TestLegacy(AVMState& S)
     S.EnterBase();
     S.Launch(0,true);
     const auto Crew=S.Team();
-    if(Crew.Num()!=1 || Crew[0]->Participant!=TEXT("Captain") || S.Run.World!=1 ||
+    if(Crew.Num()!=1 || Crew[0]->Participant!=TEXT("Captain") || S.Run.World!=1 || !Progress(S.Run) ||
         S.Run.Leg!=5 || S.Run.Stage!=VM::Gate || S.Run.Kills!=17 || S.Pending!=0 ||
         S.Run.Remaining!=0 || !S.Foes.IsEmpty() || S.Drops.Num()!=1) return false;
     Drop.Pos=S.Drops[0].Pos; // legacy floors are reprojected
-    return FVMKit::StaticStruct()->CompareScriptStruct(&Kit,&Crew[0]->Kit,0) &&
+    TArray<uint8> Data;
+    UVMProfile* Saved=nullptr;
+    return Encode(P,Data) && Decode(Data,Saved)==EStatus::Good &&
+        Progress(Saved->Account) && Progress(Saved->Checkpoint) &&
+        FVMKit::StaticStruct()->CompareScriptStruct(&Kit,&Crew[0]->Kit,0) &&
         FVector(Crew[0]->Skill,Crew[0]->Grenade,Crew[0]->Buff)==Timers &&
         FVMDrop::StaticStruct()->CompareScriptStruct(&Drop,&S.Drops[0],0);
 }

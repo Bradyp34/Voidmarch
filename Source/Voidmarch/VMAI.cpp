@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMesh.h"
 #include "VMNav.h"
@@ -143,15 +144,19 @@ namespace VMNav
         const int32 Pick=Roll.RandRange(0,99);
         if (Boss)
         {
-            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(uint32(Run.Seed)+Run.Leg/4)%4];
+            const uint32 Start=Run.VisitVersion?VMVisit::Draw(Run,0x2613au):uint32(Run.Seed);
+            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(Start+Run.Leg/4)%4];
             F.Type=ID%3;
             F.Variant=ID/3+4*Roll.RandRange(0,3);
         }
         else if (Run.Leg==1 && Index<4)
         {
-            constexpr int32 Intro[]={0,2,1,2};
-            F.Type=Intro[Index];
+            // Each opening pair still has one shooter and one closer.
+            constexpr int32 Intro[][4]={{0,2,1,2},{2,0,2,1},{1,2,2,0},{2,1,0,2}};
+            F.Type=Intro[Run.VisitVersion?VMVisit::Draw(Run,0x77fa8bu)%4:0][Index];
         }
+        else if(Index>=2 && Index<2+VMVisit::Escorts && VMVisit::Patrol(Run)!=VMVisit::EPatrol::None)
+            F.Type=VMVisit::Patrol(Run)==VMVisit::EPatrol::IronGuard?1:2;
         else if (CasterSlot(Run,Index)) F.Type=2;
         else F.Type=Pick<(Run.Route==0?76:Run.Route==2?45:62)?0:1;
 
