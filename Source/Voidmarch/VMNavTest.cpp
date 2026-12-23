@@ -1,7 +1,9 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
+#include "VMBeast.h"
 #include "VMMantle.h"
+#include "GameFramework/Controller.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 
@@ -12,6 +14,107 @@ namespace VMNav
     FVector Orb(const FVMFoe& F,const FVMStrike& Shot,float Progress);
     float SpawnDelay(const FVMRun& Run,int32 Spawned,int32 Allies);
     FVector LeadShot(const AVMState& State,FVector Muzzle,FVector Feet,FVector Velocity);
+    void MarkPatient(const AVMState& State,FVMFoe& Medic);
+    void Mend(AVMState& State,FVMFoe& Medic);
+
+    static bool BreedTest(AVMState& State)
+    {
+        FVMRun Run;
+        Run.VisitVersion=FVMRun::CurrentVisit;
+        FRandomStream Roll;
+        int32 Seen=0;
+        for(int Seed=0;Seed<16;++Seed)
+        for(Run.World=0;Run.World<6;++Run.World)
+        {
+            Run.Seed=95231+Seed*9283;
+            Run.Leg=2;
+            Run.Route=1;
+            int32 Ranged=0;
+            for(int Slot=0;Slot<8;++Slot)
+            {
+                const auto F=MakeFoe(Run,Slot,0,false,Roll);
+                const auto Other=MakeFoe(Run,Slot,3,false,Roll);
+                if(!F.Breed || F.Breed>=VMBeast::Count || F.Breed!=Other.Breed ||
+                    (F.Breed-1)/4!=F.Type || Other.HP<=F.HP) return false;
+                Seen|=1<<F.Breed;
+                if(F.Type==2) Ranged|=1<<(F.Breed-9);
+            }
+            if(Ranged!=15) return false;
+            Run.Leg=3;
+            Run.Route=3;
+            if(MakeFoe(Run,0,0,true,Roll).Breed) return false;
+        }
+        if(Seen!=(1<<VMBeast::Count)-2) return false;
+        Run.VisitVersion=0;
+        Run.Leg=2;Run.Route=1;
+        const auto Preview=MakeFoe(Run,0,0,false,Roll,true);
+        const auto Legacy=MakeFoe(Run,0,0,false,Roll);
+        if(!Preview.Breed || Legacy.Breed || Preview.Type!=Legacy.Type || Preview.Variant!=Legacy.Variant) return false;
+
+        TSet<int32> Attacks;
+        TSet<FString> Names;
+        for(uint8 Id=1;Id<VMBeast::Count;++Id)
+        {
+            FVMFoe F;
+            F.Type=(Id-1)/4;
+            F.Breed=Id;
+            F.Source=State.Level.Start;
+            F.Target=F.Source+FVector(265,33,0);
+            F.Pattern=Choose(F,267,true);
+            Names.Add(F.Name(0));
+            Attacks.Add(F.Pattern);
+            const auto Zones=F.Strikes(&State.Level);
+            if(!F.SkillName()[0] || Zones.Num()<1 || Zones.Num()>5) return false;
+            for(const auto& Z:Zones)
+            {
+                if(Z.At<=.20f || Z.At>=1 || Z.Radius<1 || Z.A.ContainsNaN() || Z.B.ContainsNaN() ||
+                    Z.A.Z!=State.Level.Floor(Z.A) || Z.B.Z!=State.Level.Floor(Z.B)) return false;
+                if(Shoots(F.Pattern) && !Orb(F,Z,Z.At).Equals(Z.B+FVector(0,0,14),.1)) return false;
+            }
+        }
+        if(Attacks.Num()!=12 || Names.Num()!=12) return false;
+
+        // Reusing a slot, dying or hiding invalidates the locked heal.
+        TGuardValue<TArray<FVMFoe>> Saved(State.Foes,{});
+        State.Foes.SetNum(3);
+        for(int I=0;I<3;++I)
+        {
+            auto& F=State.Foes[I];
+            F.Arrival=1;
+            F.MaxHP=100;
+            F.HP=80-30*I;
+            F.Pos=State.Level.Start+FVector(I*95,0,0);
+        }
+        auto& Medic=State.Foes[0];
+        Medic.Type=2;
+        Medic.Breed=VMBeast::Lifebloom;
+        auto& Patient=State.Foes[2];
+        MarkPatient(State,Medic);
+        if(Medic.AidTarget!=2) return false;
+        Patient.Reinforcement++;
+        Mend(State,Medic);
+        if(Patient.HP!=20) return false;
+        MarkPatient(State,Medic);
+        Patient.HP=0;
+        Mend(State,Medic);
+        if(Patient.HP!=0) return false;
+        Patient.HP=20;
+        MarkPatient(State,Medic);
+        const FVector Original=Patient.Pos;
+        Patient.Pos=State.Level.Start-FVector(560,0,0);
+        Mend(State,Medic);
+        if(Patient.HP!=20) return false;
+        Patient.Pos=Original;
+        MarkPatient(State,Medic);
+        Mend(State,Medic);
+        Mend(State,Medic);
+        if(Patient.HP!=38 || Medic.AidTarget!=INDEX_NONE) return false;
+        Patient.Boss=true;
+        MarkPatient(State,Medic);
+        if(Medic.AidTarget!=1) return false;
+        UE_LOG(LogTemp,Display,TEXT("VMNavTest breeds=12 signature attacks=12 seeded rooms=96, healing and stale slot rejection passed"));
+        return true;
+    }
 
     static bool RosterTest()
     {
@@ -387,6 +490,11 @@ namespace VMNav
 bool VMNavTest(AVMState* State)
 {
     if (!State || State->Level.Spawns.IsEmpty()) return false;
+    if (!VMNav::BreedTest(*State))
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest breed roster, signature or healing mismatch"));
+        return false;
+    }
     if (!VMNav::RosterTest())
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest enemy health, ranged mix or boss roster mismatch"));
@@ -457,5 +565,28 @@ bool VMNavTest(AVMState* State)
     }
     UE_LOG(LogTemp,Display,TEXT("VMNavTest rays passed, %d spawns reached start, %d required pathfinding"),L.Spawns.Num(),Routed);
     return true;
+}
+
+// VMWorldReview uses a fresh deployment apron per row. Render the same
+// living geometry and idle animation used by the gameplay puppets.
+void VMEnemyLineup(AVMState* State,AVMPilot* Pilot,int32 Role)
+{
+    if(!State || !Pilot || !Pilot->GetController() || Role<0 || Role>2) return;
+    const FVector Here=State->Level.Start;
+    const double Gap=Role==0?168.:245.;
+    const double Depth=Role==0?419.:608.;
+    State->Foes.Reset();
+    State->Run.Stage=VM::Gate;
+    for(int32 I=0;I<4;++I)
+    {
+        auto& F=State->Foes.AddDefaulted_GetRef();
+        F.Breed=1+4*Role+I;
+        F.Type=Role;
+        F.Arrival=1;
+        F.HP=F.MaxHP=150;
+        F.Pos=Here+FVector(Depth,(I-1.5)*Gap,0);
+        F.Yaw=float((Here-F.Pos).Rotation().Yaw)+(I%2?14.f:-14.f);
+    }
+    Pilot->GetController()->SetControlRotation(FRotator(Role==0?-19.:-10.,0,0));
 }
 #endif // !UE_BUILD_SHIPPING

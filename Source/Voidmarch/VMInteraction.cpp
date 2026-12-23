@@ -6,6 +6,7 @@
 #include "VMFabricator.h"
 #include "VMRouteMap.h"
 #include "VMSurge.h"
+#include "VMBuild.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -89,7 +90,7 @@ int32 AVMPilot::Count() const
     {
         case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
-        case VM::Archive:return Panel==5?int32(VMSurge::Count):VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::Archive:return Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
@@ -101,7 +102,7 @@ int32 AVMPilot::Count() const
         case VM::Shop:return Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
-        case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
+        case VM::Backpack:return Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
         case VM::Pause:return VM::PauseRows;
         case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
         case VM::Title:return 4;
@@ -206,6 +207,13 @@ void AVMPilot::Choose(int32 Slot)
     if(Screen==VM::Records){Menu(VM::None);return;}
     if(Screen==VM::Backpack)
     {
+        if(Panel)
+        {
+            const auto O=VMBuild::Option(State->Run,Kit,Panel,Slot);
+            if(O.Ready) Act(91,O.Code,FVector::ForwardVector);
+            else Tell(State->Run.Stage!=VM::Gate?TEXT("Spend after the squad claims rewards"):TEXT("Check prerequisites and price"),6);
+            return;
+        }
         const auto& Relic=VM::Artifacts[Slot];
         Tell(Kit.Has(Slot)?FString(Relic.Benefit):FString(TEXT("Find this relic in a mystery cache")),6);
         return;
@@ -340,6 +348,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         return;
     }
     if(Kit.HP<=0 || R.Stage>=VM::Lost) return;
+    if(Action==91){VMBuild::Choose(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)
     {
@@ -394,7 +403,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Value>=3) return;
         // Resolve only the chosen slot on the host. No item or stat supplied
         // by the client is trusted. Preserve the exact equipment being traded.
-        const auto Card=VMReward::Deal(R,Kit)[Value];
+        const auto Hand=VMReward::Deal(R,Kit);
+        const auto Card=Hand[Value];
         auto Chosen=Kit;
         if(!VMReward::Apply(Card,Chosen)) return;
         if(Card.Kind==VMReward::EKind::Gun) State->DiscardGun(this);
@@ -406,12 +416,15 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             State->AddDrop(Old,GetActorLocation()+GetActorRightVector()*62);
         }
         const FString Label=VMReward::Name(Card,Kit);
+        int SeenSurge=INDEX_NONE;
+        for(const auto& Offer:Hand) if(Offer.Kind==VMReward::EKind::Surge) SeenSurge=Offer.Id;
+        VMBuild::Earn(R,Chosen,SeenSurge);
         Kit=Chosen;
         Kit.Ammo=Kit.MaxAmmo();
         Kit.Claimed=true;
         Reload=0;
         Show(VM::None);
-        Tell(Label,7);
+        Tell(Label+FString::Printf(TEXT("    /    +%d insight    /    Open bag to spend"),R.Boss()?2:1),7);
         ForceNetUpdate();
         return;
     }

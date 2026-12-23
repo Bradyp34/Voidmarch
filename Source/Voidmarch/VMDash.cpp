@@ -26,7 +26,7 @@ namespace VMDash
         Source->FinishVelocityParams.ClampVelocity=620;
         const uint16 Id=P.GetCharacterMovement()->ApplyRootMotionSource(Source);
         if(Id==uint16(ERootMotionSourceID::Invalid)) return false;
-        P.DashCooldown=Cooldown;
+        P.DashCooldown=Cooldown/(1.f+.01f*P.Kit.DashRate);
         VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
         return true;
     }

@@ -1,5 +1,7 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMFinds.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "VMReward.h"
 
 #if !UE_BUILD_SHIPPING
@@ -29,12 +31,76 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     R.XP=12000; R.ClearMask=63; R.Points=100;
     P->Buy(0,6);
     Check(!R.HasUnlock(0,6) && R.Points==100,TEXT("hidden feat"));
+    R.ClearMask=R.Points=R.XP=0;
+    R.Stage=VM::Fight; R.Leg=1; R.World=0;
+    VMArchive::Restore(R);
+    Check(VMArchive::Hidden(R,0,4) && VMArchive::Hidden(R,0,10) &&
+        VMArchive::Hidden(R,0,11),TEXT("anonymous roster before challenges"));
     {
         TGuardValue<bool> IsBlade(P->IsMelee,true);
+        VMArchive::OnKill(*P,false,VM::Kinetic,false);
+        Check(R.HasUnlock(0,4) && !R.HasUnlock(0,6),TEXT("first melee kill reveals one operator"));
         VMArchive::OnKill(*P,true,VM::Kinetic,false);
     }
+    {
+        auto& Mode=P->GetCharacterMovement()->MovementMode;
+        TGuardValue<TEnumAsByte<EMovementMode>> Falling(Mode,MOVE_Falling);
+        VMArchive::OnKill(*P,false,VM::Kinetic,true);
+        Check(R.HasUnlock(0,10) && !R.HasUnlock(0,9),TEXT("midair kill and missing boss weak spot"));
+    }
+    VMArchive::OnKill(*P,true,VM::Kinetic,true);
     P->Buy(0,6);
-    Check(R.HasUnlock(0,6) && R.Points==100-VM::Price(0,6),TEXT("secret purchase"));
+    Check(R.HasUnlock(0,6) && R.HasUnlock(0,9) && !R.Points && R.Level()==1 && !R.ClearMask,
+        TEXT("automatic challenge grants without purchases, levels or planet gates"));
+    R.Leg=11; R.World=2; R.Route=3; R.VisitVersion=1;
+    R.ChoiceBits=1<<18;
+    VMArchive::OnClear(*S);
+    Check(!R.HasUnlock(0,11),TEXT("final recruit requires Hard"));
+    R.ChoiceBits=3<<18;
+    P->Kit.Downs=1;
+    VMArchive::OnClear(*S);
+    Check(!R.HasUnlock(0,11),TEXT("final recruit requires no downs"));
+    P->Kit.Downs=0;
+    VMArchive::OnClear(*S);
+    Check(R.HasUnlock(0,11) && !R.Points && R.Level()==1,TEXT("final challenge unlocks at level one"));
+    {
+        FVMRun Archive;
+        FVMKit Found;
+        bool Concealed=true;
+        for(int I=0;I<VMArchive::FindCount();++I)
+        {
+            const auto Entry=VMFinds::Read(Archive,Found,I);
+            Concealed&=!Entry.Known && Entry.Name==TEXT("???") && !Entry.Linked;
+        }
+        Found.SurgeBank=3;
+        Check(Concealed && !VMArchive::Observe(Archive,Found) && VMArchive::Hidden(Archive,2,3) &&
+            VMArchive::Hidden(Archive,3,1),TEXT("unseen entries and base kit disclose nothing"));
+        Check(VMArchive::MayDrop(Archive,1,6) && !VMArchive::MayDrop(Archive,1,23) &&
+            VMArchive::MayDrop(Archive,2,3) && !VMArchive::MayDrop(Archive,2,11) &&
+            VMArchive::MayDrop(Archive,3,3) && !VMArchive::MayDrop(Archive,3,4),TEXT("field loans respect secret gear"));
+        auto Preview=Found;
+        VMReward::Apply({VMReward::EKind::Upgrade,4,0,1},Preview);
+        Check(VMArchive::Hidden(Archive,5,VMFinds::FirstUpgrade+4),TEXT("preview does not count as a pickup"));
+        Found=Preview;
+        Found.Power=1; Found.PowerRoll.Level=1; Found.Surges=1; Found.Relics=1;
+        Check(VMArchive::Observe(Archive,Found) && !VMArchive::Observe(Archive,Found) &&
+            !VMArchive::Hidden(Archive,2,3) && !VMArchive::Hidden(Archive,3,1) &&
+            VMFinds::Read(Archive,Found,VMFinds::FirstRelic).Known &&
+            VMFinds::Read(Archive,Found,VMFinds::FirstUpgrade+4).Known,TEXT("only acquired finds recorded"));
+        const auto Solo=VMFinds::Read(Archive,Found,0);
+        Check(Solo.Known && !Solo.Linked && !Solo.Second.Contains(VMSurge::Info(1).Name) &&
+            Solo.Third.IsEmpty(),TEXT("undiscovered surge partner and evolution stay anonymous"));
+        Found.Surges=2;
+        VMArchive::Observe(Archive,Found);
+        Check(VMFinds::Read(Archive,Found,0).Linked && VMFinds::Read(Archive,Found,1).Linked &&
+            VMArchive::Hidden(Archive,5,2),TEXT("previous finds survive swaps and reveal the matched pair"));
+        FVMRun Old;
+        Old.Secrets=7; // Original melee, weak spot and final no-downs proofs.
+        VMArchive::Restore(Old);
+        Check(Old.HasUnlock(0,6) && Old.HasUnlock(0,9) && Old.HasUnlock(0,11) &&
+            !Old.HasUnlock(0,4) && !Old.HasUnlock(0,10),TEXT("honor completed legacy operator challenges"));
+    }
+    R.World=0; R.Mastery=0; R.XP=12000; R.ClearMask=63; R.Points=100;
     R.Stage=VM::Fight; R.Leg=3; R.Route=3; R.VisitVersion=1;
     R.ChoiceBits=1<<2;
     VMArchive::OnClear(*S);

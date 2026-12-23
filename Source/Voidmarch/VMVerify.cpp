@@ -17,6 +17,7 @@
 #include "VMReward.h"
 #include "VMFabricator.h"
 #include "VMSurge.h"
+#include "VMBuild.h"
 #include "VMImpact.h"
 #include "VMArena.h"
 #include "VMObjective.h"
@@ -279,7 +280,38 @@ void AVMState::Verify(float Dt)
         if(Step==570) Photo(TEXT("51-Spawn"));
         if(Step==575) P->SetActorLocation(Level.Start+FVector(260,0,92));
         if(Step==620) Photo(TEXT("51-Approach"));
-        if(Step==624){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        if(Step==624)
+        {
+            Scene(1,4,4);
+            P->Kit.Surges=7; P->Kit.SurgeBank=287; P->Kit.Path=1; P->Kit.Rank=1;
+            P->Kit.Insights=4; P->Kit.Growth.Init(0,VMBuild::Class+1);
+            P->Kit.Growth[0]=3|(1<<7)|(1<<14);
+        }
+        if(Step==631){P->Menu(VM::Backpack);P->Panel=1;P->Selected=3;}
+        if(Step==650) Photo(TEXT("55-Tree"));
+        if(Step==654){P->Panel=P->PageTabs()-1;P->Selected=0;}
+        if(Step==674) Photo(TEXT("55-Exchange"));
+        if(Step==678)
+        {
+            P->Menu(VM::Archive);P->Panel=5;P->Selected=0;
+            Run.SeenSurges=5;Run.SeenRelics=3;Run.SeenUpgrades=5;
+        }
+        if(Step==695) Photo(TEXT("54-Finds"));
+        for(int Chassis=0;Chassis<3;++Chassis)
+        {
+            if(Step==701+35*Chassis)
+            {
+                extern void VMEnemyLineup(AVMState*,AVMPilot*,int32);
+                Scene(Chassis,1,1);
+                VMEnemyLineup(this,P,Chassis);
+            }
+            if(Step==722+35*Chassis) Photo(FString::Printf(TEXT("57-Lineup-%d"),Chassis));
+        }
+        if(Step==798){P->Menu(VM::Backpack);P->Panel=0;P->Selected=0;}
+        if(Step==814) Photo(TEXT("55-Kit"));
+        if(Step==818){P->Panel=P->PageTabs()-2;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
+        if(Step==835) Photo(TEXT("55-Class"));
+        if(Step==840){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1052,6 +1084,7 @@ void AVMState::Verify(float Dt)
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
+            Check(VMBuild::Test(),TEXT("branch forks, insight refund, paid exchange and varied discovery pool"));
         }
         P->Auto=false;
         if(Step==4) Key(EKeys::RightMouseButton,true);

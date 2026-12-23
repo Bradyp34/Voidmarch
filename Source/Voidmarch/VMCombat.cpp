@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMBuild.h"
 #include "VMArchive.h"
 #include "VMSurge.h"
 #include "VMHandling.h"
@@ -31,7 +32,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         Amount=VMTalents::Hit(*P,F,Amount);
         Amount=VMTraits::Hit(*P,F,Amount,Element,Critical);
     }
-    if(Critical) Amount*=P && P->Kit.Has(9)?2.392f:1.84f;
+    if(Critical) Amount*=(P && P->Kit.Has(9)?2.392f:1.84f)*(P?1.f+.01f*P->Kit.Precision:1.f);
+    if(P && Shielded) Amount*=1.f+.01f*P->Kit.ShieldBreach;
     if(Element==VM::Heat || Element==VM::Toxic)
     {
         F.Burn=Element==VM::Heat?2.6f:1.5f;
@@ -106,6 +108,12 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
     }
     if(!P || P->Proc) return;
     const bool Broken=Shielded && F.Shield<=0;
+    if(F.HP<=0)
+    {
+        const bool Third=P->Kit.Frags%3==0;
+        if(P->IsMelee) VMSurge::Trigger(*P,VMSurge::Spike,Core,I);
+        if(Third) VMSurge::Trigger(*P,VMSurge::Bloom,Core,I);
+    }
     VMTraits::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
     if(Critical && P->Kit.WeakHits%3==0) VMSurge::Trigger(*P,VMSurge::Spool,Core,I);
     if(Broken) VMSurge::Trigger(*P,VMSurge::Blood,Core);
@@ -156,6 +164,7 @@ void AVMPilot::Wound(float Damage)
 {
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
     Damage=VMTraits::Incoming(*this,Damage);
+    Damage/=1.f+.01f*Kit.Armor;
     if(Kit.Has(8)) Damage*=.85f;
     Damage=VMTalents::Wound(*this,Damage);
     Kit.DamageTaken+=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
@@ -196,6 +205,7 @@ void AVMPilot::Shoot(FVector D)
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
     const bool OpeningRound=FirstShot && !Practice && VMSurge::Owned(Kit,VMSurge::Sun);
     Kit.Ammo--;
+    const bool LastRound=!Kit.Ammo && !Practice && VMSurge::Owned(Kit,VMSurge::Vortex);
     const FVector Start=Origin();
     const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
     const float Strength=Arm.Impact*Kit.Strength();
@@ -290,6 +300,7 @@ void AVMPilot::Shoot(FVector D)
         if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true,Kit.GunRoll);
     }
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
+    if(LastRound && !Contacts.IsEmpty()) VMSurge::Trigger(*this,VMSurge::Vortex,Contacts[0].End);
     // Only a single detonation per pull, even from pellet guns.
     if(OpeningRound) for(const FVMContact& C:Contacts)
         if(C.Foe || !C.Normal.IsNearlyZero())
@@ -322,7 +333,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         VMSurge::Trigger(*this,VMSurge::Edge,Impact);
         TGuardValue<bool> Melee(IsMelee,true);
         VMObjective::Melee(this,D);
-        State->Burst(Impact,VMMelee::Radius(Kit),VMMelee::Damage(Kit),Blade.Element,this,false,false,Kit.BladeRoll);
+        State->Burst(Impact,VMMelee::Radius(Kit),VMMelee::Damage(Kit)*(1+.01f*Kit.EdgePower),Blade.Element,this,false,false,Kit.BladeRoll);
     }
     if(Which==3 && Grenade<=0)
     {
@@ -334,7 +345,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         Scoped=Sprinting=false;
         ThrowTime=.55f;
         CastPower=I;
-        Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge();
+        Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge()/(1.f+.01f*Kit.OrdnanceRate);
         VMTalents::Ordnance(*this);
         VMSurge::Trigger(*this,VMSurge::Meteor,Here);
         if(I==7)
@@ -376,7 +387,11 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     if(Which==4 && Skill<=0)
     {
         CastTactical(D);
-        if(Skill>0) VMSurge::Trigger(*this,VMSurge::Choir,Here);
+        if(Skill>0)
+        {
+            VMBuild::Activate(*this,VMBuild::Class,Here);
+            VMSurge::Trigger(*this,VMSurge::Choir,Here);
+        }
     }
 }
 

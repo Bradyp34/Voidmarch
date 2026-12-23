@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Discoveries and builds
+
+- [VOID-54](Verification/VOID-54.md) conceals undiscovered powers, run items and augments. Five secret operators now unlock directly through challenges.
+- [VOID-55](Verification/VOID-54.md) broadens early loot, doubles the set of stat cards to 14, adds four Surges, and introduces forked trees, paid resets and exchanges.
+- [VOID-56](Verification/VOID-54.md) gives six planets distinct buildings, cliff faces and slope details.
+- [VOID-57](Verification/VOID-54.md) adds twelve enemy types with their own attacks, silhouettes and counters.
+
 ### Development playtest · Encounter pacing and gun handling
 
 - [VOID-51](Verification/VOID-51.md) shows the lock duration before travel. Longer rooms release enemies as the squad advances. Objective reinforcements stop on completion. Melee enemies jump onto reachable cover.

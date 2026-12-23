@@ -5,6 +5,8 @@
 #include "VMEncounter.h"
 #include "VMesh.h"
 #include "VMNav.h"
+#include "VMBeast.h"
+#include "VMObjective.h"
 #include "VMMantle.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -109,12 +111,26 @@ namespace VMNav
         const FVector X(Span,0,0),Y(0,Span,0);
         return FVector(Level.Floor(P-X)-Level.Floor(P+X),Level.Floor(P-Y)-Level.Floor(P+Y),2*Span).GetSafeNormal();
     }
-    enum EMove : int32 { Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter, Vault };
+    enum EMove : int32
+    {
+        Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter, Vault,
+        Scissor, Erupt, Sting, WingCut, Drill, Undertow, Stampede, Furnace,
+        Rail, Garden, Stitch, Pollinate, MoveCount
+    };
     constexpr const TCHAR* MoveNames[]={
         TEXT("Bite"),TEXT("Ground slam"),TEXT("Spore bolt"),TEXT("Pounce"),
         TEXT("Charge"),TEXT("Fault line"),TEXT("Fan volley"),TEXT("Gravity well"),
-        TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire"),TEXT("Vault strike")
+        TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire"),TEXT("Vault strike"),
+        TEXT("Pincer sweep"),TEXT("Flare bloom"),TEXT("Twin sting"),TEXT("Wing slash"),
+        TEXT("Bore line"),TEXT("Undertow"),TEXT("Stampede"),TEXT("Fire walk"),
+        TEXT("Prism ray"),TEXT("Seed rain"),TEXT("Cross stitch"),TEXT("Pollen burst")
     };
+    static_assert(UE_ARRAY_COUNT(MoveNames)==MoveCount);
+    constexpr float Reach[]={310,340,1070,810,1060,910,1150,1290,2750,2310,1990,2150};
+    constexpr float Strength[]={.82f,.90f,.73f,1.06f,.74f,.84f,1.f,.64f,1.42f,.62f,.71f,.73f};
+    static_assert(UE_ARRAY_COUNT(Reach)==MoveCount-Scissor && UE_ARRAY_COUNT(Strength)==MoveCount-Scissor);
+
+    static int32 Accent(const FVMFoe& F){return F.Breed?VMBeast::Info(F.Breed).Light:Light[F.Type];}
     constexpr int32 Signature[]={
         Leap, Quake, Volley, Rush, Gravity, Gravity, Trail, Rush, Star, Gravity, Trail, Scatter
     };
@@ -138,7 +154,7 @@ namespace VMNav
         return (Slot==Group.RandRange(2,4))!=(Rank==2);
     }
 
-    FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll)
+    FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll,bool Tour)
     {
         // Insert the optional escort after the opening pair. Offset the
         // remaining slots so the original wave keeps every role and roll.
@@ -172,7 +188,18 @@ namespace VMNav
             F.Type=Pick<(Rank==0?76:Rank==2?45:62)?0:1;
         }
 
-        const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type];
+        // Planet tour uses the legacy objective schedule. It still previews
+        // new breeds without changing the schedule of a saved expedition.
+        if(!Boss && (Run.VisitVersion>=3 || Tour) && !(Run.Leg==1 && Run.World==0 && Index==0))
+        {
+            // Independent deck per role. Each pair of arrival slots advances
+            // by one in a seeded direction. A patrol gets all four specialists.
+            FRandomStream Deck(int32(uint32(Run.Layout())^((F.Type+1u)*0x9701fa27u)));
+            const int32 Offset=Deck.RandRange(0,3),Step=Deck.RandRange(0,1)?3:1;
+            const int32 Pair=Escort?Slot-2:(Slot-int32(Run.Boss()))/2;
+            F.Breed=1+4*F.Type+((Offset+Step*Pair)&3);
+        }
+        const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type]*VMBeast::Info(F.Breed).HP;
         F.MaxHP=F.HP=Base*VMPressure::HealthScale(Run,Allies,Boss)*(.94f+.024f*(F.Variant%6));
         if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
         F.Wait=Boss?1.32f:F.Type==2?1.12f:1.22f;
@@ -180,9 +207,49 @@ namespace VMNav
     }
 
     constexpr float LaunchTime=.20f;
+
+    // A healer commits to a visible, wounded ally during the tell. The
+    // slot generation prevents a replacement summon inheriting the heal.
+    static bool AidLine(const AVMState& State,const FVMFoe& Medic,const FVMFoe& Other)
+    {
+        if(&Other==&Medic || Other.Boss || Other.Breed==VMBeast::Lifebloom ||
+           Other.HP<=0 || Other.HP>=Other.MaxHP || Other.Arrival<1) return false;
+        const FVector A=Medic.Pos+FVector(0,0,Heights[Medic.Type]);
+        const FVector B=Other.Pos+FVector(0,0,Heights[Other.Type]);
+        return FVector::DistSquared(A,B)<=1150*1150 && State.Clear(A,B,2);
+    }
+
+    void MarkPatient(const AVMState& State,FVMFoe& Medic)
+    {
+        Medic.AidTarget=INDEX_NONE;
+        float Lowest=1;
+        for(int32 I=0;I<State.Foes.Num();++I)
+        {
+            const FVMFoe& Other=State.Foes[I];
+            if(Other.HP>=Other.MaxHP*Lowest || !AidLine(State,Medic,Other)) continue;
+            Lowest=Other.HP/Other.MaxHP;
+            Medic.AidTarget=I;
+            Medic.AidGeneration=Other.Reinforcement;
+        }
+    }
+
+    void Mend(AVMState& State,FVMFoe& Medic)
+    {
+        const int32 Slot=Medic.AidTarget;
+        Medic.AidTarget=INDEX_NONE;
+        if(!State.Foes.IsValidIndex(Slot)) return;
+        FVMFoe& Patient=State.Foes[Slot];
+        if(Patient.Reinforcement!=Medic.AidGeneration || !AidLine(State,Medic,Patient)) return;
+        Patient.HP=FMath::Min(Patient.MaxHP,Patient.HP+.18f*Patient.MaxHP);
+        const FVector To=Patient.Pos+FVector(0,0,Heights[Patient.Type]);
+        State.FX(Medic.Pos+FVector(0,0,Heights[Medic.Type]),To,Accent(Medic),0,-1);
+        State.FX(To,To,Accent(Medic),74,-1);
+    }
+
     bool Shoots(int32 Pattern)
     {
-        return Pattern==Dart || Pattern==Volley || Pattern==Star || Pattern==Lance || Pattern==Scatter;
+        return Pattern==Dart || Pattern==Volley || Pattern==Star || Pattern==Lance || Pattern==Scatter ||
+            Pattern==Sting || Pattern==Furnace || Pattern==Garden || Pattern==Pollinate;
     }
 
     // Start each planet with a single visible arrival. Subsequent packs
@@ -216,6 +283,16 @@ namespace VMNav
     {
         const int32 Skin=F.Variant%6;
         const int32 Principal=F.Type==0 ? Bite : F.Type==1 ? Slam : Dart;
+        if(!F.Boss && F.Breed && F.Breed<VMBeast::Count)
+        {
+            // A stinger or mortar closes in after a volley. Other specialists
+            // weave a basic blow between signatures when already in reach.
+            const int32 Skill=Scissor+F.Breed-1;
+            if((Skill==WingCut || Skill==Stampede) && !ChargingLane) return Principal;
+            if(F.Sequence%2 && ((F.Type!=2 && Distance<F.Range()*.96f) ||
+                Skill==Sting || Skill==Furnace || Skill==Pollinate || Skill==Garden)) return Principal;
+            return Skill;
+        }
         if (F.Boss)
         {
             const int32 Special=Signature[F.Type+3*(F.Variant%4)];
@@ -248,7 +325,8 @@ namespace VMNav
     FVector Orb(const FVMFoe& F,const FVMStrike& Shot,float Progress)
     {
         const float U=FMath::Clamp((Progress-LaunchTime)/(Shot.At-LaunchTime),0.f,1.f);
-        const float Loft=F.Pattern==Lance ? 0 : F.Pattern==Star ? 260 : 69;
+        const float Loft=F.Pattern==Lance || F.Pattern==Sting?0:F.Pattern==Star || F.Pattern==Furnace ||
+            F.Pattern==Garden ? 260 : 69;
         return FMath::Lerp(LaunchPoint(F),Shot.B+FVector(0,0,14),U)+FVector(0,0,4*Loft*U*(1-U));
     }
 
@@ -257,7 +335,7 @@ namespace VMNav
     UProceduralMeshComponent* MakeGate(USceneComponent* Scene,const FVMFoe& F)
     {
         FVMesh M;
-        const uint32 C=0xff000000u|(F.Boss ? 0xFF3F1C : Light[F.Type]);
+        const uint32 C=0xff000000u|(F.Boss ? 0xFF3F1C : Accent(F));
         auto Arc=[](float A,float GateSize)
         {
             return FVector(0,FMath::Cos(A),FMath::Sin(A))*GateSize;
@@ -313,7 +391,7 @@ namespace VMNav
                 if (!OrbMesh.IsValid())
                 {
                     FVMesh M;
-                    const uint32 Tint=F.Boss ? 0xFFFF3D24 : 0xFFB3FD35;
+                    const uint32 Tint=F.Boss ? 0xFFFF3D24 : (0xFF000000u|Accent(F));
                     M.Oval(FVector::ZeroVector,FVector(16,11,11),Tint);
                     M.Oval(FVector(9,0,0),FVector(10,9,9),0xFFFFF6BD);
                     for (int32 J=0; J<4; ++J)
@@ -337,6 +415,7 @@ namespace VMNav
 FString FVMFoe::Name(int32 World) const
 {
     if (Boss) return VM::Bosses[Type+3*(Variant%4)];
+    if (Breed) return VMBeast::Info(Breed).Name;
     static const TCHAR* Region[][6]={
         {TEXT("Tunnel"),TEXT("Mire"),TEXT("Briar"),TEXT("Root"),TEXT("Canebrake"),TEXT("Fen")},
         {TEXT("Crater"),TEXT("Eclipse"),TEXT("Lunar"),TEXT("Basalt"),TEXT("Crescent"),TEXT("Dust")},
@@ -362,11 +441,54 @@ FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
 {
     using namespace VMNav;
     FVMStrikes Out;
-    const FVector Along=(Target-Source).GetSafeNormal2D();
+    const FVector Along=(Target-Source).GetSafeNormal2D(UE_SMALL_NUMBER,FVector::ForwardVector);
     const FVector Across(-Along.Y,Along.X,0);
     auto Disk=[&](FVector P,float R,float When=.75f){Out.Add(FVMStrike{P,P,R,When});};
     switch (Pattern)
     {
+        case Scissor:
+            for(int S:{-1,1})
+                Out.Add(FVMStrike{Source+Across*(115*S),Target-Across*(117*S)+Along*78,70.f,S<0?.63f:.84f});
+            break;
+        case Erupt:
+            Disk(Source,207,.61f);
+            for(int I=0;I<4;++I) Disk(Source+Along.RotateAngleAxis(90*I,FVector::UpVector)*312,137,.89f);
+            break;
+        case Sting:
+            Disk(Target,113,.56f);
+            Disk(Target+Along*185,105,.85f);
+            break;
+        case WingCut:
+            Out.Add(FVMStrike{Target-Across*247,Target+Across*247,97,.75f});
+            break;
+        case Drill:
+            for(int I=0;I<4;++I) Disk(Source+Along*(180+258*I),156,.50f+.13f*I);
+            break;
+        case Undertow:
+            Disk(Target,202,.75f);
+            break;
+        case Stampede:
+            Out.Add(FVMStrike{Source,Target,108,.71f});
+            for(int S:{-1,1}) Disk(Target+Across*(270*S),129,.92f);
+            break;
+        case Furnace:
+            for(int I=0;I<3;++I) Disk(Target+Along*((I-1)*305),146,.54f+.18f*I);
+            break;
+        case Rail:
+            Out.Add(FVMStrike{Source,Target,66,.78f});
+            break;
+        case Garden:
+            Disk(Target,117,.55f);
+            for(int I=0;I<3;++I) Disk(Target+Along.RotateAngleAxis(120*I,FVector::UpVector)*286,132,.85f);
+            break;
+        case Stitch:
+            for(int S:{-1,1})
+            {
+                const FVector Diagonal=(Along+Across*S)*312;
+                Out.Add(FVMStrike{Target-Diagonal,Target+Diagonal,67,S<0?.61f:.86f});
+            }
+            break;
+        case Pollinate: Disk(Target,125,.75f); break;
         case Rush: Out.Add(FVMStrike{Source,Target,86*Size(),.70f}); break;
         case Leap: Disk(Target,136*Size()); break;
         case Vault: Disk(Target,(Type==0?135:166)*Size()); break;
@@ -495,7 +617,7 @@ void AVMState::SpawnFoe(bool Boss)
     if (Pending<=0 || Level.Spawns.IsEmpty()) return;
     const TArray<AVMPilot*> Party=Team();
     FRandomStream Roll;
-    FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll);
+    FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll,VMObjective::Tour(this));
 
     float Best=-FLT_MAX;
     bool SafeFound=false;
@@ -578,7 +700,7 @@ void AVMState::SpawnFoe(bool Boss)
             Run.World,Run.Leg,Run.Route,Foes.Num(),Casters,Health);
     }
 #endif
-    FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Light[F.Type],73*F.Size(),Boss?15:-1);
+    FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Accent(F),73*F.Size(),Boss?15:-1);
 }
 
 void AVMState::Simulate(float Dt)
@@ -612,6 +734,7 @@ void AVMState::Simulate(float Dt)
         FVMFoe& F=Foes[Index];
         if (F.HP<=0) continue;
         const int32 T=F.Type;
+        const auto& Species=VMBeast::Info(F.Breed);
         const float Scale=F.Size();
         const float Clearance=FMath::Min(70.f,Avoid[T]*Scale);
         if(!F.Vaulting() && F.Perch==INDEX_NONE) F.Pos=Project(F.Pos,Level,Clearance);
@@ -691,7 +814,7 @@ void AVMState::Simulate(float Dt)
         const float Tempo=(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
         const bool Visible=Clear(Muzzle,Aim,2);
         const bool CanStrike=Visible && (T!=2 || Clear(Muzzle,Feet+FVector(0,0,14),2));
-        const int32 Tint=Phase==2 ? 0xFF2444 : VMNav::Light[T];
+        const int32 Tint=Phase==2 ? 0xFF2444 : Accent(F);
         FVector Face=Feet-F.Pos;
 
         if(VMMantle::Plan(Level,F,Feet,Support,Clearance))
@@ -699,6 +822,7 @@ void AVMState::Simulate(float Dt)
             // Lock the landing when the warning appears. Jumping off or
             // dashing away during wind-up leaves the attacker committed.
             F.Pattern=Vault;
+            F.AidTarget=INDEX_NONE;
             F.Attack=.001f;
             F.Duration=1.33f;
             F.Spent=0;
@@ -711,7 +835,7 @@ void AVMState::Simulate(float Dt)
             // Hard pursuers close an exposed lane rather than chasing a
             // perpetual strafe. Crossfire and fan volleys force direction
             // changes. Preserve the boss's authored move and phase order.
-            if(Aggressive && !F.Boss && F.Perch==INDEX_NONE)
+            if(Aggressive && !F.Boss && F.Perch==INDEX_NONE && Move<Scissor)
             {
                 if(T==0 && Open && Distance>245 && Distance<650) Move=Leap;
                 if(T==1 && Open && Distance>320 && Distance<958 && Move==Slam) Move=Rush;
@@ -725,6 +849,7 @@ void AVMState::Simulate(float Dt)
             if(Move==VMNav::Trail) Limit=F.Boss?2280:1210;
             if(Move==Gravity || Move==Star || (Move==Scatter && F.Boss)) Limit=1710*Scale;
             if(Move==Lance) Limit=2350;
+            if(Move>=Scissor) Limit=Reach[Move-Scissor];
             if(Distance<Limit)
             {
                 F.Target=Move==Slam?FVector(F.Pos):Feet;
@@ -738,9 +863,13 @@ void AVMState::Simulate(float Dt)
                 }
                 F.Source=F.Pos;
                 F.Pattern=Move;
+                F.AidTarget=INDEX_NONE;
+                if(Move==Pollinate) MarkPatient(*this,F);
                 F.Spent=0;
                 F.Attack=.001f;
                 F.Duration=(Move==Bite || Move==Slam) ? Cadence[T] : Move==Leap ? 1.06f : Move==Rush ? 1.15f : 1.34f;
+                if(Move==WingCut || Move==Stampede) F.Duration=1.1f;
+                if(Move==Drill || Move==Undertow) F.Duration=1.72f;
                 if(Shoots(Move))
                 {
                     // Reserve flight time even for the caster's fastest bolt.
@@ -762,6 +891,7 @@ void AVMState::Simulate(float Dt)
             const float Lead=Shoots(F.Pattern)?LaunchTime:F.Strikes()[0].At;
             const float Pace=Tempo/F.Duration;
             F.Attack+=Dt*(Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace);
+            if(F.Pattern==Pollinate && Last<LaunchTime && F.Attack>=LaunchTime) Mend(*this,F);
 #if !UE_BUILD_SHIPPING
             if (Test && T==2 && Shoots(F.Pattern) && Last<LaunchTime && F.Attack>=LaunchTime)
             {
@@ -774,7 +904,7 @@ void AVMState::Simulate(float Dt)
                 F.Pos=VMMantle::At(F);
                 if(F.Attack>=.75f) F.Perch=F.Landing;
             }
-            else if (F.Pattern==Rush || F.Pattern==Leap)
+            else if (F.Pattern==Rush || F.Pattern==Leap || F.Pattern==WingCut || F.Pattern==Stampede)
             {
                 const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
                 FVector To=F.Target-F.Source;
@@ -782,7 +912,7 @@ void AVMState::Simulate(float Dt)
                 F.Pos=Project(At,Level,Clearance);
                 F.Speed=(U>0 && U<1)?1:0;
             }
-            if(F.Pattern==Gravity && Last<.62f)
+            if((F.Pattern==Gravity || F.Pattern==Undertow) && Last<.62f)
             {
                 for(AVMPilot* P:Party)
                 {
@@ -846,8 +976,8 @@ void AVMState::Simulate(float Dt)
                     if(!Clear(Projectile?Impact:HitFrom,Now)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
                     const float Pressure=VMPressure::DamageScale(Run,Allies);
-                    const float Power=F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
-                    const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush);
+                    const float Power=F.Pattern>=Scissor?Strength[F.Pattern-Scissor]:F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
+                    const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush || F.Pattern==Stampede);
                     P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f));
                     if(Push && P->Kit.HP>0)
                         P->LaunchCharacter((Now-F.Source).GetSafeNormal2D()*380+FVector(0,0,154),false,false);
@@ -857,7 +987,7 @@ void AVMState::Simulate(float Dt)
             {
                 F.VaultRise=0;
                 F.Attack=0;
-                F.Wait=Rest[T]*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f)*(Aggressive?.75f:1.f);
+                F.Wait=Rest[T]*Species.Cooldown*(Phase==2?.56f:F.Boss?.78f:Hard?.82f:1.f)*(Aggressive?.75f:1.f);
             }
         }
         else if(F.RootTime>0)
@@ -883,10 +1013,16 @@ void AVMState::Simulate(float Dt)
             const FVector Across(-ToVictim.Y,ToVictim.X,0);
             const bool Straight=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             FVector Desired=ToVictim;
-            if (T==2 && CanStrike && Distance<1640)
+            if (T==2 && CanStrike && Distance<Species.Orbit+400)
             {
-                const float Retreat=FMath::Clamp((Distance-1240.f)/295.f,-1.f,1.f);
-                Desired=ToVictim*Retreat+Across*(.72*FMath::Sin(RunClock*1.67f+Index));
+                const float Retreat=FMath::Clamp((Distance-Species.Orbit)/295.f,-1.f,1.f);
+                const double Slide=F.Breed==VMBeast::Loom?(Index%2?1.:-1.):.72*FMath::Sin(RunClock*1.67f+Index);
+                Desired=ToVictim*Retreat+Across*Slide;
+            }
+            else if(F.Breed==VMBeast::Stinger && !(F.Sequence%2) && Straight && Distance<555)
+            {
+                // Withdraw between the bite and the next double sting.
+                Desired=Across*(Index%2?.58:-.58)-ToVictim*.8;
             }
             else if (!Straight)
             {
@@ -925,7 +1061,8 @@ void AVMState::Simulate(float Dt)
             }
             Desired+=Push.GetClampedToMaxSize(.88);
             const float ReloadRush=(T!=2 && Victim->Reload>0) ? 1.20f : 1.f;
-            const float Rate=VMNav::Speed[T]*(1+.023f*Run.World+.015f*Run.Depth()+
+            const float Frenzy=F.Breed==VMBeast::Firepod && F.HP<F.MaxHP*.50f?1.55f:1.f;
+            const float Rate=VMNav::Speed[T]*Species.Travel*Frenzy*(1+.023f*Run.World+.015f*Run.Depth()+
                 .021f*(F.Variant%3-1)+(Hard?.10f:0.f))*Tempo*ReloadRush;
             const FVector Step=Desired.GetClampedToMaxSize(1)*Rate*Dt;
             const FVector Next=VMNav::Advance(Level,F.Pos,Step,Clearance);
@@ -971,7 +1108,7 @@ void AVMState::Visuals(float Dt)
             Position=FMath::VInterpTo(Existing->GetActorLocation(),Position,Dt,27);
             if(!F.Vaulting() && F.Perch==INDEX_NONE) Position.Z=Level.Floor(Position);
         }
-        if(F.Attack>0 && F.Pattern==VMNav::Leap)
+        if(F.Attack>0 && (F.Pattern==VMNav::Leap || F.Pattern==VMNav::WingCut))
         {
             const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
             Position.Z+=4*U*(1-U)*112*F.Size();
@@ -998,7 +1135,7 @@ void AVMState::Visuals(float Dt)
             Scene->RegisterComponent();
             A->SetActorTransform(FTransform(Rotation,Position,FVector(F.Size())));
             Puppet.Actor=A;
-            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss);
+            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss,F.Breed);
         }
         else
         {

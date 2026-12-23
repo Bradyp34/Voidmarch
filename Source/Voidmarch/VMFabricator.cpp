@@ -1,5 +1,6 @@
 #include "VMFabricator.h"
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMPressure.h"
 
 namespace VMFabricator
@@ -10,6 +11,7 @@ static int32 Stop(const FVMRun& R){return R.World*12+R.Leg;}
 
 void Tune(FVMKit& K,int32 Slot)
 {
+    if(Slot>=0 && Slot<6) K.FoundUpgrades|=1<<Slot;
     switch(Slot)
     {
     case 0: K.Mag+=.15f; K.Ammo=K.MaxAmmo(); break;
@@ -58,8 +60,8 @@ FOffer Offer(const FVMRun& R,const FVMKit& K,int32 Slot)
         TArray<int32,TInlineAllocator<24>> Pool;
         for(int32 I=0;I<Count;++I)
         {
-            if(Gun?R.GunAllowed(I):Blade?bool(R.BladeMask&(1<<I)):
-                (R.PowerMask&(1<<I)) && VM::IsGrenade(I)==(Kind==EKind::Grenade)) Pool.Add(I);
+            if(VMArchive::MayDrop(R,Gun?1:Blade?3:2,I) &&
+                (Gun || Blade || VM::IsGrenade(I)==(Kind==EKind::Grenade))) Pool.Add(I);
         }
         if(!Pool.IsEmpty())
         {
@@ -157,14 +159,14 @@ bool Test()
         K.Money=900;
         const auto First=Offer(R,K,0);
         const auto Last=Offer(R,K,3);
-        if(!R.GunAllowed(First.Card.Id) || !(R.BladeMask&(1<<Last.Card.Id))) return false;
+        if(!VMArchive::MayDrop(R,1,First.Card.Id) || !VMArchive::MayDrop(R,3,Last.Card.Id)) return false;
         for(int32 I=0;I<Slots;++I)
         {
             const auto O=Offer(R,K,I);
             const int32 Balance=K.Money;
             if(O.Sold || !TryBuy(R,I,K) || TryBuy(R,I,K) || K.Money!=Balance-O.Price ||
                 !Offer(R,K,I).Sold || !(Offer(R,K,I).Card==O.Card) || K.ShopSpent!=900-K.Money) return false;
-            if((I==1 || I==2) && (!(R.PowerMask&(1<<K.Power)) || VM::IsGrenade(K.Power)!=(I==1))) return false;
+            if((I==1 || I==2) && (!VMArchive::MayDrop(R,2,K.Power) || VM::IsGrenade(K.Power)!=(I==1))) return false;
         }
         if(K.StockSold!=63 || K.TacticalCooldown()>=19 || K.Purchases ||
             !(First.Card.Roll==K.GunRoll) || !(Last.Card.Roll==K.BladeRoll)) return false;

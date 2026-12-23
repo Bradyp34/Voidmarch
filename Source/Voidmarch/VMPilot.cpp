@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMBuild.h"
 #include "VMRouteMap.h"
 #include "VMSpeciesArt.h"
 #include "VMArmory.h"
@@ -295,7 +296,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
 {
     auto* M=GetCharacterMovement();
-    float Speed=VM::Ops[Kit.Op].Speed;
+    float Speed=VM::Ops[Kit.Op].Speed*VMBuild::MoveSpeed(Kit);
     if(Rush>0) Speed*=1.27f;
     if(Buff>0 && (Kit.Op==2 || Kit.Op==3 || Kit.Op==9)) Speed*=1.23f;
     if(Kit.HP<=0 || State->Run.Stage>=VM::Lost) Speed=0;
@@ -350,7 +351,12 @@ void AVMPilot::Drive(float Dt)
     if(Reload>0)
     {
         Dec(Reload);
-        if(Reload<=0) Kit.Ammo=Kit.MaxAmmo();
+        if(Reload<=0)
+        {
+            const bool Empty=!Kit.Ammo;
+            Kit.Ammo=Kit.MaxAmmo();
+            if(Empty) VMSurge::Trigger(*this,VMSurge::Bell,Origin());
+        }
     }
     if(Sprinting && GetVelocity().Size2D()>300)
     {
@@ -565,6 +571,24 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 return;
             }
             if(Clicked && Screen==VM::Bench && VMArmory::BackHit(Next) && VMArmory::Back(*this)) return;
+            if(Screen==VM::Backpack && Panel && Clicked)
+            {
+                const float Width=VX/Scale;
+                if(VMBuild::Tree(Kit,Panel)>=0)
+                    for(int I=0;I<VMBuild::Nodes;++I)
+                    {
+                        if((Next-VMBuild::Position(Width,I)).Size()>21) continue;
+                        Selected=I;
+                        First=FMath::Clamp(Selected-4,0,FMath::Max(0,CountNow-9));
+                        State->Sound(6,.26f);
+                        return;
+                    }
+                if(Next.X>=Width-664 && Next.X<=Width-86 && Next.Y>=646 && Next.Y<691)
+                {
+                    Choose(Selected);
+                    return;
+                }
+            }
             if(PageTabs()>1 && Next.X>=48 && Next.X<643 && Next.Y>=149 && Next.Y<=186 && Clicked)
             {
                 Panel=FMath::Clamp(FMath::FloorToInt((Next.X-48)*PageTabs()/595.),0,PageTabs()-1);
@@ -576,7 +600,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
                 Screen==VM::Bench?VMArmory::Hit(Panel,Next):
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
-            if(Screen!=VM::RouteMap && Pointing && Row>=0 && Row<9 && Row+First<Count())
+            const bool Inspect=Screen==VM::Backpack && Panel;
+            if(Screen!=VM::RouteMap && (Inspect?Clicked:Pointing) && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
                 if(Screen==VM::JoinLan && Selected!=Row+First) Lan.Digits=0;
@@ -587,6 +612,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                     else Lan.Digits=0;
                     return;
                 }
+                // Keep a purchase pinned on the way to the confirmation button.
+                if(Inspect){State->Sound(6,.26f);return;}
                 if(Clicked){Choose(Selected);return;}
             }
         }

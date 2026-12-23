@@ -185,6 +185,7 @@ void AVMState::BeginPlay()
         if(!Profile) Profile=NewObject<UVMProfile>(this);
         if(!SaveNotice.IsEmpty()) UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
         Run=Profile->Account;
+        VMArchive::Restore(Run);
         if(VMObjective::Tour(this))
         {
             // Temporary access in the isolated practice profile only.
@@ -211,6 +212,8 @@ bool AVMState::Save(bool bSnapshot)
     if(!Profile) return false;
     // Practice visits must never create a suspended campaign, even in memory.
     if(VMObjective::Tour(this)) return true;
+    if(Run.Stage!=VM::Base)
+        for(const auto* Pilot:Team()) VMArchive::Observe(Run,Pilot->Kit);
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
@@ -229,6 +232,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->DeploymentPoint=P->GetActorLocation();
+    P->LastGrowth.Reset();
     P->FaceStart();
     P->ResetDash();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -511,13 +515,21 @@ void AVMState::Tick(float Dt)
     }
     if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
     {
-        bool Paused=false,Alive=false,Claimed=true;
+        bool Paused=false,Alive=false,Claimed=true,Discovered=false;
         auto T=Team();
         for(auto* P:T)
         {
             if(T.Num()==1 && P->IsLocallyControlled() && P->Screen!=VM::None) Paused=true;
             Alive|=P->Kit.HP>0;
+            Discovered|=VMArchive::Observe(Run,P->Kit);
             if(P->Kit.HP>0) Claimed&=P->Kit.Claimed;
+        }
+        // Preserve the discovery even if the crew immediately returns to
+        // base. The resume point remains the previous safe room boundary.
+        if(Discovered)
+        {
+            Save(false);
+            ForceNetUpdate();
         }
         if(!Alive) Finish(false);
         else if(!Paused)

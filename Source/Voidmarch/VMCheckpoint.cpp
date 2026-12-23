@@ -1,5 +1,7 @@
 #include "VMCheckpoint.h"
 #include "VMGame.h"
+#include "VMArchive.h"
+#include "VMBuild.h"
 #include "VMSurge.h"
 #include "HAL/PlatformFile.h"
 #include "HAL/PlatformFileManager.h"
@@ -38,7 +40,8 @@ bool ValidId(const FString& Id)
 bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
-    return K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
+    return VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
+        !(K.Relics>>UE_ARRAY_COUNT(VM::Artifacts)) && K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
         K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
         !(K.StockFallback&~K.StockSold) &&
         K.TacticalTrim>=0 && K.TacticalTrim<=FVMKit::MaxTrim &&
@@ -64,7 +67,7 @@ bool Valid(const UVMProfile& P)
     const auto& A=P.Account;
     auto Progress=[](const FVMRun& R)
     {
-        return R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
+        return VMArchive::Valid(R) && R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
             R.Stake>=0 && R.Stake<=35 && R.PriorKills>=0 && R.PriorKills<=100000000 &&
             R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
     };
@@ -75,7 +78,7 @@ bool Valid(const UVMProfile& P)
         A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
         A.Points<0 || A.Points>1000000000 || (A.GunMask&9)!=9 ||
         (A.BladeMask&3)!=3 || (A.PowerMask&129)!=129 || (A.Unlocked&3)!=3 ||
-        (A.Mastery&~16383) || (A.Tactics&~A.Mastery) || (A.Secrets&~31) || (A.Passives&~16383) ||
+        (A.Mastery&~16383) || (A.Tactics&~A.Mastery) || (A.Passives&~16383) ||
         P.Debriefs.Num()>7 || P.Crew.Num()>4 || P.Crew.Num()!=P.Kits.Num() ||
         (!P.Timers.IsEmpty() && P.Timers.Num()!=P.Crew.Num()) || P.Field.Num()>256 ||
         !ValidKit(P.Inventory)) return false;
@@ -99,7 +102,8 @@ bool Valid(const UVMProfile& P)
             D.Blade< -1 || D.Blade>=int32(UE_ARRAY_COUNT(VM::Blades)) ||
             D.Power< -1 || D.Power>=int32(UE_ARRAY_COUNT(VM::Powers)) ||
             D.Ammo<0 || D.Ammo>100000 || D.Tier<0 || D.Tier>1000 || D.Cost<0 ||
-            int(D.Gun>=0)+int(D.Blade>=0)+int(D.Power>=0)+int(D.Cost>0)!=1) return false;
+            D.Upgrade< -1 || D.Upgrade>=VMArchive::UpgradeCount ||
+            int(D.Gun>=0)+int(D.Blade>=0)+int(D.Power>=0)+int(D.Cost>0)+int(D.Upgrade>=0)!=1) return false;
         Seen.Add(D.ID);
     }
     if(!A.CanResume) return true;
@@ -220,6 +224,14 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
         }
     }
     if(!Valid(*Candidate)) return EStatus::Damaged;
+    VMArchive::Restore(Account);
+    if(Account.CanResume)
+    {
+        // Recover finds carried by a suspended older build. An unlocked
+        // roster, account level or historical roll seed proves no finds.
+        if(Candidate->Kits.IsEmpty()) VMArchive::Observe(Account,Candidate->Inventory);
+        for(const auto& Kit:Candidate->Kits) VMArchive::Observe(Account,Kit);
+    }
     Out=Candidate;
     return EStatus::Good;
 }
@@ -368,6 +380,14 @@ bool Test()
     P->Kits[0].StockSold=17;
     P->Kits[0].TacticalTrim=10;
     P->Kits[0].Surges=3;
+    P->Kits[0].Growth.Init(0,VMBuild::Class+1);
+    P->Kits[0].Growth[0]=11;
+    P->Kits[0].Insights=5;
+    P->Kits[0].Pace=6;
+    P->Kits[0].SurgeBank=11;
+    P->Kits[0].FoundUpgrades=1<<7;
+    A.SeenRelics=32;
+    A.SeenSurges=1<<3;
     A.Passives=A.Mastery=A.Tactics=1;
     auto Check=[&](int32 Points,bool Warning){
         auto* Copy=Slot.Load(Notice);
@@ -381,7 +401,12 @@ bool Test()
             Copy->Field[0].Roll==D.Roll && Copy->Kits[0].PowerRoll==P->Kits[0].PowerRoll &&
             Copy->Kits[0].BladeRoll==P->Kits[0].BladeRoll && Copy->Kits[0].Alt && Copy->Account.Tactics==1 &&
             Copy->Kits[0].StockStop==4 && Copy->Kits[0].StockSold==17 && Copy->Kits[0].TacticalTrim==10 &&
-            Copy->Kits[0].Trait && Copy->Kits[0].Surges==3 && Copy->Account.Passives==1;
+            Copy->Kits[0].Trait && Copy->Kits[0].Surges==3 && Copy->Account.Passives==1 &&
+            VMBuild::Has(Copy->Kits[0],0,3) && Copy->Kits[0].Insights==5 &&
+            Copy->Kits[0].Pace==6 && Copy->Kits[0].SurgeBank==11 &&
+            Copy->Kits[0].FoundUpgrades==(1<<7) && Copy->Account.SeenUpgrades==(1<<7) &&
+            Copy->Account.SeenRelics==32 && Copy->Account.SeenPowers==1 &&
+            Copy->Account.SeenSurges==11 && Copy->Account.ChallengeRoster;
     };
     if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
     A.Points=1;
@@ -443,6 +468,15 @@ bool Test()
     P->Kits[0].Surges=1<<VMSurge::Count;
     if(Slot.Save(P,Notice)) return false;
     P->Kits[0].Surges=3;
+    A.SeenSurges=1<<VMSurge::Count;
+    if(Slot.Save(P,Notice)) return false;
+    A.SeenSurges=1<<3;
+    P->Kits[0].FoundUpgrades=1<<VMArchive::UpgradeCount;
+    if(Slot.Save(P,Notice)) return false;
+    P->Kits[0].FoundUpgrades=1<<7;
+    D.Upgrade=0;
+    if(Slot.Save(P,Notice)) return false; // Two items in the same drop
+    D.Upgrade=-1;
     P->Kits[0].StockSold=64;
     if(Slot.Save(P,Notice)) return false;
     P->Kits[0].StockSold=17;

@@ -4,11 +4,20 @@
 class AVMState;
 class AVMPilot;
 struct FVMRun;
+struct FVMKit;
 
 namespace VMArchive
 {
     constexpr int TacticalCost=5;
     constexpr int PassiveCost=4,PassiveLevel=4;
+    constexpr int32 UpgradeCount=14;
+    constexpr int32 SecretMask=255;
+    int32 FindCount();
+    bool Valid(const FVMRun& R);
+    bool MayDrop(const FVMRun& R,int32 Book,int32 Id);
+    bool ChallengeOnly(int32 Slot);
+    bool Observe(FVMRun& R,const FVMKit& K);
+    void Restore(FVMRun& R);
     void OnWeakHit(AVMPilot& P);
     bool Hidden(const FVMRun& Run,int Book,int Slot);
     FString Requirement(const FVMRun& Run,int Book,int Slot);

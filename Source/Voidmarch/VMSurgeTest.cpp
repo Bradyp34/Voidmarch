@@ -18,7 +18,7 @@ bool DraftTest()
     if(!Valid(0) || !Valid(7) || Valid(-1) || Valid(15) || Valid(1<<Count)) return false;
     for(int Id=0;Id<Count;++Id)
     {
-        if(Partner(Partner(Id))!=Id || Requirement(R,Id).IsEmpty()!=(Id<4)) return false;
+        if(Partner(Partner(Id))!=Id || Requirement(R,Id).IsEmpty()!=(Id<4 || Id==Bloom || Id==Bell)) return false;
         FVMKit Probe;
         if(!Apply({EKind::Surge,Id},Probe) || Evolved(Probe,Id) || Apply({EKind::Surge,Id},Probe) ||
             !Apply({EKind::Surge,Partner(Id)},Probe) || !Evolved(Probe,Id) || !Evolved(Probe,Partner(Id))) return false;
@@ -30,15 +30,15 @@ bool DraftTest()
         R.XP=0;
         R.ClearMask=0;
         int Id=Offer(R,K);
-        if(Id<0 || Id>=4 || !Forecast(R,K).Contains(Info(Id).Name)) return false;
+        if(Id<0 || !Requirement(R,Id).IsEmpty() || !Forecast(R,K).Contains(Info(Id).Name)) return false;
         R.XP=300;
-        if(Offer(R,K)>=Thorns) return false;
+        if(Offer(R,K)==Thorns || Offer(R,K)==Blood) return false;
         R.ClearMask=1;
         Id=Offer(R,K);
         if(Id<0 || Id>=Count) return false;
         Seen|=1<<Id;
-        if(Id<4) ++Common;
-        else if(Id<6) ++Rare;
+        if(Id<4 || Id==Bloom || Id==Bell) ++Common;
+        else if(Id!=Thorns && Id!=Blood) ++Rare;
         else ++Exotic;
     }
     if(Seen!=(1<<Count)-1 || Common<=Rare || Rare<=Exotic || !Exotic) return false;
@@ -89,7 +89,7 @@ bool DraftTest()
             if(!Keep || !Swap) return false;
         }
     }
-    UE_LOG(LogTemp,Display,TEXT("VM SURGE draft=2048 common=%d rare=%d exotic=%d masks=56"),Common,Rare,Exotic);
+    UE_LOG(LogTemp,Display,TEXT("VM SURGE draft=2048 common=%d rare=%d exotic=%d masks=220"),Common,Rare,Exotic);
     return true;
 }
 }
@@ -173,6 +173,18 @@ bool Test(AVMPilot& P)
     S.Foes[0].Shield=30;
     S.DamageFoe(0,50,VM::Shock,&P);
     Check(P.Kit.HP==61 && P.Guard==2 && S.Foes[3].HP<Life,TEXT("shield break"));
+    Reset((1<<Bloom)|(1<<Bell));
+    P.Kit.HP=40;
+    Trigger(P,Bell,Center);
+    Check(P.Kit.HP==52 && S.Foes[0].Slow>0,TEXT("frost bell heal cap"));
+    Trigger(P,Bloom,Center);
+    Check(S.Foes[3].Burn>0,TEXT("bloom toxin"));
+    Reset((1<<Spike)|(1<<Vortex));
+    P.DashCooldown=1;
+    Trigger(P,Vortex,Center);
+    Check(S.Foes[0].Freeze>0,TEXT("sinkhole stun"));
+    Trigger(P,Spike,Center);
+    Check(!P.DashCooldown && P.Kit.Ammo==P.Kit.MaxAmmo(),TEXT("pike reset"));
     UE_LOG(LogTemp,Display,TEXT("VM SURGE powers=%d pairs=%d checks=%d errors=%d"),Count,Count/2,Checks,Errors);
     return !Errors;
 }

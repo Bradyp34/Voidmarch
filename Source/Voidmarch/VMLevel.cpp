@@ -12,7 +12,7 @@ struct FScheme
 };
 static constexpr FScheme Themes[] = {
     {0x526377,0x68788b,0x252937,0x3c4b62,0xececdc,Cyan}, // Observation deck
-    {0x457766,0xb2ad57,0x193541,0x41756a,0xe5d958,0xff50fabc}, // Earth
+    {0x437556,0xb1ac55,0x292637,0x706172,0xe5d958,0xff50fabc}, // Earth, slate outcrops
     {0x585887,0xaaa7c3,0x282946,0x615c8b,0xf4f2e8,0xffb588ff}, // Moon
     {0xaa4939,0xe39249,0x55223c,0xbd5035,0xffcf63,Lamp}, // Mars
     {0x4287ae,0xa7e7e8,0x122e5d,0x237da3,0xdef7ff,Cyan}, // Europa
@@ -526,9 +526,36 @@ struct FBuild
             const V Far=P0+U+V0;
             const FBox Cell(P0.ComponentMin(Far),P0.ComponentMax(Far));
             if(Relief(L,Cell).X>Cell.Max.Z+1.) continue;
+            // Keep the ground under a passage worn and dry. On open
+            // approaches the dirt gives way to patches of grass or frost.
+            // The distance field is sampled on all grades in world space.
+            double EdgeDistance=680;
+            bool Hidden=false;
+            for(const FBox& Wall:L.Solids)
+            {
+                if(InBox(Cell.Min,Wall,-26) && InBox(Cell.Max,Wall,-26))
+                {
+                    Hidden=true;
+                    break;
+                }
+                const double DX=FMath::Max3(Wall.Min.X-Mid.X,0.,Mid.X-Wall.Max.X);
+                const double DY=FMath::Max3(Wall.Min.Y-Mid.Y,0.,Mid.Y-Wall.Max.Y);
+                EdgeDistance=FMath::Min(EdgeDistance,DX+DY);
+            }
+            if(Hidden) continue;
             const float Hue=.49f+.28f*FMath::Sin(Mid.X*.0036+Mid.Y*.0022)+.22f*FMath::Sin(Mid.Y*.0049+Mid.Z*.02);
-            uint32 Color=Mix(T.Soil,T.Dust,FMath::Clamp(Hue+Rand(-.093,.107)+Slope*.17f,0.f,1.f));
-            for(const FBox& Roof:L.Roofs) if(InBox(Mid,Roof,0)) Color=Mix(Color,Carbon,.44f);
+            uint32 Color=Mix(T.Soil,T.Dust,FMath::Clamp(Hue+Rand(-.072,.076)+Slope*.17f,0.f,1.f));
+            const float Open=float(FMath::SmoothStep(25.,443.,EdgeDistance));
+            const bool Under=L.Roofs.ContainsByPredicate([&](const FBox& Roof){return InBox(Mid,Roof,36);});
+            if(World==0)
+            {
+                const double Worn=FMath::Abs(Mid.Y-221.*FMath::Sin(.0012*Mid.X));
+                const float Dirt=float(1.-FMath::SmoothStep(156.,548.,Worn));
+                const float Trail=FMath::Clamp(.18f+.38f*Open+.32f*Dirt+.29f*Slope-.27f*Hue,0.f,.83f);
+                Color=Mix(Color,0xc6935a,Under?.76f:Trail);
+            }
+            if(Under) Color=Mix(Color,Carbon,.39f);
+            Color=Mix(Color,T.Rock,(1-Open)*(Plated?.14f:.30f));
             if(Plated)
             {
                 M.Quad(P0,P0+U,P0+U+V0,P0+V0,Color);
@@ -610,7 +637,7 @@ struct FBuild
                     const V Q=P0+U*Rand(.21,.79)+V0*Rand(.17,.83)+Z(.2);
                     const V D=U*Rand(.022,.20);
                     M.Tri(Q-D,Q+D,Q+V0*Rand(.015,.069),Mix(Color,T.Rock,Rand(.18,.57)));
-                    if(World==0 && Rand(0,1)<.2f)
+                    if(World==0 && !Under && Rand(0,1)<.22f)
                         M.Tri(Q-D,Q-V0*.034,Q+D,R.FRand()<.37f?0xef5528:0xb3ce37);
                 }
             }
@@ -1089,6 +1116,14 @@ struct FBuild
     {
         Above();
         if(World>=0) Landmarks();
+        // Long rooms can extend into the near silhouettes of the old
+        // circular skyline. Keep each feature outside the rectangle by
+        // its own radius, including along oblique lines at the corners.
+        auto Beyond=[&](V Direction,float Clearance)
+        {
+            return FMath::Min((X+Clearance)/FMath::Max(.001f,FMath::Abs(float(Direction.X))),
+                              (Y+Clearance)/FMath::Max(.001f,FMath::Abs(float(Direction.Y))));
+        };
         if(World==-1 || World==4)
         {
             for(int I=0;I<(World==4?66:94);I++)
@@ -1097,6 +1132,9 @@ struct FBuild
                 const float H=Rand(50,330);
                 if(World==4)
                 {
+                    const V Direction=Q.GetSafeNormal2D();
+                    const double Outside=Beyond(Direction,H*1.68f+82.f);
+                    if(Q.Size2D()<Outside) Q=Direction*Outside+Z(Q.Z);
                     M.Oval(Q,V(H*1.26,H,H*.77),T.Face,FRotator(Rand(0,90),Rand(0,90),0),6,4);
                     M.Oval(Q+V(-H*.54,H*.7,-H*.36),V(H*.67,H*.76,H*.5),T.Rock,FRotator::ZeroRotator,6,3);
                 }
@@ -1119,8 +1157,8 @@ struct FBuild
             float H=Rand(1450,4370);
             if(D.X>.72) H*=.59f;
             if(World==4) H*=.42f;
-            V Q=D*Distance-Z(1370);
             float W=Rand(910,2070);
+            V Q=D*FMath::Max(Distance,Beyond(D,W+60))-Z(1370);
             uint32 C=Mix(T.Face,T.Rock,R.FRand());
             if(World==2)
             {
@@ -1139,7 +1177,7 @@ struct FBuild
         for(int I=0;I<32;I++)
         {
             V D=Rad((I+.5f)*2*UE_PI/32);
-            V P=D*(FMath::Min(X/(FMath::Abs(float(D.X))+.001f),Y/(FMath::Abs(float(D.Y))+.001f))+Rand(540,1360));
+            V P=D*Beyond(D,Rand(635,1360));
             float H=Rand(530,1430);
             if(D.X>.8f) H*=.5f;
             if(World==0)
@@ -1250,26 +1288,31 @@ struct FBuild
 
     // Broken escarpments. Each perimeter vertex keeps its horizontal
     // position through the strata, but the shelves drift and split in Z.
-    void Strata(V P,V Size)
+    void Strata(const FVMLevel& L,V P,V Size)
     {
         const double H=Size.Z;
         const bool Frost=World==3;
         const bool Moss=World==0;
-        const double Bevel=FMath::Min(53.,.163*FMath::Min(Size.X,Size.Y));
-        const int Bands=H>356?7:4;
-        const uint32 Cap=Frost?0xc5f6ff:Moss?0x7c9d47:T.Dust;
+        const double Bevel=FMath::Min(22.,.078*FMath::Min(Size.X,Size.Y));
+        // Sandstone beds are long and shallow. The steeper slate and
+        // glacial seams are split by short, irregular joints. Keep the
+        // green surface on the upward-facing cap, never the cliff face.
+        const int Bands=FMath::Clamp(FMath::RoundToInt(H/(World==2?119.:213.)),2,8);
+        const uint32 Cap=Frost?0xc5f6ff:Moss?0x869954:T.Dust;
+        const uint32 Seam=Frost?0x73ccea:Moss?0xa98368:World==2?0xff9e48:T.Face;
+        const float Fall=Rand(-.38,.38);
         TArray<V> Rim;
         for(int J=0;J<4;J++)
         {
             V N=Rad(J*UE_PI*.5),D(-N.Y,N.X,0);
-            const double W=J%2?Size.X:Size.Y,L=J%2?Size.Y:Size.X;
-            int Steps=FMath::Clamp(int(W/122),2,14);
+            const double W=J%2?Size.X:Size.Y,Depth=J%2?Size.Y:Size.X;
+            int Steps=FMath::Clamp(int(W/(World==2?281:146)),2,16);
             for(int I=0;I<=Steps;++I)
             {
                 double T0=double(I)/Steps;
                 if(I>0 && I<Steps) T0+=Rand(-.28,.28)/Steps;
-                V Q=N*(L*.5)+D*((W-2*Bevel)*(T0-.5));
-                Rim.Add(Q-N*Rand(0,13));
+                V Q=N*(Depth*.5)+D*((W-2*Bevel)*(T0-.5));
+                Rim.Add(Q-N*Rand(-3,5));
             }
         }
         TArray<V> Previous,Current;
@@ -1278,9 +1321,9 @@ struct FBuild
         {
             for(int I=0;I<Rim.Num();I++)
             {
-                const double T0=B==0?0:B==Bands?1:(B+Rand(-.25,.25)+.17*FMath::Sin(I*.78))/Bands;
+                const double T0=B==0?0:B==Bands?1:(B+Rand(-.17,.17)+Fall*FMath::Sin(I*.43+.16*B))/Bands;
                 const V Q=Rim[I];
-                double Inset=B==Bands?Rand(8,18):B==0?0:Rand(-8,13);
+                double Inset=B==Bands?Rand(0,6):B==0?0:Rand(-10,8);
                 Current.Add(P+Q-Q.GetSafeNormal()*Inset+Z(H*T0));
             }
             for(int I=0;I<Rim.Num();I++)
@@ -1288,8 +1331,9 @@ struct FBuild
                 int J=(I+1)%Rim.Num();
                 if(B>0)
                 {
-                    const uint32 Base=B==Bands?Mix(Cap,T.Face,.36f):B%3==1?T.Rock:T.Face;
-                    uint32 C=Mix(Base,Cap,Rand(.02,.19));
+                    const float Tone=.14f+.53f*float(B)/Bands+.16f*FMath::Sin(I*.74f)+.11f*FMath::Cos((B+I)*.82f);
+                    const uint32 Base=Mix(T.Rock,T.Face,FMath::Clamp(Tone,.06f,1.f));
+                    uint32 C=Mix(Base,Seam,Rand(.01,.17));
                     const V U=Previous[J]-Previous[I],W=Current[I]-Previous[I];
                     const V Lift=(U^W).GetSafeNormal()*.6;
                     const V Origin=Previous[I]+Lift;
@@ -1314,7 +1358,7 @@ struct FBuild
                         V Corner=Current[J];
                         V Left=Current[I]-Corner,Down=Previous[J]-Corner;
                         Corner+=(Left^Down).GetSafeNormal()*.72;
-                        M.Tri(Corner,Corner+Left*.93,Corner+Down*.071,Frost?Ivory:Mix(T.Paint,C,.33f));
+                        M.Tri(Corner,Corner+Left*.93,Corner+Down*.071,Frost?Ivory:Mix(Seam,C,.33f));
                         M.Tri(Corner+Down*.14,Corner+Down*.116+Left*.54,Corner+Down*.2,Stain);
                     }
                     if(B%3==2 && I%3==1)
@@ -1322,27 +1366,19 @@ struct FBuild
                         V D=Current[J]-Current[I];
                         V N=V(D.Y,-D.X,0).GetSafeNormal()*6;
                         V A=Current[I]+N,E=Current[J]+N;
-                        M.Quad(A-Z(4),E-Z(9),E,A,Frost?Ivory:Mix(C,Cap,.41f));
+                        M.Quad(A-Z(4),E-Z(9),E,A,Frost?Ivory:Mix(C,Seam,.41f));
                     }
                 }
                 if(B==Bands)
                 {
                     M.Tri(Current[I],Current[J],P+Z(H),Mix(Cap,T.Face,Rand(.01,.18)));
-                    if(Moss && H>183 && I%3==1)
+                    if(Moss && H>183 && I%4==1)
                     {
                         V Edge=(Current[J]-Current[I]).GetSafeNormal();
-                        V Vines=Current[I]+V(Edge.Y,-Edge.X,0)*30;
-                        M.Tube(Current[I]-Z(3),Vines,7,4,0x4a6a2a,5);
-                        int Count=R.RandRange(4,10);
-                        for(int K=0;K<Count;K++)
-                        {
-                            V End=Vines+Edge*Rand(-5,5)-Z(14);
-                            M.Tube(Vines,End,2,2,0x425d26,4);
-                            V Tip=Vines+Edge*((K%2?1:-1)*Rand(11,29))-Z(23);
-                            uint32 Leaf=Mix(0x466922,0xb7d54d,R.FRand());
-                            M.Tri(Vines,End,Tip,Leaf); M.Tri(End,Vines,Tip,Leaf);
-                            Vines=End;
-                        }
+                        V Normal(Edge.Y,-Edge.X,0);
+                        V Vines=Current[I]+Normal*15;
+                        M.Tube(Current[I]-Z(3),Vines,6,3,0x4a6a2a,5);
+                        Ivy(Vines,Normal,Edge,Rand(63,174));
                     }
                 }
             }
@@ -1354,13 +1390,14 @@ struct FBuild
         {
             V N=Rad((J%4)*UE_PI*.5);
             V D(-N.Y,N.X,0);
-            V Q=P+Size*(N*.47+D*Rand(-.43,.43));
+            V Q=P+Size*(N*.5+D*Rand(-.43,.43));
+            Q.Z=L.Floor(Q)-3;
             float W=Rand(12,29);
             M.Oval(Q,V(W,W*.8,W*Rand(.58,1.33)),J%2?T.Rock:T.Face,FRotator::ZeroRotator,6,3);
             if(Moss) Sprig(Q+N*14,Rand(18,47));
-            if(Frost) Crystal(Q-N*18,Rand(.22,.51)*FMath::Min(H,224.),W*.61f);
+            if(Frost) Crystal(Q-N*6,Rand(.13,.32)*FMath::Min(H,206.),W*.61f);
         }
-        if(H>224)
+        if(H>490 && Size.Z+P.Z-Relief(L,FBox(P-Size*.5,P+Size*.5)).Y>460)
         {
             if(Moss) for(int J=0;J<11;J++)
                 Sprig(P+V(Size.X*Rand(-.4,.4),Size.Y*Rand(-.4,.4),H-2),Rand(18,68));
@@ -1410,6 +1447,411 @@ struct FBuild
                 M.Tube(Q+Z(H*.59),Q+Z(H*.74),17,17,Amber,6);
             }
         }
+    }
+
+    // Large, squared-off footprints are inhabited structures. Each bay has
+    // a load-bearing frame and a recessed layer drawn in the plane of its
+    // wall. Only the pilasters and eaves need to project into the room.
+    struct FFacade
+    {
+        FVMesh& Mesh;
+        V Center,Normal,Right;
+        double Width,Height;
+
+        V At(double U,double H,double Out) const
+        {
+            return Center+Right*(U*Width)+Z(H*Height)+Normal*Out;
+        }
+        void Fill(double A,double Bottom,double B,double Top,double Out,uint32 Color) const
+        {
+            Mesh.Quad(At(A,Bottom,Out),At(B,Bottom,Out),At(B,Top,Out),At(A,Top,Out),Color);
+        }
+        void Slope(double A,double Low,double B,double High,double Thickness,double Out,uint32 Color) const
+        {
+            const V Start=At(A,Low,Out),End=At(B,High,Out);
+            const V Raise=Z(Thickness*Height);
+            Mesh.Quad(Start,End,End+Raise,Start+Raise,Color);
+        }
+        void Frame(double U,double Bottom,double Top,double Radius,double Depth,uint32 Color) const
+        {
+            Mesh.Box(At(U,(Bottom+Top)*.5,Depth*.5-.4),V(Depth,2*Radius*Width,(Top-Bottom)*Height),Color,Normal.Rotation());
+        }
+        void Lancet(double Radius,double Bottom,double Crown,double Tip,double Out,uint32 Color) const
+        {
+            Fill(-Radius,Bottom,Radius,Crown,Out,Color);
+            Mesh.Tri(At(-Radius,Crown,Out),At(Radius,Crown,Out),At(0,Tip,Out),Color);
+        }
+    };
+
+    void Ivy(V Base,V N,V D,double Length)
+    {
+        V A=Base;
+        const int Count=FMath::Clamp(int(Length/21),3,15);
+        for(int J=0;J<Count;++J)
+        {
+            V B=A-Z(Length/Count)+D*Rand(-10,10);
+            M.Quad(B-D*2,B+D*2,A+D*2,A-D*2,0x264336);
+            const int Sign=J%2?1:-1;
+            const double Spread=Rand(16,42)*(1.-.56*J/Count);
+            const V Mid=A+D*(Spread*.63*Sign)+N*7;
+            const V Tip=A+D*(Spread*Sign)-Z(34);
+            const V Top=Mid+Z(5),Bottom=Mid-Z(22);
+            // Two-tone leaves fold along the spine.
+            const uint32 Leaf=Mix(0x407746,0xe1c741,Rand(.12,.82));
+            if(Sign>0){M.Tri(A,Tip,Top,Leaf);M.Tri(A,Bottom,Tip,0x306047);}
+            else {M.Tri(A,Top,Tip,Leaf);M.Tri(A,Tip,Bottom,0x306047);}
+            if(J%5==2)
+            {
+                V C=Mid+N*3-Z(17);
+                M.Quad(C-D*8,C-Z(14),C+D*8,C+Z(9),0xff6432);
+            }
+            A=B;
+        }
+    }
+
+    void BuildingBay(const FFacade& F,int Index)
+    {
+        constexpr uint32 Frame[]={0x48283a,0x313253,0x562334,0x0e385b,0x311c32,0x250f32};
+        constexpr uint32 Skin[]={0xb2734b,0xc3c6db,0xd66536,0xd4edfa,0x485066,0x753c62};
+        const uint32 Dark=Frame[World],Trim=Skin[World];
+        constexpr uint32 Black=0x101529;
+        const bool Special=Index%3==1;
+        F.Fill(-.47,.05,.47,.9,1,Dark);
+        F.Fill(-.455,.08,.455,.885,2,Trim);
+        if(World==0)
+        {
+            // Conservatory. Copper transoms, sky reflected through a
+            // timber lattice, ochre masonry footing with staggered joints.
+            for(int Row=0;Row<4;++Row)
+            {
+                const double Low=.064+Row*.091;
+                const double Cut=Row%2?.16:-.12;
+                F.Fill(-.45,Low,Cut-.008,Low+.084,3,Mix(0x553839,0xc18351,Rand(.15,.68)));
+                F.Fill(Cut+.007,Low,.45,Low+.084,3,Mix(0x553839,0xc18351,Rand(.14,.64)));
+                F.Fill(-.45,Low+.079,.45,Low+.084,4,0xe4a65e);
+            }
+            F.Fill(-.46,.393,.46,.89,5,Black);
+            for(int I=0;I<3;++I)
+            {
+                const double A=-.41+.28*I,B=A+.26;
+                F.Fill(A,.43,B,.859,6,Special?0x315664:0x24505c);
+                F.Fill(A,.63,B,.846,7,Special?0x79bfab:0x408b8c);
+                F.Slope(A,.639,B,.75,.08,8,Special?0xbae2b6:0x79c7af);
+                F.Fill(A,.43,B,.45,8,0xe69847);
+            }
+            F.Fill(-.45,.6,.45,.628,9,Dark);
+            F.Slope(-.45,.66,0,.84,.033,10,Dark);
+            F.Slope(0,.84,.45,.66,.033,10,Dark);
+            F.Fill(-.46,.383,.46,.414,10,0xe5994a);
+            if(Special)
+            {
+                for(int S:{-1,1})
+                    Ivy(F.At(.35*S,.91,15),F.Normal,F.Right,Rand(108,291));
+            }
+        }
+        else if(World==1)
+        {
+            // Luna survey station. Alternating pressure hatches and
+            // observation windows under a continuous strip of violet glass.
+            F.Fill(-.445,.63,.445,.858,3,Black);
+            F.Fill(-.414,.65,.414,.825,4,0x434082);
+            F.Slope(-.414,.679,.414,.752,.061,5,0x999bde);
+            for(int J=-1;J<=1;++J) F.Fill(.21*J-.009,.63,.21*J+.009,.84,6,Dark);
+            F.Fill(-.44,.617,.44,.64,7,0x847aa6);
+            F.Fill(-.42,.566,.42,.579,6,Dark);
+            if(Special)
+            {
+                F.Fill(-.35,.105,.35,.49,3,Dark);
+                F.Fill(-.31,.138,.31,.453,4,0x736794);
+                for(int S:{-1,1})
+                {
+                    const V A=F.At(.153*S,.306,4);
+                    const float Radius=float(FMath::Min(F.Width*.126,F.Height*.117));
+                    M.Tube(A,A+F.Normal*7,Radius,Radius,Black,10);
+                    M.Tube(A+F.Normal*7,A+F.Normal*9,Radius*.81,Radius*.79,T.Light,10);
+                    M.Tube(A+F.Normal*9,A+F.Normal*11,Radius*.66,Radius*.66,Dark,10);
+                }
+                F.Fill(-.007,.138,.007,.462,5,Black);
+            }
+            else
+            {
+                F.Fill(-.36,.201,.36,.37,3,0x655a86);
+                for(int J=0;J<6;++J)
+                    F.Fill(-.34+J*.116,.219,-.241+J*.116,.354,4,Black);
+                F.Fill(-.28,.412,.28,.437,4,Dark);
+                F.Fill(-.26,.414,-.03,.435,5,T.Light);
+            }
+        }
+        else if(World==2)
+        {
+            // Kiln buttresses with flared feet, vaulted firing chambers,
+            // and small slits following a wind-scoured terracotta frieze.
+            F.Lancet(.373,.1,.505,.72,3,0xffbd62);
+            F.Lancet(.333,.1,.495,.672,4,Dark);
+            F.Lancet(.27,.13,.467,.61,5,Black);
+            F.Lancet(.244,.142,.46,.583,6,Special?0xb73c21:0x813131);
+            for(int J=-2;J<=2;++J)
+            {
+                F.Fill(.096*J-.026,.21,.096*J+.026,.44-.053*FMath::Abs(J),7,Special?Lamp:0xf98937);
+                F.Fill(.134*J-.036,.767,.134*J+.036,.838,4,Dark);
+            }
+            F.Slope(-.39,.49,0,.721,.022,8,0x872d2c);
+            F.Slope(0,.721,.39,.49,.022,8,0x872d2c);
+            F.Fill(-.39,.163,.39,.195,8,Dark);
+        }
+        else if(World==3)
+        {
+            // Cold storage ribs and insulated louvers, frost around the sill.
+            F.Fill(-.37,.17,.37,.788,3,Dark);
+            F.Fill(-.318,.239,.318,.748,4,Black);
+            for(int J=0;J<6;++J)
+            {
+                const double Low=.244+J*.081;
+                F.Fill(-.297,Low,.297,Low+.068,5,J%2?0x207090:0x284e83);
+                F.Fill(-.297,Low,.297,Low+.011,6,Special?T.Light:0x72cfe4);
+            }
+            F.Slope(-.425,.282,-.04,.789,.061,7,Trim);
+            F.Slope(.04,.789,.425,.282,.061,7,Trim);
+            F.Fill(-.29,.096,.29,.122,4,0x007492);
+            for(int J=0;J<5;++J)
+            {
+                V A=F.At(Rand(-.35,.35),.803,9);
+                V Tip=A-Z(Rand(.032,.199)*F.Height);
+                M.Tri(A-F.Right*12,Tip,A+F.Right*12,0xa6e4ee);
+                M.Tri(A-F.Right*12+F.Normal,Tip+F.Normal,A+F.Normal,0xf2ffff);
+            }
+        }
+        else if(World==4)
+        {
+            // Furnace and extraction vents set between braced steel bays.
+            F.Fill(-.403,.193,.403,.795,3,Black);
+            for(int J=0;J<8;++J)
+            {
+                const double Low=.218+J*.069;
+                F.Fill(-.349,Low,.349,Low+.055,4,Special?0xa0351c:0x333949);
+                F.Fill(-.349,Low+.033,.349,Low+.048,5,Special?Lamp:0x6c7a90);
+            }
+            F.Slope(-.392,.178,.392,.745,.054,6,Black);
+            F.Slope(-.372,.202,.379,.751,.024,7,T.Paint);
+            F.Fill(-.38,.807,.38,.86,3,Black);
+            for(int J=0;J<7;++J) F.Slope(-.36+.1*J,.812,-.315+.1*J,.838,.021,5,T.Paint);
+            for(int J=0;J<2;++J)
+            {
+                const V A=F.At(-.5,.087+J*.063,6);
+                const V B=A+F.Right*F.Width;
+                M.Tube(A,B,11,11,J?0xc04328:0x197fb7,6);
+                M.Tube(B-F.Right*19,B,13,13,Black,6);
+            }
+        }
+        else
+        {
+            // Temple lancets with leaded panes and a faceted central jewel.
+            F.Lancet(.389,.094,.579,.848,3,T.Paint);
+            F.Lancet(.351,.094,.563,.813,4,Dark);
+            F.Lancet(.282,.138,.537,.748,5,Special?0x822459:0x552363);
+            for(int J:{-1,1})
+            {
+                F.Slope(-.266,.362+J*.036,0,.488+J*.036,.01,6,0xc16c87);
+                F.Slope(0,.488+J*.036,.266,.362+J*.036,.01,6,0xc16c87);
+                F.Fill(.223*J-.009,.145,.223*J+.009,.587,7,T.Paint);
+            }
+            auto Jewel=[&](double Radius,double Half,double Out,uint32 Color)
+            {
+                M.Quad(F.At(-Radius,.459,Out),F.At(0,.459-Half,Out),F.At(Radius,.459,Out),F.At(0,.459+Half,Out),Color);
+            };
+            Jewel(.205,.247,8,T.Paint);
+            Jewel(.171,.209,9,Black);
+            Jewel(.097,.136,10,Special?T.Light:0xcc7185);
+            F.Fill(-.27,.171,.27,.196,11,T.Paint);
+        }
+        F.Frame(-.474,.018,.926,.026,13,Black);
+        F.Fill(-.491,.192,-.461,.827,14,World==5?T.Paint:Trim);
+        F.Fill(-.491,.216,-.461,.32,15,T.Light);
+    }
+
+    // Build a skyline from roof equipment. Give every roof that can
+    // actually be reached a solid, level parapet inset flush with its cap.
+    void Crown(V P,V Size,int Index)
+    {
+        const bool AlongX=Size.X>Size.Y;
+        const V D=AlongX?V(1,0,0):V(0,1,0);
+        const V N(-D.Y,D.X,0);
+        const FRotator Turn=D.Rotation();
+        const double Width=FMath::Max(Size.X,Size.Y),Depth=FMath::Min(Size.X,Size.Y);
+        const V Cap=P+Z(Size.Z);
+        const int Units=FMath::Clamp(int(Width/693),1,4);
+        const double Step=Width/Units;
+        const float Radius=float(FMath::Min3(Depth*.4,Step*.423,331.));
+        if(World==0)
+        {
+            // A ventilated copper ridge runs behind the greenhouse glass.
+            const double Eave=FMath::Min(Depth*.43,437.);
+            const V Peak=Cap+Z(Eave*.52);
+            for(int Side:{-1,1})
+            {
+                V A=Cap+N*(Side*Eave);
+                V U=D*Side;
+                M.Quad(A+U*(Width*.5),A-U*(Width*.5),Peak-U*(Width*.5),Peak+U*(Width*.5),0x25807e);
+                V Q=Cap+U*(Width*.5);
+                M.Tri(Q-N*(Eave*Side),Q+N*(Eave*Side),Q+Z(Eave*.52),0x49323a);
+                for(int J=0;J<=Units*4;J++)
+                {
+                    V Offset=U*(Width*(double(J)/(Units*4)-.5));
+                    M.Tube(A+Offset,Peak+Offset,11,8,J%2?0xb88245:Ink,4);
+                }
+            }
+            M.Box(Peak,V(Width+16,63,38),0x502c30,Turn);
+            M.Box(Peak+Z(21),V(Width+20,34,9),0xeea749,Turn);
+            for(int J=0;J<Units;++J)
+            {
+                V Base=Cap+D*((J+.5-Units*.5)*Step);
+                if(Depth>910 && (J+Index)%2==0) SunTree(Base-N*(Depth*.36)-Z(12),Rand(516,879));
+                else if((J+Index)%2)
+                {
+                    V A=Base+N*(Depth*.23);
+                    M.Tube(A,A+Z(Eave*.78),42,36,0x5c3630,8);
+                    M.Tube(A+Z(Eave*.77),A+Z(Eave*.85),48,45,0xc88143,8);
+                }
+            }
+            return;
+        }
+        for(int J=0;J<Units;++J)
+        {
+            const V Q=Cap+D*((J+.5-Units*.5)*Step);
+            const double H=Radius*Rand(.83,1.45);
+            if(World==1)
+            {
+                if((J+Index)%3==1 && Radius>180){Receiver(Q,Radius*1.71,Rand(-2.6,2.6));continue;}
+                // Glass observatory with white meridians and a lit collar.
+                M.Tube(Q,Q+Z(58),Radius,Radius*.97,Ink,12);
+                M.Tube(Q+Z(32),Q+Z(42),Radius+1,Radius+1,T.Light,12);
+                const V Pole=Q+Z(51);
+                M.Oval(Pole,V(Radius*.93,Radius*.93,Radius*.92),0x514394,FRotator::ZeroRotator,12,8);
+                for(int K=0;K<8;K++)
+                {
+                    const V Axis=Rad(UE_TWO_PI*K/8);
+                    V A=Pole+Axis*Radius*.95;
+                    for(int Lobe=1;Lobe<=4;Lobe++)
+                    {
+                        const double Angle=UE_HALF_PI*Lobe/4;
+                        V B=Pole+(Axis*FMath::Cos(Angle)+Z(FMath::Sin(Angle)))*Radius*.95;
+                        M.Tube(A,B,8,6,T.Paint,4);
+                        A=B;
+                    }
+                }
+                M.Tube(Pole+Z(Radius*.87),Pole+Z(Radius*.99),Radius*.27,Radius*.24,T.Paint,8);
+            }
+            else if(World==2)
+            {
+                // Sand-fired windcatchers rise above the crenellations.
+                for(int K:{-1,1})
+                {
+                    V A=Q+D*(K*.24*Step);
+                    double Tall=K==1?H:H*.55;
+                    M.Tube(A,A+Z(Tall),Radius*.48,Radius*.37,0xab3f2a,8);
+                    M.Tube(A+Z(Tall*.74),A+Z(Tall*.9),Radius*.396,Radius*.39,0x532039,8);
+                    M.Tube(A+Z(Tall),A+Z(Tall+18),Radius*.46,Radius*.45,T.Paint,8);
+                }
+            }
+            else if(World==3)
+            {
+                for(int K=-1;K<=1;K++)
+                {
+                    V Q0=Q+D*(K*Step*.27);
+                    Crystal(Q0,Radius*Rand(.88,1.74),Radius*.31);
+                    M.Oval(Q0,V(Radius*.29,Radius*.38,Radius*.24),0xbcecff,Turn,7,3);
+                }
+            }
+            else if(World==4)
+            {
+                V A=Q+Z(H);
+                M.Tube(Q,A,Radius*.65,Radius*.46,Carbon,10);
+                M.Tube(A,A+Z(62),Radius*.45,Radius*.51,Ink,10);
+                for(int K=0;K<3;++K)
+                {
+                    V Base=A+Z(K*22);
+                    M.Tube(Base,Base+Z(9),Radius*.53,Radius*.53,K==1?Lamp:T.Paint,10);
+                }
+                if((J+Index)%2) Antenna(A+Z(62),H*.84);
+            }
+            else
+            {
+                for(int K:{-1,1})
+                {
+                    const V Foot=Q+D*(K*Step*.32);
+                    Obelisk(Foot,H*.74);
+                }
+                const V A=Q+Z(Radius*.73);
+                M.Tube(Q,A,Radius*.72,Radius*.4,T.Rock,4);
+                M.Tube(A,A+Z(Radius*.24),Radius*.4,0,T.Paint,4);
+                Halo(A,D,Radius*.57,Radius*.078,0,UE_PI,11,(J+Index)%2==0);
+            }
+        }
+    }
+
+    void District(const FVMLevel& L,V P,V Size,int Index,bool Reachable)
+    {
+        const double H=Size.Z;
+        constexpr uint32 Trim[]={0xcf8043,0xf1e5fa,0xf29b42,0xc4f2ff,0xfe8838,0xedaa51};
+        const uint32 Lip=Trim[World];
+        // Retain sharp corners at the actual collision footprint. On slopes
+        // the footing continues into the hillside under the upper floors.
+        M.Box(P+Z(H*.5),Size,Ink);
+        M.Box(P+Z(H*.922),V(Size.X+12,Size.Y+12,.058*H),World==0?0x3a232e:T.Rock);
+        M.Box(P+Z(H*.955),V(Size.X+20,Size.Y+20,.02*H),Lip);
+        M.Box(P+Z(H*.983),V(Size.X+8,Size.Y+8,.034*H),Carbon);
+        const V Axes[]={V(1,0,0),V(0,1,0),V(-1,0,0),V(0,-1,0)};
+        for(int Side=0;Side<4;++Side)
+        {
+            V N=Axes[Side],D(-N.Y,N.X,0);
+            const double W=Side%2?Size.X:Size.Y,Depth=Side%2?Size.Y:Size.X;
+            V Base=P+N*(Depth*.5);
+            // Skip the back faces of structures that form the exterior rim.
+            if(!InBox(Base+N,L.Bounds,0)) continue;
+            FFacade Face{M,Base,N,D,W,H};
+            const int Bays=FMath::Clamp(FMath::RoundToInt(W/(World==1?370.:478.)),1,10);
+            const double Step=(W-36)/Bays;
+            for(int J=0;J<Bays;++J)
+            {
+                const V B=Base+D*(Step*(J+.5-Bays*.5));
+                BuildingBay({M,B,N,D,Step,H},Index+J+Side);
+            }
+            Face.Fill(-.49,.901,.49,.917,8,T.Paint);
+            Face.Fill(-.49,.941,.49,.948,8,0x111128);
+            for(int S:{-1,1})
+            {
+                const double U=S*(.5-11./W);
+                Face.Frame(U,0,.965,11./W,17,Ink);
+                Face.Fill(U-6./W,.233,U+6./W,.874,18,Lip);
+                Face.Fill(U-5./W,.798,U+5./W,.837,19,T.Light);
+                if(World==0)
+                    Ivy(Face.At(U,.956,20),N,D,Rand(.19,.53)*H);
+            }
+            // Add a layer of low, irregular detail where each bay actually
+            // meets the floor, even if a ramp buries most of the foundation.
+            for(int J=0;J<Bays;++J)
+            {
+                V A=Base+D*(Step*(J+.5-Bays*.5))+N*12;
+                A.Z=L.Floor(A);
+                if(World==0)
+                {
+                    for(int K:{-1,1})
+                    {
+                        V Root=A+D*Step*(.39*K)+N*17;
+                        Root.Z=L.Floor(Root);
+                        Sprig(Root,Rand(29,66));
+                    }
+                }
+                if(World==3)
+                    M.Oval(A-N*16,V(Step*.38,32,Rand(22,68)),0xaee3ed,D.Rotation(),6,3);
+            }
+        }
+        if(Reachable)
+        {
+            Ring(P+Z(H+.18),FMath::Min(Size.X,Size.Y)*.27,9,Lip,12,.11f);
+            return;
+        }
+        Crown(P,Size,Index);
     }
 
     void Bastion(V P,V Size)
@@ -1609,12 +2051,12 @@ struct FBuild
             const FBox& B=L.Solids[I];
             const V Size=B.GetSize();
             V P=B.GetCenter()*V(1,1,0);
-            if(Size.Z>=485 && L.Roofs.IsEmpty() && L.Plan!=EVMPlan::Canyon)
+            if(Size.Z-Relief(L,B).Y>=485 && L.Roofs.IsEmpty() && L.Plan!=EVMPlan::Canyon)
             {
                 for(int J=I+1;J<L.Solids.Num();J++)
                 {
                     const FBox& Other=L.Solids[J];
-                    if(Other.Max.Z<484) continue;
+                    if(Other.Max.Z-Relief(L,Other).Y<484) continue;
                     V Q=Other.GetCenter();
                     if(FMath::Abs(Q.X-P.X)>41 || P.Y*Q.Y>0 || FMath::Abs(Q.Y-P.Y)>2750) continue;
                     Span(P+Z(Size.Z),V(Q.X,Q.Y,Other.Max.Z));
@@ -2005,15 +2447,31 @@ struct FBuild
         {
             const FBox& B=L.Solids[I];
             V P=B.GetCenter()*V(1,1,0), Size=B.GetSize();
-            P.Z=Relief(L,B).X;
+            const FVector2D GroundRange=Relief(L,B);
+            P.Z=GroundRange.X;
             Size.Z-=P.Z;
             const bool Natural=World==0 || World==2 || World==3;
             const bool Fort=L.Plan==EVMPlan::Foundry || L.Plan==EVMPlan::Divide || L.Plan==EVMPlan::Colonnade;
-            if(Natural && Size.Z>530 && (!Fort || I<6 || I%3!=1)) Ridge(P,Size);
-            else if(World==5 && (I%5!=2 || Size.Z>430)) Shrine(P,Size);
-            else if(Size.Z>424 && (Fort || !Natural || I%4==0)) Bastion(P,Size);
-            else if((Natural && I%4!=0) || (World==1 && I%4==0) || (World==4 && I%6==0))
-                Strata(P,Size);
+            const double LowSide=B.Max.Z-GroundRange.Y;
+            const bool Reachable=LowSide<=460;
+            // Wide, flat faces on either side of the route, banner walls
+            // and the abutments of a tunnel read as a single settlement.
+            // Geological pieces occupy the flanks and free-standing cover.
+            const bool Entry=I<6 && L.Plan!=EVMPlan::Pit && L.Plan!=EVMPlan::Colonnade;
+            const bool Front=B.Min.X>L.Start.X+1150 && B.Min.X<=0 && B.Min.Y<250 && B.Max.Y> -250;
+            const bool Support=L.Roofs.ContainsByPredicate([&](const FBox& Roof)
+            {
+                return B.Min.X<Roof.Max.X && B.Max.X>Roof.Min.X &&
+                    B.Min.Y<=Roof.Max.Y+2 && B.Max.Y>=Roof.Min.Y-2;
+            });
+            if(LowSide>=410 && (Front || Support || (!Entry && (Fort || !Natural || I%3==1))))
+                District(L,P,Size,I,Reachable);
+            else if(Natural && !Reachable) Ridge(L,P,Size);
+            else if(World==5 && !Reachable) Shrine(P,Size);
+            else if(!Reachable) Bastion(P,Size);
+            else if(Size.Z>375 || (Natural && I%4!=0) || (World==1 && I%4==0) || (World==4 && I%6==0))
+                Strata(L,P,Size);
+            else if(World==5) Shrine(P,Size);
             else if(I%3!=0 && Size.Z>141) Bank(P,Size);
             else Relay(P,Size,I);
         }
@@ -2197,6 +2655,112 @@ struct FBuild
         }
     }
 
+    // Continue each bank down to a second, irregular contour beyond the
+    // playable edge. Vegetation and industrial detail sit on this lip,
+    // leaving the centre clear at the departure gate.
+    void Outskirts(V P,V D,V N,int Index)
+    {
+        const FRotator Turn=D.Rotation();
+        const bool Exit=P.X>X-10 && FMath::Abs(P.Y)<1410;
+        const V Q=P-N*Rand(439,504)-Z(67);
+        const float H=Exit?91:Rand(191,391);
+        M.Oval(Q-Z(186),V(484,413,H+186),T.Rock,Turn,7,4);
+        if(Exit) return;
+        switch(World)
+        {
+        case 0:
+        {
+            // A dense lower canopy stands in front of the distant pines.
+            V Root=Q+Z(H*.57);
+            if(Index%5==1) SunTree(Root,Rand(544,836));
+            else Pine(Root,Rand(349,739));
+            for(int J=0;J<4;++J)
+            {
+                V Start=Q+N*(274+J*12)+D*(J*123-199);
+                const float Height=Rand(156,259);
+                M.Oval(Start+Z(44),V(127,85,Height),J%2?0x274636:0x486736,Turn,6,3);
+                Sprig(Start+Z(Height*.98),Rand(49,119));
+                if(J%3==2) Shelf(Start+N*68+Z(75),N,84);
+            }
+            break;
+        }
+        case 1:
+        {
+            // A heliostat field on the regolith. Dark outer faces and a
+            // thin violet rim separate each hinged row from the horizon.
+            V Base=Q+Z(H*.52),Top=Base+Z(238);
+            M.Tube(Base,Top,28,20,Ink,6);
+            M.Tube(Top-D*221,Top+D*221,10,10,T.Paint,5);
+            const V Fold=Z(134)+N*(Index%2?84:52);
+            for(int J=0;J<4;++J)
+            {
+                const V Axis=Top+D*(J*108-162);
+                M.Box(Axis,V(106,15,Fold.Size()*2),Steel,FRotator(0,Turn.Yaw,Index%2?32:21));
+                const V Face=Axis+N*17;
+                for(int K=-2;K<2;++K)
+                {
+                    V A=Face+Fold*(.5*K)+Z(3),B=A+Fold*.46;
+                    M.Quad(A-D*50,A+D*50,B+D*50,B-D*50,K%2?0x333968:0x6254aa);
+                }
+            }
+            break;
+        }
+        case 2:
+        {
+            // Offset sandstone stacks with a projecting ironstone cap.
+            for(int J=0;J<2;++J)
+            {
+                const V Foot=Q+D*(J?166:-153)-Z(22);
+                const double Rise=H*Rand(1.25,2.2);
+                const V Tip=Foot+Z(Rise)+D*Rand(-31,31);
+                M.Tube(Foot,Tip,207,134,T.Rock,7);
+                M.Tube(Tip,Tip+Z(68),139,116,T.Face,7);
+                M.Tube(Tip+Z(65),Tip+Z(97),164,172,0xde713e,7);
+                M.Tube(Tip+Z(95),Tip+Z(122),173,149,T.Dust,7);
+            }
+            break;
+        }
+        case 3:
+            for(int J=-1;J<=1;++J)
+            {
+                V Base=Q+D*(J*161)+Z(H*.56);
+                Crystal(Base,Rand(161,559),Rand(73,123));
+                M.Oval(Base,V(146,137,H*.56),0x8aceec,Turn,6,3);
+            }
+            break;
+        case 4:
+        {
+            const V Foot=P-N*327-Z(238);
+            const V CraneTop=Foot+Z(538);
+            M.Box(Foot+Z(267),V(97,124,562),Carbon,Turn);
+            M.Box(CraneTop,V(117,142,77),Ink,Turn);
+            M.Box(CraneTop+Z(35),V(125,149,12),Lamp,Turn);
+            for(int J=0;J<2;++J)
+            {
+                const V Anchor=CraneTop-Z(127+143*J);
+                M.Tube(Anchor-D*243,Anchor+D*243,57,57,J?0x197992:0x9e3937,8);
+                M.Tube(Anchor-D*73,Anchor+D*73,68,68,Ink,8);
+                M.Tube(Anchor-D*59,Anchor+D*59,70,70,T.Paint,8);
+            }
+            break;
+        }
+        default:
+        {
+            V Base=Q+Z(H*.55);
+            Obelisk(Base,Rand(402,871));
+            for(int S:{-1,1})
+            {
+                const V A=Base+D*(S*175);
+                M.Tube(A-Z(55),A+Z(168),101,62,T.Face,4);
+                M.Tube(A+Z(168),A+Z(188),67,67,T.Paint,4);
+                M.Tube(A+Z(283),A+Z(339),29,0,T.Light,4);
+                M.Tube(A+Z(283),A+Z(227),29,0,T.Light,4);
+            }
+            break;
+        }
+        }
+    }
+
     // Follow the height of the trail at the outer edge. Cliffs that fill
     // part of the old rectangular footprint conceal the rail on that side.
     void SiteRim(const FVMLevel& L,V C,V D,double Length)
@@ -2215,11 +2779,16 @@ struct FBuild
         {
             V A=At(I), B=At(I+1), P=(A+B)*.5;
             bool Filled=false;
-            for(int J=4;J<L.Solids.Num();J++) if(InBox(P+N*10,L.Solids[J],-12))
+            for(int J=4;J<L.Solids.Num();J++) if(InBox(A+N*20,L.Solids[J],-12) && InBox(B+N*20,L.Solids[J],-12))
             {
                 Filled=true;
                 break;
             }
+            // Close the ground all the way to the valley under the rail.
+            // Adjacent sections share their endpoints at every change of
+            // slope, even on the steep side of a bank.
+            V SkirtA=A-N*33,SkirtB=B-N*33;
+            M.Quad(SkirtA-Z(681),SkirtB-Z(681),SkirtB,SkirtA,T.Rock);
             if(Filled) continue;
             const FRotator Pitch=(B-A).Rotation();
             const double W=(B-A).Size()+5;
@@ -2237,14 +2806,7 @@ struct FBuild
                 M.Box(A-N*28+Z(H),V(47,56,31),Ink,Turn);
                 M.Box(A-N*28+Z(H-24),V(42,54,16),T.Light,Turn);
             }
-            if(I%2==0)
-            {
-                const float H=Rand(157,410);
-                M.Oval(P-N*422-Z(87),V(360,332,H),T.Rock,Turn,7,5);
-                if(World==0) Pine(P-N*321,Rand(362,873));
-                if(World==3) Crystal(P-N*233,Rand(188,503),104);
-                if(World==5) Obelisk(P-N*368,Rand(402,776));
-            }
+            if(I%2==0) Outskirts(P,D,N,I/2);
         }
     }
 
@@ -2323,15 +2885,17 @@ struct FBuild
     }
 
     // Exposed rock caps and tapered growth break up the cliff skyline.
-    void Ridge(V P,V Size)
+    void Ridge(const FVMLevel& L,V P,V Size)
     {
-        Strata(P,Size);
+        Strata(L,P,Size);
         const double W=Size.X*.42,D=Size.Y*.42;
         const int Count=FMath::Clamp(int((Size.X+Size.Y)/372),3,12);
         for(int I=0;I<Count;I++)
         {
-            const V Base=P+V(Rand(-W,W),Rand(-D,D),Size.Z-12);
             const float Radius=FMath::Min(float(FMath::Min(W,D)*.43),Rand(103,285));
+            const double EdgeX=FMath::Max(0.,Size.X*.5-Radius-12.);
+            const double EdgeY=FMath::Max(0.,Size.Y*.5-Radius-12.);
+            const V Base=P+V(Rand(-EdgeX,EdgeX),Rand(-EdgeY,EdgeY),Size.Z-12);
             const float H=Rand(26,183);
             M.Oval(Base,V(Radius,Radius*.92,H),T.Face,FRotator::ZeroRotator,7,4);
             if(World==0)
