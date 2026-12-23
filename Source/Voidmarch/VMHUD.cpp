@@ -1178,7 +1178,7 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Roster && Section==2)
             {
-                const bool Passive=I>=2,Variant=I%2;
+                const bool Passive=I>=2,Variant=(I%2)!=0;
                 const bool Earned=Passive?R.Level()>=VMArchive::PassiveLevel:(R.Mastery&(1<<K.Op))!=0;
                 const bool Owned=!Variant || ((Passive?R.Passives:R.Tactics)&(1<<K.Op));
                 const int Cost=Passive?VMArchive::PassiveCost:VMArchive::TacticalCost;

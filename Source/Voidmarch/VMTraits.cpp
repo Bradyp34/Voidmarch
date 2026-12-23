@@ -14,11 +14,11 @@ const TCHAR* Description(int32 Op)
         TEXT("Bulwark   /   guard lasts 0.8s after a hit"),
         TEXT("Feedback   /   shield breaks refund 2s of both abilities"),
         TEXT("Permafrost   /   weak hits root slowed non-bosses for 1s"),
-        TEXT("Eclipse   /   +28% damage vs exposed foes below 30% HP"),
+        TEXT("Eclipse   /   +28% vs unshielded foes below 30% HP"),
         TEXT("Blade dance   /   melee hits grant +27% speed for 1.5s"),
         TEXT("Pollinate   /   toxin kills slow nearby foes for 2s"),
-        TEXT("Ambush   /   +28% weak damage on the first round"),
-        TEXT("Conduit   /   every fourth kill refunds 2s of squad tactical"),
+        TEXT("Ambush   /   +28% weak point damage on the first round"),
+        TEXT("Conduit   /   every fourth kill cuts squad tactical timers by 2s"),
         TEXT("Reserve plate   /   34% less damage while reloading")
     };
     static_assert(UE_ARRAY_COUNT(Options)==UE_ARRAY_COUNT(VM::Ops));
@@ -37,7 +37,7 @@ float Hit(const AVMPilot& P,const FVMFoe& F,float Damage,int32 Element,bool Crit
         if(Element==VM::Void && ((F.Burn>0 && (F.ElementMarks&1)) || (F.Slow>0 && (F.ElementMarks&4))))
             return Damage*1.30f;
         break;
-    case 8: if(F.Shield<=0 && F.HP<F.MaxHP*.30f) return Damage*1.28f; break;
+    case 8: if(F.Shield<=0 && F.HP*10.f<F.MaxHP*3.f) return Damage*1.28f; break;
     case 11: if(P.FirstShot && Critical) return Damage*1.28f; break;
     }
     return Damage;

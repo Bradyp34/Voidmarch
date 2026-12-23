@@ -35,7 +35,7 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     }
     P->Buy(0,6);
     Check(R.HasUnlock(0,6) && R.Points==100-VM::Price(0,6),TEXT("secret purchase"));
-    R.Stage=VM::Fight; R.Leg=3; R.VisitVersion=1;
+    R.Stage=VM::Fight; R.Leg=3; R.Route=3; R.VisitVersion=1;
     R.ChoiceBits=1<<2;
     VMArchive::OnClear(*S);
     Check(!R.Mastery,TEXT("easy boss cannot earn mastery"));
@@ -55,7 +55,23 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     VMArchive::Equip(*P,3); VMArchive::Equip(*P,2); VMArchive::Equip(*P,3);
     Check(P->Kit.Alt && P->Kit.Trait && R.Passives==1 && R.Points==Balance-VMArchive::PassiveCost,TEXT("independent slots"));
     R.Stage=VM::Fight;
-    FRandomStream Random(6741),Replay(6741);
+    FVMRoll Control;
+    Control.Level=2; Control.First=418; Control.Second=211;
+    Check(!Control.Valid(Ordnance,0),TEXT("reject stats outside the drop tables"));
+    Control.First=408; Control.Second=225;
+    Check(Control.Valid(Ordnance,0) && !Control.Valid(Ordnance,8) && !Control.Valid(Ordnance,7) &&
+        FMath::IsNearlyEqual(Control.Radius(),1.25f),TEXT("radius plus stun only for useful models"));
+    FVMFoe TestFoe;
+    TestFoe.HP=200; TestFoe.Boss=true;
+    Control.Affect(TestFoe);
+    Check(FMath::IsNearlyEqual(TestFoe.Freeze,.2f) && TestFoe.ControlLock>6,TEXT("boss stun reduction"));
+    Control.First=312;
+    Control.Affect(TestFoe);
+    Check(!TestFoe.RootTime,TEXT("shared control immunity"));
+    TestFoe.ControlLock=0; TestFoe.Freeze=0; TestFoe.Boss=false;
+    Control.Affect(TestFoe);
+    Check(FMath::IsNearlyEqual(TestFoe.RootTime,1.2f) && !TestFoe.Freeze,TEXT("root without stun"));
+    FRandomStream Random(6741),Replay(6741),DropsRng(6811);
     for(auto Slot:{Firearm,Melee,Ordnance})
     {
         const int Count=Slot==Firearm?UE_ARRAY_COUNT(VM::Guns):Slot==Melee?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
@@ -79,7 +95,7 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
         if(Slot==Firearm){Drop.Gun=0; Drop.Tier=2;Drop.Ammo=5;}
         else if(Slot==Melee) Drop.Blade=0;
         else Drop.Power=0;
-        Drop.Roll=FVMRoll::Make(Random,Slot,0,2);
+        Drop.Roll=FVMRoll::Make(DropsRng,Slot,0,2);
         Drop.Pos=P->Origin()-FVector(0,0,52);
         Drop.ID=++S->DropId;
         S->Drops.Add(Drop);

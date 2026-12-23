@@ -134,8 +134,8 @@ bool Test(AVMState* S,AVMPilot* P)
             F.Shield=1;
             Check(Strike()==100,TEXT("shield"));
             F.Shield=0;
-            F.HP=301;
-            Check(Strike()==100,TEXT("healthy"));
+            F.HP=300;
+            Check(Strike()==100,TEXT("execution threshold"));
             break;
         case 9:
             Resolve(*P,F,VM::Heat,false,false);

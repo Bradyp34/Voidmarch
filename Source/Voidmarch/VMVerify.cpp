@@ -190,8 +190,8 @@ void AVMState::Verify(float Dt)
             P->Kit.BladeRoll=FVMRoll::Make(Chance,VMGear::Melee,0,1);
             P->Kit.PowerRoll=FVMRoll::Make(Chance,VMGear::Ordnance,0,1);
             P->MessageTime=0;
-            P->Menu(VM::Backpack);
         }
+        if(Step==68){ Run.Countdown=0; P->Menu(VM::Backpack); }
         if(Step==80) Photo(TEXT("45-Gear"));
         if(Step==84)
         {
