@@ -204,6 +204,7 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\TestPlanets.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged -Combat
+.\Tools\TestExpedition.ps1
 .\Tools\TestSquad.ps1
 .\Tools\Bundle.ps1
 ~~~
@@ -214,6 +215,7 @@ After the editor target builds, run the following from the project root in Power
 - **TestPlanets** checks six objectives, eighteen boss warnings, checkpoint restore, wipes and extraction on a solo run and two loopback peers. It compares all three logs in `Saved/Planets`. [Test scope](Verification/VOID-28.md)
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
 - **TestCampaign** pushes through all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
+- **TestExpedition** runs a host and a guest through three sessions with full process restarts. [Check the expected balances and older save formats](Verification/VOID-41.md).
 - The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
 
 ## Evidence from the baseline
