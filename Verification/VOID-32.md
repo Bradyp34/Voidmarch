@@ -54,6 +54,43 @@ The file rehearsal cannot establish Unreal deserialization, automatic rollback o
 
 ## Evidence and release decision
 
+**Hold stable release.** One Windows development PC passed the checks below. A separate Windows PC without Unreal, a fresh runtime install, physical input and a real two-PC network are still required. No public release was published.
+
+| Candidate | Verified value |
+| --- | --- |
+| Source | [c358c66](https://github.com/Bradyp34/Voidmarch/commit/c358c660b15566a8ec1f2c5f5326980746403926a1bd28841abb4250bd68a874) · `candidate/VOID-32-0.2.0-rc.1` |
+| Toolchain | Unreal Engine 5.7.4, Win64 Shipping, full cook, 22 December 2026 |
+| Archive | `Voidmarch-0.2.0-rc.1-Windows.zip` · 268,304,540 bytes · 24 entries |
+| SHA-256 | `dc888fe2ef3b583078cf988c057791e5d4dbae54ea6108ead7ea2c8d7ffd72d7` |
+
+The host now starts the listener after loading the base. The initial archive attempt was discarded when verification detected that the launcher changed during packaging. A fresh compile and full cook passed. All 115 tracked source, content, configuration and build inputs compared with the build copy matched. The final archive passed the allowlist, runtime installer, bootstrap target, decompression, content and sidecar checks.
+
+On the extracted archive, the Shipping host bound the loopback gameplay port. A second Shipping process joined through the direct guest option and wrote a new identity from its client pawn into its own temporary settings. Neither process exited before the test stopped them. The title menu was tested separately in Development.
+
+The offline recovery rehearsal used a real disposable VOID-28 save and settings. It detected a truncated copy and restored both original hashes. The migration through a gameplay restart below ran in Development. A Shipping checkpoint resume, playthrough and rollback on the clean PC remain unverified.
+
 An isolated packaging rehearsal on 22 December 2026 used synthetic Windows headers and placeholder profile bytes. The round trip and recovery checks passed. The verifier rejected a wrong checksum, embedded save, duplicate file, path traversal, DLL disguised as an EXE, incorrect launcher target and header-only checkpoint. No synthetic file belongs in a release.
 
-Record results for the actual candidate separately. Include the commit, tag, digest, build log outcome, tested PCs, runtime installation, input devices, fresh start, upgrade, recovery, LAN outcomes and any crashes. Omit player IDs, addresses and personal paths. A missing runtime dependency, damaged save, broken rollback or an untested clean PC keeps the stable release blocked.
+An untested clean PC, a missing runtime dependency, a damaged save or a broken rollback keeps the stable release blocked.
+
+## Integrated Windows playtest
+
+The packaged Development build passed 179 checks on a separate extracted copy with seed 483404, plus the scripted screenshot route. The final campaign rerun covered 216 accelerated rooms and 12 live Earth rooms. A five-resolution controller pass checked 36 conditions and four image dimensions at each size. The 720p confirmation prompt now names the pending swap. A second process reused the remapped settings and verified that the new triggers fired, then restored the defaults. Controller input and device loss were simulated.
+
+| Test | Result |
+| --- | --- |
+| [LAN menu](../Tools/TestLanJoin.ps1) | Guest typed the loopback address, pressed controller A and reached the server. The host started with the same `-VMHostLAN` option as the packaged launcher. |
+| [Guest finishes](../Tools/TestFinishes.ps1) | Separate host and guest processes confirmed two equipped finishes before and after the guest restarted. Both received the two final outfits on a wipe. |
+| [Archive migration](../Tools/TestProfileUpgrade.ps1) | An actual VOID-28 executable created a disposable Earth loss. An upgrade and restart kept the original summary, the new Mender debrief, equipped Ice glass and locked Orchid. |
+| [Controller persistence](../Tools/TestControlsPersistence.ps1) | Settings and two unbound actions survived relaunch. The original mouse button initially did nothing. Remapped and restored triggers each spent ammo. |
+| [Display verification](../Tools/TestControllerDisplays.ps1) | Passed at 1280×720, 1280×960, 1920×1080, 3440×1440 and 3840×2160. |
+
+**Development test environment.** The host and guest gameplay sockets used loopback. Unreal also opened independent diagnostic TCP listeners on all interfaces during Development tests. Those test processes exited. No firewall changes were made. Run Development network tests on a trusted, isolated machine.
+
+[Finish preview](VOID-32-Finish.png) · [Records](VOID-32-Records.png) · [Controller swap](VOID-32-Controls.png) · [LAN entry](VOID-32-LAN.png)
+
+### How the release build starts a session
+
+Unreal ignores the initial map override in this Shipping configuration. The host script starts the listener through the game instance on reaching the base. The Join LAN screen builds an IPv4 address from four bounded numbers. The optional direct launch switch uses the same private address check and travel path. Public addresses, suffixes, ports and map options are rejected by the game selector.
+
+Use [TestShippingLan](../Tools/TestShippingLan.ps1) on a trusted Windows test PC to check the ZIP, extract another copy and run the two inner Shipping executables with disposable user directories. It checks the specific listening process and the address of its gameplay socket. It then looks for a new guest identity after client travel. The test stops its own processes after observation. Clean shutdown, real input, the prerequisite installer, separate-PC routing and checkpoint gameplay still require the manual sequence above.
