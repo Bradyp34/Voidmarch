@@ -1,9 +1,13 @@
 # Fast runs cover three six-planet routes. -Combat runs one live Earth expedition.
+# Repeat -Conversion Standard, Bank, Fork and Delay with the same seed. Compare
+# rooms 9-12 after both opportunities to equip, not time spent walking to shops.
 param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes,
-    [ValidateSet('Bypass','Shelter','Overload')][string]$Junction,[switch]$HoldShelter)
+    [ValidateSet('Bypass','Shelter','Overload')][string]$Junction,[switch]$HoldShelter,
+    [ValidateSet('Standard','Bank','Fork','Delay')][string]$Conversion)
 if($HoldShelter -and $Junction -ne 'Shelter'){throw 'Use -HoldShelter with -Junction Shelter.'}
 if($Junction){$Combat=$true}
 if($Echoes){$Combat=$true}
+if($Conversion){$Combat=$true}
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Build=if($Packaged){'Package'}else{'Editor'}
@@ -21,6 +25,7 @@ $Tag="$Build-$Mode-$Seed"
 if($Echoes){$Tag+='-echoes'}
 if($Junction){$Tag+="-$Junction"}
 if($HoldShelter){$Tag+='-hold'}
+if($Conversion){$Tag+="-conversion-$Conversion"}
 $Directory="$Root\Saved\Campaign"
 $Run="$Directory\$Tag-$([guid]::NewGuid().ToString('N'))"
 $Log="$Run\Campaign.log"
@@ -31,6 +36,10 @@ try {
     $Flags="-game -unattended -NoSplash -NoP4 -nullrhi -nosound -UseFixedTimeStep -FPS=60 -VMVerify -VMCampaign -VMSeed=$Seed"
     if($Combat){$Flags+=' -VMCampaignCombat'}
     if($Echoes){$Flags+=' -VMEchoProbe'}
+    if($Conversion){
+        $ModeId=@{Standard=0;Bank=1;Fork=2;Delay=3}[$Conversion]
+        $Flags+=" -VMConversionProbe=$ModeId"
+    }
     if($Junction){
         $ChoiceId=@{Bypass=0;Shelter=1;Overload=2}[$Junction]
         $Flags+=" -VMJunctionProbe=$ChoiceId"
@@ -73,6 +82,39 @@ try {
         if($Trials.Count -ne 3){throw "Expected three resolved Echo trials."}
         $Trials
         if($Seed -eq 483404 -and !($Evidence -clike 'VM CAMPAIGN ACTIVATED *')){throw "Expected a live Echo activation."}
+    }
+    if($Conversion){
+        $Measurements=@($Evidence -clike 'VM CAMPAIGN CONVERSION ROOM *')
+        $Depots=@($Evidence -clike 'VM CAMPAIGN CONVERSION DEPOT *')
+        $Final=@($Evidence -clike 'VM CAMPAIGN CONVERSION FINAL *')
+        if($Measurements.Count -ne 12 -or $Depots.Count -ne 3 -or $Final.Count -ne 1){
+            throw 'Expected twelve combat measurements, three conversion offers and a final comparison.'
+        }
+        $Equipped=0
+        foreach($Leg in 1..12){
+            $Number=$Leg.ToString('00')
+            $Active=if($Equipped){$ModeId}else{0}
+            if($Measurements[$Leg-1] -cnotlike "VM CAMPAIGN CONVERSION ROOM leg=$Number mode=$Active *"){
+                throw "Unexpected conversion in room $Number."
+            }
+            if($Leg%4 -eq 0){
+                $Offer=$Depots[$Leg/4-1]
+                if($Offer -cnotmatch "^VM CAMPAIGN CONVERSION DEPOT leg=$Number offered=([1-3])/([1-3]) active=([0-3]) "){
+                    throw "Missing depot offer at $Number."
+                }
+                if(!$Equipped -and $Leg -lt 12 -and $ModeId -in [int]$Matches[1],[int]$Matches[2]){
+                    $Equipped=$Leg
+                    $Active=$ModeId
+                }
+                if([int]$Matches[3] -ne $Active){throw "Unexpected depot choice at $Number."}
+            }
+        }
+        $Seen=if($ModeId){1 -shl $ModeId}else{0}
+        if(($ModeId -and !$Equipped) -or $Final[0] -cnotlike "VM CAMPAIGN CONVERSION FINAL seed=$Seed request=$ModeId equipped=$Equipped seen=$Seen legs=9-12 *"){
+            throw 'Conversion discovery or final comparison was not confirmed.'
+        }
+        $Depots
+        $Final
     }
     $Index=0
     foreach($Plan in $Plans.Split(',')){

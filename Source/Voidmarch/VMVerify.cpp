@@ -21,6 +21,7 @@
 #include "VMBuild.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
+#include "VMConversion.h"
 #include "VMImpact.h"
 #include "VMArena.h"
 #include "VMObjective.h"
@@ -201,6 +202,12 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMConversionTest")))
+    {
+        extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
+        VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview")))
     {
         P->MessageTime=0;
@@ -1619,7 +1626,7 @@ void AVMState::Verify(float Dt)
                 StandAt(0); P->Interact(); P->Choose(0);
                 Check(P->Kit.Mag>1,TEXT("cache purchase"));
                 P->Panel=1;
-                Check(P->PageTabs()==2 && P->Count()==6,TEXT("six rotating offers alongside services"));
+                Check(P->PageTabs()==3 && P->Count()==6,TEXT("six rotating offers alongside services and conversions"));
                 const auto BeforeShop=P->Kit;
                 const auto Stock=VMFabricator::Offer(Run,P->Kit,0);
                 const int OldDrops=Drops.Num();

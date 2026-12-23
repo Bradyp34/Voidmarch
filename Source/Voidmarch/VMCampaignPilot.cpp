@@ -3,10 +3,34 @@
 #include "VMNav.h"
 #include "VMObjective.h"
 #include "VMJunction.h"
+#include "VMConversion.h"
 #include "GameFramework/PlayerController.h"
 
 namespace VMCampaignInput
 {
+// Mirror a visible target in a flat patch of ground, then check both
+// legs against the real terrain. Keep the usual direct aim on bad angles.
+bool FloorShot(const AVMState& S,int I,FVector Eye,FVector& AimAt)
+{
+    const auto& Model=S.Puppets[I].Model;
+    const FVector Center=Model.WeakSpot();
+    if(FVector::Dist2D(Center,Eye)<300.) return false;
+    FVector Mirror=Center;
+    Mirror.Z=2.*S.Level.Floor((Center+Eye)*.5)-Center.Z;
+    const FVector Ray=(Mirror-Eye).GetSafeNormal();
+    if(Ray.Z>=-.02) return false;
+    FVector N;
+    const float Distance=S.Trace(Eye,Ray,VMConversion::Range,&N);
+    if(N.Z<.99 || Distance<2 || Distance>=VMConversion::Range) return false;
+    const FVector Start=Eye+Distance*Ray+.5*N;
+    const FVector Out=Ray-2.*(Ray|N)*N;
+    float Weak;
+    const float Hit=VMConversion::Intersect(S.Foes[I],Model,Start,Out,0,Weak);
+    if(Hit>=S.Trace(Start,Out,VMConversion::Range-Distance)) return false;
+    AimAt=Mirror;
+    return true;
+}
+
 // Read the same telegraphs as the HUD. Prefer an open lane that clears
 // all pending hits, including the side projectiles of a fan volley.
 FVector Dodge(const AVMState* S,FVector Here,FVector Velocity)
@@ -53,7 +77,7 @@ FVector Dodge(const AVMState* S,FVector Here,FVector Velocity)
 // Live solo combat. Only steer the character, turn the controller and
 // press bound keys. ReadInput and Drive handle the sight, recoil, ammo,
 // cooldowns and damage through the same paths as an interactive session.
-void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
+void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int& BankAims)
 {
     if(!S->Test || S->GetNetMode()!=NM_Standalone || S->Run.Stage!=VM::Fight ||
        P->Screen!=VM::None || P->Kit.HP<=0) return;
@@ -64,6 +88,7 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     if(S->Run.Leg==1 && P->Kit.DamageTaken==0) return;
     const FVector Here=P->GetActorLocation(),Eye=P->Origin();
     const FVMFoe* Target=nullptr;
+    int TargetIndex=INDEX_NONE;
     const FVMFoe* Nearest=nullptr;
     FVector AimAt=FVector::ZeroVector;
     double Closest=DBL_MAX,Best=DBL_MAX;
@@ -84,7 +109,7 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
         // Track arrivals but let each creature emerge before firing.
         // Interrupt wind-ups first and favor ranged enemies at equal distance.
         const double Score=Range+(F.Arrival<1?20000:0)-(F.Attack>0?5000:0)-(F.Type==2?750:0);
-        if(Score<Best) { Best=Score; Target=&F; AimAt=Point; }
+        if(Score<Best) { Best=Score; Target=&F; TargetIndex=I; AimAt=Point; }
     }
 
     FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
@@ -110,6 +135,8 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     }
     if(!Move.IsNearlyZero()) P->AddMovementInput(Move);
 
+    const bool Banking=P->Kit.Conversion==VMConversion::Bank && Target && Target->Arrival>=1 &&
+        VMCampaignInput::FloorShot(*S,TargetIndex,Eye,AimAt);
     bool Aligned=false;
     if(Target || !Move.IsNearlyZero())
     {
@@ -134,6 +161,14 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     Key(VM::SkillKey,Restore);
     Key(VM::ReloadKey,Ready && !Glyph && !Restore && P->Kit.Ammo==0);
     Key(VM::AimKey,Aim);
-    Key(VM::FireKey,Aim && Target->Arrival>=1 && Aligned && P->Aim>=1 && P->FireTimer<=0);
+    const bool Fire=Aim && Target->Arrival>=1 && Aligned && P->Aim>=1 && P->FireTimer<=0;
+    // Count ADS trigger requests with a positive in-game preview, not hits.
+    if(Fire && Banking)
+    {
+        FVector Bounce,End;
+        bool Hits=false;
+        if(VMConversion::Preview(*P,Bounce,End,Hits) && Hits) ++BankAims;
+    }
+    Key(VM::FireKey,Fire);
 }
 #endif // !UE_BUILD_SHIPPING

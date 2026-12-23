@@ -3,6 +3,8 @@
 #include "VMEchoArt.h"
 #include "VMJunction.h"
 #include "VMJunctionArt.h"
+#include "VMConversion.h"
+#include "VMConversionArt.h"
 #include "VMEncounter.h"
 #include "VMArchive.h"
 #include "VMSquadView.h"
@@ -275,6 +277,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->DeploymentPoint=P->GetActorLocation();
     P->LastGrowth.Reset();
     P->EchoTimers.Reset();
+    VMConversion::Reset(*P);
     P->Kit.EchoProgress=0;
     P->Kit.EchoUntil=0;
     P->Kit.EchoSeconds=0;
@@ -417,6 +420,7 @@ void AVMState::Rebuild()
     VMArena::Clear(this);
     VMObjective::Clear(this);
     JunctionView.Reset();
+    ConversionView.Reset();
     for(auto& Shot:Thrown) RemoveLayer(Shot.Visual);
     Thrown.Reset();
     for(auto& Pair:FieldModels) RemoveLayer(Pair.Value);
@@ -485,6 +489,7 @@ void AVMState::Grant()
     VMArchive::OnClear(*this);
     if(Run.Leg==11) SecureWorld();
     Run.Stage=VM::Reward;
+    for(auto* Pilot:Team()) VMConversion::Reset(*Pilot);
     Run.GridTime=-1;
     Run.GridStrike=0;
     Run.GridPoint=FVector::ZeroVector;
@@ -541,6 +546,11 @@ void AVMState::Finish(bool Win,bool Pushing)
         return;
     }
     Run.Stage=Win?VM::Extracted:VM::Lost;
+    for(auto* Pilot:Team())
+    {
+        VMConversion::Reset(*Pilot);
+        Pilot->Kit.Conversion=VMConversion::Stock;
+    }
     if(Win) ++Run.Victories;
     Run.Settle(Win);
     Run.CanResume=false;
@@ -595,6 +605,7 @@ void AVMState::Tick(float Dt)
             Run.Elapsed=int32(RunClock);
             if(Run.Stage==VM::Fight)
             {
+                for(auto* Pilot:T) VMConversion::Step(*Pilot,Dt);
                 // Replicate whole seconds only, using the exact deadline even
                 // when the first action occurred late in the displayed second.
                 for(auto* P:T) if(P->Kit.EchoUntil>0)
@@ -650,6 +661,7 @@ void AVMState::Tick(float Dt)
     }
     VMAbility::Advance(this,Dt);
     VMImpact::Tick(this,Dt);
+    VMConversionArt::Tick(*this,Dt);
 #if !UE_BUILD_SHIPPING
     if(Test && HasAuthority()) Verify(Dt);
     static const bool ExpeditionCheck=FParse::Param(FCommandLine::Get(),TEXT("VMExpeditionCheck"));

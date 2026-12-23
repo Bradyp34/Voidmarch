@@ -1,4 +1,5 @@
 #include "VMJunction.h"
+#include "VMConversion.h"
 #include "VMReward.h"
 
 #if !UE_BUILD_SHIPPING
@@ -7,7 +8,7 @@
 // Wait for those acknowledgements before replacing a room, even in bypass.
 void VMJunction::NetCheck(AVMState& S)
 {
-    enum EStep { Echo,Prepare,Relay,Committed,Fight,Done };
+    enum EStep { Echo,Prepare,Relay,Committed,Fight,Done,Failed };
     struct FProgress
     {
         TWeakObjectPtr<AVMState> State;
@@ -16,7 +17,8 @@ void VMJunction::NetCheck(AVMState& S)
     };
     static FProgress T;
     if(T.State.Get()!=&S){T=FProgress();T.State=&S;}
-    if(T.Phase==Done) return;
+    if(T.Phase==Done){VMConversion::NetCheck(S);return;}
+    if(T.Phase==Failed) return;
     const auto Crew=S.Team();
     if(Crew.Num()!=2) return;
     auto* Local=Crew[0]->IsLocallyControlled()?Crew[0]:Crew[1];
@@ -29,7 +31,7 @@ void VMJunction::NetCheck(AVMState& S)
     auto Fail=[&](const TCHAR* Reason){
         UE_LOG(LogTemp,Error,TEXT("VM JUNCTION FAIL %s %s phase=%d leg=%d route=%d actual=%d"),
             Peer,Reason,int(T.Phase),R.Leg,T.Route,R.Junction);
-        T.Phase=Done;
+        T.Phase=Failed;
     };
 
     if(T.Phase==Echo)

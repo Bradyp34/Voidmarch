@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMConversion.h"
 #include "VMArchive.h"
 #include "VMRelic.h"
 #include "VMImpact.h"
@@ -158,6 +159,7 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
         FVMDrop Old; Drops.RemoveAt(I);
         if(D.Gun>=0)
         {
+            VMConversion::ClearPrime(*P);
             Old.Gun=K.Gun;Old.Mod=K.Mod;Old.Tier=K.Tier;Old.Ammo=K.Ammo;
             Old.Roll=K.GunRoll; K.GunRoll=D.Roll;
             K.Gun=D.Gun;K.Mod=D.Mod;K.Tier=D.Tier;K.Ammo=FMath::Min(D.Ammo,K.MaxAmmo());

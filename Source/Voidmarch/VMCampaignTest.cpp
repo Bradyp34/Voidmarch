@@ -6,13 +6,14 @@
 #include "VMReward.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
+#include "VMConversion.h"
 #include "VMObjective.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 
-extern void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt);
+extern void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int& BankAims);
 
 namespace VMCampaign
 {
@@ -24,8 +25,93 @@ constexpr int Medium[]={0,6,7,9,7,8,9,11,9,10,11,16,11};
 
 enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
 
+// A conversion is not guaranteed at the first depot. All three appear across
+// depots 4 and 8, so only compare the final four fights as a common window.
+struct FConversionProbe
+{
+    int Request=INDEX_NONE,Active=VMConversion::Stock,Equipped=0,Seen=0;
+    int Shots=0,Taken=0,Damage=0,Weak=0,BankAims=0,StartHits=0,FinalHits=0;
+    int FinalShots=0,FinalTaken=0,FinalDamage=0,FinalWeak=0,FinalAims=0,FinalEnemies=0;
+    float Seconds=0,FinalSeconds=0;
+    bool Enabled() const {return Request!=INDEX_NONE;}
+    static bool Clean(const AVMPilot& P)
+    {
+        return P.PrimeFoe==INDEX_NONE && P.PrimeTime==0 && P.Aftershocks.IsEmpty();
+    }
+    bool Entry(const AVMState& S,const AVMPilot& P)
+    {
+        Shots=P.Kit.Shots; Taken=P.Kit.DamageTaken; Damage=P.Kit.DamageDone;
+        Weak=P.Kit.WeakHits; Seconds=0; BankAims=0;
+        StartHits=VMConversion::BonusHits();
+        return Clean(P) && P.Kit.Conversion==Active && S.Run.SeenConversions==Seen &&
+            S.Profile->Kits.Num()==1 && S.Profile->Kits[0].Conversion==Active &&
+            S.Profile->Account.SeenConversions==Seen && S.Profile->Checkpoint.SeenConversions==Seen;
+    }
+    bool Cleared(const AVMState& S,const AVMPilot& P)
+    {
+        const auto& K=P.Kit;
+        const auto& R=S.Run;
+        if(Active && K.Shots>Shots) Seen=1<<Active;
+        if(!Clean(P) || K.Conversion!=Active || R.SeenConversions!=Seen ||
+           S.Profile->Account.SeenConversions!=Seen) return false;
+        const int Contacts=VMConversion::BonusHits()-StartHits;
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION ROOM leg=%02d mode=%d layout=%d shots=%d damage=%d taken=%d weak=%d bankAims=%d seconds=%.2f seen=%d enemies=%d conversions=%d"),
+            R.Leg,Active,R.Layout(),K.Shots-Shots,K.DamageDone-Damage,K.DamageTaken-Taken,
+            K.WeakHits-Weak,BankAims,Seconds,Seen,S.SpawnIndex,Contacts);
+        if(R.Leg>=9)
+        {
+            FinalShots+=K.Shots-Shots;
+            FinalTaken+=K.DamageTaken-Taken;
+            FinalDamage+=K.DamageDone-Damage;
+            FinalWeak+=K.WeakHits-Weak;
+            FinalAims+=BankAims;
+            FinalHits+=Contacts;
+            FinalEnemies+=S.SpawnIndex;
+            FinalSeconds+=Seconds;
+        }
+        return true;
+    }
+    bool Depot(AVMState& S,AVMPilot& P)
+    {
+        const auto& R=S.Run;
+        P.Panel=2;
+        const int A=VMConversion::Option(R,0),B=VMConversion::Option(R,1);
+        if(P.Count()!=3 || A==B || A<VMConversion::Bank || B<VMConversion::Bank ||
+            A>VMConversion::Delay || B>VMConversion::Delay || VMConversion::Option(R,2)!=VMConversion::Stock)
+            return false;
+        if(R.Leg<12 && !Equipped)
+        {
+            const int Row=Request==A?0:Request==B?1:2;
+            P.Choose(Row);
+            if(Row<2){Equipped=R.Leg;Active=Request;}
+        }
+        if(P.Screen!=VM::Shop || P.Panel!=2 || P.Kit.Conversion!=Active ||
+            (R.Leg>=8 && Active!=Request) || R.SeenConversions!=Seen) return false;
+        // Round-trip the real shop snapshot without moving the combat pilot.
+        TArray<uint8> Bytes;
+        if(!UGameplayStatics::SaveGameToMemory(S.Profile,Bytes)) return false;
+        const auto* Loaded=Cast<UVMProfile>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        if(!Loaded || Loaded->Kits.Num()!=1 || Loaded->Kits[0].Conversion!=Active ||
+            Loaded->Checkpoint.Leg!=R.Leg || Loaded->Checkpoint.SeenConversions!=Seen ||
+            Loaded->Account.SeenConversions!=Seen) return false;
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION DEPOT leg=%02d offered=%d/%d active=%d seen=%d"),
+            R.Leg,A,B,Active,Seen);
+        return true;
+    }
+    bool Extracted(const AVMState& S,const AVMPilot& P) const
+    {
+        if(!Clean(P) || P.Kit.Conversion || !S.Profile->Kits.IsEmpty() || S.Profile->Inventory.Conversion ||
+            Seen!=(Request?1<<Request:0) || S.Run.SeenConversions!=Seen ||
+            S.Profile->Account.SeenConversions!=Seen || !FinalShots) return false;
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION FINAL seed=%d request=%d equipped=%d seen=%d legs=9-12 shots=%d damage=%d taken=%d weak=%d bankAims=%d seconds=%.2f enemies=%d conversions=%d"),
+            S.Run.Seed,Request,Equipped,Seen,FinalShots,FinalDamage,FinalTaken,FinalWeak,FinalAims,FinalSeconds,FinalEnemies,FinalHits);
+        return true;
+    }
+};
+
 struct FTest
 {
+    FConversionProbe Conversion;
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
     const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
     int Diversion=INDEX_NONE;
@@ -142,6 +228,7 @@ struct FTest
             return TEXT("wrong destination, starting kit or account");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
             return TEXT("missing entry checkpoint");
+        if(Conversion.Enabled() && !Conversion.Entry(S,P)) return TEXT("conversion on room entry");
         const int Completed=World+int(Leg==12);
         if(R.Furthest!=FMath::Clamp(Completed,2,5) || R.ClearMask!=(1<<Completed)-1 ||
             R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
@@ -220,6 +307,7 @@ struct FTest
         const auto& R=S.Run;
         if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=S.SpawnIndex))
             return TEXT("combat did not exercise damage and every arrival");
+        if(Conversion.Enabled() && !Conversion.Cleared(S,P)) return TEXT("conversion discovery or pending strike");
         if(R.Stage!=VM::Reward || (!Mission() && (S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies)) ||
             (Mission() && (S.SpawnIndex<1 || S.Foes.Num()>Enemies || S.Foes.Num()!=FMath::Min(S.SpawnIndex,Enemies))) ||
             R.Remaining!=0 || S.Pending!=0 || R.Charge!=(Mission()?1.f:0.f))
@@ -363,6 +451,11 @@ struct FTest
                 Spent=46+13*Expected.Purchases;
                 ++Expected.Purchases;
             }
+            if(Conversion.Enabled())
+            {
+                if(!Conversion.Depot(S,P)) return TEXT("conversion offer or serialized equipment");
+                Expected.Conversion=Conversion.Active;
+            }
             P.Menu(VM::None);
             Credits-=Spent;
             Expected.Money=Credits;
@@ -452,6 +545,7 @@ struct FTest
             (Combat && (!BeforeGate.Shots || !BeforeGate.DamageDone))) return TEXT("settlement or expedition totals");
         UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN %s seed=%d gates=%s world=%d kills=%d salvage=%d xp=%d points=%d shots=%d taken=%d seconds=%d resume=%d stake=%d"),
             Push?TEXT("PUSH"):TEXT("EXTRACT"),Seed,Gates(),World,Kills,Credits,XP,Points,BeforeGate.Shots,BeforeGate.DamageTaken,Seconds,int(R.CanResume),R.Stake);
+        if(Conversion.Enabled() && !Conversion.Extracted(S,P)) return TEXT("conversion cleanup or archive");
         if(Combat) { Next(EStep::Done); return nullptr; }
         if(Push)
         {
@@ -501,6 +595,9 @@ struct FTest
             {
                 P.Choose(0);
                 if(Combat) FParse::Value(FCommandLine::Get(),TEXT("VMJunctionProbe="),Diversion);
+                if(Combat && FParse::Value(FCommandLine::Get(),TEXT("VMConversionProbe="),Conversion.Request) &&
+                    (Conversion.Request<VMConversion::Stock || Conversion.Request>VMConversion::Delay))
+                    return TEXT("invalid conversion probe");
                 P.Binds=VM::Defaults();
                 UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN START mode=%s seed=%d"),Mode(),Seed);
             }
@@ -560,7 +657,8 @@ struct FTest
                 if(VMJunction::Protected(P)) InField+=Dt;
                 Strikes=FMath::Max(Strikes,R.GridStrike);
             }
-            VMCampaignPilot(&S,&P,PC,Dt);
+            if(Conversion.Enabled()) Conversion.Seconds+=Dt;
+            VMCampaignPilot(&S,&P,PC,Dt,Conversion.BankAims);
             break;
         case EStep::Chest:
             if(At(S,P,*PC,0,Dt)) return Claim(S,P);
