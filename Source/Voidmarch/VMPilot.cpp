@@ -159,6 +159,10 @@ void AVMPilot::Tick(float Dt)
             // Shipping ignores the map argument. Start the listener explicitly
             // from the loaded base, without enabling arbitrary map overrides.
             static bool TriedLan=false;
+            // Unreal reloads the default map with ?closed after a network
+            // disconnect. Let that travel finish before opening the menu.
+            const bool Disconnected=GetWorld()->URL.HasOption(TEXT("closed")) || GetWorld()->URL.HasOption(TEXT("failed"));
+            TriedLan|=Disconnected;
             const bool Host=!TriedLan && !State->Test && FParse::Param(FCommandLine::Get(),TEXT("VMHostLAN"));
             FString Direct;
             const bool Guest=!TriedLan && !State->Test && !Host && FParse::Value(FCommandLine::Get(),TEXT("VMJoinLAN="),Direct);
@@ -166,7 +170,12 @@ void AVMPilot::Tick(float Dt)
             if(!Host || !GetGameInstance() || !GetGameInstance()->EnableListenServer(true,7777))
             {
                 Menu(VM::Title);
-                if(Host) Tell(TEXT("Could not host LAN on port 7777"),6);
+                if(Disconnected)
+                {
+                    Tell(TEXT("Lost connection to the LAN host"),6);
+                    MessageTime=8.f;
+                }
+                else if(Host) Tell(TEXT("Could not host LAN on port 7777"),6);
                 if(Guest)
                 {
                     Menu(VM::JoinLan);

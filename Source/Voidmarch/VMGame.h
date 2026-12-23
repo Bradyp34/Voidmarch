@@ -303,6 +303,9 @@ public:
     virtual FString PreLoginCheck(const FString& Options) const;
     virtual void PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage) override;
     virtual void RestartPlayer(AController* Player) override;
+    virtual void Logout(AController* Exiting) override;
+private:
+    TSet<TWeakObjectPtr<AController>> Guests;
 };
 
 UCLASS()
