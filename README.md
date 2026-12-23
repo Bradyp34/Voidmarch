@@ -35,6 +35,18 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Discoveries and builds · VOID-54–57
+
+**Open your bag with I after a clear.** Each cache grants one insight, or two after a boss. Once everyone has claimed a reward, spend insight in the tab for any equipped Surge or your class path. Each tree has 21 nodes in three branches. Start at the top of a column. Choose one side at each fork. The class tree lets you master your chosen specialization or learn the first rank of the other one.
+
+**Change your build mid-run.** The last row resets one tree for 30 salvage. The Exchange tab offers skipped and randomly rolled Surges for 45 salvage. Choosing a replacement can break an evolved pair. It refunds the outgoing tree's insight and keeps the removed Surge available for later.
+
+**Find gear before buying it for the base.** Run drops include ordinary guns, melee weapons, grenades and spells from the start. Secret gear retains its challenge gates. Vector boots improve movement speed. Look for chevron-shaped pickups that add stats without swapping equipment.
+
+The host's Archive remembers actual finds across expeditions. Discover a power to see it in Gear. **Run finds** tracks 12 Surges, 12 relics and 14 upgrades. Previewing an offer leaves it hidden. Five secret operators join automatically when their challenges are complete, at any level and without a point cost.
+
+[Enemy lineups, six planetary environments and test notes](Verification/VOID-54.md)
+
 ## Encounters, handling and depots · VOID-51–53
 
 **Read the gold bars before you travel.** An assault commits you for one stop. An objective commits you for three stops including its boss and depot raid. The next two charts count down that commitment.
@@ -51,7 +63,7 @@ At a cleared depot, compare values under **Upgrades & services**. Switch to **Ro
 
 After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. **Travel** with the button, Enter or gamepad A. Esc, right click or B closes the chart. Guests can inspect their own rewards. The host confirms when the crew gathers. The chart counts all twelve stops, including the three depot raids.
 
-**Try a dash and melee build.** Take Ice wake for a freezing dash, then look for Rift edge. Once paired, the freeze reaches farther and your melee pull deals bonus damage to frozen enemies. Find all eight Surges and their partners under **Archive → Surges**. The second slot opens at Earth's first depot and the third on Luna. Your build carries across planets until extraction or defeat.
+**Try a dash and melee build.** Take Ice wake for a freezing dash, then look for Rift edge. Once paired, the freeze reaches farther and your melee pull deals bonus damage to frozen enemies. Collected Surges and their discovered partners appear under **Archive → Run finds**. The second slot opens at Earth's first depot and the third on Luna. Your build carries across planets until extraction or defeat.
 
 New expeditions give each branch a different footprint. Resuming an earlier checkpoint keeps its route schedule. Use the same build for everyone in a squad. Keep a backup of your save before switching builds. Earlier builds do not recognize the new route generator.
 
@@ -205,7 +217,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. Look around at spawn and pick a path. Moving out starts contact immediately. Aim at bright cores, dodge attack indicators and follow the objective beneath the planet name.
-4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
+4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a stat upgrade and either a Surge or a piece of gear. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep your equipment. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
 5. Press **E** at the central gate to open the chart. Select a route and confirm travel. Hard adds enemies and salvage, boosts stat cards and improves your chance of a Surge partner. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
 6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
 7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
@@ -223,7 +235,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 
 The first shared loadouts include Pulse rifle, Spore needler, Chainblade, Grav hammer, Shatter grenade and Mender glyph. A pilot can use signature equipment before it enters the shared loot pool.
 
-The Archive expands both starting choices and expedition drops. Try **Glacier grenade** to freeze a group, **Singularity grenade** for a delayed pull, **Thunder lance** for a narrow strike or **Solar eruption** against burning enemies.
+The Archive expands starting choices. Try **Glacier grenade** to freeze a group, **Singularity grenade** for a delayed pull, **Thunder lance** for a narrow strike or **Solar eruption** against burning enemies.
 
 **Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase adds 13 salvage to future stat prices. Buying damage or fire rate adds another 32 to that same upgrade. Healing and cooldown resets keep their base prices. Teammates earn one salvage on another player's kill and seven on a boss. [Encounter and weapon progression](Verification/VOID-38.md).
 
@@ -241,7 +253,8 @@ The host can return to the lobby from the pause menu. A checkpoint stores the st
 | R | Reload from unlimited reserve |
 | F, Q or G, V | Melee, ordnance, operator tactical |
 | E | Interact or swap gear. Hold near a downed ally to revive. |
-| I, hold Tab | Inspect class paths and relics, expand the map |
+| I | Inspect your kit and relics, spend insight or exchange a Surge |
+| Hold Tab | Expand the map |
 | P or Escape | Pause, inspect Squad or close a panel. Use P in the editor. |
 | W/S or arrows | Select a row. The wheel scrolls independently. |
 | Click, Enter, E or 1–9 | Choose a visible row |
@@ -273,7 +286,9 @@ Open **Voidmarch.uproject** and press Play, or use **Play Voidmarch.cmd** for ed
 | VMLevel.cpp, VMArt.cpp, VMesh.cpp | Seeded geometry, collision anchors, scenery, station models and lighting |
 | VMPilot.cpp, VMGun.cpp, VMSuit.cpp | Locomotion, first-person rig, preview and teammate models |
 | VMCombat.cpp, VMFlight.cpp, VMLoot.cpp | Camera traces, elemental effects, equipment, pickups and tracers |
-| VMAI.cpp, VMCreature.cpp | Behavior, attacks, meshes and procedural animations |
+| VMBuild.cpp, VMBuildPanel.h, VMSurge.cpp | Branches, Surge triggers, paired effects and exchanges |
+| VMArchive.cpp, VMFinds.h | Account discoveries, challenges and the Run finds catalog |
+| VMAI.cpp, VMBeast.h, VMCreature.cpp | Enemy variants, attacks, meshes and procedural animations |
 | VMSpeciesArt.cpp, VMSuit.cpp | Operator anatomy, armor, expressions and roster previews |
 | VMTactical.cpp, VMAbilityArt.cpp, VMAbilityPose.cpp | Tactical gameplay, spell geometry and hand animation |
 | VMHUD.cpp | Menus, minimap and attack indicators |

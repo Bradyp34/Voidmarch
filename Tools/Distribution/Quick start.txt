@@ -13,8 +13,13 @@ After claiming the reward, use the glowing central gate. Inspect a route with th
 The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
-SURGES
-Choose a Surge in the first cache to change how an action works. Try dashing near enemies with Ice wake, then pulling them into a melee strike with Rift edge. Both evolve when paired. The Archive shows triggers, partners and unlock requirements.
+DISCOVERIES
+Take gear, powers and upgrades during an expedition to record them in the host's Archive. Run finds shows collected Surges, relics and upgrades. The Gear tab records grenades and spells. Seeing a card alone keeps its entry hidden. Secret operators join the roster when their challenge is complete, free at any account level.
+
+SURGES AND CLASS TREES
+Claim a cache to gain 1 insight, or 2 after a boss. Once everyone has claimed a reward, press I to open your bag. Use Tab, LB/RB or a tab title to inspect each equipped Surge and your chosen class path. Spend insight between fights. Choose one side of each fork. The last row resets that tree for 30 salvage and returns the points.
+
+Use Exchange to equip a missed or newly rolled Surge for 45 salvage. Check the outgoing Surge and any broken pair. Its insight returns to you. You can pick it again later for the same cost. Try dashing near enemies with Ice wake, then pulling them into a melee strike with Rift edge. Both evolve when paired.
 Your second slot opens after the first depot raid. The third opens on Luna. From Mars onward, the first two depots can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
 
 PLANET TOUR
@@ -53,7 +58,7 @@ F                  Melee
 Q or G             Grenade or spell
 V                  Tactical
 E                  Interact, swap equipment or hold to revive
-I                  Equipped gear, relics and class paths
+I                  Kit, relics, upgrade trees and Surge exchange
 Hold Tab           Map and seed
 P or Escape        Pause or close a panel
 
