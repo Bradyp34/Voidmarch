@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMAbilityPose.h"
 #include "Camera/CameraComponent.h"
 
@@ -178,3 +179,4 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
         Checks,Errors,Hits,Samples,FirstMax,ObserverMax,Peak);
     return Errors==0;
 }
+#endif // !UE_BUILD_SHIPPING

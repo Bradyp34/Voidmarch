@@ -152,7 +152,7 @@ void AVMPilot::Tick(float Dt)
                 IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))->Set(Settings->GetFrameRateLimit(),ECVF_SetByCode);
             else if(!State->Test) Settings->SetFrameRateLimit(120.f);
         }
-        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"))) Menu(VM::Title);
+        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !VM::NetCheck()) Menu(VM::Title);
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
     const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*Kit.Coat));

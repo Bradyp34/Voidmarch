@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 
 bool VMReward::Test()
@@ -48,3 +49,4 @@ bool VMReward::Test()
     UE_LOG(LogTemp,Display,TEXT("VM CACHE hands=%d withoutGun=%d categories=6 slots=3"),Hands,NoGuns);
     return NoGuns>0;
 }
+#endif // !UE_BUILD_SHIPPING

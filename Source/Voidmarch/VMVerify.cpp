@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMControls.h"
 #include "VMReward.h"
 #include "VMImpact.h"
@@ -925,3 +926,4 @@ void AVMState::Verify(float Dt)
         }
     }
 }
+#endif // !UE_BUILD_SHIPPING

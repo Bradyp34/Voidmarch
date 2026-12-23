@@ -225,6 +225,7 @@ void Tactical(AVMPilot& P)
     }
 }
 
+#if !UE_BUILD_SHIPPING
 // One inactive control plus each rank. Trigger the actual damage, melee,
 // tactical and healing paths, and check observable results independently.
 bool Test(AVMState* S,AVMPilot* P)
@@ -373,4 +374,5 @@ bool Test(AVMState* S,AVMPilot* P)
     UE_LOG(LogTemp,Display,TEXT("VM TALENT paths=%d checks=%d errors=%d"),int(UE_ARRAY_COUNT(Paths))*2,Checks,Failures);
     return Failures==0;
 }
+#endif
 }

@@ -6,11 +6,13 @@
 
 namespace VMControls
 {
+#if !UE_BUILD_SHIPPING
 static FString TestFile()
 {
     // The verifier can round-trip settings without touching a real profile.
     return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("VMControlsVerify.ini"));
 }
+#endif
 
 static FString Field(int32 Index,bool Pad)
 {
@@ -64,9 +66,13 @@ void AVMPilot::LoadControls()
                 PadChange=1;
             });
     }
+#if UE_BUILD_SHIPPING
+    const auto* Config=GConfig->Find(GGameUserSettingsIni);
+#else
     FConfigFile Scratch;
     if(State->Test) Scratch.Read(VMControls::TestFile());
     const auto* Config=State->Test?&Scratch:GConfig->Find(GGameUserSettingsIni);
+#endif
     if(!Config) return;
     Binds=VMControls::LoadLayout(Config,false);
     PadBinds=VMControls::LoadLayout(Config,true);
@@ -87,8 +93,12 @@ void AVMPilot::LoadControls()
 
 void AVMPilot::SaveKeys()
 {
+#if UE_BUILD_SHIPPING
+    auto* Config=GConfig->Find(GGameUserSettingsIni);
+#else
     FConfigFile Scratch;
     auto* Config=State->Test?&Scratch:GConfig->Find(GGameUserSettingsIni);
+#endif
     if(!Config) return;
     for(bool Pad:{false,true})
     {
@@ -104,8 +114,10 @@ void AVMPilot::SaveKeys()
     Config->SetFloat(TEXT("Voidmarch"),TEXT("HudScale"),HudScale);
     Config->SetFloat(TEXT("Voidmarch"),TEXT("StickRate"),StickRate);
     Config->SetBool(TEXT("Voidmarch"),TEXT("HighContrast"),HighContrast);
-    if(State->Test) Scratch.Write(VMControls::TestFile(),false);
-    else GConfig->Flush(false,GGameUserSettingsIni);
+#if !UE_BUILD_SHIPPING
+    if(State->Test) {Scratch.Write(VMControls::TestFile(),false);return;}
+#endif
+    GConfig->Flush(false,GGameUserSettingsIni);
 }
 
 bool AVMPilot::ActionHeld(APlayerController* PC,int32 I) const

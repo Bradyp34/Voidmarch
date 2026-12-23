@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMObjective.h"
 #include "Engine/Engine.h"
@@ -476,3 +477,4 @@ void VMCampaignTest(AVMState* S,float Dt)
     S->Test=false;
     FPlatformMisc::RequestExitWithStatus(false,Error?2:0);
 }
+#endif // !UE_BUILD_SHIPPING

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "Components/BoxComponent.h"
 
 // VMVerify owns a disposable, standalone profile. Run real sphere sweeps
@@ -139,3 +140,4 @@ bool VMFlightTest(AVMState* S,AVMPilot* P)
     UE_LOG(LogTemp,Display,TEXT("VM FLIGHT checks=%d errors=%d"),Checks,Errors);
     return Errors==0;
 }
+#endif // !UE_BUILD_SHIPPING

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMImpact.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -188,3 +189,4 @@ bool VMImpactTest(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,bool&
     }
     return true;
 }
+#endif // !UE_BUILD_SHIPPING

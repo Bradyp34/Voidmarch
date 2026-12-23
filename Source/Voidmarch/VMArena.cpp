@@ -283,6 +283,7 @@ void Visuals(AVMState* S,float Dt)
     else View.Mesh=Art.Attach(S->Arena->GetRootComponent(),false);
 }
 
+#if !UE_BUILD_SHIPPING
 // Disposable solo verification. Exercise the same server transition as a
 // live cast, including the cancellation path and the real pilot damage gate.
 bool Test(AVMState* S,AVMPilot* P)
@@ -386,4 +387,5 @@ bool Test(AVMState* S,AVMPilot* P)
     UE_LOG(LogTemp,Display,TEXT("VM ARENA verified %d/54 world=%d leg=%d phase=%d"),Cases,R.World,R.Leg,R.ArenaPhase);
     return Pass;
 }
+#endif
 }

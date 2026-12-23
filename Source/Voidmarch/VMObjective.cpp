@@ -75,8 +75,12 @@ void Restart(AVMState* S,const TCHAR* Why)
 
 bool Tour(const AVMState* S)
 {
+#if UE_BUILD_SHIPPING
+    return false;
+#else
     static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTour"));
     return Enabled && S->GetNetMode()==NM_Standalone;
+#endif
 }
 
 FString Title(int32 World)

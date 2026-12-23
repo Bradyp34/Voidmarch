@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMAbilityAudio.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -106,3 +107,4 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     }
     return true;
 }
+#endif // !UE_BUILD_SHIPPING

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMArena.h"
 #include "VMObjective.h"
 
@@ -155,3 +156,4 @@ void VMPlanetTest(AVMState* S,float Dt)
         if(++T.World==6) UE_LOG(LogTemp,Display,TEXT("VM PLANET PASS %s worlds=6 checks=48"),Role);
     }
 }
+#endif // !UE_BUILD_SHIPPING

@@ -5,6 +5,18 @@
 
 namespace VM
 {
+// The loopback harness skips the title and saves and drives both peers.
+// A packaged Shipping game must never interpret its command line switch.
+inline bool NetCheck()
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
+    return Enabled;
+#endif
+}
+
 struct FArtifact
 {
     const TCHAR* Name;

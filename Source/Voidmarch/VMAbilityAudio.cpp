@@ -186,8 +186,10 @@ TArray<int16> RenderCue(int32 Id,int32 Beat)
 
 void Sound(AVMState* State,const FVector& At,int32 Id,int32 Beat,float Gain)
 {
+#if !UE_BUILD_SHIPPING
     if(IsValid(State) && State->Test && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityReview")))
         UE_LOG(LogTemp,Display,TEXT("VM REEL CUE %d %d %.6f %.2f"),Id,Beat,State->GetWorld()->GetTimeSeconds(),Gain);
+#endif
     if(!ValidCue(Id,Beat) || !IsValid(State) || State->GetNetMode()==NM_DedicatedServer ||
         !GEngine || !GEngine->UseSound() || Gain<=0) return;
     const auto* Pilot=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(State,0));

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMHandling.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -172,3 +173,4 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
         Cases,CloseHits,Blocked,MaxError,MaxDepth);
     return Passed && Cases==72 && CloseHits==Cases && Blocked==Cases;
 }
+#endif // !UE_BUILD_SHIPPING

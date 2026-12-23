@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "GameFramework/PlayerController.h"
 
@@ -119,3 +120,4 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     Key(VM::AimKey,Aim);
     Key(VM::FireKey,Aim && Target->Arrival>=1 && Aligned && P->Aim>=1 && P->FireTimer<=0);
 }
+#endif // !UE_BUILD_SHIPPING

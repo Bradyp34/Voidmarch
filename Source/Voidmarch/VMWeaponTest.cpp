@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMWeaponPose.h"
 #include "Camera/CameraComponent.h"
 
@@ -149,3 +150,4 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
         Passed,Samples,FirstMax,ObserverMax);
     return Passed==6;
 }
+#endif // !UE_BUILD_SHIPPING
