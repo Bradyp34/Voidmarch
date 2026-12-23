@@ -11,7 +11,7 @@ $Run="$Root\Saved\Disconnects\$([guid]::NewGuid().ToString('N'))"
 function Start-DisconnectPeer([string]$Role,[string]$Address){
     $Folder="$Dir\$Role"
     [IO.Directory]::CreateDirectory($Folder) | Out-Null
-    $Flags="-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -forcelogflush -multihome=127.0.0.1 -seconds=180 -VMSeed=481537"
+    $Flags="-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -multihome=127.0.0.1 -seconds=180 -VMSeed=481537"
     $Arguments="$Address $Flags -VMDisconnectCheck -VMCase=$Scenario -saveddirsuffix=$Token -UserDir=""$Folder"" -abslog=""$Dir\$Role.log"""
     $Peers[$Role]=Start-Process -FilePath $Game -ArgumentList $Arguments -WindowStyle Hidden -PassThru
 }
@@ -21,10 +21,13 @@ function Confirm-DisconnectPeer([string]$Role,[string[]]$Checks){
     if(!$Peer.WaitForExit(205000) -or $Peer.ExitCode -ne 0){
         throw "$Role timed out or failed. See $Log"
     }
-    # Connection loss is expected. UE logs it as 'NetworkFailure: ... Error: ...'
-    # at normal verbosity. A category logging at Error level still fails the run.
-    if(Select-String -LiteralPath $Log -Pattern 'Fatal error|Log\w+: Error:|Assertion failed|Unhandled Exception|VM DISCONNECT FAIL' -Quiet){
-        throw "$Role reported errors. See $Log"
+    # UE 5.7 reports the intentional host quit at Error verbosity. Only accept
+    # those notifications after the survivor has verified the next room.
+    $Confirmed=Select-String -LiteralPath $Log -SimpleMatch 'VM DISCONNECT PASS survivor leg=' | Select-Object -First 1
+    $Loss='LogNet: Error: UEngine::BroadcastNetworkFailure: FailureType = (FailureReceived, ErrorString = Host closed the connection\.|ConnectionLost, ErrorString = Your connection to the host has been lost\.), Driver = Name:GameNetDriver '
+    foreach($Issue in Select-String -LiteralPath $Log -Pattern 'Fatal error|Log\w+: Error:|Assertion failed|Unhandled Exception|VM DISCONNECT FAIL'){
+        if($Role -eq 'survivor' -and $Confirmed -and $Issue.LineNumber -gt $Confirmed.LineNumber -and $Issue.Line -match $Loss){continue}
+        throw "$Role reported an error at line $($Issue.LineNumber). See $Log"
     }
     foreach($Check in $Checks){
         if(@(Select-String -LiteralPath $Log -SimpleMatch $Check).Count -ne 1){
