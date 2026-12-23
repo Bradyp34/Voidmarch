@@ -22,7 +22,7 @@ static float Windup(const FVMRun& R) { return 2.85f-.22f*R.ArenaPhase; }
 // during the second warning, even if the target or boss has since moved.
 static constexpr float Scatter=1.75f;
 static bool Shards(const FVMRun& R) { return R.World==4 && R.ArenaTime<=Scatter; }
-static float UntilHit(const FVMRun& R)
+float UntilHit(const FVMRun& R)
 {
     return R.ArenaTime-(R.World==4 && !Shards(R)?Scatter:0.f);
 }
@@ -132,17 +132,22 @@ bool Safe(const AVMState* S,const AVMPilot* P)
         || !FPattern(S->Run).Exposed(S,Feet(P),P->bIsCrouched);
 }
 
+const TCHAR* AttackTitle(int32 World)
+{
+    static const TCHAR* Names[]={TEXT("Thorn bloom"),TEXT("Moonquake"),TEXT("Solar flare"),TEXT("Ice ring"),TEXT("Meteor fall"),TEXT("Rift cross")};
+    return World>=0 && World<6?Names[World]:TEXT("");
+}
+
 FString Hint(const AVMState* S,const AVMPilot* P)
 {
     const FVMRun& R=S->Run;
     if(!P || P->Kit.HP<=0 || R.ArenaTime<=0 || !Source(S)) return {};
-    static const TCHAR* Names[]={TEXT("Thorn bloom"),TEXT("Moonquake"),TEXT("Solar flare"),TEXT("Ice ring"),TEXT("Meteor fall"),TEXT("Rift cross")};
     static const TCHAR* Dodge[]={TEXT("Leave the thorns"),TEXT("Jump at impact or run out"),TEXT("Crouch or take cover"),TEXT("Move inside or out"),TEXT("Leave the crater"),TEXT("Move between beams")};
     const bool Risk=!Safe(S,P);
     const TCHAR* Cue=Risk ? Dodge[R.World] : TEXT("Safe");
     if(Risk && R.World==1 && R.ArenaTime<=.55f) Cue=TEXT("Jump now");
     if(Risk && Shards(R)) Cue=TEXT("Return to crater or run out");
-    return FString::Printf(TEXT("%s   %.1fs   /   %s"),Shards(R)?TEXT("Fragments"):Names[R.World],UntilHit(R),Cue);
+    return FString::Printf(TEXT("%s   %.1fs   /   %s"),Shards(R)?TEXT("Fragments"):AttackTitle(R.World),UntilHit(R),Cue);
 }
 
 struct FVisual
@@ -152,6 +157,13 @@ struct FVisual
     bool Fired=false;
     float Wait=0;
 };
+
+bool WarningVisible(const AVMState* S)
+{
+    const auto* M=S->ArenaView?S->ArenaView->Mesh.Get():nullptr;
+    return M && M->IsRegistered() && M->IsVisible() && M->GetNumSections()>0 &&
+        M->GetOwner() && !M->GetOwner()->IsHidden();
+}
 
 void Clear(AVMState* S)
 {
@@ -163,7 +175,7 @@ void Clear(AVMState* S)
 void Visuals(AVMState* S,float Dt)
 {
     const FVMRun& R=S->Run;
-    if(S->GetNetMode()==NM_DedicatedServer || !R.ArenaCycle || R.ArenaTime<-.38f || !Source(S))
+    if(!S->Arena.IsValid() || S->GetNetMode()==NM_DedicatedServer || !R.ArenaCycle || R.ArenaTime<-.38f || !Source(S))
     {
         Clear(S);
         return;
@@ -181,16 +193,6 @@ void Visuals(AVMState* S,float Dt)
     }
     else if(View.Wait>0) return;
     View.Wait=1.f/16;
-    if(!View.Mesh.IsValid())
-    {
-        auto* M=NewObject<UProceduralMeshComponent>(S);
-        M->SetCanEverAffectNavigation(false);
-        M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        M->SetGenerateOverlapEvents(false);
-        M->SetCastShadow(false);
-        M->RegisterComponent();
-        View.Mesh=M;
-    }
 
     static constexpr uint32 Tint[]={0xff80fb60,0xffc29fff,0xffffac33,0xff67e7ff,0xffff6826,0xffff459b};
     const uint32 Light=Fired?0xfffff8ce:Tint[R.World],Hot=0xffff3e37;
@@ -276,7 +278,9 @@ void Visuals(AVMState* S,float Dt)
                 Art.Tube(Root,Root+A*45+Z(H),12,1,Light,5);
             }
     }
-    Art.Apply(View.Mesh.Get());
+    // GameState is hidden in game. Own the warning on the visible room layer.
+    if(View.Mesh.IsValid()) Art.Apply(View.Mesh.Get());
+    else View.Mesh=Art.Attach(S->Arena->GetRootComponent(),false);
 }
 
 // Disposable solo verification. Exercise the same server transition as a

@@ -121,7 +121,7 @@ void VMPlanetTest(AVMState* S,float Dt)
         break;
     case First: case Second: case Final:
         Reached=WaitingBoss && R.Stage==VM::Fight && R.ArenaTime>0 && R.ArenaCycle>0 && R.ArenaPhase==0 &&
-            !R.ArenaPoint.ContainsNaN() && S->ArenaView.IsValid() && !VMArena::Hint(S,Local).IsEmpty();
+            !R.ArenaPoint.ContainsNaN() && VMArena::WarningVisible(S) && !VMArena::Hint(S,Local).IsEmpty();
         break;
     case Extract:
         Reached=R.Leg==12 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&

@@ -73,6 +73,12 @@ void Restart(AVMState* S,const TCHAR* Why)
 }
 }
 
+bool Tour(const AVMState* S)
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTour"));
+    return Enabled && S->GetNetMode()==NM_Standalone;
+}
+
 FString Title(int32 World)
 {
     constexpr const TCHAR* Titles[]={TEXT("Seed vault"),TEXT("Signal blackout"),TEXT("Core cooling"),

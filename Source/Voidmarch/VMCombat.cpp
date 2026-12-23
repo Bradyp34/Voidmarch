@@ -187,6 +187,9 @@ void AVMPilot::Shoot(FVector D)
         {
             if(Node.Complete) continue;
             const FVector At=VMObjective::Center(Run,Node);
+            // Nonblocking props can enclose the camera. Never catch an
+            // outbound shot at distance zero while the pilot looks away.
+            if(((At-Start)|Ray)<=0) continue;
             const float Hit=SphereHit(Start,Ray,At,Node.Radius);
             if(Hit>=Wall) continue;
             Wall=Hit;

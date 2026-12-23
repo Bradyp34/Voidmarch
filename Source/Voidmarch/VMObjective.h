@@ -23,6 +23,7 @@ namespace VMObjective
     TArray<FNode> Nodes(const AVMState* S);
     FVector Center(const FVMRun& R, const FNode& Node);
     FString Title(int32 World);
+    bool Tour(const AVMState* S);
     FString Instruction(const AVMState* S, const AVMPilot* P);
     void Strike(AVMPilot* P, const FNode& Target);
     void Melee(AVMPilot* P, FVector Direction);

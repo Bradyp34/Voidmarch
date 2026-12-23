@@ -112,10 +112,11 @@ void AVMState::BeginPlay()
         Audio.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/%s.%s"),Name,Name)));
     if(HasAuthority())
     {
-        if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
+        if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
             Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
         if(!Profile) Profile=NewObject<UVMProfile>(this);
         Run=Profile->Account;
+        if(VMObjective::Tour(this)) Run.Furthest=5;
         History=Profile->History;
         EnterBase();
     }
@@ -132,7 +133,7 @@ void AVMState::Save(bool bSnapshot)
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->History=History;
-    if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
+    if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
         for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
 }
 void AVMState::Place(AVMPilot* P,int32 Index)
@@ -217,7 +218,7 @@ void AVMState::Launch(int32 World,bool bResume)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        SetRoom(1,1);
+        SetRoom(VMObjective::Tour(this)?2:1,1);
     }
 }
 void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)

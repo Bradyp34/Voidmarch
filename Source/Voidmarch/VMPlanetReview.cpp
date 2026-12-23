@@ -110,7 +110,8 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     if(Frame==32)
     {
         if(R.Stage!=VM::Fight || R.World!=World || R.Boss()!=Boss ||
-            (Boss && VMArena::Hint(S,P).IsEmpty()) || (!Boss && VMObjective::Nodes(S).IsEmpty())) return false;
+            (Boss && (!VMArena::WarningVisible(S) || VMArena::Hint(S,P).IsEmpty())) ||
+            (!Boss && VMObjective::Nodes(S).IsEmpty())) return false;
         const FString Name=FString::Printf(TEXT("28-%d-%s%s.png"),World,Names[World],Boss?TEXT("-Boss"):TEXT(""));
         FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);
         UE_LOG(LogTemp,Display,TEXT("VM PLANET PICTURE %s"),*Name);

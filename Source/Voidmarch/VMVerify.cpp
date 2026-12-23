@@ -151,6 +151,21 @@ void AVMState::Verify(float Dt)
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
             Check(VMArena::Test(this,P),TEXT("planet boss hazards and safe counters across phases"));
             Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));
+            if(VMObjective::Tour(this))
+            {
+                for(int World=0;World<6;++World)
+                {
+                    StandAt(VM::Launch-1);
+                    P->Act(10+VM::Launch,World,FVector::ForwardVector);
+                    Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==2 &&
+                        Run.Furthest==5 && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment"));
+                    EnterBase();
+                }
+                UE_LOG(LogTemp,Display,TEXT("VM TOUR COMPLETE errors=%d"),Errors);
+                Test=false;
+                FPlatformMisc::RequestExitWithStatus(false,Errors?1:0);
+                return;
+            }
             Check(CheckMenuPointer(),TEXT("wheel navigation survives mouse drift until intentional hover or click"));
             Photo(TEXT("01-Base"));
         }

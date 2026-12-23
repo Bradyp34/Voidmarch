@@ -108,9 +108,11 @@ void AVMHUD::DrawHUD()
         const float Fade=P->Aim;
         const bool Mission=R.Stage==Fight && R.Hold();
         auto Nodes=Mission?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
-        // A delivery is shared, but only the carrier needs directions to the furnace.
-        if(R.World==2)
-            for(auto& Node:Nodes) Node.Active&=(Node.Id==2)==(P->Cargo>=0);
+        if(Mission && R.World==2)
+        {
+            const bool Escort=!Nodes.ContainsByPredicate([](const auto& N){return N.Id<2 && N.Active;});
+            for(auto& Node:Nodes) Node.Active&=(Node.Id==2)==(P->Cargo>=0 || Escort);
+        }
         if(R.Stage==Fight)
         {
             // Keep markers above the actual interactable so the sight never
@@ -134,6 +136,11 @@ void AVMHUD::DrawHUD()
                 {
                     if(Fade>.7f && FVector2D::Distance(Q,FVector2D(X,Y))<125) continue;
                     float B=float(Q.Y)-57;
+                    // Clear the model itself when close enough to interact.
+                    FVector2D Above;
+                    const float Height=Target?Node.Radius+32:R.World==4?215:86;
+                    if(Point(Anchor+FVector(0,0,Height),Above))
+                        B=FMath::Min(B,float(Above.Y)-39);
                     if(FMath::Abs(Q.X-X)<100 && B<Y+30) B=FMath::Min(B,Y-74);
                     // Avoid obscuring a second label when two targets align.
                     for(int Try=0;Try<Labels.Num();++Try)
@@ -275,7 +282,7 @@ void AVMHUD::DrawHUD()
                     const FString Counter=VMArena::Hint(S,P);
                     if(!Counter.IsEmpty())
                     {
-                        const uint32 Cue=VMArena::Safe(S,P)?Mint:R.ArenaTime<.8f?Red:Gold;
+                        const uint32 Cue=VMArena::Safe(S,P)?Mint:VMArena::UntilHit(R)<.8f?Red:Gold;
                         Rect(X-246,108,492,33,Ink,.9f);
                         Rect(X-246,108,3,33,Cue);
                         Label(Counter,X,113,18,Cue,.5f,470);
@@ -879,7 +886,7 @@ void AVMHUD::DrawHUD()
             if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
         }
         FString Hint;
-        if(Page==Launch) Hint=TEXT("Extract to unlock the next planet.");
+        if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==Keys) Hint=P->Rebinding>=0?TEXT("Press a key or mouse button. Esc cancels."):TEXT("Select an action to assign a different input.");
@@ -1015,8 +1022,8 @@ void AVMHUD::DrawHUD()
                     Caption=I==6?TEXT("CHECKPOINT"):Locked?TEXT("UNEXPLORED"):TEXT("NEW EXPEDITION");
                     Heading=Main;
                     Line1=I==6?TEXT("Return with members of the saved squad."):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
-                    Line2=I==6?Detail:TEXT("9 combat rooms    /    3 boss gates");
-                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("%s    /    %s"),Op.Name,K.Arm().Name);
+                    Line2=I==6?Detail:FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(I));
+                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
                     Accent=Tint;
                 }
             }
