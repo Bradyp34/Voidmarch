@@ -1,0 +1,157 @@
+#include "VMGame.h"
+#include "VMArena.h"
+#include "VMObjective.h"
+
+// Disposable worlds only (-VMPlanetTest -VMNetCheck). A guest acknowledges each
+// observed milestone with one reliable ADS press. The host releases it before
+// advancing, so a slow replica never misses a checkpoint or a short encounter.
+// No test-only RPC or client permission is added to a normal game.
+void VMPlanetTest(AVMState* S,float Dt)
+{
+    enum ECheck { Blocked, Restored, Wiped, Objective, First, Second, Final, Extract };
+    static const TCHAR* Names[]={TEXT("blocked"),TEXT("restored"),TEXT("wiped"),TEXT("objective"),
+        TEXT("boss3"),TEXT("boss7"),TEXT("boss11"),TEXT("extracted")};
+    struct FProgress
+    {
+        TWeakObjectPtr<AVMState> State;
+        int32 World=0,Step=Blocked,Room=0,Layout=0;
+        float Wait=0;
+        bool Ready=false;
+    };
+    static FProgress T;
+    if(T.State.Get()!=S){ T=FProgress(); T.State=S; }
+    static const bool Solo=FParse::Param(FCommandLine::Get(),TEXT("VMPlanetSolo"));
+    const bool Host=S->HasAuthority();
+    const TCHAR* Role=Solo?TEXT("solo"):Host?TEXT("host"):TEXT("guest");
+    T.Wait+=Dt;
+    if(T.World==6)
+    {
+        if(T.Wait>(Host && !Solo?4.f:1.f)) FPlatformMisc::RequestExitWithStatus(false,0);
+        return;
+    }
+    auto& R=S->Run;
+    auto Fail=[&](const TCHAR* Why){
+        UE_LOG(LogTemp,Error,TEXT("VM PLANET FAIL %s %s world=%d check=%s leg=%d stage=%d remaining=%d charge=%.2f"),
+            Role,Why,T.World,Names[T.Step],R.Leg,R.Stage,R.Remaining,R.Charge);
+        FPlatformMisc::RequestExitWithStatus(false,1);
+    };
+    auto Crew=S->Team();
+    AVMPilot* Local=nullptr;
+    AVMPilot* Remote=nullptr;
+    for(auto* P:Crew)
+    {
+        if(Host) P->Guard=60;
+        if(P->IsLocallyControlled() && P->GetController()){Local=P; P->Auto=true;}
+        else Remote=P;
+    }
+    if(!Local || !Local->State || Crew.Num()!=(Solo?1:2) || (!Solo && !Remote) ||
+        (Host && !Solo && (Remote->Participant.IsEmpty() || !Remote->State)))
+    {
+        // Initial guest startup has a separate process timeout in TestPlanets.ps1.
+        if(T.World==0 && R.Stage==VM::Base) T.Wait=0;
+        else if(T.Wait>30) Fail(TEXT("missing pilot"));
+        return;
+    }
+    if(T.Wait>30){Fail(TEXT("timeout"));return;}
+
+    // Start on the easy route to ensure it cannot bypass the planet objective.
+    auto Launch=[&](){
+        if(R.Stage!=VM::Base) S->EnterBase();
+        S->Launch(T.World,false);
+        if(R.Stage!=VM::Fight || R.World!=T.World || R.Leg!=1){Fail(TEXT("launch"));return;}
+        S->SetRoom(2,0);
+    };
+    if(Host && R.Stage==VM::Base && T.Step==Blocked){Launch();return;}
+    if(R.World!=T.World) return;
+    const int32 BossLeg=3+4*(T.Step-First);
+    const bool WaitingBoss=T.Step>=First && T.Step<=Final && R.Leg==BossLeg;
+    if(Host && R.Stage==VM::Fight && T.Step!=Restored && T.Step!=Wiped)
+    {
+        // Keep real spawning, damage, wave accounting and grants. Skip downtime
+        // and ordinary gunplay. Keep each boss alive until both peers see its cast.
+        R.Countdown=0;
+        S->WaveClock=0;
+        for(int32 I=0;I<S->Foes.Num();++I)
+        {
+            if(WaitingBoss && S->Foes[I].Boss) S->Foes[I].Arrival=1;
+            else S->DamageFoe(I,100000,VM::Kinetic,nullptr);
+        }
+        if(T.Step==Objective && R.Leg==2 && R.Remaining==0)
+            VMObjective::DriveTest(S,Local);
+    }
+    if(Host && T.Step==Blocked && (R.Stage!=VM::Fight || !R.Hold() || R.Charge>=1))
+    {Fail(TEXT("premature objective clear"));return;}
+
+    // After a confirmed clear, take a real card and gather at the middle gate.
+    // Skip ordinary rooms between the three mandatory boss encounters.
+    if(Host && T.Step>=First && (R.Stage==VM::Reward || R.Stage==VM::Gate))
+    {
+        const bool Reward=R.Stage==VM::Reward;
+        for(int32 I=0;I<Crew.Num();++I)
+        {
+            auto* P=Crew[I];
+            P->SetActorLocation(S->Level.Stations[Reward?0:2]+FVector(-115,I*96,94),false,nullptr,ETeleportType::TeleportPhysics);
+            if(Reward && !P->Kit.Claimed) P->Act(10+VM::Loot,0,FVector::ForwardVector);
+        }
+        if(!Reward)
+        {
+            if(R.Leg==3 || R.Leg==7) S->SetRoom(R.Leg+4,3);
+            else Local->Act(6,2,FVector::ForwardVector);
+        }
+        return;
+    }
+
+    bool Reached=false;
+    switch(T.Step)
+    {
+    case Blocked:
+        Reached=R.Leg==2 && R.Hold() && R.Stage==VM::Fight && R.Remaining==0 && R.Charge<1;
+        if(Reached){T.Room=R.Serial;T.Layout=R.Layout();}
+        break;
+    case Restored:
+        Reached=R.Serial!=T.Room && R.Layout()==T.Layout && R.Leg==2 && R.Stage==VM::Fight &&
+            R.CanResume && R.SavedCount==Crew.Num() && R.Remaining>0 && R.Kills==0 &&
+            R.ObjectiveStep==0 && R.ObjectiveMask==0 && R.ObjectiveTime==0 && R.Charge==0;
+        break;
+    case Wiped:
+        Reached=R.Stage==VM::Lost && !R.CanResume && R.Leg==2;
+        break;
+    case Objective:
+        Reached=R.Leg==2 && R.Stage==VM::Reward && R.Charge>=1 && R.Remaining==0;
+        break;
+    case First: case Second: case Final:
+        Reached=WaitingBoss && R.Stage==VM::Fight && R.ArenaTime>0 && R.ArenaCycle>0 && R.ArenaPhase==0 &&
+            !R.ArenaPoint.ContainsNaN() && VMArena::WarningVisible(S) && !VMArena::Hint(S,Local).IsEmpty();
+        break;
+    case Extract:
+        Reached=R.Leg==12 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&
+            R.NextWorld==(T.World+1)%6 && R.CanResume==(T.World<5);
+        break;
+    }
+    if(!T.Ready)
+    {
+        if(!Reached) return;
+        T.Ready=true;
+        if(Host){S->ForceNetUpdate();return;} // Require another simulation tick before continuing.
+        Local->Stance(false,true);
+    }
+    if(Host && Remote && !Remote->Scoped) return;
+    if(Host && Remote) Remote->Scoped=false;
+    UE_LOG(LogTemp,Display,TEXT("VM PLANET CHECK %s world=%d check=%s layout=%d"),
+        Role,T.World,Names[T.Step],R.Layout());
+    if(Host)
+    {
+        if(T.Step==Blocked){S->EnterBase();S->Launch(T.World,true);}
+        if(T.Step==Restored) for(auto* P:Crew) P->Kit.HP=0;
+        if(T.Step==Wiped) Launch();
+        if(T.Step==Extract && T.World<5) S->EnterBase();
+        S->ForceNetUpdate();
+    }
+    T.Ready=false;
+    T.Wait=0;
+    if(++T.Step>Extract)
+    {
+        T.Step=Blocked;
+        if(++T.World==6) UE_LOG(LogTemp,Display,TEXT("VM PLANET PASS %s worlds=6 checks=48"),Role);
+    }
+}

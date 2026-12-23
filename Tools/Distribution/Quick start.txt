@@ -5,6 +5,9 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+PLANET TOUR
+Use Planet tour.cmd to test any destination from room 2. Choose Play and use the same globe. You can try the objective and the first boss with your starting kit. This solo mode keeps its own settings and discards expedition progress on exit.
+
 LOCAL NETWORK
 The host opens Host LAN.cmd. Stay in the lobby while the other players join.
 Guests open Voidmarch.exe, press the tilde key and enter open followed by a space and the host's LAN address. Use a separate installation on each computer.
@@ -28,8 +31,17 @@ P or Escape        Pause or close a panel
 In a menu, use click or W/S and Enter. Change tabs with Tab, arrows or click. Change key bindings under Settings.
 
 CLEARING A SECTOR
-Enemies appear after a five-second countdown. Change direction once a ranged attack locks in. Leave space beside a charging boss for its follow-up blasts. Hold the relay in marked defense rooms. Hard gates increase pack pressure and improve gun tiers and stat cards.
+Enemies appear after a five-second countdown. Change direction once a ranged attack locks in. Leave space beside a charging boss for its follow-up blasts. Hard gates increase pack pressure and improve gun tiers and stat cards.
+
+In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. The personal warning stays visible while aiming. Safe means you are clear of that attack only.
+
+Earth           Keep the vault clear for six seconds. Step away from thorns.
+Luna            Shoot the gold dish cores. Jump at impact or escape the quake.
+Mars            Carry cells to the furnace. Crouch or take cover from flares.
+Europa          Melee the ice anchors. Move inside or outside the ice ring.
+Asteroid Belt   Race through rings 1-3. Dodge the meteor and its fragments.
+Outer Ruins     Shoot runes in order. Move between the arms of the cross.
 
 Open the chest with E. Inspect the three choices with the arrows or W/S. Press Enter, click or use 1-3 to claim one. Swapped guns and abilities fall beside the chest. Grab an upgrade or relic to keep both items. Upgrades from a depot raise future upgrade costs.
 
-Bosses guard stops 3, 7 and 11. Pick a class path from a boss chest to lock it in for this expedition. Further boss chests offer its next rank. Press I to inspect your build. Use Continue at the base to carry gear and path ranks to the next planet.
+Pick a class path from a boss chest to lock it in for this expedition. Further boss chests offer its next rank. Press I to inspect your build. Use Continue at the base to carry gear and path ranks to the next planet.

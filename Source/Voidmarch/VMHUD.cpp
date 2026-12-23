@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMArena.h"
+#include "VMObjective.h"
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
 #include "VMReward.h"
@@ -104,8 +106,83 @@ void AVMHUD::DrawHUD()
     if(P->Screen==None)
     {
         const float Fade=P->Aim;
+        const bool Mission=R.Stage==Fight && R.Hold();
+        auto Nodes=Mission?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
+        if(Mission && R.World==2)
+        {
+            const bool Escort=!Nodes.ContainsByPredicate([](const auto& N){return N.Id<2 && N.Active;});
+            for(auto& Node:Nodes) Node.Active&=(Node.Id==2)==(P->Cargo>=0 || Escort);
+        }
         if(R.Stage==Fight)
         {
+            // Keep markers above the actual interactable so the sight never
+            // covers a target with its own name. Stack off-screen directions.
+            int Left=0,Right=0;
+            TArray<FVector2D,TInlineAllocator<3>> Labels;
+            for(const auto& Node:Nodes)
+            {
+                if(!Node.Active || Node.Complete) continue;
+                const float Range=FVector::Dist2D(P->GetActorLocation(),Node.Pos);
+                const bool Target=R.World==1 || R.World==3 || R.World==5;
+                if(!Target && Range<Node.Radius) continue;
+                const FVector Anchor=Target?VMObjective::Center(R,Node):Node.Pos+FVector(0,0,135);
+                FVector2D Q;
+                const bool Ahead=Point(Anchor,Q);
+                const bool Across=Ahead && Q.X>84 && Q.X<W-84;
+                const bool Here=Across && Q.Y>70 && Q.Y<H-60;
+                const FString Caption=FString::Printf(TEXT("%s   %dm"),*Node.Label,FMath::RoundToInt(Range/100.f));
+                const uint32 Tint=Node.Tint;
+                if(Here)
+                {
+                    if(Fade>.7f && FVector2D::Distance(Q,FVector2D(X,Y))<125) continue;
+                    float B=float(Q.Y)-57;
+                    // Clear the model itself when close enough to interact.
+                    FVector2D Above;
+                    const float Height=Target?Node.Radius+32:R.World==4?215:86;
+                    if(Point(Anchor+FVector(0,0,Height),Above))
+                        B=FMath::Min(B,float(Above.Y)-39);
+                    if(FMath::Abs(Q.X-X)<100 && B<Y+30) B=FMath::Min(B,Y-74);
+                    // Avoid obscuring a second label when two targets align.
+                    for(int Try=0;Try<Labels.Num();++Try)
+                    {
+                        if(!Labels.ContainsByPredicate([&](const FVector2D& Used){
+                            return FMath::Abs(Used.X-Q.X)<150 && FMath::Abs(Used.Y-B)<38;
+                        })) break;
+                        B-=39;
+                    }
+                    B=FMath::Max(10.f,B);
+                    if(Q.X<530 && B<198) B=198;
+                    if(Q.X>W-328 && B<316) B=316;
+                    Labels.Add(FVector2D(Q.X,B));
+                    Rect(Q.X-73,B,146,23,Ink,.86f);
+                    Label(Caption,Q.X,B+1,16,Tint,.5f,136);
+                    const float Tail=B<Q.Y?B+26:B-3;
+                    const int Dir=B<Q.Y?1:-1;
+                    for(int Sign:{-1,1})
+                    {
+                        Line(Q.X+Sign*9,Tail,Q.X,Tail+Dir*7,Ink,5);
+                        Line(Q.X+Sign*9,Tail,Q.X,Tail+Dir*7,Tint,2.5f);
+                    }
+                }
+                else if(Across)
+                {
+                    const float A=FMath::Clamp(float(Q.X),X-225,X+225);
+                    const int Sign=Q.Y<Y?-1:1;
+                    const float B=Sign<0?132:H-46;
+                    Rect(A-73,B-12,146,24,Ink,.9f);
+                    Label(Caption,A,B-10,16,Tint,.5f,136);
+                    for(int Side:{-1,1}) Line(A+Side*7,B+Sign*16,A,B+Sign*24,Tint,3);
+                }
+                else
+                {
+                    const bool East=((Anchor-P->Origin())|P->Eye->GetRightVector())>=0;
+                    const float A=East?W-37:37, B=Y-26+32*(East?Right++:Left++);
+                    const int Sign=East?1:-1;
+                    Rect(East?A-156:A-12,B-13,168,27,Ink,.9f);
+                    Label(Caption,A-83*Sign,B-10,16,Tint,.5f,138);
+                    for(int Side:{-1,1}) Line(A-Sign*6,B+Side*7,A+Sign*2,B,Tint,3);
+                }
+            }
             // Draw friendly cues first. Incoming attacks and the sight stay
             // above these even when four fields overlap.
             auto TargetMark=[&](FVector World,int32 Id,float Fuse,float Total)
@@ -202,6 +279,14 @@ void AVMHUD::DrawHUD()
                     for(int J=1;J<=2;J++) Rect(X-191+126.7f*J,64,2,9,Ink);
                     Label(FString::Printf(TEXT("PHASE  %d / 3"),F.Phase()+1),X-189,78,16,Muted);
                     if(F.Attack>0) Label(FString(F.SkillName()).ToUpper(),X+189,78,16,Gold,1);
+                    const FString Counter=VMArena::Hint(S,P);
+                    if(!Counter.IsEmpty())
+                    {
+                        const uint32 Cue=VMArena::Safe(S,P)?Mint:VMArena::UntilHit(R)<.8f?Red:Gold;
+                        Rect(X-246,108,492,33,Ink,.9f);
+                        Rect(X-246,108,3,33,Cue);
+                        Label(Counter,X,113,18,Cue,.5f,470);
+                    }
                     continue;
                 }
                 const FVector Body=F.Pos+FVector(0,0,F.Type==0?50:F.Type==1?120:125);
@@ -244,7 +329,6 @@ void AVMHUD::DrawHUD()
             uint32 C=Ice; FString Name;
             if(BaseNow){C=StationColors[I];Name=Stations[I];}
             else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=TEXT("Reward cache");}
-            else if(R.Stage==Fight && R.Hold() && I==0 && R.Charge<1){Name=TEXT("Hold the relay");}
             else if(R.Stage==Gate && I==0 && R.Cache()){Name=TEXT("Fabricator");C=Mint;}
             else if(R.Stage==Gate && I>0)
             {
@@ -273,7 +357,9 @@ void AVMHUD::DrawHUD()
             FVector2D Q;
             if(Point(Friend->GetActorLocation()+FVector(0,0,121),Q))
             {
-                Label(Friend->Kit.HP>0?FString(Ops[Friend->Kit.Op].Name):TEXT("HOLD ")+P->Button(UseKey)+TEXT("   /   REVIVE"),Q.X,Q.Y,19,Friend->Kit.HP>0?Mint:Red,.5);
+                const bool Carrier=Mission && R.World==2 && Friend->Cargo>=0;
+                const FString Ally=FString(Ops[Friend->Kit.Op].Name)+(Carrier?TEXT("   /   CELL"):TEXT(""));
+                Label(Friend->Kit.HP>0?Ally:TEXT("HOLD ")+P->Button(UseKey)+TEXT("   /   REVIVE"),Q.X,Q.Y,19,Friend->Kit.HP>0?Mint:Red,.5);
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
             }
         }
@@ -330,6 +416,25 @@ void AVMHUD::DrawHUD()
             for(int A:{-1,1}) for(int B:{-1,1}) Line(X+10*A,Y+10*B,X+17*A,Y+17*B,P->Crit?Gold:Paper,2.1f);
             Label(N(FMath::CeilToInt(P->ShownDamage)),X+28,Y-48,19,P->Crit?Gold:Paper);
         }
+        if(Mission)
+        {
+            const float Top=Fade>=.98f && P->Reload<=0?31:108;
+            uint32 Accent=R.Charge>=1?Mint:Ice;
+            for(const auto& Node:Nodes) if(Node.Active && !Node.Complete){Accent=Node.Tint;break;}
+            const bool Race=R.World==4 && R.ObjectiveTime>0 && R.Charge<1;
+            const int Steps=R.World==0?1:R.World==2?2:3;
+            const FString Value=Race?FString::Printf(TEXT("%.1f s"),R.ObjectiveTime):
+                Steps==1?FString::Printf(TEXT("%d%%"),FMath::FloorToInt(R.Charge*100)):
+                FString::Printf(TEXT("%d / %d"),FMath::RoundToInt(R.Charge*Steps),Steps);
+            Rect(32,Top,416,81,Ink,.88f);
+            Rect(32,Top,3,81,Accent);
+            Label(VMObjective::Title(R.World).ToUpper(),46,Top+6,18,Accent,0,215);
+            Label(FString::Printf(TEXT("%d hostile%s"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")),433,Top+7,16,Paper,1,95);
+            Label(Value,319,Top+6,18,Race && R.ObjectiveTime<4?Red:Accent,1,58);
+            Label(VMObjective::Instruction(S,P),46,Top+33,18,Paper,0,388);
+            Bar(46,Top+65,387,R.Charge,Accent,6);
+            for(int I=1;I<Steps;++I) Rect(45+387*I/Steps,Top+64,3,8,Ink);
+        }
         if(Fade<.98f || BaseNow || P->Reload>0)
         {
             Rect(32,31,291,71,Ink,.81f);
@@ -346,9 +451,8 @@ void AVMHUD::DrawHUD()
             }
             else
             {
-                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(R.Leg==12?TEXT("Extract"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):R.Remaining>0?FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")):TEXT("Secure relay");
-                Label(Objective,37,115,20,Paper);
-                if(R.Stage==Fight && R.Hold()) {Label(TEXT("Hold the relay"),37,145,17,Ice);Bar(37,169,194,R.Charge,Ice);}
+                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(R.Leg==12?TEXT("Extract"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
+                if(!Mission) Label(Objective,37,115,20,Paper);
                 Rect(W-253,24,228,71,Ink,.78f);
                 Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),R.Elapsed/60,R.Elapsed%60,K.Money),W-36,34,21,Gold,1);
                 Label(P->Button(MapKey)+TEXT("    Map       I    Inventory      P    Menu"),W-36,66,16,Paper,1,205);
@@ -474,8 +578,16 @@ void AVMHUD::DrawHUD()
             {
                 auto Q=Map(S->Level.Stations[I]);
                 if(BaseNow) Label(Stations[I],Q.X,Q.Y,15,StationColors[I],.5f);
-                else if(I==0 && (R.Stage==Reward || (R.Stage==Gate && R.Cache()) || (R.Stage==Fight && R.Hold()))) Diamond(Q.X,Q.Y,Large?9:5,Gold);
+                else if(I==0 && (R.Stage==Reward || (R.Stage==Gate && R.Cache()))) Diamond(Q.X,Q.Y,Large?9:5,Gold);
                 else if(R.Stage==Gate && I>0 && (I==2 || R.Path(I-1)<3)) Diamond(Q.X,Q.Y,Large?9:5,PathColors[R.Path(I-1)]);
+            }
+            for(const auto& Node:Nodes) if(!Node.Complete)
+            {
+                const auto Q=Map(Node.Pos);
+                const uint32 Tint=Node.Active?Node.Tint:Muted;
+                Diamond(Q.X,Q.Y,Large?10:6,Tint);
+                if(Node.Active) Diamond(Q.X,Q.Y,Large?6:3,Tint);
+                if(Large) Label(Node.Label,Q.X,Q.Y-32,16,Tint,.5f,116);
             }
             for(auto* A:S->Team())
             {
@@ -485,7 +597,7 @@ void AVMHUD::DrawHUD()
                 Line(Q.X,Q.Y,D.X,D.Y,Tone,2.5f);
                 if(Large || A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+8,Large?16:12,Tone,.5f,Large?106:57);
             }
-            if(Large) Label(BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill       Mint   Squad       Red   Hostile       Gold   Objective       Violet   Gear"),X,Y+267,17,Paper,.5);
+            if(Large) Label(Mission?VMObjective::Instruction(S,P):BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill       Mint   Squad       Red   Hostile       Gold   Objective       Violet   Gear"),X,Y+267,17,Paper,.5);
         }
     }
     else if(P->Screen==Loot)
@@ -774,7 +886,7 @@ void AVMHUD::DrawHUD()
             if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
         }
         FString Hint;
-        if(Page==Launch) Hint=TEXT("Extract to unlock the next planet.");
+        if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==Keys) Hint=P->Rebinding>=0?TEXT("Press a key or mouse button. Esc cancels."):TEXT("Select an action to assign a different input.");
@@ -910,8 +1022,8 @@ void AVMHUD::DrawHUD()
                     Caption=I==6?TEXT("CHECKPOINT"):Locked?TEXT("UNEXPLORED"):TEXT("NEW EXPEDITION");
                     Heading=Main;
                     Line1=I==6?TEXT("Return with members of the saved squad."):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
-                    Line2=I==6?Detail:TEXT("9 combat rooms    /    3 boss gates");
-                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("%s    /    %s"),Op.Name,K.Arm().Name);
+                    Line2=I==6?Detail:FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(I));
+                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
                     Accent=Tint;
                 }
             }

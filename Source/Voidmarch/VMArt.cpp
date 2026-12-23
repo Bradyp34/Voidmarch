@@ -379,19 +379,6 @@ void CacheBox(FVMesh& M,uint32 Tint)
     M.Tube(Z(163),Z(178),12,0,Tint,5);
 }
 
-void Beacon(FVMesh& M,uint32 Tint)
-{
-    Stand(M,57,Tint);
-    M.Tube(Z(20),Z(43),37,23,Edge,8);
-    M.Tube(Z(43),Z(54),23,23,Tint,8);
-    M.Tube(Z(54),Z(145),17,9,Carbon,8);
-    M.Tube(Z(145),Z(170),11,11,White,8);
-    M.Tube(Z(170),Z(915),5,1,Tint,6);
-    for(int J=0;J<3;++J)
-        Arc(M,Z(134+J*15),36-7*J,2,Tint,R(90,0,0));
-    for(int J=0;J<24;++J)
-        Arc(M,Z(2),400,3,Tint,R(90,0,0),J*15,J*15+12,5);
-}
 }
 
 void AVMState::RefreshProps()
@@ -409,11 +396,6 @@ void AVMState::RefreshProps()
             Tint=VM::StationColors[I]|0xFF000000u;
             if(I==3) VMScenery::Launch(Model,Tint);
             else Terminal(Model,I,Tint);
-        }
-        else if(Run.Stage==VM::Fight && Run.Hold() && I==0)
-        {
-            Tint=VM::Ice|0xFF000000u;
-            Beacon(Model,Tint);
         }
         else if(Run.Stage==VM::Reward && I==0)
         {

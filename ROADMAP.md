@@ -18,7 +18,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-37 Luna playtest fixes](Verification/VOID-37.md)**
+**Current focus · [VOID-28 planetary objectives and boss encounters](Verification/VOID-28.md)**
+
+Check whether players can identify each objective from the HUD and landmarks. Watch for threats hidden by the terrain, especially during ADS. Record the seed, room, health phase and whether the personal warning matched the hit. Try sharing deliveries on Mars and handing off the timed sprint in the Belt.
+
+**In playtest · [VOID-37 Luna playtest fixes](Verification/VOID-37.md)**
 
 Try a weapon in the base, then compare ranged pressure and impact visibility on Earth and Luna. Check a field crate once the inventory reaches twelve relics. Record the seed, gate and operator for any encounter that feels unfair.
 
@@ -60,7 +64,8 @@ Playtest sprint stops, jump momentum, gun handling and the transition to the phy
 - **Movement and aim.** Accelerated movement, sprint stamina, air control, buffered jumps, crouch and landing smoothing, configurable motion, recoil and return. The physical rear and front optic points line up with the camera at full aim. Weapon geometry moves with both hand positions. Other players have a separate body and weapon rig.
 - **Starting choices.** Fourteen operators, each with stats, a passive, tactical and default equipment. Five start unlocked. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Operators share several ability behaviors.
 - **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The final stop extracts and banks the kit for the next planet. A wipe ends the run. XP, unlock points, records and the farthest available destination persist.
-- **Generation.** Eight plan types include two boss configurations, relay defense, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
+- **Generation.** Eight plan types include two boss configurations, a redoubt, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
+- **Planet objectives.** The pre-boss rooms on every path use the destination's objective. Each boss adds a regional attack that escalates as it loses health. The crew shares mission progress and each pilot gets a personal danger cue.
 - **Encounters.** Three monster body types have regional variants and selected attack sets. Twelve attack patterns include moving projectiles, slams, charges, falling strikes and pulls. Bosses have three health phases. The map distinguishes enemy roles and teammates. Shields, armor and flesh respond differently to damage types.
 - **Run economy.** End-of-room rewards are personal. Floor drops are shared. Swapping preserves the old gun's magazine, tier and modifier. Class paths last for one expedition. Mystery relics and increasingly expensive fabricator upgrades compete for salvage. Twelve relics affect survival, attacks, currency and cooldowns.
 - **Saving.** The host records crew identities, kits, individual ability timers, floor items and room state. A returning subset commits the smaller roster. The client identity is a locally generated installation ID. Server admission closes once a run starts.
@@ -102,7 +107,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | VOID-26 | Automate Easy, Hard and mixed gate routes across every planet | [Check the three campaigns and a separate solo combat run](Verification/VOID-26.md). |
 | VOID-36 | Offer three mixed rewards, two exclusive paths per operator and more dangerous waves | [Try two builds on the same route and compare pressure and reward choices](Verification/VOID-36.md). |
 | VOID-27 | Generate connected multi-height rooms with ramps and safe entrances | Check 10,000 layouts, then test player and enemy traversal in game. |
-| VOID-28 | Give each planet a distinct objective and boss arena mechanic | Verify objectives, warnings, restore and extraction solo and in a squad. |
+| VOID-28 | Give each planet a distinct objective and boss arena mechanic | [Verify objectives, warnings, restore and extraction solo and in a squad](Verification/VOID-28.md). |
 | VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | Compare income, spending, stacking and clear times across full runs. |
 | VOID-30 | Show earned finishes and richer expedition history in the base | Check preview, guest visibility and retained records after migration. |
 

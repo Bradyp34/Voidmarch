@@ -1,0 +1,302 @@
+#include "VMObjective.h"
+#include "VMGame.h"
+#include "VMesh.h"
+
+namespace VMObjective
+{
+namespace Art
+{
+using V=FVector;
+constexpr uint32 Hull=0x162438,Alloy=0x5A718B,Ceramic=0xDCE5DA,White=0xFFE7FFFF;
+
+V Up(double H){return V(0,0,H);}
+V Radial(double Degrees,double Radius,double H=0)
+{
+    const double A=FMath::DegreesToRadians(Degrees);
+    return V(Radius*FMath::Cos(A),Radius*FMath::Sin(A),H);
+}
+
+// A ribbed seed vault with a living shoot inside. Each of its twenty
+// foundation segments lights as the crew secures the perimeter.
+void Nursery(FVMesh& M,uint32 C,int Lit)
+{
+    M.Tube(Up(-4),Up(17),85,71,Hull,10);
+    M.Tube(Up(17),Up(23),70,74,Alloy,10);
+    M.Tube(Up(23),Up(27),58,51,0x48362B,10);
+    for(int I=0;I<20;I++)
+        M.Tube(Radial(I*18,78,13),Radial(I*18+14,78,13),3,3,I<Lit?White:Alloy,5);
+    for(int I=0;I<6;I++)
+    {
+        V Base=Radial(I*60,68,22),Knee=Base+Up(74),Rim=Radial(I*60,42,150);
+        M.Tube(Base,Knee,5,4,Ceramic,6);
+        M.Tube(Knee,Rim,4,3,Ceramic,6);
+        M.Tube(Rim,Up(171),3,4,C,6);
+        M.Tube(Knee,Radial((I+1)*60,68,96),2,2,C,5);
+    }
+    M.Tube(Up(25),Up(132),7,2,0x40CD76,8);
+    for(int I=0;I<7;I++)
+    {
+        const V Base=Up(36+I*13);
+        const V Tip=Base+Radial(I*133,53-I*3,24);
+        const V Mid=(Base+Tip)*.5;
+        M.Tube(Base,Mid,1,14-I,0x60CE71,5);
+        M.Tube(Mid,Tip,14-I,0,I%2?C:0xBEF876,5);
+        M.Tube(Base+Up(4),Tip+Up(1),2,1,C,4);
+    }
+}
+
+void Dish(FVMesh& M,V Center,float Radius,uint32 C)
+{
+    M.Tube(Up(-4),Up(16),56,32,Hull,8);
+    const V Hub=Center+V(Radius*.91,0,0);
+    M.Tube(Up(16),Hub,12,7,Alloy,8);
+    for(int Sign:{-1,1}) M.Tube(V(0,Sign*41,8),Hub-Up(52),6,4,Ceramic,6);
+    // The emitter rests on the same sphere the weapon trace tests.
+    M.Oval(Center,V(Radius),C);
+    for(int I=0;I<16;++I)
+    {
+        auto Petal=[&](double J){const V D=Radial(J*22.5,Radius);return V(0,D.X,D.Y);};
+        const V A=Petal(I),B=Petal(I+.92);
+        const V Rim=Center+V(.28*Radius,0,0);
+        M.Quad(Hub+A*.5,Hub+B*.5,Rim+B*1.45,Rim+A*1.45,I%2?Ceramic:Alloy);
+        M.Tube(Rim+A*1.45,Rim+B*1.45,3,3,Hull,6);
+        M.Tube(Center+A*1.16,Center+B*1.16,2.5,2.5,White,5);
+        if(I%4==0) M.Tube(Hub,Rim+A*1.45,4,3,Hull,6);
+    }
+}
+
+void Coolant(FVMesh& M,uint32 C)
+{
+    M.Tube(Up(-3),Up(12),54,47,Hull,8);
+    M.Tube(Up(12),Up(17),46,45,C,8);
+    M.Tube(Up(31),Up(95),22,22,C,12);
+    for(int H:{26,95})
+    {
+        M.Tube(Up(H),Up(H+8),29,29,Alloy,8);
+        M.Tube(Up(H+8),Up(H+11),27,27,Hull,8);
+    }
+    for(int I=0;I<4;I++) M.Tube(Radial(I*90,24,32),Radial(I*90,24,95),4,4,Ceramic,6);
+    M.Tube(Up(106),Up(113),13,10,Hull,8);
+    M.Box(Up(117),V(12,37,8),0xFF8039);
+}
+
+void Furnace(FVMesh& M,uint32 C,int Loaded)
+{
+    M.Tube(Up(-5),Up(25),95,74,Hull,10);
+    M.Tube(Up(25),Up(102),70,55,0xFFFF6124,10);
+    M.Tube(Up(102),Up(129),68,75,Hull,10);
+    M.Tube(Up(129),Up(137),74,74,C,10);
+    M.Tube(Up(137),Up(162),72,46,Alloy,10);
+    for(int I=0;I<10;I++)
+    {
+        M.Tube(Radial(I*36,75,20),Radial(I*36,60,115),13,9,0x834434,6);
+        M.Tube(Radial(I*36,58,152),Radial(I*36,69,184),7,10,Hull,5);
+    }
+    for(int I=0;I<2;I++)
+    {
+        const V P(-68,I?35:-35,63);
+        M.Box(P,V(29,34,75),Hull);
+        M.Box(P-V(16,0,0),V(7,22,60),I<Loaded?0xFF75F9FF:Alloy);
+    }
+}
+
+void Anchor(FVMesh& M,V Center,float Radius,uint32 C)
+{
+    for(int I=0;I<7;I++)
+    {
+        const V Knee=Radial(I*360./7,Radius*.7,26);
+        const V Tip=Radial(I*360./7,Radius*1.35,55+I%3*23);
+        M.Tube(Up(0),Knee,12,17,0x356F9C,4);
+        M.Tube(Knee,Tip,17,0,I%2?0x7ACFFC:0xC7F0FF,4);
+    }
+    M.Tube(Up(11),Center,13,Radius*.83,0x507CC6,5);
+    M.Tube(Center,Center+Up(Radius*1.3),Radius*.83,0,C,5);
+    for(int I=0;I<5;I++)
+    {
+        V Knee=Center+Radial(72*I,Radius*.84);
+        M.Tube(Knee,Center+Up(Radius*1.3),3,1,White,5);
+        M.Tube(Knee,Center+Radial(72*I+72,Radius*.84),5,5,Hull,5);
+    }
+}
+
+void Hoop(FVMesh& M,float Radius,uint32 C)
+{
+    const float R=FMath::Max(121.f,Radius);
+    auto Arc=[R](float A,float Scale){V D=Radial(A,R*Scale);return V(0,D.X,D.Y+R);};
+    for(int I=0;I<24;I++)
+    {
+        M.Tube(Arc(I*15,1),Arc(I*15+14,1),10,10,I%3?Hull:Alloy,6);
+        M.Tube(Arc(I*15,.92),Arc(I*15+14,.92),4,4,C,6);
+        if(I%3==0) M.Tube(Arc(I*15,1.05),Arc(I*15+7,1.05),6,6,C,6);
+    }
+    for(int Sign:{-1,1})
+    {
+        V Foot(0,Sign*R*.91,0);
+        M.Box(Foot+Up(13),V(76,46,32),Hull);
+        M.Tube(Foot,Foot+Up(R*.7),11,5,Ceramic,6);
+        M.Tube(Foot+Up(22),Foot+Up(52),13,13,C,6);
+    }
+}
+
+void Glyph(FVMesh& M,V Center,float Radius,uint32 C,int Id)
+{
+    M.Tube(Up(-4),Up(16),66,52,0x322341,5);
+    for(int Sign:{-1,1})
+    {
+        V Edge(0,Sign*73,91);
+        M.Tube(V(0,Sign*37,10),Edge,17,10,0x473652,4);
+        M.Tube(Edge,Edge+V(0,Sign*8,66),10,0,0xCC9674,4);
+    }
+    M.Oval(Center,V(Radius),0x1A102F,FRotator::ZeroRotator,10,5);
+    for(int Side:{-1,1})
+    {
+        const V Mid=Center+V(Side*Radius,0,0);
+        auto Arc=[Mid](double A,double Scale){V D=Radial(A,Scale);return Mid+V(0,D.X,D.Y);};
+        for(int I=0;I<16;I++)
+        {
+            M.Tube(Arc(I*22.5,54),Arc(I*22.5+19,54),2.5,2.5,C,5);
+            if(Id==0)
+            {
+                M.Tube(Arc(I*22.5,19),Arc((I+1)*22.5,19),3,3,C,5);
+                if(I%2==0) M.Tube(Arc(I*22.5,27),Arc(I*22.5,43),4,2,C,5);
+            }
+            else if(Id==1)
+            {
+                auto Lid=[Mid](double T){return Mid+V(0,42*FMath::Cos(T),21*FMath::Sin(T));};
+                M.Tube(Lid(I*UE_PI/8),Lid((I+1)*UE_PI/8),3,3,C,5);
+            }
+            else
+            {
+                auto Moon=[&](double T){return Arc(55+250*T,37);};
+                const double T=I/16.;
+                M.Tube(Moon(T),Moon(T+1./16),12*FMath::Sin(T*UE_PI),12*FMath::Sin((T+1./16)*UE_PI),C,6);
+            }
+        }
+        if(Id==1) M.Oval(Mid,V(6,11,14),C);
+    }
+}
+
+void Footprint(FVMesh& M,const FVMLevel& Level,const FNode& Node)
+{
+    // Ground the full interaction boundary, including on sloping terrain.
+    auto Surface=[&](double A)
+    {
+        V Value=Node.Pos+Radial(A,Node.Radius);
+        Value.Z=Level.Floor(Value)+4;
+        return Value-Node.Pos;
+    };
+    const uint32 C=Node.Tint|0xFF000000u;
+    for(int I=0;I<48;I++)
+    {
+        const V A=Surface(I*7.5),B=Surface(I*7.5+6.5);
+        M.Tube(A,B,3,3,C,5);
+        if(I%4==0) M.Tube(A,A+Up(20),4,1,C,5);
+    }
+}
+}
+
+struct FVisual
+{
+    struct FPart
+    {
+        TWeakObjectPtr<UProceduralMeshComponent> Body,Compass;
+        int32 Appearance=-1;
+    };
+    TArray<FPart> Parts;
+    float Age=0;
+};
+
+void Clear(AVMState* S)
+{
+    if(!S->ObjectiveView) return;
+    for(auto& Part:S->ObjectiveView->Parts)
+    {
+        if(Part.Body.IsValid()) Part.Body->DestroyComponent();
+        if(Part.Compass.IsValid()) Part.Compass->DestroyComponent();
+    }
+    S->ObjectiveView.Reset();
+}
+
+void Render(AVMState* S,float Dt)
+{
+    using namespace Art;
+    const auto& R=S->Run;
+    if(R.Stage!=VM::Fight || !R.Hold() || !S->Arena.IsValid() || S->GetNetMode()==NM_DedicatedServer)
+    {
+        Clear(S);
+        return;
+    }
+    const auto Markers=Nodes(S);
+    if(S->ObjectiveView && Markers.Num()!=S->ObjectiveView->Parts.Num()) Clear(S);
+    if(!S->ObjectiveView)
+    {
+        S->ObjectiveView=MakeShared<FVisual>();
+        S->ObjectiveView->Parts.SetNum(Markers.Num());
+    }
+    FVisual& View=*S->ObjectiveView;
+    View.Age+=Dt;
+    for(int I=0;I<Markers.Num();I++)
+    {
+        const auto& Node=Markers[I];
+        auto& Part=View.Parts[I];
+        const V Target=Center(R,Node)-Node.Pos;
+        const bool Live=Node.Active && !Node.Complete;
+        const int Units=R.World==0?FMath::FloorToInt(R.Charge*20):R.ObjectiveStep;
+        const int Key=Units*32+int(Node.Tint==VM::Red)*16+Node.Id*4+int(Node.Complete)*2+int(Live);
+        if(Part.Appearance!=Key || !Part.Body.IsValid())
+        {
+            Part.Appearance=Key;
+            auto* Root=S->Arena->GetRootComponent();
+            if(Part.Compass.IsValid()) Part.Compass->DestroyComponent();
+            Part.Compass.Reset();
+            const uint32 Tint=Live?(Node.Tint|0xFF000000u):Node.Complete?0xFF74EFC0:0x73758F;
+            FVMesh Model;
+            if(Node.Complete && R.World!=0 && !(R.World==2 && Node.Id==2))
+            {
+                // Leave a low confirmation plate, never an intact false target.
+                Model.Tube(Up(-3),Up(9),44,34,Hull,8);
+                Model.Tube(Up(9),Up(13),34,32,Tint,8);
+                Model.Tube(Up(13),Up(16),24,24,Alloy,8);
+            }
+            else switch(R.World)
+            {
+                case 0: Nursery(Model,Tint,Units); break;
+                case 1: Dish(Model,Target,Node.Radius,Tint); break;
+                case 2: if(Node.Id==2) Furnace(Model,Tint,Units); else Coolant(Model,Tint); break;
+                case 3: Anchor(Model,Target,Node.Radius,Tint); break;
+                case 4: Hoop(Model,Node.Radius,Tint); break;
+                case 5: Glyph(Model,Target,Node.Radius,Tint,Node.Id); break;
+            }
+            if(Part.Body.IsValid()) Model.Apply(Part.Body.Get());
+            else Part.Body=Model.Attach(Root);
+            const V From=R.World==4 && I>0?Markers[I-1].Pos:S->Level.Start;
+            const FRotator Facing(0,(Node.Pos-From).Rotation().Yaw,0);
+            Part.Body->SetRelativeLocationAndRotation(Node.Pos,Facing);
+            if(Live)
+            {
+                FVMesh Cue;
+                if(R.World==0 || R.World==2 || R.World==4)
+                    Footprint(Cue,S->Level,Node);
+                else
+                {
+                    // Four bright inward brackets leave the hit sphere clear.
+                    for(int J=0;J<4;J++)
+                    {
+                        const V A=Radial(J*90,Node.Radius+28);
+                        const V B=Radial(J*90,Node.Radius+6);
+                        Cue.Tube(V(0,A.X,A.Y),V(0,B.X,B.Y),6,0,Tint,4);
+                    }
+                }
+                Part.Compass=Cue.Attach(Root,false);
+                Part.Compass->SetRelativeLocation(Node.Pos);
+            }
+        }
+        if(Part.Compass.IsValid() && (R.World==1 || R.World==3 || R.World==5))
+        {
+            FRotator Spin=Part.Body->GetRelativeRotation();
+            Spin.Roll=View.Age*32;
+            Part.Compass->SetRelativeLocationAndRotation(Node.Pos+Target,Spin);
+        }
+    }
+}
+}

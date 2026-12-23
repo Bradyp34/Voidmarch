@@ -18,7 +18,7 @@ try {
 } finally {$Zip.Dispose()}
 $Read=[IO.Compression.ZipFile]::OpenRead($Temp)
 try {
-    foreach($Name in @('Voidmarch.exe','Host LAN.cmd','Quick start.txt','Voidmarch/Binaries/Win64/Voidmarch.exe','Voidmarch/Content/Paks/Voidmarch-Windows.ucas')){
+    foreach($Name in @('Voidmarch.exe','Host LAN.cmd','Planet tour.cmd','Quick start.txt','Voidmarch/Binaries/Win64/Voidmarch.exe','Voidmarch/Content/Paks/Voidmarch-Windows.ucas')){
         $Entry=$Read.GetEntry("Voidmarch/$Name")
         if(!$Entry -or $Entry.Length -ne (Get-Item -LiteralPath "$Root\$Name").Length){throw "Bad entry $Name"}
     }

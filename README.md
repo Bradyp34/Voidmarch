@@ -27,6 +27,23 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Planet objectives and boss attacks · VOID-28
+
+For quick solo testing, open **Planet tour.cmd** in the extracted Windows build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
+
+Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3, 6 and 9**, watch the countdown and your personal warning while aiming. **Safe** applies to the named attack only. Faster casts and shorter recovery windows start with the next attack after a health threshold.
+
+| Destination | Squad objective | Boss counter |
+| --- | --- | --- |
+| Earth | Hold the vault circle for six clear seconds. Leaving or letting an enemy in pauses progress. | Step clear of the growing thorn clusters. |
+| Luna | Shoot the three gold dish cores in any order. | Jump just before the quake hits or leave its radius. |
+| Mars | Walk through each cell and bring it to the furnace. Two pilots can carry one each. | Crouch or break line of sight to the flare source. |
+| Europa | Close in and melee the three ice anchors. | Get inside the eye or outside the frost ring. |
+| Asteroid Belt | Run through the numbered rings in order. Teammates can take the next ring. | Escape the meteor, then return to the green center or outrun the fragments. |
+| Outer Ruins | Shoot the highlighted runes in the order shown. A wrong rune resets the sequence. | Step diagonally between the arms of the rift cross. |
+
+[Playtest notes, screenshots and verification](Verification/VOID-28.md)
+
 ## Practice fire and Luna playtest fixes · VOID-37
 
 **If you use Unreal Editor**, save your work, close the old session and run [Open Voidmarch Editor.cmd](<Open Voidmarch Editor.cmd>). It builds the current module before reopening the project. A session that was already running can still show an older version. The packaged Windows game works independently.
@@ -93,7 +110,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
-3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators. A relay also needs six seconds of occupation, which can be split across visits.
+3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators and follow any objective shown beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
 5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises weapon tiers and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Each boss leads to a depot with a short fight, a cache and a fabricator. Use the last gate to extract.
 6. A successful Earth extraction unlocks Luna. Use **Continue** at Mission launch to take the earned kit forward. A **new** run replaces the checkpoint and starts from your lobby loadout.
@@ -169,6 +186,7 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\Package.ps1
 .\Tools\Verify.ps1 -Packaged
 .\Tools\TestRoutes.ps1
+.\Tools\TestPlanets.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged -Combat
 .\Tools\TestSquad.ps1
@@ -178,6 +196,7 @@ After the editor target builds, run the following from the project root in Power
 - **Package** writes `Play/Windows/Voidmarch.exe`. **Bundle** adds the LAN launcher and produces `Play/Voidmarch-Windows.zip` without local IDs, saves or logs. Extract the whole folder to play on another PC.
 - **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
+- **TestPlanets** checks six objectives, eighteen boss warnings, checkpoint restore, wipes and extraction on a solo run and two loopback peers. It compares all three logs in `Saved/Planets`. [Test scope](Verification/VOID-28.md)
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
 - **TestCampaign** checks all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth expedition using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Campaign test guide](Verification/VOID-26.md)
 - The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.

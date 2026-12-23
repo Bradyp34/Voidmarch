@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #include "VMReward.h"
 #include "VMImpact.h"
+#include "VMArena.h"
+#include "VMObjective.h"
 #include "VMRelic.h"
 #include "Components/DirectionalLightComponent.h"
 #include "VMTalents.h"
@@ -147,6 +149,23 @@ void AVMState::Verify(float Dt)
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
+            Check(VMArena::Test(this,P),TEXT("planet boss hazards and safe counters across phases"));
+            Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));
+            if(VMObjective::Tour(this))
+            {
+                for(int World=0;World<6;++World)
+                {
+                    StandAt(VM::Launch-1);
+                    P->Act(10+VM::Launch,World,FVector::ForwardVector);
+                    Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==2 &&
+                        Run.Furthest==5 && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment"));
+                    EnterBase();
+                }
+                UE_LOG(LogTemp,Display,TEXT("VM TOUR COMPLETE errors=%d"),Errors);
+                Test=false;
+                FPlatformMisc::RequestExitWithStatus(false,Errors?1:0);
+                return;
+            }
             Check(CheckMenuPointer(),TEXT("wheel navigation survives mouse drift until intentional hover or click"));
             Photo(TEXT("01-Base"));
         }
@@ -250,6 +269,12 @@ void AVMState::Verify(float Dt)
             if(Stage==6 || Stage==7) Photo(TEXT("06-Telegraph"));
             break;
         }
+    }
+    if(Stage==4 && Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMPlanetPictures")))
+    {
+        extern bool VMPlanetReview(AVMState*,AVMPilot*,APlayerController*,int32);
+        if(!VMPlanetReview(this,P,PC,Step)) FPlatformMisc::RequestExitWithStatus(false,3);
+        return;
     }
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMImpactTest")))
     {

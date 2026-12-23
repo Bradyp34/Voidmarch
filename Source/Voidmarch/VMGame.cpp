@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #include "VMReward.h"
 #include "VMImpact.h"
+#include "VMObjective.h"
+#include "VMArena.h"
 #include "VMesh.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -110,10 +112,11 @@ void AVMState::BeginPlay()
         Audio.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/%s.%s"),Name,Name)));
     if(HasAuthority())
     {
-        if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
+        if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
             Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
         if(!Profile) Profile=NewObject<UVMProfile>(this);
         Run=Profile->Account;
+        if(VMObjective::Tour(this)) Run.Furthest=5;
         History=Profile->History;
         EnterBase();
     }
@@ -130,11 +133,12 @@ void AVMState::Save(bool bSnapshot)
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->History=History;
-    if(!Test && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
+    if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
         for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
 }
 void AVMState::Place(AVMPilot* P,int32 Index)
 {
+    P->Cargo=INDEX_NONE;
     const int32 Offset[]={0,-1,1,2};
     if(P->IsLocallyControlled()) P->Participant=TEXT("Captain");
     P->GetCharacterMovement()->StopMovementImmediately();
@@ -159,6 +163,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
 }
 void AVMState::EnterBase()
 {
+    Run.ResetEncounter();
     Drops.Reset();
     Run.Countdown=0;
     Run.Stage=VM::Base;
@@ -213,7 +218,7 @@ void AVMState::Launch(int32 World,bool bResume)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        SetRoom(1,1);
+        SetRoom(VMObjective::Tour(this)?2:1,1);
     }
 }
 void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
@@ -223,7 +228,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Run.Serial++;
     Drops.Reset();
     Run.Countdown=5;
-    Run.Charge=0;
+    Run.ResetEncounter();
     Run.Stage=VM::Fight;
     Dice.Initialize(Run.Layout());
     Foes.Reset();
@@ -243,7 +248,15 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
         FVMDrop Crate;
         Crate.Cost=27+Run.World*5+Run.Depth()*2;
         Crate.Seed=Run.Layout();
-        AddDrop(Crate,Level.Spawns[1+Dice.RandRange(0,Level.Spawns.Num()-2)]);
+        int32 Slot=1+Dice.RandRange(0,Level.Spawns.Num()-2);
+        // A field cache must never hide a mission target. Preserve the RNG stream.
+        const auto Nodes=VMObjective::Nodes(this);
+        for(int32 Attempt=1;Attempt<Level.Spawns.Num();++Attempt)
+        {
+            if(!Nodes.ContainsByPredicate([&](const auto& N){return FVector::Dist2D(N.Pos,Level.Spawns[Slot])<N.Radius+125;})) break;
+            Slot=1+Slot%(Level.Spawns.Num()-1);
+        }
+        AddDrop(Crate,Level.Spawns[Slot]);
     }
     if(NewCheckpoint) Save(true);
     Sound(13,.45f);
@@ -252,6 +265,8 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
 }
 void AVMState::Rebuild()
 {
+    VMArena::Clear(this);
+    VMObjective::Clear(this);
     for(auto& Shot:Thrown) RemoveLayer(Shot.Visual);
     Thrown.Reset();
     for(auto& Pair:FieldModels) RemoveLayer(Pair.Value);
@@ -372,10 +387,10 @@ void AVMState::Tick(float Dt)
             {
                 if(Run.Countdown>0) Run.Countdown=FMath::Max(0.f,Run.Countdown-FMath::Min(Dt,.1f));
                 else Simulate(FMath::Min(Dt,.075f));
-                if(Run.Hold() && Run.Countdown<=0)
+                if(Run.Countdown<=0)
                 {
-                    for(auto* P:T) if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),Level.Stations[0])<400)
-                    { Run.Charge=FMath::Min(1.f,Run.Charge+Dt/6); break; }
+                    if(Run.Hold()) VMObjective::Step(this,Dt);
+                    if(Run.Boss()) VMArena::Step(this,Dt);
                 }
                 if(Run.Remaining<=0 && (!Run.Hold() || Run.Charge>=1)) Grant();
             }
@@ -394,8 +409,11 @@ void AVMState::Tick(float Dt)
         if(!Frozen) Flight(Dt);
     }
     Visuals(Dt);
+    VMObjective::Render(this,Dt);
+    VMArena::Visuals(this,Dt);
     static const bool bSquadCheck=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
-    if(bSquadCheck && HasAuthority() && Run.Stage==VM::Fight && AmbientClock>0)
+    static const bool Planets=bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTest"));
+    if(bSquadCheck && !Planets && HasAuthority() && Run.Stage==VM::Fight && AmbientClock>0)
     {
         for(auto* P:Team()) if(!P->IsLocallyControlled() && P->Kit.Shots==1)
         {
@@ -413,6 +431,12 @@ void AVMState::Tick(float Dt)
     VMAbility::Advance(this,Dt);
     VMImpact::Tick(this,Dt);
     if(Test && HasAuthority()) Verify(Dt);
+    if(Planets)
+    {
+        extern void VMPlanetTest(AVMState*,float);
+        VMPlanetTest(this,Dt);
+        return;
+    }
     static const bool Four=FParse::Param(FCommandLine::Get(),TEXT("VMFourCheck"));
     if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
