@@ -1,9 +1,12 @@
 #include "VMSuit.h"
+#include "VMMelee.h"
 #include "VMSpeciesArt.h"
 #include "VMAbilityPose.h"
 #include "Engine/World.h"
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMArchive.h"
+#include "VMArmory.h"
 #include "VMTactics.h"
 #include "VMCacheLayout.h"
 #include "Engine/GameViewportClient.h"
@@ -25,10 +28,13 @@ using R=FRotator;
 constexpr uint32 Carbon=0x162334, Steel=0x46566C;
 const FName FaceTag(TEXT("OperatorFace"));
 const FName StudioTag(TEXT("OperatorStudio"));
+const FName MysteryTag(TEXT("MysteryMark"));
+const FName RifleTag(TEXT("ArmoryRifle")),SupportUpperTag(TEXT("ArmoryUpper")),
+    SupportLowerTag(TEXT("ArmoryLower")),SupportHandTag(TEXT("ArmoryHand"));
 
 // A quiet camera-facing backdrop keeps the silhouette readable at any
 // terminal and any time of day. Rings are in the menu's design coordinates.
-void Studio(FVMesh& M,int Op)
+void Studio(FVMesh& M,uint32 Light)
 {
     constexpr uint32 Navy=0xFF091522;
     M.Quad({2,-3200,2200},{2,3200,2200},{2,3200,-2200},{2,-3200,-2200},Navy);
@@ -50,12 +56,76 @@ void Studio(FVMesh& M,int Op)
             Shade|=uint32(FMath::RoundToInt(FMath::Lerp(double((A>>Shift)&255),double((B>>Shift)&255),Alpha)))<<Shift;
         return Shade;
     };
-    const uint32 Light=VMSpecies::Palette[Op].Glow;
     const uint32 Core=Mix(0xFF2C4564,Light,.19);
     for(int J=0;J<64;++J)
         Ring(J*6.,(J+1)*6.,Mix(Core,Navy,FMath::SmoothStep(0.,63.,double(J))),0.);
     Ring(190,191.5,Mix(Navy,Light,.28),-1);
     Ring(197,198,Mix(Navy,Light,.14),-1);
+}
+
+// A blank mannequin and a sealed container. No part of either model is
+// sampled from the concealed operator, equipment or suit finish.
+void MysteryModel(FVMesh& M,bool Pilot)
+{
+    constexpr uint32 Dark=0xFF040911,Panel=0xFF0B1421,Edge=0xFF192A3B,Gold=0xFFFFCB6A;
+    if(Pilot)
+    {
+        M.Oval({0,0,72},{15,14,18},Dark);
+        M.Tube({0,0,48},{0,0,65},13,9,Dark);
+        M.Tube({0,0,49},{0,0,58},19,17,Panel);
+        M.Oval({0,0,36},{16,27,23},Dark);
+        M.Tube({0,0,2},{0,0,39},15,21,Dark);
+        M.Oval({0,0,1},{14,19,14},Dark);
+        for(double S:{-1.,1.})
+        {
+            const V Shoulder(0,24*S,45),Elbow(-4,33*S,18),Wrist(4,35*S,-5);
+            M.Tube(Shoulder,Elbow,10,7,Dark);
+            M.Oval(Shoulder,{12,12,12},Panel);
+            M.Tube(Elbow,Wrist,9,6,Panel);
+            M.Oval(Wrist-V(0,0,4),{7,6,9},Dark);
+            const V Hip(0,10*S,0),Knee(3-S*3,14*S,-38),Ankle(-7*S,17*S,-77);
+            M.Tube(Hip,Knee,11,8,Dark);
+            M.Oval(Knee,{10,9,10},Panel);
+            M.Tube(Knee,Ankle,10,7,Dark);
+            M.Box(Ankle+V(5,0,-5),{27,15,13},Panel,R(0,9*S,0));
+        }
+    }
+    else
+    {
+        M.Box({0,0,0},{61,91,67},Dark);
+        for(double S:{-1.,1.})
+        {
+            M.Box({0,0,36*S},{68,100,8},Panel);
+            M.Box({0,0,32*S},{65,95,1},Gold);
+            M.Box({0,38*S,0},{65,8,64},Edge);
+            M.Box({0,38*S,37},{70,9,10},Edge);
+        }
+    }
+    M.Tube({0,0,-94},{0,0,-90},49,50,Panel,32);
+    M.Tube({0,0,-90},{0,0,-89},50,50,Gold,32);
+    M.Tube({0,0,-89},{0,0,-88},48,45,Edge,32);
+}
+
+// A camera-facing question mark stays legible even when the player turns
+// the stand completely around. The stroke uses canvas-space coordinates.
+void MysteryMark(FVMesh& M)
+{
+    constexpr uint32 Gold=0xFFFFDA85;
+    auto Curve=[&](V A,V B,V C,V D)
+    {
+        V Last=A;
+        for(int32 I=1;I<=12;++I)
+        {
+            const double T=I/12.,U=1.-T;
+            const V Next=A*(U*U*U)+B*(3.*U*U*T)+C*(3.*U*T*T)+D*(T*T*T);
+            M.Tube(Last,Next,7,7,Gold,10);
+            M.Oval(Next,V(7),Gold,R::ZeroRotator,8,5);
+            Last=Next;
+        }
+    };
+    Curve({0,-26,20},{0,-25,54},{0,26,55},{0,26,22});
+    Curve({0,26,22},{0,26,3},{0,0,4},{0,0,-16});
+    M.Tube({-1,0,-39},{1,0,-39},9,9,Gold,16);
 }
 
 void AnimateFace(USceneComponent* Head,USceneComponent* Eyes,const FTransform& Rest,
@@ -107,6 +177,29 @@ void PoseArm(UProceduralMeshComponent* Upper,UProceduralMeshComponent* Lower,UPr
     Link(Upper,Shoulder,Elbow,31);
     Link(Lower,Elbow,Wrist,29);
 }
+
+// Comparing rifles changes the fore-end grip. The operator, pose of the
+// trigger hand, turntable angle, lighting and animation keep their state.
+bool Refit(USceneComponent* Root,int32 Op,int32 WeaponId)
+{
+    UProceduralMeshComponent *Rifle=nullptr,*Upper=nullptr,*Lower=nullptr,*Hand=nullptr;
+    for(USceneComponent* Child:Root->GetAttachChildren())
+    {
+        auto* Part=Cast<UProceduralMeshComponent>(Child);
+        if(!Part) continue;
+        if(Part->ComponentHasTag(RifleTag)) Rifle=Part;
+        else if(Part->ComponentHasTag(SupportUpperTag)) Upper=Part;
+        else if(Part->ComponentHasTag(SupportLowerTag)) Lower=Part;
+        else if(Part->ComponentHasTag(SupportHandTag)) Hand=Part;
+    }
+    if(!Rifle || !Upper || !Lower || !Hand) return false;
+    FVMesh Model;
+    VMArmory::WorldGun(Model,WeaponId);
+    Model.Apply(Rifle);
+    const auto Rest=VMArmory::SampleWeapon(VM::Guns[WeaponId].Family,0.f);
+    PoseArm(Upper,Lower,Hand,V(1,-22*VMSpecies::Width(Op),48),Rest.Support*Rifle->GetRelativeTransform(),0);
+    return true;
+}
 }
 
 
@@ -115,20 +208,36 @@ void PoseArm(UProceduralMeshComponent* Upper,UProceduralMeshComponent* Lower,UPr
 void AVMPilot::Showcase(float Dt)
 {
     using namespace VMSuit;
-    int32 Item=-1,Category=-1,Finish=Kit.Coat;
+    constexpr int32 UnknownPilot=5,UnknownGear=6;
+    int32 Item=-1,Category=-1,Finish=Kit.Coat,PreviewGun=Kit.Gun;
     if(Screen==VM::Roster)
     {
         Item=Panel==0?Selected:Kit.Op; Category=0;
-        if(Panel==1 && Selected>=4) Finish=Selected-4;
+        if(Panel==1)
+        {
+            const auto Choices=VMArmory::Extras(State->Run);
+            if(Choices.IsValidIndex(Selected) && Choices[Selected]>=4) Finish=Choices[Selected]-4;
+        }
     }
-    if(Screen==VM::Archive)
+    if(Screen==VM::Archive && Panel>=0 && Panel<int32(UE_ARRAY_COUNT(VM::ArchiveRows)) &&
+        Selected>=0 && Selected<VM::ArchiveRows[Panel])
     {
-        if(Panel==0){Item=Selected+2;Category=0;}
-        if(Panel==1){Item=VM::GunId(Selected);Category=1;}
-        if(Panel==2){Item=Selected<3?Selected+2:VM::PowerIndex(Selected);Category=Selected<3?2:3;}
-        if(Panel==4){Item=Kit.Op;Finish=Selected+1;Category=0;}
+        if(VMArchive::Hidden(State->Run,Panel,Selected)) Category=Panel==0?UnknownPilot:UnknownGear;
+        else if(Panel==0){Item=Selected+2;Category=0;}
+        else if(Panel==1){Item=VM::GunId(Selected);Category=1;}
+        else if(Panel==2){Item=Selected<3?Selected+2:VM::PowerIndex(Selected);Category=Selected<3?2:3;}
+        else if(Panel==4){Item=Kit.Op;Finish=Selected+1;Category=0;}
     }
-    if(Screen==VM::Bench){Item=Selected;Category=Panel+1;}
+    if(Screen==VM::Bench)
+    {
+        Item=Kit.Op;
+        Category=0;
+        if(Panel==VMArmory::Gun && Selected>=0)
+        {
+            const int32 Candidate=VMArmory::Item(State->Run,Kit,Panel,Selected);
+            if(Candidate>=0 && Candidate<int32(UE_ARRAY_COUNT(VM::Guns))) PreviewGun=Candidate;
+        }
+    }
     if(Screen==VM::Loot)
     {
         using VMReward::EKind;
@@ -138,8 +247,41 @@ void AVMPilot::Showcase(float Dt)
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
         else if(Card.Kind==EKind::Path) { Item=Kit.Op; Category=0; }
     }
+    // Resolve anonymity before building the mesh or looking up a species,
+    // palette, weapon or proportion. Unlocking in place invalidates the key.
+    if(Category==0)
+    {
+        if(Item<0 || Item>=int32(UE_ARRAY_COUNT(VM::Ops)) ||
+            (Item>=2 && VMArchive::Hidden(State->Run,0,Item-2))) Category=UnknownPilot;
+        else if(Finish<0 || Finish>=int32(UE_ARRAY_COUNT(VM::Paint)) ||
+            (Finish>0 && VMArchive::Hidden(State->Run,4,Finish-1))) Category=UnknownGear;
+    }
+    const bool Mystery=Category==UnknownPilot || Category==UnknownGear;
     const bool LootBlade=Category==2 && Screen==VM::Loot;
-    const int Key=Category<0?-1:(LootBlade?4:Category)*512+Finish*64+Item;
+    int32 Key=Category<0?-1:(LootBlade?4:Category)*512+Finish*64+Item;
+    if(Mystery) Key=Category==UnknownPilot?HiddenPilotKey:HiddenItemKey;
+    else if(Category==0)
+    {
+        if(Screen==VM::Bench)
+        {
+            if(PreviewGun<0 || PreviewGun>=int32(UE_ARRAY_COUNT(VM::Guns))) PreviewGun=VM::Ops[Item].Gun;
+            Key=ArmoryKey(Item,Finish,PreviewGun);
+            if(Key!=StandId && Stand.IsValid() && StandId>=ArmoryKey(0,0,0) &&
+                StandId%512==Key%512 && Refit(Stand.Get(),Item,PreviewGun)) StandId=Key;
+        }
+        else
+        {
+            PreviewGun=VM::Ops[Item].Gun;
+            // An operator's default equipment can itself be a secret.
+            for(int32 I=0;I<VM::ArchiveRows[1];++I)
+                if(VM::GunId(I)==PreviewGun && VMArchive::Hidden(State->Run,1,I))
+                {
+                    PreviewGun=0;
+                    Key+=7*512; // Separate stand for an anonymized starter.
+                    break;
+                }
+        }
+    }
     const bool Hide=Screen==VM::Title || Screen==VM::Roster || Screen==VM::Archive || Screen==VM::Bench || Screen==VM::Loot;
     if(Hide || WasHidden)
     {
@@ -174,26 +316,38 @@ void AVMPilot::Showcase(float Dt)
             Part->SetRelativeLocationAndRotation(At,Angle);
             return Part;
         };
-        if(Category==0)
+        if(Mystery)
+        {
+            FVMesh Model,Mark,Background;
+            MysteryModel(Model,Category==UnknownPilot);
+            MysteryMark(Mark);
+            Studio(Background,0xFF99C7EA);
+            Attach(Model);
+            Attach(Mark)->ComponentTags.Add(MysteryTag);
+            Attach(Background)->ComponentTags.Add(StudioTag);
+            StandSize=188;
+            Lamp->SetIntensity(0.f);
+        }
+        else if(Category==0)
         {
             const uint32 C=Finish?VM::Paint[Finish]:VMSpecies::Palette[Item].Armor;
             const uint32 Glow=0xFF000000|VMSpecies::Palette[Item].Glow;
             const double Width=VMSpecies::Width(Item);
             FVMesh Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower,Gun,Disk;
             VMSpecies::Build({Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower},Item,C);
-            VMArmory::WorldGun(Gun,VM::Ops[Item].Gun);
-            const auto Rest=VMArmory::SampleWeapon(VM::Guns[VM::Ops[Item].Gun].Family,0.f);
+            VMArmory::WorldGun(Gun,PreviewGun);
+            const auto Rest=VMArmory::SampleWeapon(VM::Guns[PreviewGun].Family,0.f);
             Attach(Shell);
             auto* Face=Attach(Head);
             Face->ComponentTags.Add(FaceTag);
             Eyes.Attach(Face,false)->SetOnlyOwnerSee(true);
             FVMesh Background;
-            Studio(Background,Item);
+            Studio(Background,Glow);
             Attach(Background)->ComponentTags.Add(StudioTag);
             const V RifleAt(28,16,34);
             const R Hold(-31,-53,-4);
             const FTransform GunPose(Hold,RifleAt);
-            Attach(Gun,RifleAt,Hold);
+            Attach(Gun,RifleAt,Hold)->ComponentTags.Add(RifleTag);
             for(double Side:{-1.,1.})
             {
                 V Hip(0,Side*11*Width,0), Ankle(-7*Side,17*Side*Width,-78);
@@ -203,7 +357,16 @@ void AVMPilot::Showcase(float Dt)
                 Attach(Boot,Ankle,R(0,Side*10,0));
                 FVMesh Glove;
                 VMArmory::GripModel(Glove,Side<0,C,Item);
-                PoseArm(Attach(Upper),Attach(Lower),Attach(Glove),V(1,Side*22*Width,48),
+                auto* ArmPart=Attach(Upper);
+                auto* SleevePart=Attach(Lower);
+                auto* GlovePart=Attach(Glove);
+                if(Side<0)
+                {
+                    ArmPart->ComponentTags.Add(SupportUpperTag);
+                    SleevePart->ComponentTags.Add(SupportLowerTag);
+                    GlovePart->ComponentTags.Add(SupportHandTag);
+                }
+                PoseArm(ArmPart,SleevePart,GlovePart,V(1,Side*22*Width,48),
                     Side<0?Rest.Support*GunPose:GunPose,Side<0?0:1);
             }
             Disk.Tube({0,0,-94},{0,0,-90},49,50,Carbon,32);
@@ -234,6 +397,9 @@ void AVMPilot::Showcase(float Dt)
             StandSize=FMath::Max(1.,2*Bounds.BoxExtent.GetMax());
             // A hammer needs more vertical clearance than a spear of the same length.
             if(LootBlade) StandSize=FMath::Max<double>(StandSize,5.*Bounds.BoxExtent.Z);
+            FVMesh Background;
+            Studio(Background,0xFF96C7ED);
+            Attach(Background)->ComponentTags.Add(StudioTag);
         }
         Lamp->SetRelativeLocation(V(.36,-.14,.39)*StandSize);
     }
@@ -242,10 +408,8 @@ void AVMPilot::Showcase(float Dt)
     int VX=0,VY=0;
     if(auto* PC=Cast<APlayerController>(Controller)) PC->GetViewportSize(VX,VY);
     if(!VX || !VY) return;
-    const double Ratio=double(VY)/VX;
     const double Half=22*FMath::Tan(FMath::DegreesToRadians(Eye->FieldOfView*.5));
     const double Wave=Shake>0?FMath::Sin(InspectTime*.89f):0.;
-    if(Screen==VM::Loot || Category==0)
     {
         // The camera can maintain either FOV axis. Convert a canvas unit to
         // a camera-local distance at the preview plane for the actual view.
@@ -258,46 +422,44 @@ void AVMPilot::Showcase(float Dt)
             LP->GetProjectionData(LP->ViewportClient->Viewport,Projection))
             Unit=44.*Scale/(VX*Projection.ProjectionMatrix.M[0][0]);
         const bool Loot=Screen==VM::Loot;
-        const double Span=Category==1?428.:LootBlade?398.:Category==3?160.:Loot?195.:408.;
+        const bool Gear=Category>=1 && Category<=3;
+        const double Span=Category==1?(Loot?428.:452.):LootBlade?398.:Category==3?(Loot?160.:225.):Loot?195.:408.;
         const double Size=Unit*Span/StandSize;
         Stand->SetRelativeScale3D(V(Size));
         Stand->SetRelativeLocation(Loot?V(22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)):
-            V(22,Unit*347,Unit*150-Size*(StandSize*.5-94.)));
-        if(LootBlade)
-        {
-            Stand->SetRelativeRotation(R(4,-85+Wave*4,-5));
-            return;
-        }
-        if(Category==0)
+            V(22,Unit*347,Unit*150-(Gear?0.:Size*(StandSize*.5-94.))));
+        if(Gear)
+            Stand->SetRelativeRotation(LootBlade?R(4,-85+Wave*4,-5):R(8,-62+Wave*10+(Loot?0:InspectYaw),-6));
+        else
         {
             const double Azimuth=FMath::RadiansToDegrees(FMath::Atan2(Stand->GetRelativeLocation().Y,22.));
             Stand->SetRelativeRotation(R(0,180+Azimuth-25+Wave*10+(Loot?0:InspectYaw),0));
-            for(USceneComponent* Part:Stand->GetAttachChildren())
+        }
+        for(USceneComponent* Part:Stand->GetAttachChildren())
+        {
+            if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
             {
-                if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
-                {
-                    const FTransform Rest(R(-19,8,0),V(7,0,71));
-                    AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
-                }
-                else if(Part && Part->ComponentHasTag(StudioTag))
-                {
-                    Part->SetVisibility(!Loot);
-                    if(Loot) continue;
-                    const double U=Unit*2.5;
-                    const FTransform Stage(R::ZeroRotator,V(55,U*347,U*160.5),V(U));
-                    Part->SetRelativeTransform(Stage.GetRelativeTransform(Stand->GetRelativeTransform()));
-                }
+                const FTransform Rest(R(-19,8,0),V(7,0,71));
+                AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
             }
-            return;
+            else if(Part && Part->ComponentHasTag(MysteryTag))
+            {
+                // Keep the glyph in front of the rotating geometry but
+                // behind the HUD. Project it at the chest or case centre.
+                const double U=Unit*12./22.;
+                const FTransform Mark(R::ZeroRotator,V(12,U*347,U*(Category==UnknownPilot?210.:150.)),V(U));
+                Part->SetRelativeTransform(Mark.GetRelativeTransform(Stand->GetRelativeTransform()));
+            }
+            else if(Part && Part->ComponentHasTag(StudioTag))
+            {
+                Part->SetVisibility(!Loot);
+                if(Loot) continue;
+                const double U=Unit*2.5;
+                const FTransform Stage(R::ZeroRotator,V(55,U*347,U*160.5),V(U));
+                Part->SetRelativeTransform(Stage.GetRelativeTransform(Stand->GetRelativeTransform()));
+            }
         }
     }
-    else
-    {
-        const double Extent=Category==3?.46:.94;
-        Stand->SetRelativeScale3D(V(Half*Extent*FMath::Min(.5625,Ratio)/StandSize));
-        Stand->SetRelativeLocation({22,Half*.50,Half*Ratio*(.37+.009*Wave)});
-    }
-    Stand->SetRelativeRotation(R(8,-62+Wave*10+(Screen==VM::Loot?0:InspectYaw),-6));
 }
 
 void FVMBody::Refresh(AVMPilot* Pilot)
@@ -437,7 +599,8 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
 
     // Bring the stock to the shoulder and rotate the held weapon around the
     // eye instead of pitching the entire body. No camera scale is applied here.
-    const double Wave=VMArmory::AnimateProgress(Pilot->Swing>0?1.f-Pilot->Swing/.52f:0.f,SwingClock,Dt,.52f);
+    const float Interval=VMMelee::Stats[Kit.Blade].Interval;
+    const double Wave=VMArmory::AnimateProgress(Pilot->Swing>0?1.f-Pilot->Swing/Interval:0.f,SwingClock,Dt,Interval);
     const float Throw=VMArmory::AnimateProgress(Pilot->ThrowPhase(),CastClock,Dt,.55f);
     const float Tactical=VMArmory::AnimateProgress(Pilot->TacticalPhase(),TacticalClock,Dt,.65f);
     const float Reload=VMArmory::AnimateProgress(Pilot->Reload>0?1.f-Pilot->Reload/Kit.ReloadTime():0.f,

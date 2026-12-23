@@ -1,4 +1,7 @@
 #include "VMGame.h"
+#include "VMArmory.h"
+#include "VMGuide.h"
+#include "VMSuit.h"
 #include "VMTactics.h"
 #include "VMTraits.h"
 #if !UE_BUILD_SHIPPING
@@ -44,6 +47,26 @@ namespace
 bool CheckMenuPointer()
 {
     FVMMenuPointer Pointer;
+    int First=0,Selected=1;
+    for(int I=0;I<18;++I)
+    {
+        FVMMenuPointer::Navigate(22,0,1,First,Selected);
+        if(First!=FMath::Min(I+1,13) || Selected!=1) return false;
+        const FVector2D Position(240,285+9*I);
+        if(Pointer.Hover(Position,.016f,false,false,true) ||
+            Pointer.Hover(Position+FVector2D(0,32),.1f,false,false)) return false;
+    }
+    if(!Pointer.Hover({240,320},.016f,false,true)) return false;
+    FVMMenuPointer::Navigate(22,1,0,First,Selected);
+    if(First!=13 || Selected!=13) return false;
+    FVMMenuPointer::Navigate(22,-1,0,First,Selected);
+    if(First!=12 || Selected!=12) return false;
+    for(int I=0;I<18;++I) FVMMenuPointer::Navigate(22,0,-1,First,Selected);
+    if(First!=0 || Selected!=12) return false;
+    Selected=1;
+    FVMMenuPointer::Navigate(3,0,1,First,Selected);
+    if(First || Selected!=1) return false;
+    Pointer=FVMMenuPointer();
     auto Move=[&](double Y,float Dt=.016f,bool Step=false,bool Click=false){
         return Pointer.Hover(FVector2D(200,Y),Dt,Step,Click);
     };
@@ -168,12 +191,36 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
+    {
+        if(Step==12){P->Menu(VM::Bench);P->MessageTime=0;}
+        if(Step==32) Photo(TEXT("46-Loadout"));
+        if(Step==34) P->Choose(VMArmory::Active);
+        if(Step==35) P->Selected=1;
+        if(Step==47) Photo(TEXT("46-Active"));
+        if(Step==49){VMArmory::Back(*P);P->Choose(VMArmory::Passive);P->Selected=1;}
+        if(Step==60) Photo(TEXT("46-Passive"));
+        if(Step==62){VMArmory::Back(*P);P->Choose(VMArmory::Gun);P->Selected=1;}
+        if(Step==78) Photo(TEXT("46-Guns"));
+        if(Step==80){P->Menu(VM::Roster);P->Selected=8;}
+        if(Step==96) Photo(TEXT("46-Secret"));
+        if(Step==98){P->Menu(VM::Archive);P->Selected=1;}
+        if(Step==114) Photo(TEXT("46-Recruit"));
+        if(Step==116){P->Panel=2;P->Selected=1;}
+        if(Step==132) Photo(TEXT("46-Blade"));
+        if(Step==134){P->Selected=2;}
+        if(Step==150) Photo(TEXT("46-Sealed"));
+        if(Step==152){P->Panel=1;P->Selected=0;P->First=8;}
+        if(Step==168) Photo(TEXT("46-Scroll"));
+        if(Step==172){Test=false; FPlatformMisc::RequestExitWithStatus(false,0);}
+        return;
+    }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMProgressReview")))
     {
         if(Step==12)
         {
             Run.XP=610; Run.Points=7; Run.Mastery=1;
-            P->Menu(VM::Roster); P->Panel=2; P->Selected=1;
+            P->Menu(VM::Bench); P->Choose(VMArmory::Active); P->Selected=1;
         }
         if(Step==32) Photo(TEXT("45-Abilities"));
         if(Step==36){P->Menu(VM::Archive); P->Selected=6;}
@@ -316,12 +363,24 @@ void AVMState::Verify(float Dt)
             if(Step==Start) StandAt(I);
             Press(Start+2,Y);
             if(Step==Start+6) Check(P->Screen==I+1,VM::Stations[I]);
-            if(I<3)
+            if(I==1)
+            {
+                Press(Start+7,A);
+                if(Step==Start+10) Check(P->Panel==VMArmory::Gun,TEXT("controller opens gun choices"));
+                Press(Start+11,B);
+                if(Step==Start+13) Check(P->Panel==VMArmory::Overview,TEXT("controller returns to loadout"));
+            }
+            else if(I<3)
             {
                 Press(Start+7,EKeys::Gamepad_RightShoulder);
+                if(I==2)
+                {
+                    Press(Start+9,EKeys::MouseScrollDown);
+                    if(Step==Start+12) Check(P->Selected==0 && P->First==1,TEXT("wheel pans Archive without moving selection"));
+                }
                 if(Step==Start+11) Check(P->Panel==1,TEXT("shoulder switches station tab"));
             }
-            Press(Start+13,B);
+            Press(Start+(I==1?15:13),B);
             if(Step==Start+18) Check(P->Screen==VM::None,TEXT("back leaves station"));
         }
         if(Step==248) StandAt(3);
@@ -427,6 +486,8 @@ void AVMState::Verify(float Dt)
         if(Step==48)
         {
             Check(VMMapTest(),TEXT("seeded layout validation"));
+            Check(VMArmory::Test(),TEXT("loadout rows map to available equipment and hide secrets"));
+            Check(VMGuide::Test(),TEXT("Archive descriptions fit and map to inventory"));
             Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
@@ -441,12 +502,14 @@ void AVMState::Verify(float Dt)
                     P->Act(10+VM::Roster,I,FVector::ForwardVector);
                     Check(P->Kit.Op==I && P->Kit.Gun==VM::Ops[I].Gun && P->Kit.Power==VM::Ops[I].Power,
                         TEXT("planet tour operator and starting kit"));
-                    P->Act(10+VM::Roster,201,FVector::ForwardVector);
+                    StandAt(VM::Bench-1);
+                    P->Act(10+VM::Bench,301,FVector::ForwardVector);
                     Check(P->Kit.Alt==1,TEXT("planet tour tactical choice"));
-                    P->Act(10+VM::Roster,203,FVector::ForwardVector);
+                    P->Act(10+VM::Bench,401,FVector::ForwardVector);
                     Check(P->Kit.Trait==1,TEXT("planet tour passive choice"));
-                    P->Act(10+VM::Roster,202,FVector::ForwardVector);
-                    P->Act(10+VM::Roster,200,FVector::ForwardVector);
+                    P->Act(10+VM::Bench,400,FVector::ForwardVector);
+                    P->Act(10+VM::Bench,300,FVector::ForwardVector);
+                    StandAt(VM::Roster-1);
                 }
                 StandAt(VM::Bench-1);
                 for(int I=0;I<int(UE_ARRAY_COUNT(VM::Guns));++I)
@@ -516,7 +579,12 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==1)
     {
-        if(Step==1){StandAt(0); P->Interact(); P->Selected=2;}
+        if(Step==1){StandAt(0); P->Interact(); P->Selected=8;}
+        if(Step==3)
+        {
+            Check(P->Stand.IsValid() && P->StandId==VMSuit::HiddenPilotKey,TEXT("secret operator uses anonymous mannequin"));
+            P->Selected=2;
+        }
         if(Step==4){Check(P->Screen==VM::Roster && P->Stand.IsValid(),TEXT("operator station and suit preview")); Photo(TEXT("01-Operators"));}
         if(Step==7)
         {
@@ -529,9 +597,31 @@ void AVMState::Verify(float Dt)
             P->Menu(VM::Roster); P->Choose(0); P->Menu(VM::None);
             StandAt(1); P->Interact();
             Check(P->Screen==VM::Bench,TEXT("armory station"));
-            P->Selected=2;
+            Check(P->Panel==VMArmory::Overview && P->Count()==5,TEXT("armory opens on all five equipped slots"));
+            P->Choose(VMArmory::Gun);
+            P->Selected=1;
         }
-        if(Step==10){Check(P->Stand.IsValid(),TEXT("armory weapon preview")); Photo(TEXT("01-Armory"));}
+        if(Step==10)
+        {
+            Check(P->Stand.IsValid() && P->StandId==VMSuit::ArmoryKey(0,0,3) && P->Count()==2,
+                TEXT("armory previews the second available gun in hand"));
+            Photo(TEXT("01-Armory"));
+            P->Choose(1);
+            Check(P->Panel==VMArmory::Overview && P->Kit.Gun==3,TEXT("sparse gun row equips actual model"));
+            P->Choose(VMArmory::Ordnance); P->Choose(1);
+            Check(P->Kit.Power==7,TEXT("sparse ordnance row equips actual model"));
+            P->Choose(VMArmory::Ordnance); P->Choose(0);
+            P->Choose(VMArmory::Blade); P->Choose(1);
+            Check(P->Kit.Blade==1,TEXT("armory melee list"));
+            P->Choose(VMArmory::Blade); P->Choose(0);
+            P->Choose(VMArmory::Active); P->Choose(1);
+            Check(!P->Kit.Alt && P->Panel==VMArmory::Active,TEXT("locked active stays in the armory chooser"));
+            VMArmory::Back(*P);
+            P->Choose(VMArmory::Passive); P->Choose(1);
+            Check(!P->Kit.Trait && P->Panel==VMArmory::Passive,TEXT("locked passive stays in the armory chooser"));
+            VMArmory::Back(*P);
+            P->Choose(VMArmory::Gun);
+        }
         if(Step==13)
         {
             P->Choose(0); P->Menu(VM::None);
@@ -1052,13 +1142,21 @@ void AVMState::Verify(float Dt)
             P->Choose(0);
             Check(Run.HasUnlock(0,0) && Run.Points==Points-VM::Price(0,0),TEXT("operator unlock applies correct point cost"));
         }
+        if(Step==10){P->Panel=2;P->Selected=2;}
+        if(Step==11)
+        {
+            Check(P->Stand.IsValid() && P->StandId==VMSuit::HiddenItemKey,TEXT("secret weapon uses sealed case"));
+            P->Panel=0; P->Selected=0;
+        }
         if(Step==12) Photo(TEXT("09-Upgrades"));
         if(Step==13)
         {
             P->Panel=4; P->Choose(1);
             Check(P->Kit.Coat==2 && Run.OwnsFinish(2),TEXT("Archive unlock equips Ice glass"));
             P->Menu(VM::None); StandAt(0); P->Interact(); P->Panel=1;
-            P->Choose(4); P->Selected=6;
+            const auto Choices=VMArmory::Extras(Run);
+            P->Choose(Choices.Find(4)); P->Selected=Choices.Find(6);
+            Check(P->Selected>=0 && !Choices.Contains(7),TEXT("equippable finishes exclude locked Orchid"));
         }
         if(Step==17)
         {
@@ -1069,7 +1167,8 @@ void AVMState::Verify(float Dt)
         }
         if(Step==20)
         {
-            P->Choose(6); P->Choose(7);
+            P->Choose(P->Selected);
+            P->Act(10+VM::Roster,107,FVector::ForwardVector);
             Check(P->Kit.Coat==2 && !Run.OwnsFinish(3) && Profile->FinishFor(P->Participant)==2,
                 TEXT("equip owned finish and reject locked Orchid"));
         }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Armory and melee
+
+- [VOID-46](Verification/VOID-46.md) gives the Armory five equipped slots, a full-body preview and independent Active and Passive lists. Equipment choices include shared unlocks and each pilot's starting kit.
+- Scrolling leaves the selected row alone. Ordinary Archive entries show gameplay details before purchase. Secret recruits and equipment use anonymous previews.
+- Raised damage per melee hit by 32–67%, varied swing intervals by weapon and reduced damage falloff across the sweep.
+
 ### Development playtest · Hard routes and progression
 
 - [VOID-45](Verification/VOID-45.md) carries the objective gate difficulty through the boss and the following depot raid. Enemy numbers, health and attack frequency rise within each planet.

@@ -9,6 +9,9 @@
 #include "VMTalents.h"
 #include "VMSpeciesArt.h"
 #include "VMArchive.h"
+#include "VMArmory.h"
+#include "VMGuide.h"
+#include "VMMelee.h"
 #include "VMPressure.h"
 #include "VMTactics.h"
 #include "VMTraits.h"
@@ -1041,7 +1044,10 @@ void AVMHUD::DrawHUD()
 
         // Preserve the live scene on the right. The title treatment fades
         // into the orbital view. Terminals use a straight edge and a rail.
-        const bool ViewingPilot=Page==Roster || (Page==Archive && (Section==0 || Section==4));
+        const bool ViewingPilot=Page==Roster || Page==Bench || (Page==Archive && (Section==0 || Section==4));
+        const bool Overview=Page==Bench && Section==VMArmory::Overview;
+        const bool AbilityPage=Page==Bench && (Section==VMArmory::Active || Section==VMArmory::Passive);
+        const bool HiddenPilot=Page==Roster && Section==0 && Selected>=2 && VMArchive::Hidden(R,0,Selected-2);
         Rect(0,0,W,H,0x010711,Splash || ViewingPilot?.12f:.38f);
         Rect(0,0,Splash?507:694,H,Ink,Splash?.97f:.96f);
         if(Splash)
@@ -1059,7 +1065,7 @@ void AVMHUD::DrawHUD()
             Rect(692,0,2,H,Ice,.32f);
             Mark(66,55,.81f);
             Label(TEXT("V O I D M A R C H"),100,44,17,Ice);
-            if(Page==Archive || Page==Roster)
+            if(Page==Archive || Page==Roster || Page==Bench)
                 Label(FString::Printf(TEXT("LEVEL %d     /     %d POINTS"),R.Level(),R.Points),643,44,17,Gold,1,365);
             else if(Page==Shop || Page==Backpack)
                 Label(N(K.Money)+TEXT("  SALVAGE"),643,44,17,Gold,1);
@@ -1095,14 +1101,13 @@ void AVMHUD::DrawHUD()
         if(P->PageTabs()>1)
         {
             constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes")};
-            constexpr const TCHAR* Slots[]={TEXT("Primary"),TEXT("Melee"),TEXT("Ordnance")};
-            constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes"),TEXT("Abilities")};
+            constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes")};
             const int Tabs=P->PageTabs();
             const float Span=595.f/Tabs;
             for(int I=0; I<Tabs; ++I)
             {
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
-                    Page==Archive?Books[I]:Page==Bench?Slots[I]:Panels[I];
+                    Page==Archive?Books[I]:Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
                 if(Section==I) Rect(L,185,Span-3,2,Ice);
@@ -1111,12 +1116,70 @@ void AVMHUD::DrawHUD()
         }
         else if(!Hint.IsEmpty()) Label(Hint,49,154,20,Muted,0,595);
 
-        FString Caption,Heading,Line1,Line2,Line3;
+        if(Overview)
+        {
+            Label(FString(Op.Name).ToUpper(),49,155,21,Paper,0,200);
+            Label(FString(Cards[K.Op].Species)+FString::Printf(TEXT("   /   %.0f HP   /   %.0f%% speed"),Op.HP,Op.Speed*100),
+                642,155,19,Muted,1,382);
+            Line(48,189,643,189,Muted,1,.32f);
+        }
+        else if(Page==Bench)
+        {
+            Rect(48,149,163,37,0x173343);
+            Line(72,160,65,167,Ice,2); Line(65,167,72,174,Ice,2);
+            Label(TEXT("Loadout"),86,155,20,Ice);
+            Label(FString(VMArmory::Slots[Section]).ToUpper(),232,155,20,Paper);
+            Label(Op.Name,643,155,19,Muted,1,210);
+        }
+        // The same five pictograms appear on the slot and its chooser.
+        auto SlotMark=[&](int Part,float L,float T,uint32 C)
+        {
+            auto Stroke=[&](int A,int B,int D,int E){Line(L+A,T+B,L+D,T+E,C,2.6f);};
+            if(Part==VMArmory::Gun)
+            {
+                Rect(L-16,T-8,25,10,C); Rect(L+9,T-6,10,4,C);
+                Rect(L-19,T-5,5,8,C); Rect(L-5,T-11,10,3,C);
+                Stroke(-10,1,-14,10); Stroke(-14,10,-9,10); Stroke(-9,10,-6,2);
+                Stroke(1,2,4,10); Stroke(4,10,9,10); Stroke(9,10,6,2);
+            }
+            if(Part==VMArmory::Blade)
+            {
+                Stroke(-9,3,9,-15); Stroke(9,-15,16,-16); Stroke(16,-16,15,-9);
+                Stroke(15,-9,-3,9); Stroke(-13,0,0,13); Stroke(-6,6,-15,15);
+                Stroke(-17,13,-13,17); Stroke(-2,2,10,-10);
+            }
+            if(Part==VMArmory::Ordnance)
+            {
+                Stroke(-6,-9,-13,-2); Stroke(-13,-2,-13,8); Stroke(-13,8,-6,15);
+                Stroke(-6,15,6,15); Stroke(6,15,13,8); Stroke(13,8,13,-2);
+                Stroke(13,-2,6,-9); Stroke(6,-9,-6,-9); Rect(L-5,T-15,10,6,C);
+                Stroke(4,-15,12,-15); Stroke(12,-15,17,-6); Diamond(L,T+3,5,C);
+            }
+            if(Part==VMArmory::Active)
+            {
+                Stroke(2,-16,-11,2); Stroke(-11,2,0,2); Stroke(0,2,-3,16);
+                Stroke(-3,16,11,-3); Stroke(11,-3,0,-3); Stroke(0,-3,2,-16);
+                Stroke(-16,-5,-10,-13); Stroke(16,4,10,13);
+            }
+            if(Part==VMArmory::Passive)
+            {
+                Stroke(-14,-10,0,-16); Stroke(0,-16,14,-10); Stroke(14,-10,12,5);
+                Stroke(12,5,0,16); Stroke(0,16,-12,5); Stroke(-12,5,-14,-10);
+                Diamond(L,T-1,6,C);
+            }
+        };
+        FString Caption,Heading,Line1,Line2,Line3,Status;
         uint32 Accent=Ice;
         UGameUserSettings* UserSettings=Page==Settings?UGameUserSettings::GetGameUserSettings():nullptr;
-        for(int I=Start;I<FMath::Min(Start+9,Rows);I++)
+        // Resolve the selected item's detail even if the wheel has panned
+        // that row out of the viewport. Only visible rows have hit targets.
+        const int End=FMath::Min(Start+9,Rows);
+        const bool Detached=Selected<Start || Selected>=End;
+        for(int Row=Start;Row<End+int(Detached);++Row)
         {
-            const float Top=209+(I-Start)*52;
+            const int I=Row==End?Selected:Row;
+            const bool Visible=Row<End;
+            const float Top=209+(I-Start)*(Page==Bench?VMArmory::Spacing(Section):52);
             const bool On=Selected==I;
             FString Main,Detail;
             bool Locked=false,Equipped=false;
@@ -1140,138 +1203,201 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Roster && Section==0)
             {
-                const auto& Candidate=Ops[I];
-                Main=Candidate.Name;
+                const bool Hidden=I>=2 && VMArchive::Hidden(R,0,I-2);
                 MainSpace=164;
-                Tint=VMSpecies::Palette[I].Glow;
                 Locked=(R.Unlocked&(1<<I))==0;
                 Equipped=I==K.Op;
-                Detail=FString::Printf(TEXT("%.0f HP"),Candidate.HP);
-                if(On)
+                if(Hidden)
                 {
-                    Accent=Tint;
-                    Caption=FString(Cards[I].Species).ToUpper();
-                    Heading=Candidate.Name;
-                    Line1=K.Op==I && K.Trait?VMTraits::Description(I):Traits[I];
-                    Line2=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[Candidate.Gun].Name,Blades[Candidate.Blade],Powers[Candidate.Power]);
-                    Line3=FString::Printf(TEXT("%s    /    %s"),VMTalents::Name(I,0),VMTalents::Name(I,1));
-                }
-            }
-            if(Page==Roster && Section==1)
-            {
-                const bool IsPerk=I<4;
-                Main=IsPerk?Augments[I]:Coats[I-4];
-                MainSpace=364;
-                Locked=IsPerk?!(R.PerkMask&(1<<I)):!R.OwnsFinish(I-4);
-                Equipped=IsPerk?K.Perk==I:K.Coat==I-4;
-                Detail=IsPerk?TEXT("Augment"):TEXT("Finish");
-                if(!IsPerk && I>4) Tint=Paint[I-4];
-                if(On && !IsPerk)
-                {
-                    Caption=Locked?TEXT("PREVIEW    /    LOCKED"):Equipped?TEXT("SUIT    /    EQUIPPED"):TEXT("PREVIEW    /    OWNED");
-                    Heading=Main;
-                    Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
-                    Line2=Locked?TEXT("Unlock in Archive > Finishes."):Equipped?TEXT("Your squad sees this finish."):TEXT("Select to equip this finish.");
-                    Line3=TEXT("Saved with your profile on this host.");
-                    Accent=Tint;
-                }
-            }
-            if(Page==Roster && Section==2)
-            {
-                const bool Passive=I>=2,Variant=(I%2)!=0;
-                const bool Earned=Passive?R.Level()>=VMArchive::PassiveLevel:(R.Mastery&(1<<K.Op))!=0;
-                const bool Owned=!Variant || ((Passive?R.Passives:R.Tactics)&(1<<K.Op));
-                const int Cost=Passive?VMArchive::PassiveCost:VMArchive::TacticalCost;
-                FString Name=Passive?(Variant?VMTraits::Description(K.Op):Traits[K.Op]):(Variant?VMTactics::Name(K.Op):Op.Skill);
-                FString Effect=Variant?VMTactics::Description(K.Op):Cards[K.Op].Action;
-                if(Passive)
-                {
-                    FString Title;
-                    if(Name.Split(TEXT("/"),&Title,&Effect)) Name=Title.TrimEnd();
-                    Effect.TrimStartInline();
-                }
-                Main=(Passive?TEXT("Passive   /   "):TEXT("Tactical   /   "))+Name;
-                Equipped=(Passive?K.Trait:K.Alt)==int(Variant);
-                Detail=Owned?TEXT("Available"):Earned?FString::Printf(TEXT("Unlock   /   %d points"),Cost):
-                    Passive?TEXT("Level 4 required"):TEXT("Mastery required");
-                Tint=Owned?Mint:Gold;
-                if(On)
-                {
-                    Caption=FString(Op.Name).ToUpper()+(Passive?TEXT("    /    PASSIVE"):TEXT("    /    TACTICAL"));
-                    Heading=Name;
-                    Line1=Effect;
-                    Line2=Owned?TEXT("Select to equip. Switching is free."):Earned?
-                        FString::Printf(TEXT("Host can unlock for %d points."),Cost):
-                        Passive?TEXT("Reach account level 4."):TEXT("Survive a Hard boss with this operator.");
-                    Line3=Passive?TEXT("Always active"):FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
-                    Accent=Tint;
-                }
-            }
-            if(Page==Bench)
-            {
-                if(Section==0)
-                {
-                    const auto& Arm=Guns[I];
-                    Main=Arm.Name;
-                    Detail=FString::Printf(TEXT("%s    /    %d rounds"),Elements[Arm.Element],Arm.Clip);
-                    Tint=Tints[Arm.Element];
-                    Locked=!R.GunAllowed(I) && Op.Gun!=I;
+                    Main=TEXT("???");
                     if(On)
                     {
-                        Caption=Locked?TEXT("LOCKED    /    ARCHIVE"):TEXT("WEAPON PROFILE");
-                        Heading=Arm.Name;
-                        Line1=FString::Printf(TEXT("%s    /    %s"),Families[Arm.Family],Elements[Arm.Element]);
-                        Line2=FString::Printf(TEXT("%.0f damage  x  %d    /    %.0f RPM"),Arm.Impact,Arm.Lanes,60.f/Arm.Period);
-                        Line3=FString::Printf(TEXT("%d rounds    /    %.2f s reload"),Arm.Clip,Arm.Load);
-                        Accent=Tint;
+                        Caption=TEXT("UNDISCOVERED");
+                        Heading=TEXT("Unknown operator");
+                        Line1=TEXT("A secret challenge guards this recruit.");
+                        Line2=TEXT("Look for a clue in the Archive.");
+                        Accent=Gold;
                     }
                 }
                 else
                 {
-                    Main=Section==1?Blades[I]:Powers[I];
-                    Locked=!((Section==1?R.BladeMask:R.PowerMask)&(1<<I)) && I!=(Section==1?Op.Blade:Op.Power);
-                    Detail=Section==1?TEXT("Melee"):VM::IsGrenade(I)?TEXT("Grenade"):TEXT("Spell");
-                    if(On && Section==2)
+                    const auto& Candidate=Ops[I];
+                    Main=Candidate.Name;
+                    Tint=VMSpecies::Palette[I].Glow;
+                    Detail=FString::Printf(TEXT("%.0f HP"),Candidate.HP);
+                    if(On)
                     {
-                        Caption=VM::IsGrenade(I)?TEXT("GRENADE"):TEXT("SPELL");
-                        Heading=Main;
-                        Line1=VMReward::PowerDescription(I);
-                        Line2=I==7?TEXT("18s cooldown"):TEXT("9s cooldown");
-                        Line3=Locked?TEXT("Unlock at the Archive."):TEXT("Base equipment has no random stats.");
-                        Accent=VMAbility::Color(VMAbility::PowerId(I));
+                        Accent=Tint;
+                        Caption=FString(Cards[I].Species).ToUpper();
+                        Heading=Candidate.Name;
+                        Line1=K.Op==I && K.Trait?VMTraits::Description(I):Traits[I];
+                        const auto* GunName=Candidate.Gun>=4 && VMArchive::Hidden(R,1,Candidate.Gun-2)?
+                            TEXT("???"):Guns[Candidate.Gun].Name;
+                        const auto* BladeName=Candidate.Blade>=2 && VMArchive::Hidden(R,2,Candidate.Blade-2)?
+                            TEXT("???"):Blades[Candidate.Blade];
+                        Line2=FString::Printf(TEXT("%s    /    %s    /    %s"),GunName,BladeName,Powers[Candidate.Power]);
+                        Line3=FString::Printf(TEXT("%s    /    %s"),VMTalents::Name(I,0),VMTalents::Name(I,1));
                     }
                 }
-                Equipped=I==(Section==0?K.Gun:Section==1?K.Blade:K.Power);
-                if(Equipped) Locked=false;
+            }
+            if(Page==Roster && Section==1)
+            {
+                const int Id=VMArmory::Extras(R)[I];
+                const bool IsPerk=Id<4;
+                Main=IsPerk?VMGuide::Title(3,Id):FString(Coats[Id-4]);
+                MainSpace=323;
+                Equipped=IsPerk?K.Perk==Id:K.Coat==Id-4;
+                Detail=IsPerk?TEXT("Augment"):TEXT("Finish");
+                if(Id>4) Tint=Paint[Id-4];
+                if(On && !IsPerk)
+                {
+                    Caption=Equipped?TEXT("SUIT    /    EQUIPPED"):TEXT("PREVIEW    /    OWNED");
+                    Heading=Main;
+                    Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
+                    Line2=Equipped?TEXT("Your squad sees this finish."):TEXT("Select to equip this finish.");
+                    Line3=TEXT("Find more finishes and augments in the Archive.");
+                    Accent=Tint;
+                }
+                if(On && IsPerk)
+                {
+                    Caption=TEXT("AUGMENT");
+                    Heading=Main;
+                    const auto Info=VMGuide::Describe(3,Id);
+                    Line1=Info.A; Line2=Info.B; Line3=Info.C;
+                }
+            }
+            if(Page==Bench)
+            {
+                const int Part=Overview?I:Section;
+                const int Id=Overview?VMArmory::Worn(K,Part):VMArmory::Item(R,K,Part,I);
+                if(Id==INDEX_NONE) continue;
+                const bool IsSkill=Part>=VMArmory::Active;
+                const bool IsPassive=Part==VMArmory::Passive;
+                const bool Owned=VMArmory::Available(R,K,Part,Id);
+                const bool Earned=IsPassive?R.Level()>=VMArchive::PassiveLevel:(R.Mastery&(1<<K.Op))!=0;
+                const int Cost=IsPassive?VMArchive::PassiveCost:VMArchive::TacticalCost;
+                Equipped=Id==VMArmory::Worn(K,Part);
+                FString Effect;
+                if(Part==VMArmory::Gun)
+                {
+                    const auto& Arm=Guns[Id];
+                    Main=Arm.Name;
+                    Detail=FString::Printf(TEXT("%s    /    %d rounds"),Elements[Arm.Element],Arm.Clip);
+                    Tint=Tints[Arm.Element];
+                }
+                if(Part==VMArmory::Blade)
+                {
+                    Main=Blades[Id];
+                    const auto& Blade=VMMelee::Stats[Id];
+                    Detail=FString::Printf(TEXT("%.0f damage    /    %.2f s"),Blade.Damage,Blade.Interval);
+                    Tint=Tints[Blade.Element];
+                }
+                if(Part==VMArmory::Ordnance)
+                {
+                    Main=Powers[Id];
+                    Detail=VM::IsGrenade(Id)?TEXT("Grenade"):TEXT("Spell");
+                    Tint=VMAbility::Color(VMAbility::PowerId(Id));
+                }
+                if(IsSkill)
+                {
+                    if(IsPassive)
+                    {
+                        const FString Full=Id?VMTraits::Description(K.Op):Traits[K.Op];
+                        if(!Full.Split(TEXT("/"),&Main,&Effect)) Main=Full;
+                        Main.TrimEndInline(); Effect.TrimStartInline();
+                    }
+                    else
+                    {
+                        Main=Id?VMTactics::Name(K.Op):Op.Skill;
+                        Effect=Id?VMTactics::Description(K.Op):Cards[K.Op].Action;
+                    }
+                    Tint=IsPassive?0xAE9CFF:Ice;
+                    Detail=Equipped?TEXT("Equipped"):Owned?TEXT("Equip"):!Earned?
+                        (IsPassive?TEXT("Level 4 required"):TEXT("Mastery required")):
+                        !P->HasAuthority()?TEXT("Host unlocks"):FString::Printf(TEXT("Unlock    /    %d points"),Cost);
+                }
+                if(On && !AbilityPage)
+                {
+                    Accent=Tint;
+                    Caption=FString(VMArmory::Slots[Part]).ToUpper()+(Equipped?TEXT("    /    EQUIPPED"):TEXT("    /    PREVIEW"));
+                    Heading=Main;
+                    if(IsSkill)
+                    {
+                        Line1=Effect;
+                        Line2=IsPassive?TEXT("Always active"):FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
+                        Line3=TEXT("Select this slot to compare abilities.");
+                    }
+                    else
+                    {
+                        const auto Info=VMGuide::Equipment(Part,Id);
+                        Line1=Info.A; Line2=Info.B; Line3=Info.C;
+                    }
+                }
+                if(Overview)
+                {
+                    Rect(48,Top,595,83,On?0x1C3E51:0x102335,.98f);
+                    if(On) Rect(48,Top,4,83,Contrast?Paper:Tint);
+                    Rect(65,Top+13,57,57,0x081523,.83f);
+                    SlotMark(Part,93,Top+42,Tint);
+                    Label(FString(VMArmory::Slots[Part]).ToUpper(),142,Top+12,16,Tint,0,220);
+                    Label(Main,141,Top+33,27,On?Paper:0xDCE7F1,0,374);
+                    if(Part<VMArmory::Active)
+                        Label(FString::Printf(TEXT("%d available"),VMArmory::Count(R,K,Part)),586,Top+31,17,On?Paper:Muted,1,107);
+                    else Label(IsPassive?TEXT("Always on"):P->Button(SkillKey),586,Top+31,17,On?Paper:Muted,1,112);
+                    Line(609,Top+34,616,Top+41,On?Ice:Muted,2);
+                    Line(616,Top+41,609,Top+48,On?Ice:Muted,2);
+                    continue;
+                }
+                if(AbilityPage)
+                {
+                    const uint32 Tone=Owned?(Equipped?Mint:Tint):Gold;
+                    Rect(48,Top,595,130,On?0x1C3E51:0x102335,.98f);
+                    if(On) Rect(48,Top,4,130,Contrast?Paper:Tone);
+                    Label(Main,69,Top+12,27,Paper,0,340);
+                    Label(Detail,622,Top+18,18,Tone,1,195);
+                    Label(Effect,69,Top+54,20,0xDCE7F1,0,552);
+                    Label(!Owned && !Earned?(IsPassive?TEXT("Reach level 4 to qualify."):TEXT("Finish a Hard boss encounter standing.")):
+                        IsPassive?TEXT("Always active"):TEXT("19s cooldown"),69,Top+94,17,Muted,0,415);
+                    if(!Owned && !Earned) Label(N(Cost)+TEXT(" points"),622,Top+94,17,Gold,1,120);
+                    continue;
+                }
             }
             if(Page==Archive)
             {
-                Main=UnlockName(Section,I);
-                MainSpace=Section==3?359:288;
+                const bool Hidden=VMArchive::Hidden(R,Section,I);
                 const bool Owned=R.HasUnlock(Section,I);
+                Main=Hidden?TEXT("???"):VMGuide::Title(Section,I);
+                MainSpace=263;
                 const FString Gate=VMArchive::Requirement(R,Section,I);
                 const int Cost=Price(Section,I);
                 Equipped=(Section==3 && K.Perk==I)||(Section==4 && K.Coat==I+1);
                 Detail=Owned?TEXT("Unlocked"):N(Cost)+(Cost==1?TEXT(" point"):TEXT(" points"));
-                if(!Gate.IsEmpty()) Detail=Gate.StartsWith(TEXT("Secret"))?TEXT("Secret"):Gate;
+                if(!Gate.IsEmpty()) Detail=Hidden?TEXT("Secret"):Gate;
                 Tint=Owned?Mint:Gate.IsEmpty() && R.Points>=Cost?Gold:Muted;
                 if(On)
                 {
-                    Caption=Owned?TEXT("SQUAD UNLOCK"):TEXT("ARCHIVE    /    PERMANENT");
-                    Heading=Main;
-                    Line1=Owned?(Section<3?TEXT("Available to your squad."):TEXT("Select to equip or remove.")):TEXT("Earn points from bosses and XP.");
-                    Line2=FString::Printf(TEXT("%d XP until the next point"),150-R.XP%150);
-                    if(!Gate.IsEmpty()) Line1=Gate;
-                    Line3=Owned?FString(TEXT("Unlocked")):FString::Printf(TEXT("%d points required    /    %d available"),Cost,R.Points);
-                    Accent=Tint;
-                    if(Section==4)
+                    constexpr const TCHAR* Types[]={TEXT("OPERATOR"),TEXT("GUN"),TEXT("GEAR"),TEXT("AUGMENT"),TEXT("FINISH")};
+                    Caption=FString(Types[Section])+(Owned?TEXT("    /    UNLOCKED"):Hidden?TEXT("    /    UNDISCOVERED"):TEXT("    /    ARCHIVE"));
+                    Accent=Hidden?Gold:Owned?Mint:Ice;
+                    Heading=Hidden?(Section==0?TEXT("Unknown operator"):TEXT("Unknown item")):Main;
+                    if(Hidden)
                     {
-                        Accent=Paint[I+1];
-                        Caption=Owned?TEXT("SQUAD FINISH    /    OWNED"):TEXT("PREVIEW    /    LOCKED");
-                        Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
-                        Line2=!P->HasAuthority()?TEXT("The host manages squad unlocks."):Owned?
-                            (Equipped?TEXT("Select to restore Factory."):TEXT("Select to equip this finish.")):TEXT("Select to unlock and equip.");
-                        Line3=TEXT("Equip owned finishes at Operators.");
+                        Line1=Gate.StartsWith(TEXT("Secret"))?Gate:TEXT("Secret challenge complete.");
+                        Line2=TEXT("Identity revealed on unlock.");
+                    }
+                    else
+                    {
+                        const auto Info=VMGuide::Describe(Section,I);
+                        Line1=Info.A; Line2=Info.B; Line3=Info.C;
+                    }
+                    if(Owned)
+                        Status=Section<3?TEXT("Available to your squad."):Equipped?TEXT("Select to remove."):TEXT("Select to equip.");
+                    else
+                    {
+                        const FString HintText=Gate.StartsWith(TEXT("Secret"))?TEXT("Complete the challenge"):!Gate.IsEmpty()?Gate:
+                            !P->HasAuthority()?TEXT("Host unlocks for the squad"):R.Points<Cost?
+                            FString::Printf(TEXT("Earn %d more"),Cost-R.Points):TEXT("Select to unlock");
+                        Status=FString::Printf(TEXT("%d %s    /    %s"),Cost,Cost==1?TEXT("point"):TEXT("points"),*HintText);
                     }
                 }
             }
@@ -1450,6 +1576,7 @@ void AVMHUD::DrawHUD()
                 if(I==2 && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
                 if(I==3) Detail=TEXT("Exit to desktop");
             }
+            if(!Visible) continue;
             if(Locked && Page!=Backpack && Page!=Launch) Detail=TEXT("Locked    /    Archive");
             if(Locked && Page==Launch) Detail=TEXT("Locked");
             if(Equipped) Detail=TEXT("Equipped");
@@ -1482,7 +1609,7 @@ void AVMHUD::DrawHUD()
                 Label(TEXT("-"),479,Top+8,24,On?Ice:Muted,.5f);
                 Label(TEXT("+"),590,Top+8,24,On?Ice:Muted,.5f);
             }
-            if(Page==Roster && Section==0)
+            if(Page==Roster && Section==0 && !(I>=2 && VMArchive::Hidden(R,0,I-2)))
                 Label(Cards[I].Species,286,Top+13,17,On?Tint:Muted,0,157);
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
                 Page==Roster && Section==0?172:495-MainSpace);
@@ -1492,7 +1619,8 @@ void AVMHUD::DrawHUD()
             Rect(658,209,3,462,Muted,.25);
             const float Step=462.f/Rows;
             Rect(658,209+Step*Start,3,9*Step,Ice,.86f);
-            Label(FString::Printf(TEXT("%d / %d"),Selected+1,Rows),643,681,17,Muted,1);
+            Label(FString::Printf(TEXT("%d - %d   /   %d"),Start+1,End,Rows),643,681,17,Muted,1);
+            if(Detached) Label(Selected<Start?TEXT("Selection above"):TEXT("Selection below"),49,681,17,Ice);
         }
         if(Departing && !Tour)
         {
@@ -1603,7 +1731,45 @@ void AVMHUD::DrawHUD()
                 }
             }
         }
-        if(!Heading.IsEmpty() && Page==Roster && Section==0)
+        if(AbilityPage)
+        {
+            // The two cards already compare the candidates. Keep their partner
+            // in view so the player can see the effect they will retain.
+            const bool PartnerPassive=Section==VMArmory::Active;
+            Caption=FString(Op.Name).ToUpper()+(PartnerPassive?TEXT("    /    EQUIPPED PASSIVE"):TEXT("    /    EQUIPPED ACTIVE"));
+            if(PartnerPassive)
+            {
+                const FString Trait=K.Trait?VMTraits::Description(K.Op):Traits[K.Op];
+                Trait.Split(TEXT("/"),&Heading,&Line1);
+                Heading.TrimEndInline(); Line1.TrimStartInline();
+                Line2=TEXT("Always active");
+                Accent=0xAE9CFF;
+            }
+            else
+            {
+                Heading=K.Alt?VMTactics::Name(K.Op):Op.Skill;
+                Line1=K.Alt?VMTactics::Description(K.Op):Cards[K.Op].Action;
+                Line2=FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
+                Accent=Ice;
+            }
+            Line3=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[K.Gun].Name,Blades[K.Blade],Powers[K.Power]);
+        }
+        if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || HiddenPilot))
+        {
+            const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-323;
+            Rect(L,T,Span,222,Ink,.96f);
+            Rect(L,T,Span,3,Accent);
+            Label(Caption,L+23,T+15,16,Accent,0,Span-46);
+            Label(Heading,L+22,T+39,33,Paper,0,Span-46);
+            Line(L+23,T+85,L+Span-23,T+85,Muted,1,.32f);
+            Label(Line1,L+23,T+98,20,Paper,0,Span-46);
+            Label(Line2,L+23,T+127,19,0xC9D9E5,0,Span-46);
+            Label(Line3,L+23,T+155,18,Muted,0,Span-46);
+            if(!Status.IsEmpty()) Label(Status,L+23,T+185,19,Gold,0,Span-46);
+            if(Page==Bench) SlotMark(Overview?Selected:AbilityPage?
+                (Section==VMArmory::Active?VMArmory::Passive:VMArmory::Active):Section,L+Span-48,T+44,Accent);
+        }
+        else if(!Heading.IsEmpty() && Page==Roster && Section==0)
         {
             const auto& Candidate=Ops[Selected];
             const float Span=FMath::Min(650.f,W-752),L=(W+694-Span)*.5f,T=H-321;
@@ -1616,7 +1782,7 @@ void AVMHUD::DrawHUD()
             Line(L+23,T+58,L+Span-23,T+58,Muted,1,.32f);
             const bool Variant=K.Op==Selected && K.Alt;
             Label(Variant?VMTactics::Name(Selected):Candidate.Skill,L+23,T+65,22,Accent,0,Span-196);
-            Label(TEXT("TACTICAL    /    19s"),L+Span-23,T+70,15,Muted,1,152);
+            Label(TEXT("ACTIVE    /    19s"),L+Span-23,T+70,15,Muted,1,152);
             Label(Variant?VMTactics::Description(Selected):Cards[Selected].Action,L+23,T+95,18,Paper,0,Span-46);
             auto Spec=[&](const TCHAR* Key,const FString& Value,float YPos,uint32 Tone){
                 Label(Key,L+23,T+YPos+2,15,Muted,0,92);
@@ -1727,6 +1893,8 @@ void AVMHUD::DrawHUD()
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
         if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
         if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
+        if(Page==Bench) Footer=PadInput?TEXT("D-pad   Navigate       A   Select       B   Back"):
+            TEXT("W / S   Navigate       ENTER   Select       ESC / RMB   Back");
         if(P->SwapWith>=0) Footer=PadInput?TEXT("A   Swap       B   Cancel"):TEXT("Enter or click   Swap       Esc or RMB   Cancel");
         else if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);

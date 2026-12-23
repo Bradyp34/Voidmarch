@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArmory.h"
 #if !UE_BUILD_SHIPPING
 
 // Two successive guest processes share a fresh local identity. Only the
@@ -39,7 +40,7 @@ void VMFinishCheck(AVMState* S)
     }
     if(!Host && !Returning && Step==Prepare && R.OwnsFinish(2) && Local->Near(0))
     {
-        Local->Menu(VM::Roster); Local->Panel=1; Local->Choose(6);
+        Local->Menu(VM::Roster); Local->Panel=1; Local->Choose(VMArmory::Extras(R).Find(6));
         Step=Equipped;
     }
     if(Local->Kit.Coat!=(Host?1:2) || Remote->Kit.Coat!=(Host?2:1) ||

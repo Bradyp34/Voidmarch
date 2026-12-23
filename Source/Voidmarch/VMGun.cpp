@@ -1,4 +1,5 @@
 #include "VMGun.h"
+#include "VMMelee.h"
 #include "VMAbilityPose.h"
 #include "VMAbility.h"
 #include "VMWeaponPose.h"
@@ -1297,7 +1298,7 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
         Reload01=AnimateProgress(Reload01,ReloadClock,Dt,ReloadSeconds);
     const FWeaponPose Handling=SampleWeapon(Frame,Reload01,Kick);
     const float Change=Handling.Raise;
-    Melee01=AnimateProgress(Melee01,SwingClock,Dt,.52f);
+    Melee01=AnimateProgress(Melee01,SwingClock,Dt,VMMelee::Stats[BladeId].Interval);
     Cast01=AnimateProgress(Cast01,CastClock,Dt,.55f);
     Tactical01=AnimateProgress(Tactical01,TacticalClock,Dt,.65f);
     const float Draw = Ease(0,.24f,Melee01)*(1-Ease(.62f,1,Melee01));

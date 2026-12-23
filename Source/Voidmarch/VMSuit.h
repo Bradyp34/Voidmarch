@@ -4,6 +4,13 @@
 class AVMPilot;
 class UProceduralMeshComponent;
 
+namespace VMSuit
+{
+    // Hidden entries deliberately share a stand across IDs, finishes and menus.
+    constexpr int32 HiddenPilotKey=2560,HiddenItemKey=3072;
+    constexpr int32 ArmoryKey(int32 Op,int32 Finish,int32 Gun){return 4096+512*Gun+64*Finish+Op;}
+}
+
 // Third-person body, built on demand for each remote player.
 struct FVMBody
 {

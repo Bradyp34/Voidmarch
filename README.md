@@ -35,13 +35,23 @@ Choose **Settings → Controls** for separate mouse and keyboard or controller l
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Armory and melee · VOID-46
+
+![The five-slot Armory with the current pilot](Verification/VOID-46-Loadout.png)
+
+Choose a character at **Operators**, then use **Armory** to change **Gun**, **Melee**, **Ordnance**, **Active** or **Passive**. Click a slot to open its choices. Highlight a gun to see the pilot hold it. Select a choice to equip it and return to the loadout. Click **Loadout** or press **Esc**, right mouse or controller **B** to go back.
+
+The wheel scrolls long lists without changing the selection. If the current row scrolls out of sight, **Enter** brings it back into view first. At the Archive you can check an item's stats and effects before buying it. Secret entries keep their identity hidden until acquisition.
+
+Press **F** once per swing. Close hits deal full damage and glancing hits retain at least 80%. The Chainblade swings fastest. The Grav hammer covers a wide area, and the spear and pike reach farther. [Screens and melee comparison](Verification/VOID-46.md)
+
 ## Hard routes, equipment and mastery · VOID-45
 
 **Hard persists through an objective, its boss and the depot raid that follows.** Expect faster pursuit, more ranged fire and less time between waves. On Earth with one player and no extra threat, the three Hard depot fights now have 10, 14 and 17 enemies. The boss clear still gives you a chance to pick a reward before the raid.
 
 On a new profile, choose **Vanguard** or **Mender**. Each 150 XP earns a level and one Archive point. Buy **Strider** for 3 points or **Pyre** for 4 without a planet clear. Later gear and characters require account levels, planet clears or specific combat feats. Secret entries give hints. Existing profiles keep their previous roster and equipment.
 
-At **Operators → Abilities**, choose one tactical and one passive for the selected pilot. Every pilot has an alternate for each slot. Finish a Hard boss encounter standing to qualify for that pilot’s alternate tactical, then spend 5 points. Alternate passives cost 4 points each from account level 4. The host buys each option once for the squad. Switch freely at base.
+At **Armory**, choose one active and one passive for the selected pilot. Every pilot has an alternate for each slot. Finish a Hard boss encounter standing to qualify for that pilot’s alternate active ability, then spend 5 points. Alternate passives cost 4 points each from account level 4. The host buys each option once for the squad. Switch freely at base.
 
 Starting equipment is plain. Each gun, melee weapon, spell or grenade found in a cache or dropped by an enemy gets a level and two random attributes. Higher levels increase base damage or healing by 9% per level. Press **I** to inspect the gear you’re carrying. A root pins enemies while they can still attack. A stun interrupts attacks too. Bosses shorten both effects and resist repeated control.
 
@@ -147,7 +157,7 @@ Incoming danger lines draw over friendly target cues. Set **Motion** to zero to 
 
 [Compare six reloads from both sides of the gun](Verification/VOID-24.mp4) · [Grip checks and timings](Verification/VOID-24.md)
 
-The first six entries at the **Armory** are available on a new save. Choose one before launch. On Earth, fire a round, hold **right mouse**, press **R** and watch the sight return as the support hand settles. Try the Railcaster’s side drawer, then the Rift beam’s twist-lock cell. A melee strike, a successful throw or a gun pickup interrupts a reload. The outgoing magazine keeps its current round count.
+On a new save, choose between the Pulse rifle and Spore needler at **Armory → Gun**. On Earth, fire a round, hold **right mouse**, press **R** and watch the sight return as the support hand settles. In Planet tour try the Railcaster’s side drawer, then the Rift beam’s twist-lock cell. A melee strike, a successful throw or a gun pickup interrupts a reload. The outgoing magazine keeps its current round count.
 
 ## Handling preview · VOID-23
 
@@ -171,8 +181,8 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 
 | Station | Purpose |
 | --- | --- |
-| Operators | Choose a named operator with fixed passive, tactical and starting stats. The second tab equips a permanent augment and suit finish. |
-| Armory | Change firearm, melee and ordnance independently. Choose the operator first, since this resets the starting kit. |
+| Operators | Choose your pilot. The second tab equips a permanent augment and suit finish. |
+| Armory | Change gun, melee, ordnance, active and passive independently. Choose the operator first, since this resets the starting kit. |
 | Archive | Spend points to add operators, equipment, augments or finishes. Every 150 XP gives one point, and bosses and extraction also award points. The host owns the unlocks. |
 | Mission launch | Choose a visited world for a new expedition or resume the stored room with the saved inventory. |
 | Records | View lifetime totals and the seven most recent debriefs. |
