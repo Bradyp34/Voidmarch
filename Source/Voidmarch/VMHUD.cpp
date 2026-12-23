@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMCacheLayout.h"
+#include "VMRelic.h"
 #include "VMReward.h"
 #include "VMTalents.h"
 #include "Engine/Canvas.h"
@@ -289,8 +290,15 @@ void AVMHUD::DrawHUD()
             float Range=FVector::Dist2D(P->GetActorLocation(),D.Pos);
             if(Pickup==D.ID && K.HP>0)
             {
-                Rect(X-228,Y+131,456,44,Ink,.9f);
-                Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+D.Label(),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
+                Rect(X-228,Y+131,456,CacheItem?69:44,Ink,.9f);
+                Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+VMRelic::Label(D,K),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
+                if(CacheItem)
+                {
+                    const FString Benefit=VMRelic::Complete(K)
+                        ?FString::Printf(TEXT("+%d current and maximum HP this run"),VMRelic::ShardHP)
+                        :FString::Printf(TEXT("New passive this run    /    %d of %d active"),VMRelic::Active(K),VMRelic::Count);
+                    Label(Benefit,X,Y+170,17,Paper,.5f,428);
+                }
                 continue;
             }
             FVector2D Q;
@@ -300,12 +308,12 @@ void AVMHUD::DrawHUD()
             if(Range<380)
             {
                 Rect(Q.X-111,Q.Y-39,222,24,Ink,.79f);
-                Label(D.Label(),Q.X,Q.Y-36,16,Paper,.5f,209);
+                Label(VMRelic::Label(D,K),Q.X,Q.Y-36,16,Paper,.5f,209);
             }
         }
         if(P->Revive>0) Bar(X-120,Y+90,240,P->Revive/1.6f,Mint);
         if(K.HP<=0) Label(TEXT("DOWNED   /   Awaiting revival"),X,Y+67,27,Red,.5);
-        if(!P->Weapon.SightVisible() && P->Reload<=0 && K.HP>0 && !BaseNow)
+        if(!P->Weapon.SightVisible() && P->Reload<=0 && K.HP>0)
         {
             // Fade the brackets, but never drop the center point before the optic takes over.
             const float Open=1.f-FMath::SmoothStep(.15f,.88f,Fade);
@@ -394,7 +402,7 @@ void AVMHUD::DrawHUD()
         if(BaseNow && Focus<0)
         {
             Rect(X-221,H-88,442,41,Ink,.79f);
-            Label(P->Button(VM::Forward)+P->Button(VM::Left)+P->Button(Backward)+P->Button(VM::Right)+TEXT("   Move      /      ")+P->Button(SprintKey)+TEXT("   Sprint      /      ")+P->Button(AimKey)+TEXT("   Aim"),X,H-78,18,Paper,.5,420);
+            Label(P->Button(FireKey)+TEXT("   Practice fire      /      ")+P->Button(AimKey)+TEXT("   Aim      /      ")+P->Button(ReloadKey)+TEXT("   Reload"),X,H-78,18,Paper,.5,420);
         }
         const bool Large=PC->IsInputKeyDown(P->Binds[MapKey]);
         if(Large || (!BaseNow && Fade<.45f))
@@ -774,9 +782,8 @@ void AVMHUD::DrawHUD()
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d points     /     %d extractions"),R.XP,R.Points,R.Victories);
         if(Page==Backpack)
         {
-            int Found=0;
-            for(int I=0; I<int(UE_ARRAY_COUNT(Artifacts)); ++I) Found+=int(K.Has(I));
-            Hint=FString::Printf(TEXT("%d of %d relics active     /     Effects last for this run"),Found,int(UE_ARRAY_COUNT(Artifacts)));
+            const TCHAR* Note=VMRelic::Complete(K)?TEXT("Field crates now offer Vital shards"):TEXT("Effects last for this run");
+            Hint=FString::Printf(TEXT("%d of %d relics active     /     %s"),VMRelic::Active(K),VMRelic::Count,Note);
         }
         if(P->PageTabs()>1)
         {

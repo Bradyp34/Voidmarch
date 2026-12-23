@@ -1,0 +1,25 @@
+Seed,Planet,Stop,Gate,Enemies,Ranged enemies,Enemy HP before shields,Ranged attacks launched,Room seconds,Card,Salvage gain,Spent
+483404,Earth,1,Medium,6,3,1008,4,28,Heavy rounds,38,0
+483404,Earth,2,Easy,5,2,935,0,22,Barrel brace,28,0
+483404,Earth,3,Boss,9,4,4014,3,32,Triage 1,76,0
+483404,Earth,4,Recovery,3,1,461,0,15,Pulse drive,21,128
+483404,Earth,5,Easy,6,2,1161,0,23,Deep magazine,31,0
+483404,Earth,6,Easy,7,3,1687,0,27,Vital mesh,34,0
+483404,Earth,7,Boss,11,6,5241,5,33,Triage 2,82,0
+483404,Earth,8,Recovery,3,1,535,0,16,Barrel brace,21,176
+483404,Earth,9,Easy,8,4,1594,0,25,Speed loader,37,0
+483404,Earth,10,Easy,9,4,2191,0,27,Second heart,40,0
+483404,Earth,11,Boss,17,8,9115,1,38,Triage 3,100,0
+483404,Earth,12,Recovery,3,1,1294,0,16,Vital mesh,21,0
+734129,Earth,1,Medium,6,3,1178,1,27,Pulse drive,38,0
+734129,Earth,2,Easy,5,2,1108,0,24,Vital mesh,28,0
+734129,Earth,3,Boss,9,5,4386,5,30,Triage 1,76,0
+734129,Earth,4,Recovery,3,1,684,0,17,Heavy rounds,21,128
+734129,Earth,5,Easy,6,2,997,0,23,Deep magazine,31,0
+734129,Earth,6,Easy,7,3,1250,0,24,Speed loader,34,0
+734129,Earth,7,Boss,11,5,5396,4,32,Triage 2,82,0
+734129,Earth,8,Recovery,3,1,782,0,18,Vital mesh,21,176
+734129,Earth,9,Easy,8,3,2068,0,25,Barrel brace,37,0
+734129,Earth,10,Easy,9,4,2510,0,27,Heavy rounds,40,0
+734129,Earth,11,Boss,17,8,7717,5,34,Triage 3,100,0
+734129,Earth,12,Recovery,3,1,949,0,17,Speed loader,21,0

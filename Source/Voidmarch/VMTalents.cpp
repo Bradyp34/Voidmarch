@@ -1,5 +1,5 @@
-#include "VMGame.h"
 #include "VMTalents.h"
+#include "VMGame.h"
 
 namespace VMTalents
 {

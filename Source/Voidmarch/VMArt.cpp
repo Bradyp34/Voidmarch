@@ -91,6 +91,7 @@ void AVMState::Light()
     const int Id=FMath::Clamp(Run.World+1,0,6);
     Vault(Parent,Id);
     auto* Key=Part<UDirectionalLightComponent>(Parent);
+    Key->SetForwardShadingPriority(2);
     Key->SetRelativeRotation(R(-39,-47,0));
     Key->SetIntensity(Id==1?4.4f:3.7f);
     Key->SetLightColor(Color(Sunlight[Id]));
@@ -102,6 +103,7 @@ void AVMState::Light()
     Key->SetAtmosphereSunLight(false);
     Key->RegisterComponent();
     auto* Fill=Part<UDirectionalLightComponent>(Parent);
+    Fill->SetForwardShadingPriority(1);
     Fill->SetRelativeRotation(R(-26,137,0));
     Fill->SetLightColor(Color(0xA4D3FF));
     Fill->SetCastShadows(false);

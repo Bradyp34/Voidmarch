@@ -10,6 +10,7 @@
 #include "VMSuit.h"
 #include "VMLevel.h"
 #include "VMGun.h"
+#include "VMMenuPointer.h"
 #include "VMCreature.h"
 #include "VMGame.generated.h"
 
@@ -200,6 +201,8 @@ struct FVMFoe
     UPROPERTY() float Arrival=0;
     UPROPERTY() int32 Pattern=0;
     UPROPERTY() int32 Spent=0;
+    // The host owns status timers. Peers only need their visible elements.
+    UPROPERTY() uint8 ElementMarks=0;
     TWeakObjectPtr<AVMPilot> Instigator;
     float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
     float Duration=1;
@@ -210,7 +213,7 @@ struct FVMFoe
     FString Name(int32 World) const;
     FVector Goal=FVector::ZeroVector;
     float Size() const {return Boss?1.55f:1.f;}
-    float Range() const {return (Type==0?145:Type==1?255:1700)*Size();}
+    float Range() const {return (Type==0?145:Type==1?255:2300)*Size();}
 };
 struct FVMPuppet
 {
@@ -391,7 +394,7 @@ public:
     float CuePhase=0,ReloadRetry=0;
     void ReloadAudio();
     int32 First=0;
-    FVector2D Cursor=FVector2D(-1,-1);
+    FVMMenuPointer MenuPointer;
     float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     bool Crit=false,Auto=false,WantsSprint=false,WantsScope=false,WasDown=false,BlockTrigger=false;

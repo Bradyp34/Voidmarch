@@ -3,9 +3,13 @@
 #include "CoreMinimal.h"
 
 struct FVMLevel;
+struct FVMRun;
+struct FVMFoe;
 
 namespace VMNav
 {
+    FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll);
+
     // Movement tracks the continuous ramp surface. Sight and weapons instead
     // use AVMState::Clear and Trace, which intersect the floor and ceilings.
     bool Walkable(const FVMLevel& Level,FVector A,FVector B,float Clearance);

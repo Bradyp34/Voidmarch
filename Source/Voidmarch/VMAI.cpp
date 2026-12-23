@@ -61,10 +61,12 @@ namespace VMNav
     constexpr float Avoid[] = {36,53,40};
     constexpr float Radius[] = {118,255,185};
     constexpr float Cadence[] = {1.02f,1.12f,1.05f};
-    constexpr float Rest[] = {.68f,1.05f,1.13f};
+    constexpr float Rest[] = {.68f,1.05f,.90f};
     constexpr float Damage[] = {14,27,18};
     constexpr float Speed[] = {408,232,275};
-    constexpr float HP[] = {66,196,102};
+    // Even a light opening enemy can take two Pulse rifle weak hits.
+    // Keep shields separate so switching to shock still pays off.
+    constexpr float HP[] = {118,302,158};
     constexpr int32 Light[] = {0xFF6238,0xFFA325,0xAEFF52};
 
     // Resolve separation pushes and gravity-well pulls against walls as
@@ -115,6 +117,52 @@ namespace VMNav
     constexpr int32 BossPools[][4]={
         {0,2,1,6}, {3,7,5,9}, {10,8,6,4}, {9,5,7,11}, {4,3,8,10}, {11,5,3,1}
     };
+
+    // Each group starts with one shooter and one closing threat, in
+    // seeded order. Easy and Hard add three more slots, including one
+    // or two casters respectively. Bosses keep their own role and move
+    // set. Their escorts use the same mixed pairs as Medium.
+    static bool CasterSlot(const FVMRun& Run,int32 Index)
+    {
+        const int32 Size=Run.Cache()?3:Run.Route==0 || Run.Route==2?5:2;
+        const int32 Offset=Index-int32(Run.Boss());
+        const int32 Slot=Offset%Size;
+        FRandomStream Group(int32(uint32(Run.Layout())^((uint32(Offset/Size)+1u)*0x914ac3b7u)));
+        if (Slot<2) return Slot==Group.RandRange(0,1);
+        if (Run.Cache()) return false;
+        return (Slot==Group.RandRange(2,4))!=(Run.Route==2);
+    }
+
+    FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll)
+    {
+        Roll.Initialize(int32(uint32(Run.Layout()) ^ (uint32(Index)+1u)*0x86e19975u));
+        FVMFoe F;
+        F.Boss=Boss;
+        F.Variant=Roll.RandRange(0,17);
+        const int32 Pick=Roll.RandRange(0,99);
+        if (Boss)
+        {
+            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(uint32(Run.Seed)+Run.Leg/4)%4];
+            F.Type=ID%3;
+            F.Variant=ID/3+4*Roll.RandRange(0,3);
+        }
+        else if (Run.Leg==1 && Index<4)
+        {
+            constexpr int32 Intro[]={0,2,1,2};
+            F.Type=Intro[Index];
+        }
+        else if (CasterSlot(Run,Index)) F.Type=2;
+        else F.Type=Pick<(Run.Route==0?76:Run.Route==2?45:62)?0:1;
+
+        const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type];
+        const float Scaling=1+.078f*FMath::Max(0,Run.Depth()-1)+.055f*Run.Threat()+
+            (Boss?.63f:.36f)*Allies+(Run.Route==2?.17f:0.f);
+        F.MaxHP=F.HP=Base*Scaling*(.94f+.024f*(F.Variant%6))*(1+.29f*Run.World);
+        if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
+        F.Wait=Boss?1.32f:F.Type==2?1.12f:1.22f;
+        return F;
+    }
+
     constexpr float LaunchTime=.20f;
     bool Shoots(int32 Pattern)
     {
@@ -427,30 +475,9 @@ FVector AVMState::Waypoint(FVector From,FVector End,float Clearance) const
 void AVMState::SpawnFoe(bool Boss)
 {
     if (Pending<=0 || Level.Spawns.IsEmpty()) return;
-    FRandomStream Roll(int32(uint32(Run.Layout()) ^ (uint32(SpawnIndex)+1u)*0x86e19975u));
     const TArray<AVMPilot*> Party=Team();
-    FVMFoe F;
-    F.Boss=Boss;
-    F.Variant=Roll.RandRange(0,17);
-    const int32 Pick=Roll.RandRange(0,99);
-    if (Boss)
-    {
-        const int32 ID=VMNav::BossPools[FMath::Clamp(Run.World,0,5)][(uint32(Run.Seed)+Run.Leg/4)%4];
-        F.Type=ID%3;
-        F.Variant=ID/3+4*Roll.RandRange(0,3);
-    }
-    else if (Run.Leg==1 && SpawnIndex<3)
-    {
-        constexpr int32 Intro[]={0,2,1};
-        F.Type=Intro[SpawnIndex];
-    }
-    else if (Run.Route==0) F.Type=Pick<66 ? 0 : Pick<81 ? 1 : 2;
-    else if (Run.Route==2) F.Type=Pick<30 ? 0 : Pick<65 ? 1 : 2;
-    else F.Type=Pick<47 ? 0 : Pick<71 ? 1 : 2;
-
-    // On Hard, each pair combines a shooter with a closing threat.
-    if (Run.Route==2 && SpawnIndex%2 && !Foes.IsEmpty())
-        F.Type=Foes.Last().Type==2 ? (Pick<50?0:1) : 2;
+    FRandomStream Roll;
+    FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll);
 
     float Best=-FLT_MAX;
     bool SafeFound=false;
@@ -475,9 +502,14 @@ void AVMState::SpawnFoe(bool Boss)
         const bool Safe=Distance>=980;
         if (SafeFound && !Safe) continue;
         if (Safe && !SafeFound) { Best=-FLT_MAX; SafeFound=true; }
-        float Score=Jitter-FMath::Abs(Distance-(F.Type==2?1520.f:1260.f))*.62f;
+        float Score=Jitter-FMath::Abs(Distance-(F.Type==2?1780.f:1260.f))*.62f;
         if (!Safe) Score-=(980-Distance)*9;
-        if (Clear(P+FVector(0,0,65),Target)) Score+=230;
+        // A caster needs a shot down to the warning marker, not just
+        // a glimpse of the target over a ridge or out of a tunnel.
+        const FVector Muzzle=P+FVector(0,0,VMNav::Heights[F.Type]*F.Size());
+        if (F.Type==2 && Distance<F.Range()*.96f && Clear(Muzzle,Target,2) &&
+            Clear(Muzzle,VMNav::Ground(Level,Target)+FVector(0,0,14),2)) Score+=1420;
+        else if (Clear(Muzzle,Target)) Score+=230;
         if (SpawnIndex==0 && I==0) Score+=1700;
         // Score lanes from the pilot's perspective. A second portal in
         // the same firing lane is an easy piercing shot through the pack.
@@ -493,15 +525,21 @@ void AVMState::SpawnFoe(bool Boss)
         if (Score>Best) {Best=Score; F.Pos=P; Facing=Target;}
     }
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
-    const float Health=Boss ? (F.Type==1 ? 1420.f : 1150.f) : VMNav::HP[F.Type];
-    const float Scaling=1+.078f*FMath::Max(0,Run.Depth()-1)+.055f*Run.Threat()+
-        (Boss?.63f:.36f)*FMath::Max(0,Party.Num()-1)+(Run.Route==2?.17f:0.f);
-    F.MaxHP=F.HP=Health*Scaling*(.94f+.024f*(F.Variant%6))*(1+.20f*Run.World);
-    if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
-    F.Wait=Boss ? 1.32f : 1.22f;
     Foes.Add(F);
     ++SpawnIndex;
     --Pending;
+    if (Test && !Pending)
+    {
+        int32 Casters=0;
+        float Health=0;
+        for (const FVMFoe& Enemy:Foes)
+        {
+            Casters+=int32(Enemy.Type==2);
+            Health+=Enemy.MaxHP;
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM ROLES world=%d leg=%d route=%d total=%d casters=%d hp=%.0f"),
+            Run.World,Run.Leg,Run.Route,Foes.Num(),Casters,Health);
+    }
     FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Light[F.Type],73*F.Size(),Boss?15:-1);
 }
 
@@ -537,12 +575,14 @@ void AVMState::Simulate(float Dt)
         F.Arrival=FMath::Min(1.f,F.Arrival+Dt/1.12f);
         if(F.Freeze>0){F.Freeze-=Dt;continue;}
         F.Slow=FMath::Max(0.f,F.Slow-Dt);
+        if (F.Slow<=0) F.ElementMarks&=~12;
         F.Flinch=FMath::Max(0.f,F.Flinch-6*Dt);
         F.PathTime-=Dt;
         if (F.Burn>0)
         {
             const int32 Previous=FMath::CeilToInt(4*F.Burn);
             F.Burn=FMath::Max(0.f,F.Burn-Dt);
+            if (F.Burn<=0) F.ElementMarks&=~3;
             if (Previous>FMath::CeilToInt(4*F.Burn))
                 DamageFoe(Index,3.f,VM::Kinetic,F.Instigator.Get());
             if (F.HP<=0) continue;
@@ -585,7 +625,7 @@ void AVMState::Simulate(float Dt)
             if(Move==Rush) Limit=F.Boss?1420:958;
             if(Move==Quake) Limit=958;
             if(Move==VMNav::Trail) Limit=F.Boss?2280:1210;
-            if(Move==Gravity || Move==Star || Move==Scatter) Limit=1710*Scale;
+            if(Move==Gravity || Move==Star || (Move==Scatter && F.Boss)) Limit=1710*Scale;
             if(Move==Lance) Limit=2350;
             if(Distance<Limit)
             {
@@ -618,6 +658,11 @@ void AVMState::Simulate(float Dt)
             const float Lead=Shoots(F.Pattern)?LaunchTime:F.Strikes()[0].At;
             const float Pace=Tempo/F.Duration;
             F.Attack+=Dt*(Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace);
+            if (Test && T==2 && Shoots(F.Pattern) && Last<LaunchTime && F.Attack>=LaunchTime)
+            {
+                UE_LOG(LogTemp,Display,TEXT("VM CAST world=%d leg=%d foe=%d boss=%d pattern=%d"),
+                    Run.World,Run.Leg,Index,int32(F.Boss),F.Pattern);
+            }
             if (F.Pattern==Rush || F.Pattern==Leap)
             {
                 const float U=FMath::SmoothStep(.39f,.74f,F.Attack);
@@ -708,9 +753,9 @@ void AVMState::Simulate(float Dt)
             const FVector Across(-ToVictim.Y,ToVictim.X,0);
             const bool Straight=Walkable(Level,F.Pos,Feet,Clearance-.5f);
             FVector Desired=ToVictim;
-            if (T==2 && CanStrike && Distance<1280)
+            if (T==2 && CanStrike && Distance<1640)
             {
-                const float Retreat=FMath::Clamp((Distance-924.f)/256.f,-1.f,1.f);
+                const float Retreat=FMath::Clamp((Distance-1240.f)/295.f,-1.f,1.f);
                 Desired=ToVictim*Retreat+Across*(.72*FMath::Sin(RunClock*1.67f+Index));
             }
             else if (!Straight)
