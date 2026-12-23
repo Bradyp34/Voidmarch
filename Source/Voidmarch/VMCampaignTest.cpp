@@ -4,6 +4,7 @@
 #include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
+#include "VMEcho.h"
 #include "VMObjective.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -25,6 +26,8 @@ enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
 struct FTest
 {
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
+    const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
+    int Trial=INDEX_NONE;
     // Optional balance probe. Keep the same automated pilot and gear policy as
     // the Easy combat run and report defeat separately from a broken assertion.
     const bool HardProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHardProbe"));
@@ -221,6 +224,20 @@ struct FTest
         }
         Kills+=S.SpawnIndex;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
+        if(EchoProbe && Trial!=INDEX_NONE)
+        {
+            if(P.Kit.EchoTrial!=INDEX_NONE || !Mission()) return TEXT("trial did not resolve with the objective");
+            const bool Earned=bool(P.Kit.EchoBank&(1<<Trial));
+            if(Earned!=bool(P.Kit.Echoes&(1<<Trial))) return TEXT("trial inventory mismatch");
+            UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN TRIAL leg=%d id=%d earned=%d name=%s"),
+                Leg,Trial,int(Earned),VMEchoPower::Info(Trial).Name);
+            Trial=INDEX_NONE;
+        }
+        if(EchoProbe)
+        {
+            for(int Id=0;Id<P.EchoTimers.Num();++Id) if(P.EchoTimers[Id]>0)
+                UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN ACTIVATED leg=%d id=%d name=%s"),Leg,Id,VMEchoPower::Info(Id).Name);
+        }
         if(Leg==11)
         {
             Points+=2;
@@ -501,6 +518,21 @@ struct FTest
             break;
         case EStep::Gate:
             if(R.Stage!=VM::Gate || (Depot() && !At(S,P,*PC,0,Dt))) break;
+            if(EchoProbe && VMEcho::Site(R))
+            {
+                // Walk to each vault and prioritize triggers the existing
+                // rifle-and-heal pilot already uses. No simulated task credit.
+                if(!At(S,P,*PC,1,Dt)) break;
+                P.Interact();
+                if(P.Screen!=VM::EchoVault) return TEXT("trial station inaccessible");
+                constexpr int Priority[]={0,6,1,5,3,4};
+                const int A=VMEcho::Offer(R,P.Kit,0),B=VMEcho::Offer(R,P.Kit,1);
+                if(A<0 || B<0) return TEXT("missing trial card");
+                const int Slot=Priority[B/3]>Priority[A/3]?1:0;
+                Trial=Slot?B:A;
+                P.Choose(Slot);
+                if(P.Kit.EchoTrial!=Trial || P.Screen!=VM::None) return TEXT("trial acceptance");
+            }
             return CheckGate(S,P);
         case EStep::Exit:
             if(At(S,P,*PC,2,Dt)) return Leave(S,P);

@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #include "VMBuild.h"
+#include "VMEchoPower.h"
 #include "VMRouteMap.h"
+#include "VMEchoLayout.h"
 #include "VMSpeciesArt.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
@@ -337,6 +339,7 @@ void AVMPilot::Drive(float Dt)
             const bool Empty=!Kit.Ammo;
             Kit.Ammo=Kit.MaxAmmo();
             if(Empty) VMSurge::Trigger(*this,VMSurge::Bell,Origin());
+            if(Empty) VMEchoPower::Fire(*this,VMEchoPower::Empty,Origin());
         }
     }
     if(Sprinting && GetVelocity().Size2D()>300)
@@ -478,7 +481,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         auto PadDirection=[&](FKey K){return !WaitNeutral && (PC->IsInputKeyDown(K) || Tap(K));};
-        const int32 Stick=FVMInputModes::MenuStep(MoveY,PadDirection(EKeys::Gamepad_DPad_Up),
+        const float Axis=Screen==VM::EchoVault && FMath::Abs(MoveX)>FMath::Abs(MoveY)?-MoveX:MoveY;
+        const int32 Stick=FVMInputModes::MenuStep(Axis,PadDirection(EKeys::Gamepad_DPad_Up),
             PadDirection(EKeys::Gamepad_DPad_Down),Dt,StickDirection,StickRepeat);
         const bool Prev=Tap(EKeys::Left) || Tap(EKeys::Gamepad_DPad_Left) || Tap(EKeys::Gamepad_LeftShoulder);
         const bool NextTab=Tap(EKeys::Right) || Tap(EKeys::Gamepad_DPad_Right) || Tap(EKeys::Gamepad_RightShoulder);
@@ -486,6 +490,27 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up);
         const int32 Wheel=int32(Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::MouseScrollUp));
         int32 Step=Lower?1:Higher?-1:Stick;
+        if(Screen==VM::EchoVault)
+        {
+            if(Kit.EchoTrial<0)
+            {
+                if(Prev || Tap(EKeys::A) || Tap(EKeys::One) || Step<0) Selected=0;
+                if(NextTab || Tap(EKeys::D) || Tap(EKeys::Two) || Step>0) Selected=1;
+            }
+            if(ConfirmKey){Choose(Selected);return;}
+            int VX=0,VY=0;
+            float MX=0,MY=0;
+            PC->GetViewportSize(VX,VY);
+            const float Scale=FMath::Min(VX/1440.f,VY/810.f);
+            if(Tap(EKeys::LeftMouseButton) && Scale>0 && PC->GetMousePosition(MX,MY))
+            {
+                const int Hit=VMEchoLayout::Hit({(MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405});
+                if(Hit==2) Menu(VM::None);
+                else if(Hit==3) Choose(Selected);
+                else if(Hit>=0 && Kit.EchoTrial<0){Selected=Hit;State->Sound(6,.26f);}
+            }
+            return;
+        }
         if((Screen==VM::Loot || Screen==VM::RouteMap) && (NextTab || Prev)) Step=Prev?-1:1;
         FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
         if(Step) State->Sound(6,.26f);
@@ -526,7 +551,11 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 return;
             }
             if(Clicked && Screen==VM::Bench && VMArmory::BackHit(Next) && VMArmory::Back(*this)) return;
-            if(Screen==VM::Backpack && Panel && Clicked)
+            if(Screen==VM::Backpack && Panel==VMBuild::Tabs(Kit) && Clicked)
+            {
+                if(VMEchoLayout::Action(Next,VX/Scale)){Choose(Selected);return;}
+            }
+            else if(Screen==VM::Backpack && Panel && Clicked)
             {
                 const float Width=VX/Scale;
                 if(VMBuild::Tree(Kit,Panel)>=0)

@@ -1,4 +1,5 @@
 #include "VMArchive.h"
+#include "VMEchoPower.h"
 #include "VMGame.h"
 #include "VMPressure.h"
 #include "VMTactics.h"
@@ -58,7 +59,7 @@ int32 FindCount(){return int32(VMSurge::Count)+UE_ARRAY_COUNT(VM::Artifacts)+Upg
 bool Valid(const FVMRun& R)
 {
     return !(R.Secrets&~SecretMask) && !(R.SeenSurges>>VMSurge::Count) &&
-        !(R.SeenRelics>>UE_ARRAY_COUNT(VM::Artifacts)) && !(R.SeenUpgrades>>UpgradeCount) &&
+        !(R.SeenEchoes>>VMEchoPower::Count) && !(R.SeenRelics>>UE_ARRAY_COUNT(VM::Artifacts)) && !(R.SeenUpgrades>>UpgradeCount) &&
         !(R.SeenPowers>>UE_ARRAY_COUNT(VM::Powers)) && !(R.SeenAugments>>UE_ARRAY_COUNT(VM::Augments));
 }
 
@@ -88,6 +89,7 @@ bool Observe(FVMRun& R,const FVMKit& K)
     };
     Add(R.SeenSurges,K.Surges);
     Add(R.SeenRelics,K.Relics);
+    Add(R.SeenEchoes,K.EchoBank);
     Add(R.SeenUpgrades,K.FoundUpgrades);
     if(K.PowerRoll.Level>0) Add(R.SeenPowers,1<<K.Power);
     // Each permanent starting bonus is revealed by its expedition counterpart.

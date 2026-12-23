@@ -74,6 +74,12 @@ struct FVMKit
     UPROPERTY() int32 Surges=0;
     UPROPERTY() int32 SurgeBank=0;
     UPROPERTY() int32 Insights=0;
+    UPROPERTY() int32 Echoes=0;
+    UPROPERTY() int32 EchoBank=0;
+    UPROPERTY() int32 EchoTrial=INDEX_NONE;
+    UPROPERTY() int32 EchoProgress=0;
+    UPROPERTY() float EchoUntil=0;
+    UPROPERTY() int32 EchoSeconds=0;
     UPROPERTY() TArray<int32> Growth;
     UPROPERTY() int32 Pace=0;
     UPROPERTY() int32 EdgePower=0;
@@ -160,6 +166,7 @@ struct FVMRun
     UPROPERTY() int32 SeenRelics=0;
     UPROPERTY() int32 SeenUpgrades=0;
     UPROPERTY() int32 SeenAugments=0;
+    UPROPERTY() int32 SeenEchoes=0;
     UPROPERTY() bool ChallengeRoster=false;
     UPROPERTY() int32 Mastery=0;
     UPROPERTY() int32 Tactics=0;
@@ -453,6 +460,8 @@ public:
     UFUNCTION(NetMulticast,Reliable) void Toss(AVMPilot* Pilot,FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Type,int32 Room);
     void Flight(float Dt);
     int32 Seen=-1,Displayed=-1;
+    TSharedPtr<struct FVMVaultView> VaultView;
+    UFUNCTION(NetMulticast,Unreliable) void EchoFX(AVMPilot* OwnerPilot,int32 Id,FVector_NetQuantize10 At,int32 Serial);
     float RunClock=0,WaveClock=0,AmbientClock=0;
     int32 Pending=0,SpawnIndex=0;
     int32 OpeningBudget=0;
@@ -548,6 +557,9 @@ public:
     bool IsMelee=false;
     bool Proc=false;
     TArray<double> LastGrowth;
+    TArray<double> EchoTimers;
+    TArray<double> EchoFeedback;
+    int32 EchoRoom=INDEX_NONE;
     bool FirstShot=false;
     UPROPERTY(Replicated) float Rush=0;
     FString Participant;

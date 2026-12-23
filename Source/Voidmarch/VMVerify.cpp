@@ -19,6 +19,7 @@
 #include "VMFabricator.h"
 #include "VMSurge.h"
 #include "VMBuild.h"
+#include "VMEcho.h"
 #include "VMImpact.h"
 #include "VMArena.h"
 #include "VMObjective.h"
@@ -290,7 +291,7 @@ void AVMState::Verify(float Dt)
         }
         if(Step==631){P->Menu(VM::Backpack);P->Panel=1;P->Selected=3;}
         if(Step==650) Photo(TEXT("55-Tree"));
-        if(Step==654){P->Panel=P->PageTabs()-1;P->Selected=0;}
+        if(Step==654){P->Panel=P->PageTabs()-2;P->Selected=0;}
         if(Step==674) Photo(TEXT("55-Exchange"));
         if(Step==678)
         {
@@ -310,9 +311,57 @@ void AVMState::Verify(float Dt)
         }
         if(Step==798){P->Menu(VM::Backpack);P->Panel=0;P->Selected=0;}
         if(Step==814) Photo(TEXT("55-Kit"));
-        if(Step==818){P->Panel=P->PageTabs()-2;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
+        if(Step==818){P->Panel=P->PageTabs()-3;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
         if(Step==835) Photo(TEXT("55-Class"));
-        if(Step==840){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        if(Step==840)
+        {
+            Scene(0,1,1);
+            P->SetActorLocation(Level.Stations[1]+FVector(-476,0,92));
+            PC->SetControlRotation({-4,0,0});
+        }
+        if(Step==869) Photo(TEXT("59-Shrine"));
+        if(Step==871) Approach(1);
+        if(Step==878) P->Interact();
+        if(Step==893) Photo(TEXT("59-Vault"));
+        if(Step==895) P->Choose(0);
+        if(Step==904)
+        {
+            if(P->Kit.EchoTrial==INDEX_NONE){FPlatformMisc::RequestExitWithStatus(false,3);return;}
+            SetRoom(2,2,false);
+        }
+        if(Step==937) Photo(TEXT("59-Trial"));
+        if(Step==940)
+        {
+            Scene(1,5,2);
+            P->Kit.Echoes=(1<<2)|(1<<4)|(1<<7);
+            P->Kit.EchoBank=P->Kit.Echoes|(1<<11);
+            Run.SeenEchoes=P->Kit.EchoBank;
+        }
+        if(Step==946)
+        {
+            P->Menu(VM::Backpack); P->Panel=P->PageTabs()-1; P->Selected=2;
+        }
+        if(Step==952)
+        {
+            if(P->Screen!=VM::Backpack || P->Count()!=4){FPlatformMisc::RequestExitWithStatus(false,3);return;}
+            Photo(TEXT("60-Echoes"));
+        }
+        if(Step==956){P->Menu(VM::Archive);P->Panel=6;P->Selected=4;}
+        if(Step==971) Photo(TEXT("60-Archive"));
+        if(Step==976)
+        {
+            P->Menu(VM::None);
+            SetRoom(6,1,false);
+            P->Kit.Ammo=5;
+        }
+        if(Step==1010)
+        {
+            Run.WaveBand=3;
+            P->Guard=5;
+            VMEchoPower::Fire(*P,VMEchoPower::Dash,P->Origin(),INDEX_NONE,FVector::ForwardVector);
+        }
+        if(Step==1021) Photo(TEXT("60-Activation"));
+        if(Step==1030){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -451,6 +500,35 @@ void AVMState::Verify(float Dt)
         if(Step==102)
         {
             Check(Run.Leg==3 && VMPressure::Hard(Run) && P->Screen==VM::None,TEXT("enter commits boss approach"));
+            SetRoom(5,1,false);
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Gate;
+            Run.Countdown=0;
+        }
+        if(Step==108) StandAt(1);
+        Press(112,EKeys::E);
+        Press(117,EKeys::Two);
+        if(Step==122) Check(P->Screen==VM::EchoVault && P->Selected==1 && P->Kit.EchoTrial<0,
+            TEXT("vault shortcut only selects a card"));
+        Press(124,EKeys::Gamepad_FaceButton_Right);
+        if(Step==129) Check(P->Screen==VM::None && P->Kit.EchoTrial<0,TEXT("B leaves vault without committing"));
+        Press(131,EKeys::E);
+        Press(137,EKeys::Gamepad_DPad_Right);
+        Press(144,EKeys::Gamepad_FaceButton_Bottom);
+        if(Step==150)
+        {
+            Check(P->Screen==VM::None && P->Kit.EchoTrial==VMEcho::Offer(Run,P->Kit,1),TEXT("D-pad and A accept the second trial"));
+            P->Kit.EchoBank=P->Kit.Echoes=4;
+        }
+        Press(152,EKeys::I);
+        Press(158,EKeys::Left);
+        Press(164,EKeys::Enter);
+        if(Step==170) Check(P->Screen==VM::Backpack && P->Panel==P->PageTabs()-1 && !P->Kit.Echoes && P->Kit.EchoBank==4,
+            TEXT("keyboard unequips in the Echoes tab"));
+        Press(172,EKeys::Gamepad_FaceButton_Bottom);
+        if(Step==178)
+        {
+            Check(P->Kit.Echoes==4,TEXT("controller reequips in the Echoes tab"));
             UE_LOG(LogTemp,Display,TEXT("VM CHART INPUT COMPLETE errors=%d"),Errors);
             Test=false;
             FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
@@ -1085,6 +1163,8 @@ void AVMState::Verify(float Dt)
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
             Check(VMBuild::Test(),TEXT("branch forks, insight refund, paid exchange and varied discovery pool"));
+            Check(VMEcho::Test(*P),TEXT("1000 Echo decks, timing, stale or invalid slots, trial outcomes and input zones"));
+            Check(VMEchoPower::Test(*P),TEXT("18 Echo effects, chains, cooldowns, walls and boss control limits"));
         }
         P->Auto=false;
         if(Step==4) Key(EKeys::RightMouseButton,true);
@@ -1211,6 +1291,8 @@ void AVMState::Verify(float Dt)
         // Real ADS and a live attack were exercised above. Only accelerate
         // combat, leaving the reward, gate, shop and save flows intact.
         static int RewardStep=0,GateStep=0;
+        static int TrialId=INDEX_NONE;
+        static bool TestedTrial=false;
         static int CrewXP=0;
         P->Guard=120;
         if(Run.Stage==VM::Fight)
@@ -1219,6 +1301,17 @@ void AVMState::Verify(float Dt)
             Run.Countdown=0;
             if(!Run.WaveBand || (Run.WaveBand<3 && Run.Remaining==Pending)) StandAt(2);
             if(Pending>0) WaveClock=0;
+            if(Run.Leg==2 && Run.WaveBand && !TestedTrial && TrialId!=INDEX_NONE)
+            {
+                TestedTrial=true;
+                Check(P->Kit.EchoTrial==TrialId && P->Kit.EchoProgress==0,TEXT("resume keeps the chosen trial at room start"));
+                // Simulate one of each combat input. The same entry point also
+                // handles a pilot with no equipped powers on their first run.
+                for(int J=0;J<4;++J) for(int I=0;I<6;++I)
+                    VMEchoPower::Fire(*P,VMEchoPower::EAction(I),P->Origin());
+                Check(P->Kit.EchoProgress>0 && !P->Kit.EchoBank && !Run.SeenEchoes,
+                    TEXT("a completed task waits for room clear before granting a power"));
+            }
             if(Run.Hold() && !Run.Remaining)
             {
                 VMObjective::DriveTest(this,P);
@@ -1327,6 +1420,13 @@ void AVMState::Verify(float Dt)
                 }
                 if(GateStep==9)
                 {
+                    StandAt(1);
+                    P->Interact();
+                    Check(P->Screen==VM::EchoVault && P->Count()==2,TEXT("optional vault opens beside the exit"));
+                    TrialId=VMEcho::Offer(Run,P->Kit,0);
+                    P->Choose(0);
+                    Check(P->Screen==VM::None && TrialId>=0 && P->Kit.EchoTrial==TrialId && !P->Kit.EchoBank,
+                        TEXT("vault confirmation records a personal trial"));
                     const auto Before=Drops;
                     TArray<uint8> Bytes;
                     bool Wrote=UGameplayStatics::SaveGameToMemory(Profile,Bytes);
@@ -1338,6 +1438,8 @@ void AVMState::Verify(float Dt)
                     if(Restored) for(int I=0;I<Drops.Num();I++)
                         Restored&=Before[I].ID==Drops[I].ID && Before[I].Pos==Drops[I].Pos && Before[I].Gun==Drops[I].Gun;
                     Check(Run.Stage==VM::Gate && Run.XP==CrewXP && SameWeapon(P->Kit,Acquired) && Restored,TEXT("restore cleared checkpoint and floor inventory without duplicate XP"));
+                    Check(P->Kit.EchoTrial==TrialId && TrialId==VMEcho::Offer(Run,P->Kit,0),
+                        TEXT("gate serialization and resume keep the same two offers and commitment"));
                 }
                 return;
             }
@@ -1346,6 +1448,20 @@ void AVMState::Verify(float Dt)
                 const FVMDrop* Crate=Drops.FindByPredicate([](const FVMDrop& D){return D.Cost>0;});
                 if(GateStep==1)
                 {
+                    if(TrialId>=0)
+                    {
+                        const int Bit=1<<TrialId;
+                        Check(TestedTrial && P->Kit.EchoTrial==INDEX_NONE && P->Kit.Echoes==Bit &&
+                            P->Kit.EchoBank==Bit && Run.SeenEchoes==Bit && !VMEcho::Settle(*P),
+                            TEXT("room clear pays the trial once and records the discovery"));
+                        P->Menu(VM::Backpack); P->Panel=P->PageTabs()-1;
+                        P->Choose(0);
+                        Check(P->Kit.EchoBank==Bit && !P->Kit.Echoes && Profile->Kits.Num()==1 &&
+                            !Profile->Kits[0].Echoes,TEXT("unsocketed Echo stays in the saved inventory"));
+                        P->Choose(0);
+                        Check(P->Kit.Echoes==Bit,TEXT("inventory reequips the learned power at a gate"));
+                        P->Menu(VM::None);
+                    }
                     Check(Crate!=nullptr,TEXT("seeded mystery relic present"));
                     if(Crate) LookAtDrop(*Crate);
                 }
