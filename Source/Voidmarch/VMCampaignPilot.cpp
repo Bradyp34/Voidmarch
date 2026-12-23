@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "VMObjective.h"
+#include "VMJunction.h"
 #include "GameFramework/PlayerController.h"
 
 namespace VMCampaignInput
@@ -11,7 +12,9 @@ namespace VMCampaignInput
 FVector Dodge(const AVMState* S,FVector Here,FVector Velocity)
 {
     FVMStrikes Danger;
-    bool Threatened=false;
+    const auto& R=S->Run;
+    const bool Storm=VMJunction::Enhanced(R) && R.GridTime>=0 && R.GridTime<=VMJunction::Warning;
+    bool Threatened=Storm && FVector::Dist2D(Here,R.GridPoint)<VMJunction::ShockRadius+65;
     for(const FVMFoe& F:S->Foes)
     {
         if(F.HP<=0 || F.Attack<=0) continue;
@@ -35,7 +38,7 @@ FVector Dodge(const AVMState* S,FVector Here,FVector Velocity)
         {
             const FVector End=Here+Dir*Distance;
             if(!VMNav::Walkable(S->Level,Here,End,36)) continue;
-            double Margin=DBL_MAX;
+            double Margin=Storm?FVector::Dist2D(End,R.GridPoint)-VMJunction::ShockRadius:DBL_MAX;
             for(const FVMStrike& Z:Danger)
                 Margin=FMath::Min(Margin,FVector::Dist2D(End,Z.Closest(End))-Z.Radius);
             const double Value=Margin+90.*(Moving|Dir);
@@ -89,7 +92,13 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
     {
         const bool Hold=S->Run.Hold() && S->Run.Charge<1;
         const bool Advance=!Hold && !Nearest && S->Run.WaveBand<3;
-        if(Advance || Hold || (!Target && Nearest))
+        // Optional comparison with the ordinary dodge-only run on the same
+        // seed. Return to the field between attacks, never override a dodge.
+        static const bool SeekCover=FParse::Param(FCommandLine::Get(),TEXT("VMHoldShelter"));
+        if(SeekCover && VMJunction::Boss(S->Run) && S->Run.Junction==VMJunction::Shelter &&
+            S->Run.GridTime>0 && FVector::Dist2D(Here,S->Run.GridPoint)>150.)
+            Move=(S->Waypoint(Here,S->Run.GridPoint,55)-Here).GetSafeNormal2D();
+        else if(Advance || Hold || (!Target && Nearest))
         {
             FVector Goal=Advance?S->Level.Stations[2]:Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
             if(Hold)

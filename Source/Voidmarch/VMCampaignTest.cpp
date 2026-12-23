@@ -5,6 +5,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMEcho.h"
+#include "VMJunction.h"
 #include "VMObjective.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -27,6 +28,10 @@ struct FTest
 {
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
     const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
+    int Diversion=INDEX_NONE;
+    bool VisitedJunction=false;
+    int BossDamage=0,BossShots=0,Strikes=0;
+    float InField=0;
     int Trial=INDEX_NONE;
     // Optional balance probe. Keep the same automated pilot and gear policy as
     // the Easy combat run and report defeat separately from a broken assertion.
@@ -142,6 +147,14 @@ struct FTest
             R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
             return TEXT("incorrect route, clears or stake on entry");
         EntryTime=R.Elapsed;
+        if(Diversion>=0 && Leg==3)
+        {
+            if(R.Junction!=Diversion || S.Profile->Checkpoint.Junction!=Diversion)
+                return TEXT("boss junction checkpoint");
+            BossDamage=P.Kit.DamageTaken;
+            BossShots=P.Kit.Shots;
+        }
+        if(Leg>=4 && R.Junction) return TEXT("expired junction");
         Enemies=Medium[Leg]+World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
         const int Sector=(Leg-1)/4;
         const int Difficulty=(Boss() || Depot())?Exit(1+4*Sector):Path();
@@ -266,6 +279,17 @@ struct FTest
         Offers=3;
         if(P.Screen!=VM::Loot || P.Count()!=Offers) return TEXT("reward menu size");
         const auto Hand=Deal(S.Run,P.Kit);
+        if(Diversion>=0 && Leg==3)
+        {
+            const int Slot=ChargedSlot(S.Run,Hand);
+            if((Slot>=0)!=(Diversion==VMJunction::Overload) || (Slot>=0 && Hand[Slot].Roll.Level!=3))
+                return TEXT("unexpected charged equipment");
+            if((Diversion==VMJunction::Shelter && InField<=0.f) ||
+                (Diversion==VMJunction::Overload && Strikes<1)) return TEXT("boss counter did not activate");
+            UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN JUNCTION route=%d seed=%d layout=%d shots=%d damage=%d field=%.2f strikes=%d bonus=%d level=%d"),
+                Diversion,Seed,S.Run.Layout(),P.Kit.Shots-BossShots,P.Kit.DamageTaken-BossDamage,
+                InField,Strikes,Slot,Slot<0?0:Hand[Slot].Roll.Level);
+        }
         int Paths=0,Keep=-1;
         Pick=(Leg+World+Plan)%3;
         for(int I=0;I<Offers;++I)
@@ -476,6 +500,7 @@ struct FTest
             if(P.Screen==VM::Title)
             {
                 P.Choose(0);
+                if(Combat) FParse::Value(FCommandLine::Get(),TEXT("VMJunctionProbe="),Diversion);
                 P.Binds=VM::Defaults();
                 UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN START mode=%s seed=%d"),Mode(),Seed);
             }
@@ -510,6 +535,30 @@ struct FTest
                     return TEXT("skipped or accelerated wave");
                 LastSpawnFrame=Frames;
                 ++Arrivals;
+            }
+            if(Diversion>=0 && VMJunction::Site(R) && !VisitedJunction)
+            {
+                const FVector At=VMJunction::Location(S);
+                const FVector Toward=At-P.GetActorLocation();
+                PC->SetControlRotation((At+FVector(0,0,119)-P.Origin()).Rotation());
+                P.View(Dt,0,0);
+                if(Toward.Size2D()>198 || P.Focus()!=VMJunction::FocusId)
+                {
+                    P.AddMovementInput(Toward.GetSafeNormal2D());
+                    break;
+                }
+                P.Interact();
+                if(P.Screen!=VM::Junction) return TEXT("junction inaccessible");
+                if(Diversion==VMJunction::Bypass) P.Menu(VM::None);
+                else P.Choose(Diversion-1);
+                if(P.Screen!=VM::None || R.Junction!=Diversion || S.Profile->Checkpoint.Junction!=Diversion)
+                    return TEXT("junction commitment");
+                VisitedJunction=true;
+            }
+            if(Diversion>=0 && Leg==3)
+            {
+                if(VMJunction::Protected(P)) InField+=Dt;
+                Strikes=FMath::Max(Strikes,R.GridStrike);
             }
             VMCampaignPilot(&S,&P,PC,Dt);
             break;

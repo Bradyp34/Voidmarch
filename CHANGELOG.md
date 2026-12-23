@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Development playtest · Earth power junction
+
+- [VOID-61](Verification/VOID-61.md) adds an optional side passage to the first Earth objective in new expeditions. The host can power a shield for the first boss or trigger repeated lightning strikes for a gear offer with two extra levels. The exit map previews the result. Earlier checkpoints keep their original layouts.
+- Lure enemies into the red ring and get the whole squad clear to stun them. Bosses recover more quickly.
+
 ### Development playtest · Echo vaults
 
 - [VOID-59](Verification/VOID-59.md) adds an optional vault beside three exits on each planet. Every pilot chooses a trial independently. Meeting its goal and clearing the next room earns a power.

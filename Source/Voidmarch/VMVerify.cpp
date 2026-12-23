@@ -20,6 +20,7 @@
 #include "VMSurge.h"
 #include "VMBuild.h"
 #include "VMEcho.h"
+#include "VMJunction.h"
 #include "VMImpact.h"
 #include "VMArena.h"
 #include "VMObjective.h"
@@ -361,7 +362,66 @@ void AVMState::Verify(float Dt)
             VMEchoPower::Fire(*P,VMEchoPower::Dash,P->Origin(),INDEX_NONE,FVector::ForwardVector);
         }
         if(Step==1021) Photo(TEXT("60-Activation"));
-        if(Step==1030){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        if(Step==1030)
+        {
+            Run.Junction=0;
+            Scene(0,2,2);
+            P->Kit.Echoes=P->Kit.EchoBank=0;
+            P->Guard=0;
+            const FVector At=VMJunction::Location(*this);
+            P->SetActorLocation(At+FVector(568,0,92));
+            PC->SetControlRotation((At+FVector(0,0,174)-P->Origin()).Rotation());
+        }
+        if(Step==1056) Photo(TEXT("61-Junction"));
+        if(Step==1059)
+        {
+            P->SetActorLocation(VMJunction::Location(*this)+FVector(182,0,92));
+            PC->SetControlRotation(FRotator(0,180,0));
+        }
+        if(Step==1064) P->Interact();
+        if(Step==1073) Photo(TEXT("61-Choice"));
+        if(Step==1075){P->Choose(1);Approach(2);}
+        if(Step==1081) P->Interact();
+        if(Step==1090) Photo(TEXT("61-Preview"));
+        if(Step==1092)
+        {
+            if(P->Screen!=VM::RouteMap || Run.Junction!=VMJunction::Overload)
+                {FPlatformMisc::RequestExitWithStatus(false,3);return;}
+            P->Choose(0);
+        }
+        if(Step==1105 || Step==1180)
+        {
+            const bool Shelter=Step==1180;
+            P->Menu(VM::None);
+            Run.Junction=Shelter?VMJunction::Shelter:VMJunction::Overload;
+            Run.WaveBand=3;
+            Run.GridTime=Shelter?18.f:1.8f;
+            Run.GridPoint=Level.Start+FVector(1490,0,0);
+            Run.GridPoint.Z=Level.Floor(Run.GridPoint);
+            P->SetActorLocation(Level.Start+FVector(240,0,92));
+            PC->SetControlRotation(FRotator(-4,0,0));
+            P->Guard=0;
+        }
+        // Stable art frames show the same telegraph from a safe distance.
+        if(Step>=1105 && Step<=1208)
+        {
+            Run.GridTime=Step<1180?1.6f:14.f;
+            Run.GridPoint=Level.Start+FVector(1490,0,0);
+            Run.GridPoint.Z=Level.Floor(Run.GridPoint);
+        }
+        if(Step==1164) Photo(TEXT("61-Overload"));
+        if(Step==1204) Photo(TEXT("61-Shelter"));
+        if(Step==1210)
+        {
+            Run.Junction=VMJunction::Overload;
+            Run.Stage=VM::Reward;
+            Run.Remaining=Pending=0;
+            P->Kit.Claimed=false;
+            Approach(0);
+        }
+        if(Step==1216) P->Interact();
+        if(Step==1227) Photo(TEXT("61-Cache"));
+        if(Step==1231){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -529,6 +589,67 @@ void AVMState::Verify(float Dt)
         if(Step==178)
         {
             Check(P->Kit.Echoes==4,TEXT("controller reequips in the Echoes tab"));
+            P->Menu(VM::None);
+            Run.Junction=0;
+            P->Kit.EchoTrial=INDEX_NONE;
+            SetRoom(2,2);
+        }
+        auto AtSwitch=[&]()
+        {
+            P->GetCharacterMovement()->StopMovementImmediately();
+            P->SetActorLocation(VMJunction::Location(*this)+FVector(177,0,92));
+            PC->SetControlRotation({0,180,0});
+            P->View(.016f,0,0);
+        };
+        if(Step==185)
+        {
+            P->Menu(VM::Junction);
+            P->Act(94,1,FVector::ForwardVector);
+            Check(!Run.Junction,TEXT("junction refuses distant commit"));
+            P->Menu(VM::None);
+            AtSwitch();
+        }
+        Press(191,EKeys::E);
+        Press(197,EKeys::Two);
+        if(Step==202) Check(P->Screen==VM::Junction && P->Selected==1 && !Run.Junction,TEXT("preview is optional"));
+        Press(204,EKeys::Escape);
+        if(Step==209) Check(P->Screen==VM::None && !Run.Junction,TEXT("leaving junction preserves standard encounter"));
+        Press(211,EKeys::E);
+        Press(217,EKeys::Gamepad_DPad_Right);
+        if(Step==221)
+        {
+            P->Act(94,3,FVector::ForwardVector);
+            Check(!Run.Junction && P->Screen==VM::Junction,TEXT("reject unknown diversion"));
+            P->Kit.Money+=77;
+        }
+        Press(223,EKeys::Gamepad_FaceButton_Bottom);
+        if(Step==229)
+        {
+            const int Money=P->Kit.Money-77;
+            Check(Run.Junction==2 && Profile->Checkpoint.Junction==2 && P->Screen==VM::None,
+                TEXT("host accepts overload mid-fight and banks decision"));
+            P->Interact();P->Act(94,1,FVector::ForwardVector);P->Menu(VM::None);
+            Check(Run.Junction==2,TEXT("a second commit cannot replace overload"));
+            EnterBase();Launch(0,true);
+            Check(Run.Leg==2 && Run.Junction==2 && P->Kit.Money==Money && !Run.WaveBand,
+                TEXT("resume keeps junction and discards unbanked combat salvage"));
+            Run.Stage=VM::Gate;
+            Run.Remaining=Pending=0;
+            Save(true);
+            EnterBase();Launch(0,true);
+            Check(Run.Junction==2 && Run.Stage==VM::Gate,TEXT("cleared relay gate keeps overload"));
+        }
+        if(Step==235) StandAt(2);
+        Press(241,EKeys::E);
+        Press(247,EKeys::Enter);
+        if(Step==253)
+        {
+            Check(VMJunction::Enhanced(Run) && VMPressure::Hard(Run) && Profile->Checkpoint.Junction==2,
+                TEXT("committed boss preserves choice and Hard route"));
+            EnterBase();Launch(0,true);
+            Check(VMJunction::Enhanced(Run) && Run.GridTime<0,TEXT("boss restart preserves hazard with fresh telegraph"));
+            SetRoom(4,4,false);
+            Check(!Run.Junction,TEXT("effect cannot follow the squad into the depot"));
             UE_LOG(LogTemp,Display,TEXT("VM CHART INPUT COMPLETE errors=%d"),Errors);
             Test=false;
             FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
@@ -860,6 +981,7 @@ void AVMState::Verify(float Dt)
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
             Check(VMArena::Test(this,P),TEXT("planet boss hazards and safe counters across phases"));
             Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));
+            Check(VMJunction::Test(*this,*P),TEXT("junction availability, timing, damage, dodge and reset"));
             if(VMObjective::Tour(this))
             {
                 StandAt(VM::Roster-1);

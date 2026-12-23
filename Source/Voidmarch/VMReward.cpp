@@ -3,6 +3,7 @@
 #include "VMPressure.h"
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMJunction.h"
 #include "VMBuild.h"
 #include "VMTalents.h"
 
@@ -36,6 +37,12 @@ constexpr const TCHAR* PowerText[]={
     TEXT("Erupt in a wide blaze. Burning targets amplify it.")
 };
 int Value(const FCard& C) { return Amount[C.Id]*(C.Tier==2?3:2)/2; }
+
+int FirstGear(const FHand& Cards)
+{
+    for(int I=0;I<3;++I) if(Cards[I].Roll.Level>0) return I;
+    return INDEX_NONE;
+}
 }
 
 const TCHAR* PowerDescription(int32 Id)
@@ -127,7 +134,38 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         Cards[R.Leg==1 || Old!=INDEX_NONE?2:0]={EKind::Surge,Surge,Old+1};
     }
     for(int I=2;I>0;--I) Swap(Cards[I],Cards[Roll.RandRange(0,I)]);
+    if(VMJunction::Enhanced(R))
+    {
+        // Finish the ordinary shuffle before spending any more random draws.
+        // Promote an existing item in place, preserving both rolled attributes.
+        int Slot=FirstGear(Cards);
+        if(Slot==INDEX_NONE)
+        {
+            // With both paths in the hand the only flexible card can be a
+            // stat or relic. Use the same drop eligibility as a regular cache.
+            for(int I=0;I<3;++I)
+            {
+                if(Cards[I].Kind==EKind::Upgrade){Slot=I;break;}
+                if(Cards[I].Kind==EKind::Artifact) Slot=I;
+            }
+            if(Slot==INDEX_NONE) return Cards;
+            constexpr EKind Gear[]={EKind::Gun,EKind::Grenade,EKind::Spell,EKind::Melee};
+            Cards[Slot]=Draw(Gear[Roll.RandRange(0,int(UE_ARRAY_COUNT(Gear))-1)]);
+        }
+        auto& Item=Cards[Slot];
+        Item.Tier=Item.Roll.Level=FMath::Min(16,Item.Roll.Level+2);
+    }
     return Cards;
+}
+
+int ChargedSlot(const FVMRun& R,const FHand& Cards)
+{
+    return VMJunction::Enhanced(R)?FirstGear(Cards):INDEX_NONE;
+}
+
+int ChargedSlot(const FVMRun& R,const FVMKit& K)
+{
+    return VMJunction::Enhanced(R)?FirstGear(Deal(R,K)):INDEX_NONE;
 }
 
 FString Name(const FCard& C,const FVMKit& K)

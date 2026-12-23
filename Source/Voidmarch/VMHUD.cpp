@@ -11,6 +11,7 @@
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
 #include "VMEchoPanel.h"
+#include "VMJunctionPanel.h"
 #include "VMRejoin.h"
 #include "VMTalents.h"
 #include "VMSpeciesArt.h"
@@ -201,6 +202,14 @@ void AVMHUD::DrawHUD()
         const TCHAR* DangerName=nullptr;
         const bool Mission=R.Stage==Fight && R.Hold();
         const bool VaultHere=R.Stage==Gate && VMEcho::Site(R);
+        const bool JunctionHere=VMJunction::Site(R);
+        const bool ChargedBoss=VMJunction::Boss(R);
+        const bool GridVisible=ChargedBoss && R.GridTime>0 &&
+            (R.Junction==VMJunction::Shelter || R.GridTime<=VMJunction::Warning);
+        const uint32 GridTint=VMJunctionPanel::Tint(R.Junction);
+        const FVector JunctionPos=JunctionHere?VMJunction::Location(*S):FVector::ZeroVector;
+        const bool Large=P->ActionHeld(PC,MapKey);
+        TArray<FVector2D,TInlineAllocator<5>> Labels;
         constexpr uint32 VaultColor=0xD6A6FF;
         auto Nodes=Mission?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
         if(Mission && R.World==2)
@@ -213,7 +222,6 @@ void AVMHUD::DrawHUD()
             // Keep markers above the actual interactable so the sight never
             // covers a target with its own name. Stack off-screen directions.
             int Left=0,Right=0;
-            TArray<FVector2D,TInlineAllocator<3>> Labels;
             for(const auto& Node:Nodes)
             {
                 if(!Node.Active || Node.Complete) continue;
@@ -253,7 +261,7 @@ void AVMHUD::DrawHUD()
                         B-=39;
                     }
                     B=FMath::Max(10.f,B);
-                    if(Q.X<530 && B<198) B=198;
+                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?278.f:240.f):198.f);
                     if(Q.X>W-328 && B<316) B=316;
                     Labels.Add(FVector2D(Q.X,B));
                     Rect(Q.X-73,B,146,23,Ink,.86f);
@@ -467,14 +475,44 @@ void AVMHUD::DrawHUD()
             if(R.Stage==Gate && I>0)
             {
                 A=FMath::Clamp(A,BoxWidth*.5f+5,W-BoxWidth*.5f-5);
+                if(JunctionHere && A-BoxWidth*.5f<448) B=FMath::Max(B,261.f);
                 if(VaultHere && A-BoxWidth*.5f<448) B=FMath::Max(B,I==1?336.f:282.f);
                 if(A-BoxWidth*.5f<372) B=FMath::Max(B,Ship || R.Cache()?256.f:214.f);
                 if(A+BoxWidth*.5f>W-257) B=FMath::Max(B,Fade<.45f?350.f:142.f);
             }
             Rect(A-BoxWidth*.5f,B-39,BoxWidth,27,Ink,.86f);
+            if(JunctionHere) Labels.Add(FVector2D(A,B-39));
             Label(Name.ToUpper(),A,B-36,17,C,.5f,BoxWidth-10);
             Diamond(A,B,7,C);
             Line(A,B+9,A,B+23,C,1.35,.75f);
+        }
+        if(JunctionHere && Focus!=VMJunction::FocusId && Fade<.45f && !Large)
+        {
+            // The junction is an extra waypoint on the flank. Keep the mission
+            // labels on top when two pylons line up across a long corridor.
+            FVector2D Q;
+            if(Point(JunctionPos+FVector(0,0,392),Q) && Q.X>30 && Q.X<W-30 && Q.Y<H-110)
+            {
+                const float A=FMath::Clamp(float(Q.X),110.f,W-110);
+                const float MinY=A<555?278.f:A>W-345?313.f:106.f;
+                float B=FMath::Max(MinY,float(Q.Y)-41);
+                for(int J=0;J<Labels.Num();++J)
+                {
+                    if(!Labels.ContainsByPredicate([&](const FVector2D& Used){
+                        return FMath::Abs(A-Used.X)<196 && FMath::Abs(B-Used.Y)<50;
+                    })) break;
+                    B+=51;
+                }
+                if(B<H-96 && (FMath::Abs(A-X)>122 || B<Y-61 || B>Y+30))
+                {
+                    Rect(A-102,B,204,26,Ink,.92f);
+                    const int Meters=FMath::RoundToInt(FVector::Dist2D(P->GetActorLocation(),JunctionPos)/100.);
+                    Label(FString::Printf(TEXT("%s   /   %d m"),VMJunctionPanel::Name(R.Junction),Meters),
+                        A,B+2,17,GridTint,.5f,188);
+                    Diamond(A,B+36,7,GridTint);
+                    Line(A,B+44,A,B+53,GridTint,2);
+                }
+            }
         }
         for(auto* Friend:S->Team()) if(Friend!=P)
         {
@@ -589,6 +627,31 @@ void AVMHUD::DrawHUD()
             Diamond(52,Top+18,3,VaultColor);
             Label(Status,70,Top+7,17,VaultColor,0,364);
         }
+        if(JunctionHere && Fade<.45f && !Large)
+        {
+            const float Top=Mission?(K.EchoTrial>=0?239.f:196.f):R.Stage==Gate?177.f:149.f;
+            Rect(32,Top,416,36,Ink,.89f);
+            Rect(32,Top,3,36,GridTint);
+            Line(56,Top+7,47,Top+19,GridTint,3);
+            Line(47,Top+19,57,Top+17,GridTint,3);
+            Line(57,Top+17,49,Top+29,GridTint,3);
+            if(R.Junction==VMJunction::Bypass)
+            {
+                // The side lane can start outside the forward field of view.
+                const FVector To=(JunctionPos-P->GetActorLocation()).GetSafeNormal2D();
+                const double Side=To|P->Eye->GetRightVector();
+                const bool InFront=(To|P->Eye->GetForwardVector())>0;
+                const TCHAR* Bearing=FMath::Abs(Side)<.28?(InFront?TEXT("Ahead"):TEXT("Behind")):
+                    Side>0?TEXT("Right"):TEXT("Left");
+                const int Meters=FMath::RoundToInt(FVector::Dist2D(P->GetActorLocation(),JunctionPos)/100.);
+                Label(TEXT("Optional    /    Power junction"),70,Top+7,17,GridTint,0,225);
+                Label(Meters<=2?FString(TEXT("Nearby")):FString::Printf(TEXT("%s   %d m"),Bearing,Meters),
+                    432,Top+7,17,Paper,1,126);
+            }
+            else Label(R.Junction==VMJunction::Shelter?TEXT("Shelter ready    /    Squad shield for 18s"):
+                TEXT("Overload ready    /    Lightning and +2 gear"),70,Top+7,17,GridTint,0,365);
+        }
+        if(ChargedBoss && K.HP>0 && !Large) VMJunctionPanel::Battle(*P,32,149,Rect,Label);
         const bool SurgeShown=!BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
             P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds();
         if(R.Stage==Fight && K.HP>0 && P->EchoRoom==R.Serial)
@@ -759,21 +822,22 @@ void AVMHUD::DrawHUD()
         }
         if(Focus>=0)
         {
-            FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Ship?TEXT("Extract"):TEXT("Open route map");
+            const bool AtJunction=Focus==VMJunction::FocusId;
+            FString Prompt=AtJunction?(R.Junction?TEXT("Review junction"):P->HasAuthority()?TEXT("Route power"):TEXT("Inspect junction")):
+                BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Ship?TEXT("Extract"):TEXT("Open route map");
             if(VaultHere && Focus==1) Prompt=K.EchoTrial>=0?TEXT("Review trial"):TEXT("Open Echo vault");
             const bool ExitGate=Ship && Focus==2;
             if(ExitGate && CanPush) Prompt=TEXT("Extract or push deeper");
             const FString Action=ExitGate && !P->HasAuthority()?FString(TEXT("Host chooses departure")):
                 TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt;
             Rect(X-153,Y+131,306,44,Ink,.9f);
-            Label(Action,X,Y+140,21,Ice,.5f,291);
+            Label(Action,X,Y+140,21,AtJunction?GridTint:Ice,.5f,291);
         }
         if(BaseNow && Focus<0)
         {
             Rect(X-221,H-88,442,41,Ink,.79f);
             Label(P->Button(FireKey)+TEXT("   Practice fire      /      ")+P->Button(AimKey)+TEXT("   Aim      /      ")+P->Button(ReloadKey)+TEXT("   Reload"),X,H-78,18,Paper,.5,420);
         }
-        const bool Large=P->ActionHeld(PC,MapKey);
         if(Large || (!BaseNow && Fade<.45f))
         {
             const float CX=Large?X:W-136, CY=Large?Y+15:206;
@@ -859,6 +923,31 @@ void AVMHUD::DrawHUD()
                 }
                 else if(R.Stage==Gate && I==2) Diamond(Q.X,Q.Y,Large?9:5,Ship?Gold:Ice);
             }
+            if(JunctionHere)
+            {
+                const FVector2D Q=Map(JunctionPos);
+                const float Size=Large?11.f:7.f;
+                Rect(Q.X-Size,Q.Y-Size,2*Size,2*Size,Ink,.95f);
+                Line(Q.X+Size*.42,Q.Y-Size,Q.X-Size*.52,Q.Y+.8,GridTint,2.5f);
+                Line(Q.X-Size*.52,Q.Y+.8,Q.X+Size*.52,Q.Y-.8,GridTint,2.5f);
+                Line(Q.X+Size*.52,Q.Y-.8,Q.X-Size*.42,Q.Y+Size,GridTint,2.5f);
+                if(Large)
+                {
+                    const bool Left=Q.X<X;
+                    Label(VMJunctionPanel::Name(R.Junction),Q.X+(Left?-19:19),Q.Y-11,17,GridTint,Left?1:0,151);
+                }
+            }
+            if(GridVisible)
+            {
+                const auto Q=Map(R.GridPoint);
+                const float Radius=Scale*(R.Junction==VMJunction::Shelter?VMJunction::ShelterRadius:VMJunction::ShockRadius);
+                for(int I=0;I<28;++I)
+                {
+                    const float A=I*(2*PI/28),D=(I+1)*(2*PI/28);
+                    Line(Q.X+FMath::Cos(A)*Radius,Q.Y+FMath::Sin(A)*Radius,
+                         Q.X+FMath::Cos(D)*Radius,Q.Y+FMath::Sin(D)*Radius,GridTint,Large?3:2);
+                }
+            }
             for(const auto& Node:Nodes) if(!Node.Complete)
             {
                 const auto Q=Map(Node.Pos);
@@ -882,6 +971,7 @@ void AVMHUD::DrawHUD()
             }
             if(Large) Label(Mission?VMObjective::Instruction(S,P):BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill      Arrow   Squad      Shapes   Hostiles      Small squares   Gear"),X,Y+267,17,Paper,.5,792);
         }
+        if(Large && ChargedBoss && K.HP>0) VMJunctionPanel::Battle(*P,X-182,Y+177,Rect,Label);
         // Keep the warning in front of the expanded map as well as the sight.
         // Progress is replicated as a fraction, never guessed in seconds.
         if(DangerName)
@@ -897,6 +987,12 @@ void AVMHUD::DrawHUD()
             Bar(X-133,Top+35,266,DangerProgress,Contrast?Paper:Red,5);
         }
     }
+    else if(P->Screen==Junction)
+    {
+        if(VMJunction::Site(R))
+            VMJunctionPanel::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Mark);
+        return;
+    }
     else if(P->Screen==EchoVault)
     {
         if(R.Stage==Gate && VMEcho::Site(R))
@@ -911,6 +1007,7 @@ void AVMHUD::DrawHUD()
     else if(P->Screen==RouteMap)
     {
         VMRouteMap::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
+        VMJunctionPanel::Forecast(R,W,H,Rect,Label);
         return;
     }
     else if(P->Screen==Loot)
@@ -919,6 +1016,7 @@ void AVMHUD::DrawHUD()
         using VMReward::FCard;
         if(R.Stage!=Reward || K.Claimed) return;
         const auto Hand=VMReward::Deal(R,K);
+        const int ChargedSlot=VMReward::ChargedSlot(R,Hand);
         const int Index=FMath::Clamp(P->Selected,0,2);
         const auto& Pick=Hand[Index];
         const auto TintOf=[](const FCard& Card) -> uint32 {
@@ -1061,7 +1159,9 @@ void AVMHUD::DrawHUD()
             const float Center=Left+57;
             Diamond(Center,B+71,39,C);
             Glyph(Card,Center,B+71,.88f);
-            Label(KindOf(Card),A,B+17,18,C,0,411);
+            if(I==ChargedSlot)
+                Label(FString(TEXT("OVERLOAD   /   +2 LEVELS     ")) + KindOf(Card),A,B+17,18,VMJunctionPanel::Storm,0,411);
+            else Label(KindOf(Card),A,B+17,18,C,0,411);
             Label(VMReward::Name(Card,K),A,B+47,32,On?Paper:0xCFDFEB,0,468);
             if(Card.Kind==EKind::Surge)
             {

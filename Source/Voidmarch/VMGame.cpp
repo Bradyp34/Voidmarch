@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
+#include "VMJunction.h"
+#include "VMJunctionArt.h"
 #include "VMEncounter.h"
 #include "VMArchive.h"
 #include "VMSquadView.h"
@@ -298,6 +300,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
 }
 void AVMState::EnterBase()
 {
+    Run.Junction=0;
     Run.ResetEncounter();
     Drops.Reset();
     Run.Countdown=0;
@@ -413,6 +416,7 @@ void AVMState::Rebuild()
     RoomMesh.Reset();
     VMArena::Clear(this);
     VMObjective::Clear(this);
+    JunctionView.Reset();
     for(auto& Shot:Thrown) RemoveLayer(Shot.Visual);
     Thrown.Reset();
     for(auto& Pair:FieldModels) RemoveLayer(Pair.Value);
@@ -431,6 +435,7 @@ void AVMState::Rebuild()
     Level.Leg=Run.Leg; Level.Route=Run.Route;
     Level.VisitPlan=VMVisit::Plan(Run);
     Level.LongRoute=Run.VisitVersion>=3;
+    Level.JunctionPath=VMJunction::Eligible(Run);
     bool Stream=Run.World>=0 && FApp::CanEverRender();
 #if !UE_BUILD_SHIPPING
     // Accelerated fixture drivers can skip the countdown in one frame.
@@ -480,6 +485,9 @@ void AVMState::Grant()
     VMArchive::OnClear(*this);
     if(Run.Leg==11) SecureWorld();
     Run.Stage=VM::Reward;
+    Run.GridTime=-1;
+    Run.GridStrike=0;
+    Run.GridPoint=FVector::ZeroVector;
     // Boss points are paid on gate entry so replaying a checkpoint cannot duplicate them.
     for(auto* P:Team())
     {
@@ -560,6 +568,7 @@ void AVMState::Tick(float Dt)
         Displayed=Run.Stage;
     }
     VMEchoArt::Tick(*this,Dt);
+    VMJunctionArt::Tick(*this,Dt);
     if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
     {
         bool Paused=false,Alive=false,Claimed=true,Discovered=false;
@@ -603,7 +612,11 @@ void AVMState::Tick(float Dt)
                         VMEncounter::Secure(*this);
                     }
                     Simulate(FMath::Min(Dt,.075f));
-                    if(Run.Boss()) VMArena::Step(this,Dt);
+                    if(Run.Boss())
+                    {
+                        VMJunction::Step(*this,Dt);
+                        VMArena::Step(this,Dt);
+                    }
                 }
                 if(Run.Remaining<=0 && (!Run.Hold() || Run.Charge>=1)) Grant();
             }

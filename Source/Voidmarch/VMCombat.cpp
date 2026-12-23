@@ -3,6 +3,7 @@
 #include "VMArchive.h"
 #include "VMSurge.h"
 #include "VMEchoPower.h"
+#include "VMJunction.h"
 #include "VMHandling.h"
 #include "VMMelee.h"
 #include "VMObjective.h"
@@ -171,6 +172,7 @@ void AVMPilot::Wound(float Damage)
 {
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
     Damage=VMTraits::Incoming(*this,Damage);
+    if(VMJunction::Protected(*this)) Damage*=.5f;
     Damage/=1.f+.01f*Kit.Armor;
     if(Kit.Has(8)) Damage*=.85f;
     Damage=VMTalents::Wound(*this,Damage);

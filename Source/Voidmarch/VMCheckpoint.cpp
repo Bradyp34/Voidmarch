@@ -1,5 +1,6 @@
 #include "VMCheckpoint.h"
 #include "VMEcho.h"
+#include "VMJunction.h"
 #include "VMGame.h"
 #include "VMArchive.h"
 #include "VMBuild.h"
@@ -68,7 +69,7 @@ bool Valid(const UVMProfile& P)
     const auto& A=P.Account;
     auto Progress=[](const FVMRun& R)
     {
-        return VMArchive::Valid(R) && R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
+        return VMJunction::Valid(R) && VMArchive::Valid(R) && R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
             R.Stake>=0 && R.Stake<=35 && R.PriorKills>=0 && R.PriorKills<=100000000 &&
             R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
     };
@@ -108,6 +109,7 @@ bool Valid(const UVMProfile& P)
         Seen.Add(D.ID);
     }
     if(!A.CanResume) return true;
+    if(C.Junction && (C.GridTime!=-1 || C.GridStrike || C.GridPoint!=FVector::ZeroVector)) return false;
     if(!Progress(C) || C.VisitVersion!=A.VisitVersion ||
         C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
         C.Stake!=A.Stake || C.Pushes!=A.Pushes) return false;

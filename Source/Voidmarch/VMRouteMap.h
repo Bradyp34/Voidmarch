@@ -1,5 +1,6 @@
 #pragma once
 #include "VMVisit.h"
+#include "VMJunction.h"
 
 namespace VMRouteMap
 {
@@ -30,6 +31,7 @@ namespace VMRouteMap
         L.Route=R.Route;
         L.VisitPlan=VMVisit::Plan(R);
         L.LongRoute=R.VisitVersion>=3;
+        L.JunctionPath=VMJunction::Eligible(R);
         L.Generate(R.Layout(),R.World,nullptr);
     }
     // Positions in a centred 1440x810 canvas.

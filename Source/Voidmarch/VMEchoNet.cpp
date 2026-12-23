@@ -1,4 +1,5 @@
 #include "VMEcho.h"
+#include "VMJunction.h"
 
 #if !UE_BUILD_SHIPPING
 // Runs after the two-person reconnect and inspection in -VMNetCheck. Stance
@@ -15,7 +16,7 @@ void VMEchoNetCheck(AVMState& S)
     };
     static FProgress T;
     if(T.State.Get()!=&S){T=FProgress();T.State=&S;}
-    if(T.Step==Done) return;
+    if(T.Step==Done){VMJunction::NetCheck(S);return;}
 
     const auto Crew=S.Team();
     if(Crew.Num()!=2) return;

@@ -304,14 +304,17 @@ bool VMMapTest()
         const int32 Seed=Run.Layout();
         Original.VisitPlan=Replay.VisitPlan=VMVisit::Plan(Run);
         Original.LongRoute=Replay.LongRoute=Run.VisitVersion>=3;
+        Original.JunctionPath=Replay.JunctionPath=Run.VisitVersion>=4 && World==0 && Leg==2;
         Original.Generate(Seed,World,nullptr);
         Replay.Generate(Seed,World,nullptr);
         const bool Same=Original.Start==Replay.Start && Original.Bounds==Replay.Bounds &&
             Original.Spawns==Replay.Spawns && Original.Stations==Replay.Stations &&
+            Original.JunctionPoint==Replay.JunctionPoint &&
             Original.Solids==Replay.Solids && Original.Plan==Replay.Plan &&
             Original.Grades==Replay.Grades && Original.Roofs==Replay.Roofs &&
             Original.SpawnMasks==Replay.SpawnMasks;
         if(!Same || Original.Spawns.Num()!=22 || Original.Stations.Num()!=4 ||
+            (Original.JunctionPath && !VMMapValidation::Open(Original,Original.JunctionPoint,350)) ||
             !VMMapValidation::Surfaces(Original) || !VMMapValidation::Connected(Original))
         {
             UE_LOG(LogTemp,Error,TEXT("VMMapTest failure seed=%d world=%d leg=%d route=%d layout=%d plan=%d deterministic=%d spawns=%d stations=%d slabs=%d"),
