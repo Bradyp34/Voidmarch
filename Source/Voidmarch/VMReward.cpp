@@ -2,6 +2,8 @@
 #include "VMSurge.h"
 #include "VMPressure.h"
 #include "VMGame.h"
+#include "VMArchive.h"
+#include "VMBuild.h"
 #include "VMTalents.h"
 
 namespace VMReward
@@ -10,13 +12,15 @@ namespace
 {
 constexpr const TCHAR* Names[]={
     TEXT("Deep magazine"),TEXT("Barrel brace"),TEXT("Speed loader"),TEXT("Pulse drive"),
-    TEXT("Heavy rounds"),TEXT("Blast coil"),TEXT("Vital mesh")
+    TEXT("Heavy rounds"),TEXT("Blast coil"),TEXT("Vital mesh"),TEXT("Vector boots"),TEXT("Honed edge"),
+    TEXT("Deadeye lens"),TEXT("Blink cell"),TEXT("Spare capacitor"),TEXT("Disruptor"),TEXT("Ablative weave")
 };
 constexpr const TCHAR* Bonuses[]={
     TEXT("magazine size"),TEXT("weapon stability"),TEXT("reload speed"),TEXT("fire rate"),
-    TEXT("weapon damage"),TEXT("ordnance power"),TEXT("maximum HP")
+    TEXT("weapon damage"),TEXT("ordnance power"),TEXT("maximum HP"),TEXT("movement speed"),TEXT("melee damage"),
+    TEXT("weak point damage"),TEXT("dash recharge speed"),TEXT("ordnance recharge speed"),TEXT("damage to shielded foes"),TEXT("armor")
 };
-constexpr int Amount[]={12,15,12,4,5,18,10};
+constexpr int Amount[]={12,15,12,4,5,18,10,6,18,10,12,10,20,5};
 constexpr const TCHAR* PowerText[]={
     TEXT("Bank off walls. Explode on contact or fuse."),
     TEXT("Throw a shock charge that bursts on impact."),
@@ -58,7 +62,7 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         {
             TArray<int32,TInlineAllocator<24>> List;
             for(int I=0;I<int(UE_ARRAY_COUNT(VM::Guns));++I)
-                if((I!=K.Gun || R.Leg>1) && R.GunAllowed(I)) List.Add(I);
+                if(I!=K.Gun && VMArchive::MayDrop(R,1,I)) List.Add(I);
             if(List.IsEmpty()) return {EKind::Upgrade,0,0,Tier};
             const int Gun=List[Roll.RandRange(0,List.Num()-1)];
             const int Level=VMPressure::GunTier(R);
@@ -67,11 +71,10 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         if(Kind==EKind::Spell || Kind==EKind::Grenade || Kind==EKind::Melee)
         {
             const bool Blade=Kind==EKind::Melee;
-            const int Mask=Blade?R.BladeMask:R.PowerMask;
             const int Limit=Blade?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
             TArray<int32,TInlineAllocator<12>> List;
             for(int I=0;I<Limit;++I)
-                if((Mask&(1<<I)) && (Blade || VM::IsGrenade(I)==(Kind==EKind::Grenade))) List.Add(I);
+                if(VMArchive::MayDrop(R,Blade?3:2,I) && (Blade || VM::IsGrenade(I)==(Kind==EKind::Grenade))) List.Add(I);
             // A higher level or a different pair of attributes can make a
             // second copy of an equipped item worth choosing.
             if(List.IsEmpty()) return {EKind::Upgrade,0,0,Tier};
@@ -82,8 +85,8 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         if(Kind==EKind::Artifact) return {Kind,Relics[Roll.RandRange(0,Relics.Num()-1)]};
         // Advance through a shuffled deck by stop so one roll cannot
         // flood a planet with reload cards. Healing glyphs skip payload.
-        int Deck[]={0,1,2,3,4,6,5};
-        const int Count=K.Power==7?6:7;
+        int Deck[]={0,1,2,3,4,6,7,8,9,10,11,12,13,5};
+        const int Count=UE_ARRAY_COUNT(Deck)-int(K.Power==7);
         FRandomStream Order(int32(uint32(R.Seed)^uint32(R.World+1)*0x54c7b1adu^uint32(K.Op+1)*0x37fa2d9bu));
         for(int I=Count-1;I>0;--I) Swap(Deck[I],Deck[Order.RandRange(0,I)]);
         const int Id=Deck[FMath::Max(0,R.Leg-1)%Count];
@@ -194,6 +197,8 @@ bool Apply(const FCard& C,FVMKit& K)
         if(C.Mod!=Old+1) return false;
         const int After=(K.Surges|(1<<C.Id))&~(Old<0?0:1<<Old);
         if(!VMSurge::Valid(After)) return false;
+        if(Old>=0) VMBuild::Release(K,Old);
+        K.SurgeBank|=K.Surges|(1<<C.Id);
         K.Surges=After;
         break;
     }
@@ -215,7 +220,15 @@ bool Apply(const FCard& C,FVMKit& K)
         case 4: K.Damage+=Delta; break;
         case 5: K.Payload+=Delta; break;
         case 6: K.Vitality+=Value(C); K.Heal(Value(C)); break;
+        case 7: K.Pace+=Value(C); break;
+        case 8: K.EdgePower+=Value(C); break;
+        case 9: K.Precision+=Value(C); break;
+        case 10: K.DashRate+=Value(C); break;
+        case 11: K.OrdnanceRate+=Value(C); break;
+        case 12: K.ShieldBreach+=Value(C); break;
+        case 13: K.Armor+=Value(C); break;
         }
+        K.FoundUpgrades|=1<<C.Id;
         break;
     }
     default: return false;

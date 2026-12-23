@@ -9,6 +9,44 @@
 // every paint mark, normal and triangle survives batching and index rebasing.
 struct FVMMapMeshCheck
 {
+    // In a foundry, the large wall directly facing the start supports the
+    // roof of a freight lane. Require a full structural face at the trace
+    // plane and relief on the front, including on Earth. Restrict the
+    // pigment check to broad faces, leaving room for ivy and green glass.
+    static bool Foundry(int32 Seed,int32 World)
+    {
+        FVMLevel L;
+        L.VisitPlan=EVMPlan::Foundry;
+        L.LongRoute=true;
+        FVMesh Art;
+        L.Generate(Seed,World,&Art);
+        const FBox* Wall=L.Solids.FindByPredicate([](const FBox& B)
+        {
+            return B.Min.X<0 && B.Max.X>0 && B.Min.Y<0 && B.Max.Y>0;
+        });
+        if(!Wall) return false;
+        const double Area=Wall->GetSize().Y*Wall->GetSize().Z;
+        double Backing=0,Relief=0;
+        for(int32 I=0;I<Art.Indices.Num();I+=3)
+        {
+            const int32 Index=Art.Indices[I];
+            if(Art.Normals[Index].X>-.99) continue;
+            const auto& A=Art.Vertices[Index];
+            const auto& B=Art.Vertices[Art.Indices[I+1]];
+            const auto& C=Art.Vertices[Art.Indices[I+2]];
+            const FVector Mid=(A+B+C)/3.;
+            const double Offset=Wall->Min.X-Mid.X;
+            if(Offset<-.1 || Offset>21 || Mid.Z>Wall->Max.Z ||
+               Mid.Y<Wall->Min.Y || Mid.Y>Wall->Max.Y) continue;
+            const double Coverage=.5*FMath::Abs(((B-A)^(C-A)).X)/Area;
+            if(Offset<.1) Backing+=Coverage;
+            else Relief+=Coverage;
+            const auto& Pigment=Art.Colors[Index];
+            if(World==0 && Coverage>.09 && Pigment.G>Pigment.R*1.3f && Pigment.G>Pigment.B*1.1f) return false;
+        }
+        return Backing>=.99 && Relief>.7;
+    }
+
     static bool Streamed(const FVMLevel& L,int32 Seed,int32 World,const FVMesh& Preview)
     {
         TArray<FVMesh> Parts;
@@ -50,6 +88,7 @@ namespace VMMapValidation
         TArray<FVMLevel> Variants;
         for(int World=0;World<6;World++)
         {
+            if(!FVMMapMeshCheck::Foundry(Seed,World)) return false;
             FVMLevel L;
             L.VisitPlan=EVMPlan::Canyon;
             L.Generate(Seed,World,nullptr);

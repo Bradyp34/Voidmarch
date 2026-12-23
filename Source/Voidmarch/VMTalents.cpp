@@ -1,5 +1,6 @@
 #include "VMTalents.h"
 #include "VMGame.h"
+#include "VMBuild.h"
 
 namespace VMTalents
 {
@@ -67,11 +68,12 @@ struct FActive
     EPath Id;
     float Value;
 
-    explicit FActive(const FVMKit& K)
+    explicit FActive(const FVMKit& K,bool Other=false)
     {
-        const auto& Path=Find(K.Op,K.Path);
-        Id=K.Rank>=1 && K.Rank<=3?Path.Id:EPath::Untrained;
-        Value=Id==EPath::Untrained?0:Path.PerRank*K.Rank;
+        const auto& Path=Find(K.Op,Other?1-K.Path:K.Path);
+        const bool Eligible=K.Rank>=1 && K.Rank<=3 && (!Other || VMBuild::Has(K,VMBuild::Class,4));
+        Id=Eligible?Path.Id:EPath::Untrained;
+        Value=Id==EPath::Untrained?0:Path.PerRank*(Other?1:K.Rank+int(VMBuild::Has(K,VMBuild::Class,3)));
     }
 };
 
@@ -89,7 +91,7 @@ const TCHAR* Name(int Op,int Path)
 FString Benefit(int Op,int Path,int Rank)
 {
     const auto& Data=Find(Op,Path);
-    if(Rank<1 || Rank>3) return FString();
+    if(Rank<1 || Rank>4) return FString();
     const float Value=Data.PerRank*Rank;
     const FString Number=FMath::IsNearlyEqual(Value,float(FMath::RoundToInt(Value)))?
         FString::FromInt(FMath::RoundToInt(Value)):FString::Printf(TEXT("%.1f"),Value);
@@ -98,26 +100,28 @@ FString Benefit(int Op,int Path,int Rank)
 
 float Hit(const AVMPilot& P,const FVMFoe& F,float Amount)
 {
-    const FActive A(P.Kit);
-    bool Boost=false;
-    switch(A.Id)
+    for(const FActive A:{FActive(P.Kit),FActive(P.Kit,true)})
     {
-    case EPath::Ramjet: Boost=FVector::DistSquared(P.GetActorLocation(),F.Pos)<=400.*400.; break;
-    case EPath::Bellows: Boost=F.Burn>0; break;
-    case EPath::Brittle: Boost=F.Slow>0 || F.Freeze>0; break;
-    case EPath::Veil: Boost=P.Guard>0; break;
-    case EPath::Standoff: Boost=FVector::DistSquared(P.GetActorLocation(),F.Pos)>1200.*1200.; break;
-    case EPath::Redline: Boost=P.Kit.Ammo*4<P.Kit.MaxAmmo(); break;
-    default: break;
+        bool Boost=false;
+        switch(A.Id)
+        {
+        case EPath::Ramjet: Boost=FVector::DistSquared(P.GetActorLocation(),F.Pos)<=400.*400.; break;
+        case EPath::Bellows: Boost=F.Burn>0; break;
+        case EPath::Brittle: Boost=F.Slow>0 || F.Freeze>0; break;
+        case EPath::Veil: Boost=P.Guard>0; break;
+        case EPath::Standoff: Boost=FVector::DistSquared(P.GetActorLocation(),F.Pos)>1200.*1200.; break;
+        case EPath::Redline: Boost=P.Kit.Ammo*4<P.Kit.MaxAmmo(); break;
+        default: break;
+        }
+        if(Boost) Amount*=1.f+A.Value*.01f;
     }
-    return Boost?Amount*(1.f+A.Value*.01f):Amount;
+    return Amount;
 }
 
-void Resolve(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield)
+static void ResolvePath(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield,const FActive& A)
 {
     auto& K=P.Kit;
     if(K.HP<=0 || K.Rank<=0) return;
-    const FActive A(K);
     const FVector Core=F.Pos+FVector(0,0,52*F.Size());
     // DamageFoe holds the proc guard here so a burst can kill, earn drops
     // and break other shields without starting a second burst.
@@ -180,49 +184,60 @@ void Resolve(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield)
     }
 }
 
+void Resolve(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield)
+{
+    ResolvePath(P,F,Element,Critical,BrokeShield,FActive(P.Kit));
+    if(VMBuild::Has(P.Kit,VMBuild::Class,4)) ResolvePath(P,F,Element,Critical,BrokeShield,FActive(P.Kit,true));
+}
 float Wound(AVMPilot& P,float Damage)
 {
-    const FActive A(P.Kit);
-    if(A.Id==EPath::Retort && Damage>0) Recharge(P.Skill,A.Value);
-    if(A.Id==EPath::LastStand && P.Kit.HP<P.Kit.MaxHP()*.5f) Damage*=1-A.Value*.01f;
+    for(const FActive A:{FActive(P.Kit),FActive(P.Kit,true)})
+    {
+        if(A.Id==EPath::Retort && Damage>0) Recharge(P.Skill,A.Value);
+        if(A.Id==EPath::LastStand && P.Kit.HP<P.Kit.MaxHP()*.5f) Damage*=1-A.Value*.01f;
+    }
     return Damage;
 }
 
 void Heal(const FVMKit& Caster,AVMPilot& Target,float Amount)
 {
-    const FActive A(Caster);
-    if(A.Id==EPath::Triage && Target.Kit.HP<Target.Kit.MaxHP()*.5f) Amount+=A.Value;
-    if(A.Id==EPath::Adrenaline && Target.Kit.HP<Target.Kit.MaxHP()) Target.Buff=FMath::Max(Target.Buff,A.Value);
+    for(const FActive A:{FActive(Caster),FActive(Caster,true)})
+    {
+        if(A.Id==EPath::Triage && Target.Kit.HP<Target.Kit.MaxHP()*.5f) Amount+=A.Value;
+        if(A.Id==EPath::Adrenaline && Target.Kit.HP<Target.Kit.MaxHP()) Target.Buff=FMath::Max(Target.Buff,A.Value);
+    }
     Target.Kit.Heal(Amount);
 }
 
 float MeleeRadius(const FVMKit& K,float Radius)
 {
-    const FActive A(K);
-    return A.Id==EPath::WideArc?Radius*(1.f+A.Value*.01f):Radius;
+    for(const FActive A:{FActive(K),FActive(K,true)})
+        if(A.Id==EPath::WideArc) return Radius*(1.f+A.Value*.01f);
+    return Radius;
 }
 
 float TacticalRadius(const FVMKit& K,float Radius)
 {
-    const FActive A(K);
-    return A.Id==EPath::Whiteout?Radius+100*A.Value:Radius;
+    for(const FActive A:{FActive(K),FActive(K,true)})
+        if(A.Id==EPath::Whiteout) return Radius+100*A.Value;
+    return Radius;
 }
 
 void Ordnance(AVMPilot& P)
 {
-    const FActive A(P.Kit);
-    if(A.Id==EPath::Crosswind) Recharge(P.Skill,A.Value);
+    for(const FActive A:{FActive(P.Kit),FActive(P.Kit,true)})
+        if(A.Id==EPath::Crosswind) Recharge(P.Skill,A.Value);
 }
 
 void Tactical(AVMPilot& P)
 {
-    const FActive A(P.Kit);
-    switch(A.Id)
-    {
-    case EPath::Repulsor: P.State->Burst(P.Origin(),520,A.Value,VM::Shock,&P); break;
-    case EPath::SporeRing: P.State->Burst(P.Origin(),580,A.Value,VM::Toxic,&P); break;
-    default: break;
-    }
+    for(const FActive A:{FActive(P.Kit),FActive(P.Kit,true)})
+        switch(A.Id)
+        {
+        case EPath::Repulsor: P.State->Burst(P.Origin(),520,A.Value,VM::Shock,&P); break;
+        case EPath::SporeRing: P.State->Burst(P.Origin(),580,A.Value,VM::Toxic,&P); break;
+        default: break;
+        }
 }
 
 #if !UE_BUILD_SHIPPING
@@ -370,6 +385,18 @@ bool Test(AVMState* S,AVMPilot* P)
         for(auto& M:S->Markers) if(auto* Actor=M.Actor.Get()) Actor->Destroy();
         S->Effects.Reset();
         S->Markers.Reset();
+    }
+    for(int Op=0;Op<int(UE_ARRAY_COUNT(Paths));++Op) for(int Branch=0;Branch<2;++Branch)
+    {
+        FVMKit Probe;
+        Probe.Op=Op;Probe.Path=Branch;Probe.Rank=3;
+        Probe.Growth.Init(0,VMBuild::Class+1);
+        Probe.Growth[VMBuild::Class]=11;
+        if(FActive(Probe).Value!=Find(Op,Branch).PerRank*4 || FActive(Probe,true).Id!=EPath::Untrained) ++Failures;
+        Probe.Growth[VMBuild::Class]=19;
+        if(FActive(Probe).Value!=Find(Op,Branch).PerRank*3 || FActive(Probe,true).Id!=Find(Op,1-Branch).Id ||
+            FActive(Probe,true).Value!=Find(Op,1-Branch).PerRank) ++Failures;
+        Checks+=2;
     }
     UE_LOG(LogTemp,Display,TEXT("VM TALENT paths=%d checks=%d errors=%d"),int(UE_ARRAY_COUNT(Paths))*2,Checks,Failures);
     return Failures==0;

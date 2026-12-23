@@ -7,7 +7,7 @@ class AVMPilot;
 
 namespace VMSurge
 {
-    enum EId : int32 { Spool, Sun, Edge, Wake, Meteor, Choir, Thorns, Blood, Count };
+    enum EId : int32 { Spool, Sun, Edge, Wake, Meteor, Choir, Thorns, Blood, Bloom, Bell, Vortex, Spike, Count };
     constexpr int32 Limit=3;
     struct FInfo
     {
@@ -15,6 +15,7 @@ namespace VMSurge
         uint32 Color;
     };
     const FInfo& Info(int32 Id);
+    int32 Slots(const FVMRun& R);
     constexpr int32 Partner(int32 Id){return Id^1;}
     bool Owned(const FVMKit& K,int32 Id);
     bool Evolved(const FVMKit& K,int32 Id);
@@ -40,6 +41,19 @@ namespace VMSurge
         };
         switch(Id)
         {
+        case Bloom:
+            for(int I=0;I<5;++I)
+                Diamond(CX+13*Scale*FMath::Cos(I*1.2566f),CY+13*Scale*FMath::Sin(I*1.2566f),7*Scale,C);
+            break;
+        case Bell:
+            for(int D:{-1,1}){Slash(0,-20,D*9,-11);Slash(D*9,-11,D*15,10);Slash(0,10,D*18,10);}
+            Slash(-5,17,5,17);break;
+        case Vortex:
+            for(int D:{-1,1}){Slash(D*20,0,D*10,D*15);Slash(D*10,D*15,-D*9,D*10);Slash(-D*9,D*10,0,0);}
+            break;
+        case Spike:
+            for(int D:{-1,1}){Slash(D*14,16,0,-22);Slash(D*14,16,0,8);}
+            Slash(0,-8,0,18);break;
         case VMSurge::Spool:
             Slash(7,-20,-12,2,5); Slash(-12,2,10,-2,4); Slash(10,-2,-6,20,5); break;
         case VMSurge::Sun:

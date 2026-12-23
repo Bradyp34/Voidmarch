@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMBuild.h"
 #include "VMNav.h"
 #include "VMRejoin.h"
 #include "GameFramework/PlayerController.h"
@@ -147,6 +148,7 @@ int32 AVMPilot::PageTabs() const
     switch(Screen)
     {
     case VM::Archive:return 6;
+    case VM::Backpack:return VMBuild::Tabs(Kit);
     case VM::Settings:
     case VM::Keys:return 2;
     case VM::Shop:
@@ -163,6 +165,11 @@ void AVMPilot::Buy(int32 Book,int32 Slot)
     if(Owned && Book<3){Tell(TEXT("Already available"),6);return;}
     if(!Owned)
     {
+        if(Book==0 && VMArchive::ChallengeOnly(Slot))
+        {
+            Tell(VMArchive::Requirement(R,Book,Slot),6);
+            return;
+        }
         const auto Gate=VMArchive::Requirement(R,Book,Slot);
         if(!Gate.IsEmpty()){Tell(Gate,6);return;}
         int Cost=VM::Price(Book,Slot);

@@ -72,6 +72,19 @@ struct FVMKit
     UPROPERTY() int32 Coat=0;
     UPROPERTY() int32 Relics=0;
     UPROPERTY() int32 Surges=0;
+    UPROPERTY() int32 SurgeBank=0;
+    UPROPERTY() int32 Insights=0;
+    UPROPERTY() TArray<int32> Growth;
+    UPROPERTY() int32 Pace=0;
+    UPROPERTY() int32 EdgePower=0;
+    UPROPERTY() int32 Precision=0;
+    UPROPERTY() int32 DashRate=0;
+    UPROPERTY() int32 OrdnanceRate=0;
+    UPROPERTY() int32 ShieldBreach=0;
+    UPROPERTY() int32 Armor=0;
+    // Only set by an actual upgrade application. A base augment or a
+    // weapon modifier can affect the same stat without awarding the card.
+    UPROPERTY() int32 FoundUpgrades=0;
     UPROPERTY() int32 Shots=0;
     UPROPERTY() int32 WeakHits=0;
     UPROPERTY() int32 DamageDone=0;
@@ -142,6 +155,12 @@ struct FVMRun
     UPROPERTY() int32 BladeMask=3;
     UPROPERTY() int32 PowerMask=129;
     UPROPERTY() int32 Secrets=0;
+    UPROPERTY() int32 SeenPowers=0;
+    UPROPERTY() int32 SeenSurges=0;
+    UPROPERTY() int32 SeenRelics=0;
+    UPROPERTY() int32 SeenUpgrades=0;
+    UPROPERTY() int32 SeenAugments=0;
+    UPROPERTY() bool ChallengeRoster=false;
     UPROPERTY() int32 Mastery=0;
     UPROPERTY() int32 Tactics=0;
     UPROPERTY() int32 Passives=0;
@@ -225,6 +244,7 @@ struct FVMDrop
     UPROPERTY() int32 Tier=0;
     UPROPERTY() int32 Ammo=0;
     UPROPERTY() int32 Cost=0;
+    UPROPERTY() int32 Upgrade=-1;
     UPROPERTY() int32 Power=-1;
     UPROPERTY() int32 Blade=-1;
     UPROPERTY() int32 Seed=0;
@@ -296,6 +316,9 @@ struct FVMFoe
     UPROPERTY() float Yaw=180;
     UPROPERTY() int32 Type=0;
     UPROPERTY() int32 Variant=0;
+    UPROPERTY() uint8 Breed=0;
+    UPROPERTY() int32 AidTarget=INDEX_NONE;
+    UPROPERTY() int32 AidGeneration=0;
     UPROPERTY() bool Boss=false;
     UPROPERTY() float HP=0;
     UPROPERTY() float MaxHP=0;
@@ -521,6 +544,7 @@ public:
     bool SawTitle=false;
     bool IsMelee=false;
     bool Proc=false;
+    TArray<double> LastGrowth;
     bool FirstShot=false;
     UPROPERTY(Replicated) float Rush=0;
     FString Participant;

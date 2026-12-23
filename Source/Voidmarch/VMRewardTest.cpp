@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMSurge.h"
@@ -36,12 +37,12 @@ bool VMReward::Test()
                 ++Paths;
             }
             if(C.Kind==EKind::Upgrade && C.Tier!=(R.Boss() || R.Route==2?2:1)) return false;
-            if(C.Kind==EKind::Gun && ((R.Leg==1 && Copy.Gun==K.Gun) || Copy.GunRoll!=C.Roll || !R.GunAllowed(Copy.Gun))) return false;
+            if(C.Kind==EKind::Gun && ((R.Leg==1 && Copy.Gun==K.Gun) || Copy.GunRoll!=C.Roll || !VMArchive::MayDrop(R,1,Copy.Gun))) return false;
             if(C.Kind==EKind::Artifact && (!Copy.Has(C.Id) || K.Has(C.Id))) return false;
             if((C.Kind==EKind::Spell || C.Kind==EKind::Grenade) && (Copy.PowerRoll!=C.Roll || Copy.Power!=C.Id ||
-                !C.Roll.Level || !(R.PowerMask&(1<<C.Id)))) return false;
+                !C.Roll.Level || !VMArchive::MayDrop(R,2,C.Id))) return false;
             if(C.Kind==EKind::Melee && (Copy.Blade!=C.Id || Copy.BladeRoll!=C.Roll || !C.Roll.Level ||
-                !(R.BladeMask&(1<<C.Id)))) return false;
+                !VMArchive::MayDrop(R,3,C.Id))) return false;
             if(C.Kind==EKind::Surge && (!VMSurge::Owned(Copy,C.Id) || C.Id!=VMSurge::Offer(R,K) ||
                 !VMSurge::Requirement(R,C.Id).IsEmpty() || Apply(C,Copy))) return false;
             Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade || C.Kind==EKind::Path || C.Kind==EKind::Surge;

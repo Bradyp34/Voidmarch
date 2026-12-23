@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMArchive.h"
+#include "VMBuild.h"
 #include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
@@ -261,7 +263,7 @@ struct FTest
                 if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2)) Pick=I;
                 ++Paths;
             }
-            if(C.Kind==EKind::Gun && ((S.Run.Leg==1 && C.Id==P.Kit.Gun) || !S.Run.GunAllowed(C.Id))) return TEXT("invalid gun offer");
+            if(C.Kind==EKind::Gun && ((S.Run.Leg==1 && C.Id==P.Kit.Gun) || !VMArchive::MayDrop(S.Run,1,C.Id))) return TEXT("invalid gun offer");
         }
         if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Path<0?2:1):0)) return TEXT("missing specialization");
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
@@ -269,6 +271,7 @@ struct FTest
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];
         if(!Apply(C,Expected)) return TEXT("unusable card");
+        VMBuild::Earn(S.Run,Expected,VMSurge::Offer(S.Run,P.Kit));
         constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path"),TEXT("melee"),TEXT("surge")};
         Reward=FString::Printf(TEXT("%s%d-mod%d-tier%d"),Kinds[int(C.Kind)],C.Id,C.Mod,C.Tier);
         Expected.Claimed=true;
@@ -303,6 +306,7 @@ struct FTest
                     const int Cost=76+13*Expected.Purchases+32*(Slot==3?Expected.CycleBuys:Expected.DamageBuys);
                     if(Credits-Spent<Cost) break;
                     ++Expected.Purchases;
+                    Expected.FoundUpgrades|=1<<Slot;
                     P.Choose(Slot);
                     if(Slot==3) {Expected.Cycle+=.07f; ++Expected.CycleBuys;}
                     else {Expected.Damage+=.08f; ++Expected.DamageBuys;}
@@ -313,6 +317,7 @@ struct FTest
             {
                 P.Choose(0);
                 Expected.Mag+=.15f;
+                Expected.FoundUpgrades|=1;
                 Expected.Ammo=Expected.MaxAmmo();
                 Spent=46+13*Expected.Purchases;
                 ++Expected.Purchases;

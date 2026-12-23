@@ -1,5 +1,6 @@
 #include "VMSurge.h"
 #include "VMGame.h"
+#include "VMBuild.h"
 #include "VMPressure.h"
 
 namespace VMSurge
@@ -14,13 +15,17 @@ constexpr FInfo Library[]={
     {TEXT("Meteor swarm"),TEXT("Throw a grenade or cast a spell"),TEXT("Rain 135 fire on up to 3 visible foes."),TEXT("Cut active cooldown by 4 s."),TEXT("Rare"),0xFF7160},
     {TEXT("Star choir"),TEXT("Use your active ability"),TEXT("Stun 5 visible foes for 1 s and hit for 90."),TEXT("Cut ordnance cooldown by 4 s."),TEXT("Rare"),0xFADE68},
     {TEXT("Glass thorns"),TEXT("Survive a damaging hit"),TEXT("Return 80 toxin to 2 visible foes."),TEXT("Heal 3 HP per thorn hit."),TEXT("Exotic"),0xAEFF64},
-    {TEXT("Heartbreak"),TEXT("Break a shield"),TEXT("Blast for 150 void in 4 m. Heal 5 HP."),TEXT("Gain 2 s of invulnerability."),TEXT("Exotic"),0xFF699C}
+    {TEXT("Heartbreak"),TEXT("Break a shield"),TEXT("Blast for 150 void in 4 m. Heal 5 HP."),TEXT("Gain 2 s of invulnerability."),TEXT("Exotic"),0xFF699C},
+    {TEXT("Spore bloom"),TEXT("Every third kill"),TEXT("The body bursts for 125 toxin in 4 m."),TEXT("Blast twice as far."),TEXT("Uncommon"),0xB9FA60},
+    {TEXT("Frost bell"),TEXT("Reload an empty magazine"),TEXT("Release a 5 m shockwave for 84 cold."),TEXT("Heal 4 HP per chilled enemy, up to 12."),TEXT("Uncommon"),0x72E8F9},
+    {TEXT("Sinkhole"),TEXT("Last round of a magazine"),TEXT("Pull the pack to the hit for 92 void."),TEXT("Stun caught enemies for 1 s."),TEXT("Rare"),0xCE95FF},
+    {TEXT("Storm pike"),TEXT("Get a melee kill"),TEXT("Electrocute three nearby foes for 120."),TEXT("Reload and recover your dash."),TEXT("Rare"),0xFFE667}
 };
 static_assert(UE_ARRAY_COUNT(Library)==Count);
 
-int32 Slots(const FVMRun& R){return R.World>0?Limit:R.Leg>=4?2:1;}
 }
 
+int32 Slots(const FVMRun& R){return R.World>0?Limit:R.Leg>=4?2:1;}
 const FInfo& Info(int32 Id){return Library[Id];}
 bool Owned(const FVMKit& K,int32 Id){return Id>=0 && Id<Count && (K.Surges&(1<<Id));}
 bool Evolved(const FVMKit& K,int32 Id){return Owned(K,Id) && Owned(K,Partner(Id));}
@@ -28,8 +33,8 @@ bool Valid(int32 Mask){return Mask>=0 && Mask<(1<<Count) && FMath::CountBits(uin
 
 FString Requirement(const FVMRun& R,int32 Id)
 {
-    if(Id>=Thorns) return R.ClearMask?TEXT(""):TEXT("Clear one planet");
-    if(Id>=Meteor && R.Level()<3) return TEXT("Reach account level 3");
+    if(Id==Thorns || Id==Blood) return R.ClearMask?TEXT(""):TEXT("Clear one planet");
+    if((Id==Meteor || Id==Choir || Id==Vortex || Id==Spike) && R.Level()<3) return TEXT("Reach account level 3");
     return {};
 }
 
@@ -68,7 +73,8 @@ int32 Offer(const FVMRun& R,const FVMKit& K)
     if(!Links.IsEmpty() && (R.Leg==12 || Stream.RandRange(0,99)<(Hard?48:25)))
         return Links[Stream.RandRange(0,Links.Num()-1)];
     int Sum=0;
-    auto Weight=[&](int Id){return Id<4?22:Id<6?6+R.World*2+(Hard?4:0):2+R.World+(Hard?3:0);};
+    auto Weight=[&](int Id){return Id<4 || Id==Bloom || Id==Bell?22:
+        Id==Thorns || Id==Blood?2+R.World+(Hard?3:0):6+R.World*2+(Hard?4:0);};
     for(int Id:Pool) Sum+=Weight(Id);
     int Roll=Stream.RandRange(0,Sum-1);
     for(int Id:Pool) if((Roll-=Weight(Id))<0) return Id;
@@ -91,8 +97,30 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
     if(S.Run.Stage!=VM::Fight || S.Run.Countdown>0) return;
     TGuardValue<bool> Secondary(P.Proc,true);
     const bool Linked=Evolved(P.Kit,Id);
+    const float Damage=VMBuild::Has(P.Kit,Id,0)?1.3f:1.f;
+    const float Range=VMBuild::Has(P.Kit,Id,2)?1.35f:1.f;
+    VMBuild::Activate(P,Id,At);
     auto Flash=[&](FVector End){S.SurgeFX(&P,Id,At,End,S.Run.Serial,Linked);};
     auto Center=[](const FVMFoe& F){return F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());};
+    if(Id==Bloom || Id==Bell || Id==Vortex)
+    {
+        Flash(At);
+        const float Reach=(Id==Bloom?(Linked?800.f:400.f):Id==Bell?500.f:440.f)*Range;
+        if(Linked && Id!=Bloom)
+        {
+            int Hits=0;
+            for(auto& F:S.Foes)
+            {
+                if(F.HP<=0 || FVector::Distance(Center(F),At)>Reach || !S.Clear(At,Center(F))) continue;
+                if(Id==Vortex) F.Freeze=FMath::Max(F.Freeze,F.Boss?.2f:1.f);
+                ++Hits;
+            }
+            if(Id==Bell) P.Kit.Heal(4*FMath::Min(3,Hits));
+        }
+        S.Burst(At,Reach,(Id==Bloom?125:Id==Bell?84:92)*Damage,Id==Bloom?VM::Toxic:Id==Bell?VM::Cold:VM::Void,&P,Id==Vortex,true);
+        return;
+    }
+    if(Id==Spike && Linked){P.Kit.Ammo=P.Kit.MaxAmmo();P.DashCooldown=0;}
     if(Id==Sun || Id==Blood)
     {
         Flash(At);
@@ -100,19 +128,19 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
         {
             P.Kit.Heal(5);
             if(Linked) P.Guard=FMath::Max(P.Guard,2.f);
-            S.Burst(At,400,150,VM::Void,&P,false,true);
+            S.Burst(At,400*Range,150*Damage,VM::Void,&P,false,true);
         }
         else
         {
-            S.Burst(At,300,95,VM::Heat,&P,false,true);
-            if(Linked) S.Burst(At,300,80,VM::Shock,&P,false,true);
+            S.Burst(At,300*Range,95*Damage,VM::Heat,&P,false,true);
+            if(Linked) S.Burst(At,300*Range,80*Damage,VM::Shock,&P,false,true);
         }
         return;
     }
     if(Id==Edge || Id==Wake)
     {
         Flash(At);
-        const float Reach=Id==Edge?400.f:Linked?500.f:300.f;
+        const float Reach=(Id==Edge?400.f:Linked?500.f:300.f)*Range;
         if(Id==Wake || Linked)
         {
             for(int I=0;I<S.Foes.Num();++I)
@@ -122,22 +150,22 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
                 if(Id==Wake)
                 {
                     F.Freeze=FMath::Max(F.Freeze,F.Boss?.28f:1.5f);
-                    S.DamageFoe(I,32,VM::Cold,&P);
+                    S.DamageFoe(I,32*Damage,VM::Cold,&P);
                 }
-                else if(F.Freeze>0) S.DamageFoe(I,160,VM::Cold,&P);
+                else if(F.Freeze>0) S.DamageFoe(I,160*Damage,VM::Cold,&P);
             }
         }
-        if(Id==Edge) S.Burst(At,Reach,32,VM::Void,&P,true,true);
+        if(Id==Edge) S.Burst(At,Reach,32*Damage,VM::Void,&P,true,true);
         return;
     }
     if(Id==Meteor && Linked) P.Skill=FMath::Max(0.f,P.Skill-4);
     if(Id==Choir && Linked) P.Grenade=FMath::Max(0.f,P.Grenade-4);
-    const int Bolts=Id==Spool?(Linked?3:1):Id==Meteor?3:Id==Choir?5:2;
+    const int Bolts=Id==Spool?(Linked?3:1):Id==Meteor || Id==Spike?3:Id==Choir?5:2;
     TArray<int32,TInlineAllocator<5>> Struck;
     for(int Bolt=0;Bolt<Bolts;++Bolt)
     {
         int Best=INDEX_NONE;
-        float Dist=Id==Spool?1150.f:2400.f;
+        float Dist=(Id==Spool?1150.f:Id==Spike?1350.f:2400.f)*Range;
         for(int I=0;I<S.Foes.Num();++I)
         {
             const auto& F=S.Foes[I];
@@ -153,7 +181,7 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
         if(Id==Thorns && Linked) P.Kit.Heal(3);
         if(Id==Choir) F.Freeze=FMath::Max(F.Freeze,F.Boss?.22f:1.f);
         const int Element=Id==Meteor?VM::Heat:Id==Thorns?VM::Toxic:VM::Shock;
-        S.DamageFoe(Best,Id==Meteor?135:Id==Spool?100:Id==Choir?90:80,Element,&P);
+        S.DamageFoe(Best,(Id==Meteor?135:Id==Spool?100:Id==Choir?90:Id==Spike?120:80)*Damage,Element,&P);
     }
 }
 }

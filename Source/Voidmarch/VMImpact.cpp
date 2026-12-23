@@ -617,7 +617,7 @@ struct FPainter
                 Shard(A-V::UpVector*15,Tip,11*Height,Ink.Crust,White,Ink.Edge);
             }
         }
-        else if(H.Surge==VMSurge::Spool || H.Surge==VMSurge::Choir || H.Surge==VMSurge::Thorns)
+        else if(H.Surge==VMSurge::Spool || H.Surge==VMSurge::Choir || H.Surge==VMSurge::Thorns || H.Surge==VMSurge::Spike)
         {
             if(H.Surge==VMSurge::Choir)
             {
@@ -873,8 +873,9 @@ void AVMState::SurgeFX_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuanti
         Pilot->SurgeLinked=Evolved;
         Pilot->SurgeUntil=GetWorld()->GetTimeSeconds()+1.25;
     }
-    constexpr int Elements[]={VM::Shock,VM::Heat,VM::Void,VM::Cold,VM::Heat,VM::Shock,VM::Toxic,VM::Void};
-    constexpr float Sizes[]={185,300,300,345,225,160,183,325};
+    constexpr int Elements[]={VM::Shock,VM::Heat,VM::Void,VM::Cold,VM::Heat,VM::Shock,VM::Toxic,VM::Void,
+        VM::Toxic,VM::Cold,VM::Void,VM::Shock};
+    constexpr float Sizes[]={185,300,300,345,225,160,183,325,360,460,410,245};
     static_assert(UE_ARRAY_COUNT(Elements)==VMSurge::Count && UE_ARRAY_COUNT(Sizes)==VMSurge::Count);
     VMImpact::Spawn(this,To,FVector::UpVector,Elements[Id],Sizes[Id],true);
     if(!ImpactPool || ImpactPool->Blasts.IsEmpty()) return;

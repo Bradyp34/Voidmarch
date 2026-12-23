@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMReward.h"
+#include "VMArchive.h"
 #include "VMRelic.h"
 #include "VMImpact.h"
 #include "VMAbilityAudio.h"
@@ -10,6 +12,7 @@
 
 FString FVMDrop::Label() const
 {
+    if(Upgrade>=0) return VMReward::Name({VMReward::EKind::Upgrade,Upgrade},FVMKit());
     if(Gun>=0) return FString(VM::Prefix[Mod])+VM::Guns[Gun].Name;
     if(Blade>=0) return VM::Blades[Blade];
     if(Power>=0) return VM::Powers[Power];
@@ -47,14 +50,22 @@ void AVMState::RollDrop(FVMFoe& F)
 {
     if(Run.Cache() || Drops.Num()>6) return;
     FRandomStream R(uint32(Run.Layout())^uint32(Run.Kills)*31337u);
-    if(!F.Boss && (R.FRand()>.19f || Run.Remaining==0)) return;
+    if(!F.Boss && R.FRand()>.24f) return;
     FVMDrop D;
-    int Roll=R.RandRange(0,9);
+    int Roll=R.RandRange(0,12);
     const int Tier=FMath::Max(1,Offer(0).Tier-(F.Boss?0:R.RandRange(0,1)));
-    if(Roll<4)
+    if(Roll>=10)
     {
-        auto OfferData=Offer(R.RandRange(0,5));
-        D.Gun=OfferData.Gun; D.Tier=Tier;
+        D.Upgrade=R.RandRange(0,VMArchive::UpgradeCount-1);
+        D.Tier=F.Boss || R.RandRange(1,6)==1?2:1;
+    }
+    else if(Roll<4)
+    {
+        TArray<int32> Eligible;
+        for(int I=0;I<int32(UE_ARRAY_COUNT(VM::Guns));++I)
+            if(VMArchive::MayDrop(Run,1,I)) Eligible.Add(I);
+        if(Eligible.IsEmpty()) return;
+        D.Gun=Eligible[R.RandRange(0,Eligible.Num()-1)]; D.Tier=Tier;
         D.Roll=FVMRoll::Make(R,VMGear::Firearm,D.Gun,Tier);
         D.Mod=R.RandRange(1,5);
         FVMKit Base; Base.Gun=D.Gun; Base.Mod=D.Mod; Base.GunRoll=D.Roll;
@@ -65,7 +76,7 @@ void AVMState::RollDrop(FVMFoe& F)
         bool Tool=Roll>=8;
         TArray<int32> Choices;
         const int Count=Tool?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
-        for(int I=0;I<Count;I++) if((Tool?Run.BladeMask:Run.PowerMask)&(1<<I)) Choices.Add(I);
+        for(int I=0;I<Count;I++) if(VMArchive::MayDrop(Run,Tool?3:2,I)) Choices.Add(I);
         if(Choices.IsEmpty()) return;
         int ID=Choices[R.RandRange(0,Choices.Num()-1)];
         D.Roll=FVMRoll::Make(R,Tool?VMGear::Melee:VMGear::Ordnance,ID,Tier);
@@ -97,7 +108,17 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
     FVector Point=D.Pos+FVector(0,0,52);
     if(FVector::Dist(P->Origin(),Point)>280 || !Clear(P->Origin(),Point)) return;
     auto& K=P->Kit;
-    if(D.Cost>0)
+    if(D.Upgrade>=0)
+    {
+        const VMReward::FCard Card{VMReward::EKind::Upgrade,D.Upgrade,0,D.Tier};
+        if(!VMReward::Apply(Card,K)) return;
+        Drops.RemoveAt(I);
+        P->Tell(D.Label()+TEXT("   /   ")+VMReward::Detail(Card,K),7);
+        FX(Point,Point,VM::Mint,74,-1);
+        P->ForceNetUpdate();
+        ForceNetUpdate();
+    }
+    else if(D.Cost>0)
     {
         if(K.Money<D.Cost)
         {
@@ -242,6 +263,14 @@ void AVMState::FieldTick()
         M.Tube({0,0,4},{0,0,6},28,27,C,12);
         M.Tube({0,0,6},{0,0,8},24,23,0x182939,12);
         if(D.Cost) BuildCase(M,Root,C);
+        else if(D.Upgrade>=0)
+        {
+            const uint32 Color=D.Tier==2?VM::Gold:VM::Mint;
+            M.Oval({0,0,50},{12,23,30},0x192F40,FRotator::ZeroRotator,4,2);
+            for(int Sign:{-1,1}) for(int Step:{0,1,2})
+                M.Tube({-13,14.*Sign,32.+Step*13},{-13,0,41.+Step*13},2.7,2.7,Color,6);
+            M.Tube({0,0,12},{0,0,22},9,3,Color,6);
+        }
         else
         {
             FVMesh Loot;

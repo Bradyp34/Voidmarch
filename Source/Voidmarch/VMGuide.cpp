@@ -123,7 +123,7 @@ constexpr FCopy Ordnance[]={
     {TEXT("Void spell  /  104 damage  /  9s cooldown"),
         TEXT("Pull enemies toward a point within 18.5 m."),TEXT("The pull reaches 6.45 m from the center.")},
     {TEXT("Void spell  /  85 damage  /  9s cooldown"),
-        TEXT("Gather spread-out enemies in a 7.36 m radius."),TEXT("Wider pull than Gravity well, lower damage.")},
+        TEXT("Gather spread-out enemies in a 7.36 m radius."),TEXT("A wide field trades damage for reach.")},
     {TEXT("Healing spell  /  56 HP  /  18s cooldown"),
         TEXT("Restore health to the entire squad at once."),TEXT("Revived allies gain 3s of guard.")},
     {TEXT("Cryo grenade  /  132 damage  /  9s cooldown"),

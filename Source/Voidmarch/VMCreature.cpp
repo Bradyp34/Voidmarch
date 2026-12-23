@@ -1,6 +1,7 @@
 #include "VMCreature.h"
 #include "VMesh.h"
 #include "VMInk.h"
+#include "VMBeast.h"
 
 namespace VMCritter
 {
@@ -179,11 +180,41 @@ namespace VMCritter
 
     // Alternating tripod gait. Separate mandibles open as this creature
     // compresses its body for a leap.
-    void Skitter(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss)
+    void Skitter(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed)
     {
         Main.Oval(V(-16,0,1),V(34,26,23),P.Hide,R(-8,0,0),10,6);
         Main.Oval(V(10,0,0),V(24,24,21),P.Shell,R::ZeroRotator,10,5);
-        Crown(Main,P,V(6,0,15),.79f,WorldIndex,Variant,bBoss);
+        if(!Breed) Crown(Main,P,V(6,0,15),.79f,WorldIndex,Variant,bBoss);
+        if(Breed==VMBeast::Stinger)
+        {
+            // Hooked venom lance. The stinger bends over the rear shell.
+            V At(-30,0,6);
+            for(int I=0;I<7;++I)
+            {
+                const float Angle=I*.51f-1.44f;
+                const V Next=At+V(17*FMath::Sin(Angle),0,16*FMath::Cos(Angle));
+                const V Collar=FMath::Lerp(At,Next,.77);
+                Main.Tube(At,Collar,11-I*.66f,12-I*.66f,P.Shell,8);
+                Main.Tube(Collar,Next,10-I*.66f,6-I*.48f,P.Glow,8);
+                At=Next;
+            }
+            Main.Oval(At,V(14,11,11),P.Rim,R::ZeroRotator,7,5);
+            Main.Tube(At,At+V(37,0,-10),9,0,P.Bone,6);
+            Main.Tube(At+V(9,0,-3),At+V(16,0,-5),8,6,P.Glow,6);
+        }
+        if(Breed==VMBeast::Firepod)
+        {
+            Main.Oval(V(-24,0,25),V(45,39,40),P.Shell,R::ZeroRotator,10,6);
+            Main.Oval(V(-23,0,33),V(39,35,38),P.Glow,R::ZeroRotator,10,6);
+            for(int I=0;I<7;++I)
+            {
+                const V Out=V::ForwardVector.RotateAngleAxis(360.f*I/7,V::UpVector);
+                const V Lip=V(-23,0,34)+Out*37;
+                Scute(Main,P,Lip-V(0,0,27),Lip-Out*5+V(0,0,38),Out,15,8,I%2==0);
+            }
+            Main.Tube(V(-23,0,63),V(-23,0,76),20,17,P.Hide,8);
+            Main.Tube(V(-23,0,76),V(-23,0,78),13,12,P.Glow,8);
+        }
         for (int32 J=0; J<2; ++J)
         {
             const int32 S=2*J-1;
@@ -204,6 +235,29 @@ namespace VMCritter
             Jaw.Tube(V::ZeroVector,Joint,8,6,P.Shell,6);
             Scute(Jaw,P,Joint,V(31,-10*S,3),Out,6,5,true);
             Scute(Jaw,P,Joint,V(23,-4*S,-1),Out,4,4,true);
+            if(Breed==VMBeast::Hookjaw)
+            {
+                // The two outsized shears open independently with the jaws.
+                const V Knuckle(7,39*S,12);
+                Jaw.Tube(V::ZeroVector,Knuckle,9,13,P.Hide,8);
+                Jaw.Oval(Knuckle,V(17,14,16),P.Shell,R::ZeroRotator,8,5);
+                Jaw.Tube(Knuckle+V(13,0,0),Knuckle+V(18,0,0),9,6,P.Glow,7);
+                Scute(Jaw,P,Knuckle,V(36,40*S,58),Out,15,9,true);
+                Scute(Jaw,P,Knuckle,V(46,21*S,30),V(0,S,-1),11,6,true);
+                Scute(Main,P,V(-21,S*9,16),V(-53,S*36,47),V(1,S,1),14,8);
+            }
+            else if(Breed==VMBeast::Razorwing)
+            {
+                // Elongated, split vanes fan out on the existing jaw pivots.
+                for(int I=0;I<3;++I)
+                {
+                    const V A(-12-I*14,6*S,19);
+                    const V B(-33-I*21,(86-I*14)*S,50-I*16);
+                    Scute(Jaw,P,A,B,V(0,-S,2),17,6,I==0);
+                    Jaw.Tube(A+V(0,0,5),B+V(0,0,1),4,.5f,P.Glow,5);
+                }
+                Scute(Main,P,V(7,7*S,6),V(2,20*S,39),V(1,S,0),8,6,true);
+            }
 
             for (int32 I=0; I<3; ++I)
             {
@@ -228,13 +282,18 @@ namespace VMCritter
 
     // A top-heavy biped. Outer vambraces frame the chest; the arms pivot
     // above the head during the wind-up and strike below it.
-    void Bulwark(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss)
+    void Bulwark(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss,uint8 Breed)
     {
         Main.Oval(V(-6,0,6),V(45,55,54),P.Hide,R(10,0,0),12,7);
         Main.Oval(V(-7,0,-28),V(32,36,26),P.Shell,R::ZeroRotator,10,5);
         Main.Oval(V(18,0,33),V(26,30,24),P.Shell,R(-14,0,0),10,5);
         Scute(Main,P,V(11,0,-37),V(40,0,15),V(1,0,0),26,11,true);
-        Crown(Main,P,V(11,0,50),1.24f,WorldIndex,Variant,bBoss);
+        if(!Breed) Crown(Main,P,V(11,0,50),1.24f,WorldIndex,Variant,bBoss);
+        if(Breed==VMBeast::Ironhorn)
+        {
+            Scute(Main,P,V(24,0,51),V(97,0,87),V(0,0,1),17,14,true);
+            Organ(Main,P,V(33,0,66),V(75,0,80),5);
+        }
         for (int32 J=0; J<2; ++J)
         {
             const int32 S=J*2-1;
@@ -271,6 +330,60 @@ namespace VMCritter
             }
             if (bBoss)
                 Scute(Arm,P,Elbow,Fist+V(20,36*S,-18),Out,16,11,true);
+            if(Breed==VMBeast::Borer)
+            {
+                const V Shaft=V(.65,0,-.76).GetSafeNormal();
+                // Cascading carbide teeth. Both hands become drills.
+                for(int I=0;I<4;++I)
+                {
+                    const V Start=Fist+Shaft*(I*10-17);
+                    Arm.Tube(Start,Start+Shaft*12,31-5*I,22-5*I,I%2?P.Bone:P.Rim,9);
+                    Arm.Tube(Start,Start+Shaft*3,32-5*I,31-5*I,P.Glow,9);
+                }
+                Arm.Tube(Fist+Shaft*23,Fist+Shaft*41,10,.2f,P.Bone,7);
+                for(int I=0;I<3;++I)
+                    Scute(Main,P,V(-27,18*S,36-I*14),V(-39,(29+I*7)*S,92-I*17),V(1,S,0),15,12);
+            }
+            else if(Breed==VMBeast::Bellmaw)
+            {
+                const V Base(-19,29*S,29),Mouth(16,63*S,74);
+                const V Normal=(Mouth-Base).GetSafeNormal();
+                Main.Tube(Base,Mouth,12,31,P.Shell,10);
+                Main.Tube(Mouth,Mouth+Normal*5,33,33,P.Bone,10);
+                Main.Tube(Mouth+Normal*5,Mouth+Normal*6,27,27,P.Hide,10);
+                Main.Tube(Mouth+Normal*6,Mouth+Normal*7,19,17,P.Glow,10);
+                Main.Tube(Mouth+Normal*7,Mouth+Normal*9,13,10,P.Hide,10);
+                for(int I=0;I<5;++I)
+                {
+                    const V Spur=V(-1,S,0).GetSafeNormal().RotateAngleAxis(I*72,Normal);
+                    Scute(Main,P,Mouth+Spur*29,Mouth+Spur*42+Normal*16,Normal,7,5,true);
+                }
+            }
+            else if(Breed==VMBeast::Ironhorn)
+            {
+                const V Root(18,S*24,37),Bend(43,S*58,45);
+                Main.Tube(Root,Bend,18,12,P.Bone,8);
+                Main.Tube(Bend,Bend+V(31,S*5,35),13,0,P.Bone,8);
+                Main.Tube(Bend,Bend+V(5,S,6),14,13,P.Glow,8);
+                Scute(Arm,P,V(0,0,-27),V(48,25*S,39),V(1,S,0),27,17);
+            }
+            else if(Breed==VMBeast::Kilnback)
+            {
+                for(int I=0;I<2;++I)
+                {
+                    const V Base(-38+I*16,(17+I*28)*S,26);
+                    const V Mouth=Base+V(5,S*(11+I*8),79-22*I);
+                    Main.Tube(Base,Mouth,25,19,P.Hide,9);
+                    for(int N=1;N<=3;++N)
+                    {
+                        const V Rib=FMath::Lerp(Base,Mouth,N*.25);
+                        Main.Tube(Rib,Rib+V(0,0,7),25,24,P.Shell,9);
+                        Main.Tube(Rib,Rib+V(0,0,2),26,26,P.Glow,9);
+                    }
+                    Main.Tube(Mouth,Mouth+V(1,0,6),20,22,P.Rim,9);
+                    Main.Tube(Mouth+V(1,0,6),Mouth+V(1,0,8),17,16,P.Glow,9);
+                }
+            }
 
             Anchors[2+J]=V(-9,S*19,-30);
             M& Leg=Parts[2+J];
@@ -288,11 +401,27 @@ namespace VMCritter
 
     // Floating seedpod surrounded by an opening calyx. Four tendrils
     // trail the body in motion and reach out during a cast.
-    void Caster(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss)
+    void Caster(M& Main, M* Parts, V* Anchors, const FPigment& P, int32 WorldIndex, int32 Variant, bool bBoss,uint8 Breed)
     {
         Main.Oval(V(-6,0,0),V(37,32,42),P.Hide,R::ZeroRotator,12,7);
         Main.Oval(V(-8,0,15),V(35,36,31),P.Shell,R::ZeroRotator,10,6);
-        Crown(Main,P,V(1,0,38),1.03f,WorldIndex,Variant,bBoss);
+        if(!Breed) Crown(Main,P,V(1,0,38),1.03f,WorldIndex,Variant,bBoss);
+        if(Breed==VMBeast::Lifebloom)
+        {
+            // Healing halo with an illuminated cross floating above the iris.
+            for(int I=0;I<16;++I)
+            {
+                const V Base(-5,0,6);
+                const V Radial=V(0,0,1).RotateAngleAxis(I*22.5f,V::ForwardVector);
+                const V Next=V(0,0,1).RotateAngleAxis((I+1)*22.5f,V::ForwardVector);
+                Main.Tube(Base+Radial*73,Base+Next*73,5,6,P.Bone,6);
+                Main.Tube(Base+Radial*68,Base+Next*68,2,2,P.Glow,5);
+                if(I%2==0)
+                    Scute(Main,P,Base+Radial*71,Base+Radial*94,V::ForwardVector,8,4,true);
+            }
+            Main.Box(V(16,0,73),V(7,33,9),P.Glow);
+            Main.Box(V(16,0,73),V(8,9,33),P.Glow);
+        }
         for (int32 J=0; J<2; ++J)
         {
             const int32 S=2*J-1;
@@ -308,13 +437,39 @@ namespace VMCritter
                 const int32 H=1-2*I;
                 Anchors[Index]=V(3,24*S,12*H);
                 M& Wing=Parts[Index];
-                const V Tip(43,10*S,42*H);
+                const V Tip=Breed==VMBeast::Glassray?V(0,64*S,11*H):
+                    Breed==VMBeast::Loom?V(25,45*S,53*H):V(43,10*S,42*H);
                 const V Outer(0,S,H);
                 Scute(Wing,P,V::ZeroVector,Tip,Outer,20,13,true);
                 Scute(Wing,P,V(-5,0,0),Tip+V(-26,22*S,-10*H),Outer,17,9);
                 Scute(Wing,P,V(-7,0,0),Tip+V(-19,-12*S,7*H),Outer,16,9);
                 Organ(Wing,P,V(10,3*S,6*H),Tip+V(7,0,-6*H),6);
                 Wing.Oval(Tip+V(4,0,-7*H),V(5,5,6),P.Glow,R::ZeroRotator,7,4);
+                if(Breed==VMBeast::Glassray)
+                {
+                    const V Edge(70,S*8,H*4);
+                    Scute(Wing,P,V(-12,0,-5*H),Edge,V(0,S,H),11,8,true);
+                    Wing.Tube(V(9,5*S,H*6),Edge,4,1,P.Glow,6);
+                    Scute(Wing,P,Tip,Tip+V(-60,30*S,H*14),V(0,0,H),11,5,true);
+                }
+                else if(Breed==VMBeast::Seedmother)
+                {
+                    for(int K=0;K<3;++K)
+                    {
+                        const V Pod(-19-K*8,(38-K*7)*S,(16+K*20)*H);
+                        Wing.Oval(Pod,V(24,19,21),P.Shell,R::ZeroRotator,7,4);
+                        Wing.Oval(Pod+V(14,S*3,0),V(13,14,15),P.Glow,R::ZeroRotator,7,4);
+                        Scute(Wing,P,Pod+V(0,S*8,0),Pod+V(12,S*27,H*16),V(1,0,H),9,8,true);
+                    }
+                }
+                else if(Breed==VMBeast::Loom)
+                {
+                    const V Hub(0,0,12*H);
+                    Wing.Tube(Hub,Tip,6,2,P.Hide,6);
+                    Wing.Tube(Hub+V(8,0,0),Tip+V(4,0,0),1,2,P.Glow,5);
+                    Wing.Tube(Tip,Tip+V(10,-9*S,23*H),8,0,P.Bone,6);
+                    Wing.Tube(Tip,Tip+V(10,19*S,-7*H),8,0,P.Bone,6);
+                }
 
                 M& Vine=Parts[Index+4];
                 Anchors[Index+4]=V(H*14,S*10,-28);
@@ -389,7 +544,7 @@ namespace VMCritter
     constexpr float Cadence[] = {17.f, 7.f, 4.f};
 }
 
-void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss)
+void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed)
 {
     using namespace VMCritter;
     for (auto& Part : Limb)
@@ -399,6 +554,7 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
     if (!Root) return;
 
     Kind = FMath::Clamp(Type,0,2);
+    Species=bBoss?0:Breed;
     WorldIndex = FMath::Clamp(WorldIndex,0,5);
     Variant = FMath::Clamp(Variant,0,17);
     SizeFactor = bBoss ? .80f : 1.f;
@@ -411,11 +567,16 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
     if (Variant >= 12) { P.Shell=P.Rim; P.Rim=P.Bone; }
     else if (Variant >= 6) { P.Shell=P.Hide; P.Rim=Palette[WorldIndex].Shell; }
     if (bBoss) { P.Bone=0xFFF5C1; P.Rim=0xE79D39; P.Glow=0xFFFF3515; }
+    if(Species)
+    {
+        P.Rim=VMBeast::Info(Species).Light;
+        P.Glow=P.Rim|0xff000000u;
+    }
     switch (Kind)
     {
-        case 0: Skitter(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss); break;
-        case 1: Bulwark(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss); break;
-        default: Caster(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss); break;
+        case 0: Skitter(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss,Species); break;
+        case 1: Bulwark(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss,Species); break;
+        default: Caster(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss,Species); break;
     }
 
     if (bBoss) Mantle(Main,P,Kind,Variant%4);
@@ -486,6 +647,10 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
             break;
     }
     Center.X -= 7*Flinch;
+    if(Species==VMBeast::Ironhorn) Angles.Pitch-=12*Run+12*Windup;
+    if(Species==VMBeast::Kilnback) Angles.Pitch+=14*Windup-7*Hit;
+    if(Species==VMBeast::Stinger) Angles.Pitch-=10*Windup;
+    if(Species==VMBeast::Glassray) Angles.Roll+=9*Idle*(1-Windup);
     Angles.Pitch += 11*Flinch;
     Angles.Roll += 7*Flinch*FMath::Cos(Phase);
     Body->SetRelativeLocationAndRotation(Center,Angles);
@@ -514,12 +679,20 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
         {
             Pose.Yaw = Side*(3*Idle+41*Windup-10*Hit);
             Pose.Pitch = 14*Hit-12*Windup;
+            if(Species==VMBeast::Hookjaw) Pose.Yaw=Side*(4*Idle+22*Windup-36*Hit);
+            if(Species==VMBeast::Razorwing)
+            {
+                Pose.Roll=Side*(9*FMath::Sin(Stride*2+Time*4)+26*Windup-24*Hit);
+                Pose.Yaw=Side*(4*Idle+15*Windup);
+            }
         }
         else if (Kind==1 && I<2)
         {
             Pose.Pitch = 2*Idle-11*Side*Swing+105*Windup+13*Hit+8*Flinch;
             Pose.Yaw = Side*(5*Windup+7*Hit);
             Pose.Roll = -Side*(5+Windup*16);
+            if(Species==VMBeast::Borer) Pose.Pitch+=10+4*Side*Idle;
+            if(Species==VMBeast::Bellmaw) Pose.Yaw+=Side*33*Windup;
         }
         else if (Kind==1)
         {
@@ -536,6 +709,9 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
             Pose.Yaw = Side*Fan;
             Pose.Pitch = Half*Fan;
             Pose.Roll = Half*Side*FMath::Sin(Time*2+Phase)*6;
+            if(Species==VMBeast::Loom) Pose.Roll+=Side*Half*(19*Idle-33*Windup);
+            if(Species==VMBeast::Glassray) Pose.Yaw=Side*(5*Idle-13*Windup);
+            if(Species==VMBeast::Seedmother) Pose.Yaw=Side*(3*Idle+18*Windup);
         }
         else
         {

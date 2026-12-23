@@ -8,13 +8,17 @@
 #include "VMReward.h"
 #include "VMFabricator.h"
 #include "VMSurge.h"
+#include "VMBuild.h"
+#include "VMBuildPanel.h"
 #include "VMRejoin.h"
 #include "VMTalents.h"
 #include "VMSpeciesArt.h"
 #include "VMSquadView.h"
 #include "VMArchive.h"
+#include "VMFinds.h"
 #include "VMRouteChart.h"
 #include "VMEncounter.h"
+#include "VMBeast.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
 #include "VMMelee.h"
@@ -322,6 +326,21 @@ void AVMHUD::DrawHUD()
                 if(F.Attack>0)
                 {
                     const FVMStrikes Zones=F.Strikes(&S->Level);
+                    if(F.Breed==VMBeast::Lifebloom && S->Foes.IsValidIndex(F.AidTarget) && F.Attack<.20f)
+                    {
+                        const auto& Patient=S->Foes[F.AidTarget];
+                        const FVector Anchor=Patient.Pos+FVector(0,0,Patient.Type==0?44:Patient.Type==1?105:125);
+                        const FVector Caster=F.Pos+FVector(0,0,125);
+                        FVector2D A,B;
+                        if(Patient.HP>0 && Patient.Reinforcement==F.AidGeneration && Point(Caster,A) && Point(Anchor,B) &&
+                            S->Clear(Caster,Anchor,2) && S->Clear(P->Origin(),Caster))
+                        {
+                            Line(A.X,A.Y,B.X,B.Y,Ink,5,.7f);
+                            Line(A.X,A.Y,B.X,B.Y,Mint,2,.95f);
+                            Line(B.X-7,B.Y,B.X+7,B.Y,Mint,4);
+                            Line(B.X,B.Y-7,B.X,B.Y+7,Mint,4);
+                        }
+                    }
                     for(int J=0;J<Zones.Num();J++)
                     {
                         const auto& Zone=Zones[J];
@@ -405,7 +424,12 @@ void AVMHUD::DrawHUD()
                     const TCHAR* Defense=F.Shield>0 ? TEXT("SHIELD") : F.Type==1 ? TEXT("ARMOR") : TEXT("FLESH");
                     const uint32 Tone=F.Shield>0 ? Ice : F.Type==1 ? Gold : Red;
                     Rect(Q.X-94,Q.Y-29,188,27,Ink,.84f);
-                    Label(F.Name(R.World),Q.X-88,Q.Y-26,16,Paper,0,116);
+                    Label(F.Name(R.World),Q.X-88,Q.Y-26,16,F.Breed?VMBeast::Info(F.Breed).Light:Paper,0,116);
+                    if(F.Breed && F.Attack>0)
+                    {
+                        Rect(Q.X-94,Q.Y-52,188,23,Ink,.86f);
+                        Label(F.SkillName(),Q.X,Q.Y-49,15,Gold,.5f,177);
+                    }
                     Label(Defense,Q.X+88,Q.Y-25,14,Tone,1);
                     Bar(Q.X-94,Q.Y-2,188,F.HP/F.MaxHP,Red,4);
                     if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
@@ -478,7 +502,12 @@ void AVMHUD::DrawHUD()
             {
                 Rect(X-258,Y+131,516,CacheItem?69:92,Ink,.94f);
                 Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+VMRelic::Label(D,K),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
-                if(CacheItem)
+                if(D.Upgrade>=0)
+                {
+                    Label(VMReward::Detail({VMReward::EKind::Upgrade,D.Upgrade,0,D.Tier},K),X,Y+168,18,Mint,.5f,488);
+                    Label(TEXT("Run upgrade    /    Keep your equipment"),X,Y+194,16,Muted,.5f,488);
+                }
+                else if(CacheItem)
                 {
                     const FString Benefit=VMRelic::Complete(K)
                         ?FString::Printf(TEXT("+%d current and maximum HP this run"),VMRelic::ShardHP)
@@ -1089,6 +1118,13 @@ void AVMHUD::DrawHUD()
                 case 3: return N(FMath::RoundToInt(60.f/Kit.Period()))+TEXT(" rounds per minute");
                 case 4: return FString::Printf(TEXT("%.2fx weapon damage"),Kit.Strength());
                 case 5: return FString::Printf(TEXT("%.2fx payload"),Kit.Payload);
+                case 7: return FString::Printf(TEXT("%.0f%% movement speed"),100*VMBuild::MoveSpeed(Kit));
+                case 8: return FString::Printf(TEXT("+%d%% melee damage"),Kit.EdgePower);
+                case 9: return FString::Printf(TEXT("+%d%% weak point damage"),Kit.Precision);
+                case 10: return FString::Printf(TEXT("+%d%% dash recharge speed"),Kit.DashRate);
+                case 11: return FString::Printf(TEXT("+%d%% ordnance recharge speed"),Kit.OrdnanceRate);
+                case 12: return FString::Printf(TEXT("+%d%% damage to shielded foes"),Kit.ShieldBreach);
+                case 13: return FString::Printf(TEXT("%.1f%% damage reduction"),100.f*Kit.Armor/(100+Kit.Armor));
                 default: return N(FMath::RoundToInt(Kit.MaxHP()))+TEXT(" maximum HP");
                 }
             };
@@ -1160,7 +1196,9 @@ void AVMHUD::DrawHUD()
             Label(TEXT("V O I D M A R C H"),100,44,17,Ice);
             if(Page==Archive || Page==Roster || Page==Bench)
                 Label(FString::Printf(TEXT("LEVEL %d     /     %d POINTS"),R.Level(),R.Points),643,44,17,Gold,1,365);
-            else if(Page==Shop || Page==Backpack)
+            else if(Page==Backpack)
+                Label(FString::Printf(TEXT("%d INSIGHT     /     %d SALVAGE"),K.Insights,K.Money),643,44,17,Gold,1,340);
+            else if(Page==Shop)
                 Label(N(K.Money)+TEXT("  SALVAGE"),643,44,17,Gold,1);
             else if(Page==Launch || Page==Pause || Departing || Replacing)
                 Label(FString::Printf(TEXT("SQUAD     %d / 4"),S->Team().Num()),643,44,17,Muted,1);
@@ -1191,7 +1229,7 @@ void AVMHUD::DrawHUD()
         }
         if(P->PageTabs()>1)
         {
-            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Surges")};
+            constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Run finds")};
             constexpr const TCHAR* Panels[]={TEXT("Roster"),TEXT("Augments & finishes")};
             const int Tabs=P->PageTabs();
             const float Span=595.f/Tabs;
@@ -1200,7 +1238,7 @@ void AVMHUD::DrawHUD()
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
                     Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
                     Page==Shop?(I?TEXT("Rotating stock   /   6 offers"):TEXT("Upgrades & services")):
-                    Page==Archive?Books[I]:Panels[I];
+                    Page==Archive?Books[I]:Page==Backpack?VMBuild::Tab(K,I):Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
                 if(Section==I) Rect(L,185,Span-3,2,Ice);
@@ -1443,7 +1481,9 @@ void AVMHUD::DrawHUD()
                             TEXT("???"):Guns[Candidate.Gun].Name;
                         const auto* BladeName=Candidate.Blade>=2 && VMArchive::Hidden(R,2,Candidate.Blade-2)?
                             TEXT("???"):Blades[Candidate.Blade];
-                        Line2=FString::Printf(TEXT("%s    /    %s    /    %s"),GunName,BladeName,Powers[Candidate.Power]);
+                        const auto* PowerName=(R.PowerMask&(1<<Candidate.Power)) || (R.SeenPowers&(1<<Candidate.Power)) ||
+                            !Locked?Powers[Candidate.Power]:TEXT("???");
+                        Line2=FString::Printf(TEXT("%s    /    %s    /    %s"),GunName,BladeName,PowerName);
                         Line3=FString::Printf(TEXT("%s    /    %s"),VMTalents::Name(I,0),VMTalents::Name(I,1));
                     }
                 }
@@ -1572,35 +1612,20 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Archive && Section==5)
             {
-                const auto& Power=VMSurge::Info(I);
-                const FString Need=VMSurge::Requirement(R,I);
-                Main=Power.Name;
-                Tint=Power.Color;
-                Detail=Need.IsEmpty()?FString(Power.Grade):Need;
-                MainSpace=245;
+                const auto Entry=VMFinds::Read(R,K,I);
+                Main=Entry.Name;
+                Detail=Entry.Detail;
+                Tint=Entry.Tint;
                 if(On)
                 {
-                    const int Pair=VMSurge::Partner(I);
-                    const auto& Partner=VMSurge::Info(Pair);
-                    Caption=FString(TEXT("SURGE    /    "))+FString(Power.Grade).ToUpper();
-                    Accent=Power.Color;
-                    Heading=Main;
-                    Line1=FString(Power.Trigger)+TEXT("   /   ")+Power.Effect;
-                    Line2=FString(TEXT("Pair with "))+Partner.Name+TEXT("   /   ")+Power.Evolution;
-                    Line3=FString(Partner.Name)+TEXT(" also evolves   /   ")+Partner.Evolution;
-                    Status=Need.IsEmpty()?TEXT("Found in reward caches    /    Resets on extraction or defeat"):Need+TEXT(" to add this to reward caches");
-                    const float CX=(W+694)*.5f,CY=(H-323)*.5f;
-                    Rect(CX-267,CY-104,534,208,Ink,.93f);
-                    Line(CX-267,CY-104,CX,CY-104,Accent,3);
-                    Line(CX,CY-104,CX+267,CY-104,Partner.Color,3);
-                    Line(CX-63,CY-10,CX+63,CY-10,Gold,2);
-                    Diamond(CX,CY-10,9,Gold);
-                    for(int J:{-1,1})
-                    {
-                        const int Id=J<0?I:Pair;
-                        VMSurge::Glyph(Id,true,CX+J*136,CY-10,2.1f,Line,Diamond);
-                        Label(VMSurge::Info(Id).Name,CX+J*136,CY+65,21,VMSurge::Info(Id).Color,.5f,225);
-                    }
+                    Caption=Entry.Caption;
+                    Accent=Entry.Tint;
+                    Heading=Entry.Known?Main:Detail;
+                    Line1=Entry.First;
+                    Line2=Entry.Second;
+                    Line3=Entry.Third;
+                    Status=Entry.Status;
+                    VMFinds::Draw(Entry,R,W,H,Rect,Label,Line,Diamond);
                 }
             }
             else if(Page==Archive)
@@ -1613,7 +1638,7 @@ void AVMHUD::DrawHUD()
                 const int Cost=Price(Section,I);
                 Equipped=(Section==3 && K.Perk==I)||(Section==4 && K.Coat==I+1);
                 Detail=Owned?TEXT("Unlocked"):N(Cost)+(Cost==1?TEXT(" point"):TEXT(" points"));
-                if(!Gate.IsEmpty()) Detail=Hidden?TEXT("Secret"):Gate;
+                if(!Gate.IsEmpty()) Detail=Hidden?(Gate.StartsWith(TEXT("Secret"))?TEXT("Challenge"):TEXT("Undiscovered")):Gate;
                 Tint=Owned?Mint:Gate.IsEmpty() && R.Points>=Cost?Gold:Muted;
                 if(On)
                 {
@@ -1623,15 +1648,25 @@ void AVMHUD::DrawHUD()
                     Heading=Hidden?(Section==0?TEXT("Unknown operator"):TEXT("Unknown item")):Main;
                     if(Hidden)
                     {
-                        Line1=Gate.StartsWith(TEXT("Secret"))?Gate:TEXT("Secret challenge complete.");
-                        Line2=TEXT("Identity revealed on unlock.");
+                        const bool Challenge=Gate.StartsWith(TEXT("Secret"));
+                        Line1=Challenge?Gate:Section==2 && I>=3?TEXT("Take this power on an expedition."):
+                            Section==3 && !(R.SeenAugments&(1<<I))?Gate:TEXT("Secret challenge complete.");
+                        Line2=Section==0?(I==11?TEXT("Stay up for the entire planet through that fight."):
+                            TEXT("The operator joins your roster automatically.")):
+                            (Section==2 && I>=3)?TEXT("Find powers in caches, field drops and depots."):
+                            Section==3?TEXT("A run bonus reveals its matching augment."):
+                            TEXT("Identity revealed on unlock.");
                     }
                     else
                     {
                         const auto Info=VMGuide::Describe(Section,I);
                         Line1=Info.A; Line2=Info.B; Line3=Info.C;
                     }
-                    if(Owned)
+                    if(Section==0 && Hidden) Status=TEXT("Challenge only    /    No level or point cost");
+                    else if(Hidden && ((Section==2 && I>=3) || (Section==3 && !(R.SeenAugments&(1<<I)))))
+                        Status=Gate.StartsWith(TEXT("Secret"))?TEXT("Complete the challenge first."):
+                            TEXT("Discover in a run to reveal this entry.");
+                    else if(Owned)
                         Status=Section<3?TEXT("Available to your squad."):Equipped?TEXT("Select to remove."):TEXT("Select to equip.");
                     else
                     {
@@ -1917,19 +1952,29 @@ void AVMHUD::DrawHUD()
                     }
                 }
             }
-            if(Page==Backpack)
+            if(Page==Backpack && Section)
+            {
+                const auto Choice=VMBuild::Option(R,K,Section,I);
+                Main=Choice.Name;
+                Detail=Choice.Action;
+                MainSpace=VMBuild::Tree(K,Section)<0?343:243;
+                Locked=!Choice.Active && !Choice.Ready;
+                Tint=Choice.Active?Mint:VMBuild::Tree(K,Section)<0?Gold:Ice;
+            }
+            if(Page==Backpack && !Section)
             {
                 const auto& A=Artifacts[I];
-                Main=A.Name;
-                Detail=A.Benefit;
+                const bool Concealed=!K.Has(I) && !(R.SeenRelics&(1<<I));
+                Main=Concealed?TEXT("???"):A.Name;
+                Detail=Concealed?TEXT("Undiscovered relic"):A.Benefit;
                 Locked=!K.Has(I);
-                Tint=A.Color;
+                Tint=Concealed?Muted:A.Color;
                 MainSpace=172;
                 if(On)
                 {
                     Caption=Locked?TEXT("ARTIFACT    /    NOT FOUND"):TEXT("ARTIFACT    /    ACTIVE");
-                    Heading=A.Name;
-                    Line1=A.Benefit;
+                    Heading=Concealed?TEXT("Unknown relic"):A.Name;
+                    Line1=Concealed?TEXT("Claim this relic in an expedition to reveal it."):A.Benefit;
                     Line2=FString::Printf(TEXT("%d kills    /    %d weak hits"),K.Frags,K.WeakHits);
                     Line3=FString::Printf(TEXT("%d damage dealt    /    %d taken"),K.DamageDone,K.DamageTaken);
                     Accent=Tint;
@@ -1974,9 +2019,9 @@ void AVMHUD::DrawHUD()
                 else Dot(77,Top+23,5,Light);
                 if(On) Diamond(77,Top+23,10,Paper);
             }
-            else if(Equipped || (Page==Backpack && !Locked) || (Page==Launch && I<6 && !Locked))
+            else if(Equipped || (Page==Backpack && !Section && !Locked) || (Page==Launch && I<6 && !Locked))
                 Dot(77,Top+23,5,Light);
-            else Label(FString::Printf(TEXT("%02d"),I-Start+1),77,Top+13,17,On?Light:Muted,.5);
+            else Label(FString::Printf(TEXT("%02d"),I-(Page==Backpack && Section?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+10,Splash?24:22,On?Paper:Locked?0x8695A4:0xC9D9E5,0,MainSpace);
             if(Page==JoinLan && I<4)
             {
@@ -2076,7 +2121,8 @@ void AVMHUD::DrawHUD()
             else Label(Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Start on Earth. After each planet, extract or push deeper."),49,614,19,Paper,0,578);
         }
-        if(Page==Backpack)
+        if(Page==Backpack && Section) VMBuild::Draw(*P,W,Selected,Rect,Line,Label,Diamond);
+        if(Page==Backpack && !Section)
         {
             const float L=W-659,T=H-654;
             Rect(L,T-124,610,111,Ink,.96f);
@@ -2115,7 +2161,7 @@ void AVMHUD::DrawHUD()
             Rect(L,T+185,610,138,Ink,.96f);
             Rect(L,T+185,4,138,Mint);
             Label(TEXT("RUN SURGES"),L+26,T+196,17,Mint);
-            Label(TEXT("Second slot after first boss    /    Third on Luna"),L+581,T+196,16,Muted,1,396);
+            Label(TEXT("Open a surge tab to grow it or Exchange to swap"),L+581,T+196,16,Muted,1,396);
             int Socket=0;
             for(int I=0;I<VMSurge::Count;++I) if(VMSurge::Owned(K,I))
             {
@@ -2127,6 +2173,15 @@ void AVMHUD::DrawHUD()
                     L+184,Top,17,Paper,0,403);
             }
             if(!Socket) Label(TEXT("Take a surge at a cache. Pair two to evolve both."),L+26,T+247,19,Muted,0,555);
+            Rect(L,T+333,172,202,Ink,.94f);
+            Rect(L,T+333,4,202,Ice);
+            auto Stat=[&](int Row,const TCHAR* Name,const FString& Value){
+                Label(Name,L+20,T+347+Row*61,16,Ice,0,140);
+                Label(Value,L+20,T+368+Row*61,23,Paper,0,140);
+            };
+            Stat(0,TEXT("MOVEMENT"),FString::Printf(TEXT("%.0f%%"),VMBuild::MoveSpeed(K)*100));
+            Stat(1,TEXT("MELEE"),FString::Printf(TEXT("+%d%%"),K.EdgePower));
+            Stat(2,TEXT("ARMOR"),N(K.Armor));
         }
         if(AbilityPage)
         {
