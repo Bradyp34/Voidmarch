@@ -14,7 +14,12 @@ Move with WASD, sprint with Shift, jump with Space and crouch with C.
 Use the mouse to look, left click to fire and right click to aim. R reloads.
 Hold Tab for the map. Use E to interact and I to inspect your build.
 Open the chest after a fight, choose a reward and gather at a gate.
-Use Continue at the globe to resume. Starting a new run replaces the checkpoint.
+Each fresh run starts on Earth with Luna and Mars open on the route.
+At each final depot the host can extract for points or push to the next world
+with the same build. A wipe costs half the carried bonus rounded up.
+Final boss unlocks are permanent. The Outer Ruins end with extraction.
+Use Continue expedition to resume. Confirming Start over replaces the checkpoint
+and settles the carried bonus like a wipe. Back up saves before upgrading.
 On controller use the sticks to move and look. Y interacts, RT fires, LT aims,
 X reloads, A jumps and B crouches. Use the D-pad to navigate and A to select.
 Use Settings to remap actions, adjust the HUD or enable high contrast.

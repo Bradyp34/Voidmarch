@@ -434,7 +434,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
         else if(Screen==VM::Settings) Menu(FromPage);
         else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
-        else if(Screen==VM::ReviewCrew) Menu(VM::Launch);
+        else if(Screen==VM::ReviewCrew || Screen==VM::Restart) Menu(VM::Launch);
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }

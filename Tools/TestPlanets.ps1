@@ -1,4 +1,5 @@
-# Exercise each planet alone, then with a real listen server and one loopback guest.
+# Exercise each isolated planet and its extraction, first solo and then on loopback.
+# Use TestCampaign.ps1 to cover continuous pushes from Earth through the Outer Ruins.
 param([switch]$Packaged,[ValidateRange(1,2147483647)][int]$Seed=481537,[ValidateRange(1024,65535)][int]$Port=17993)
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName

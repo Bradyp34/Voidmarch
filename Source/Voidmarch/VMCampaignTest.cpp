@@ -47,14 +47,14 @@ struct FTest
 
     // Recreate the state the same way BeginPlay does. Retain the increasing
     // component serial because this is a round trip within one live process.
-    bool Restore(AVMState& S,AVMPilot& P,bool Bank)
+    bool Restore(AVMState& S,AVMPilot& P,bool Pushed)
     {
         // A cleared gate is saved before the pilot sees the new stage.
         // The live clock can cross a whole-second boundary on the next
         // frame. Compare the restored time to the actual snapshot.
         const int SavedSeconds=S.Profile->Checkpoint.Elapsed;
-        if(Bank?SavedSeconds!=0:SavedSeconds>S.Run.Elapsed || SavedSeconds<S.Run.Elapsed-1) return false;
-        if(!Bank && SavedSeconds!=S.Run.Elapsed)
+        if(Pushed?SavedSeconds!=0:SavedSeconds>S.Run.Elapsed || SavedSeconds<S.Run.Elapsed-1) return false;
+        if(!Pushed && SavedSeconds!=S.Run.Elapsed)
         {
             UE_LOG(LogTemp,Display,TEXT("VM gate clock world=%d leg=%d saved=%d live=%d"),World,Leg,SavedSeconds,S.Run.Elapsed);
         }
@@ -64,18 +64,13 @@ struct FTest
         if(!Loaded || Loaded->Kits.Num()!=1 || Loaded->Crew.Num()!=1) return false;
         const auto& C=Loaded->Checkpoint;
         const FVMRun Old=S.Run;
-        const int Destination=World+int(Bank),Stop=Bank?1:Leg;
-        const int Stage=Bank?VM::Fight:Old.Stage;
+        const int Destination=World+int(Pushed),Stop=Pushed?1:Leg;
+        const int Stage=Pushed?VM::Fight:Old.Stage;
         if(!Loaded->Account.CanResume || Loaded->Account.SavedWorld!=Destination || Loaded->Account.SavedLeg!=Stop ||
-            C.Stage!=Stage || C.World!=Destination || C.Leg!=Stop || C.Seed!=Seed || C.Route!=(Bank?1:Path())) return false;
-        auto Expected=P.Kit;
-        if(Bank)
-        {
-            Expected.HP=Expected.MaxHP(); Expected.Ammo=Expected.MaxAmmo(); Expected.Claimed=false;
-            Expected.Frags=Expected.Shots=Expected.WeakHits=Expected.DamageDone=Expected.DamageTaken=Expected.Rescues=0;
-            Expected.Earned=Expected.FieldSpent=Expected.ShopSpent=Expected.Downs=0;
-            if(!Loaded->Field.IsEmpty()) return false;
-        }
+            C.Stage!=Stage || C.World!=Destination || C.Leg!=Stop || C.Seed!=Seed || C.Route!=(Pushed?1:Path()) ||
+            C.Stake!=Old.Stake || C.Pushes!=Old.Pushes || C.PriorKills!=Old.PriorKills ||
+            C.PriorSeconds!=Old.PriorSeconds || C.ChoiceBits!=Old.ChoiceBits) return false;
+        const auto Expected=P.Kit;
         const auto Drops=S.Drops;
         S.Profile=Loaded;
         Loaded->Migrate();
@@ -86,9 +81,11 @@ struct FTest
         S.Launch(0,true);
         ++Reloads;
         auto& R=S.Run;
-        if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Bank?1:Path()) || R.Seed!=Seed ||
+        if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Pushed?1:Path()) || R.Seed!=Seed ||
             R.XP!=XP || R.Points!=Points || R.Victories!=Old.Victories || R.TotalKills!=Old.TotalKills ||
-            R.Elapsed!=SavedSeconds || R.Kills!=(Bank?0:Old.Kills) ||
+            R.Elapsed!=SavedSeconds || R.Kills!=Old.Kills || R.ClearMask!=Old.ClearMask || R.Furthest!=Old.Furthest ||
+            R.Stake!=Old.Stake || R.Pushes!=Old.Pushes || R.PriorKills!=Old.PriorKills ||
+            R.PriorSeconds!=Old.PriorSeconds || R.ChoiceBits!=Old.ChoiceBits ||
             !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0))
         {
             UE_LOG(LogTemp,Error,TEXT("VM checkpoint mismatch world=%d leg=%d xp=%d/%d points=%d/%d elapsed=%d/%d kills=%d/%d sameKit=%d"),
@@ -96,7 +93,7 @@ struct FTest
                 int(FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Expected,0)));
             return false;
         }
-        if(Bank) return P.Skill==0 && P.Grenade==0 && P.Buff==0;
+        if(Pushed && (P.Skill!=0 || P.Grenade!=0 || P.Buff!=0)) return false;
         if(R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
             R.Charge!=Old.Charge || R.ObjectiveStep!=Old.ObjectiveStep || R.ObjectiveMask!=Old.ObjectiveMask ||
             !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
@@ -131,6 +128,10 @@ struct FTest
             return TEXT("wrong destination, starting kit or account");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
             return TEXT("missing entry checkpoint");
+        const int Completed=World+int(Leg==12);
+        if(R.Furthest!=FMath::Clamp(Completed,2,5) || R.ClearMask!=(1<<Completed)-1 ||
+            R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
+            return TEXT("incorrect route, clears or stake on entry");
         EntryTime=R.Elapsed;
         Enemies=Medium[Leg];
         if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
@@ -206,6 +207,12 @@ struct FTest
         }
         Kills+=Enemies;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
+        if(Leg==11)
+        {
+            Points+=2;
+            if(R.Furthest!=FMath::Clamp(World+1,2,5) || R.ClearMask!=(1<<(World+1))-1)
+                return TEXT("final boss did not secure the next destination");
+        }
         Credits+=(P.Kit.Has(7)?4:3)*Enemies+(Boss()?12:0);
         Credits+=Depot()?12:Boss()?37:13+7*Path()+(Path()==2?4:0);
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
@@ -327,11 +334,29 @@ struct FTest
         const int Door=Exit(Leg);
         const int Seconds=R.Elapsed;
         const int Layout=R.Layout();
+        const int PriorSeconds=R.PriorSeconds,PriorKills=R.PriorKills;
+        const int Payout=(World+1)*(World+3); // 3, then 3+5, then 3+5+7, ...
+        const bool Push=Leg==12 && !Combat && World<5;
+        const auto BeforeGate=P.Kit;
         P.Interact();
         if(Boss()) Points+=Leg==11?2:1;
-        if(Leg==12) Points+=3;
+        if(Leg==12)
+        {
+            if(P.Screen!=VM::Departure || P.Selected!=0 || P.Count()!=(World<5?2:1) ||
+                R.Stage!=VM::Gate || R.Points!=Points || R.Payout()!=Payout || R.AtRisk()!=(Payout+1)/2)
+                return TEXT("ship choices or payout preview");
+            if(World==5)
+            {
+                P.Choose(1);
+                if(P.Screen!=VM::Departure || R.Stage!=VM::Gate || R.World!=5) return TEXT("push beyond final destination");
+            }
+            P.Choose(Push?1:0);
+            if(!Push) Points+=Payout;
+        }
         if(R.Points!=Points || R.XP!=XP || P.Kit.Money!=Credits ||
-            (Leg==12?R.Stage!=VM::Extracted:(R.Stage!=VM::Fight || R.Leg!=Leg+1 || R.Route!=Door)))
+            (Leg<12?(R.Stage!=VM::Fight || R.Leg!=Leg+1 || R.Route!=Door):
+            Push?(R.Stage!=VM::Fight || R.World!=World+1 || R.Leg!=1 || R.Route!=1):
+            (R.Stage!=VM::Extracted || R.World!=World)))
             return TEXT("gate departure or boss payout");
         UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN ROOM seed=%d gates=%s world=%d leg=%02d layout=%d path=%d exit=%d enemies=%d offers=%d pick=%d reward=%s gain=%d spent=%d salvage=%d xp=%d points=%d seconds=%d"),
             Seed,Gates(),World,Leg,Layout,Path(),Door,Enemies,Offers,Pick,*Reward,Credits+Spent-Before,Spent,Credits,XP,Points,Seconds-EntryTime);
@@ -341,7 +366,6 @@ struct FTest
             ++Leg;
             return Entry(S,P);
         }
-        const bool Last=World==5;
         FString Expected;
         for(int32 I=0;I<5;++I)
         {
@@ -349,15 +373,25 @@ struct FTest
             Expected+=Gates()[I]=='E'?TEXT("Easy"):Gates()[I]=='H'?TEXT("Hard"):TEXT("Medium");
         }
         if(S.History.IsEmpty() || S.History[0].Difficulty!=Expected) return TEXT("debrief gate sequence");
-        if(R.Victories!=World+1 || R.NextWorld!=(World+1)%6 || R.Furthest!=FMath::Min(World+1,5) ||
-            R.CanResume==Last || S.Profile->Account.CanResume==Last || S.History.Num()!=World+1 ||
-            R.Kills!=Kills || (Combat && (!P.Kit.Shots || !P.Kit.DamageDone))) return TEXT("extraction or resume status");
-        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN EXTRACT seed=%d gates=%s world=%d kills=%d salvage=%d xp=%d points=%d shots=%d taken=%d seconds=%d resume=%d"),
-            Seed,Gates(),World,Kills,Credits,XP,Points,P.Kit.Shots,P.Kit.DamageTaken,Seconds,int(R.CanResume));
+        if(R.Victories!=int(!Push) || R.NextWorld!=0 || R.Furthest!=FMath::Clamp(World+1,2,5) ||
+            R.CanResume!=Push || S.Profile->Account.CanResume!=Push || S.History.Num()!=World+1 ||
+            R.Stake!=(Push?Payout:0) || R.Pushes!=World+int(Push) ||
+            R.Kills!=(Push?0:Kills) || R.PriorKills!=PriorKills+(Push?Kills:0) ||
+            R.PriorSeconds!=PriorSeconds+(Push?Seconds:0) ||
+            (!Push && (R.Settled!=Payout || R.Forfeit!=0)) ||
+            (Combat && (!BeforeGate.Shots || !BeforeGate.DamageDone))) return TEXT("settlement or expedition totals");
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN %s seed=%d gates=%s world=%d kills=%d salvage=%d xp=%d points=%d shots=%d taken=%d seconds=%d resume=%d stake=%d"),
+            Push?TEXT("PUSH"):TEXT("EXTRACT"),Seed,Gates(),World,Kills,Credits,XP,Points,BeforeGate.Shots,BeforeGate.DamageTaken,Seconds,int(R.CanResume),R.Stake);
         if(Combat) { Next(EStep::Done); return nullptr; }
-        if(!Last)
+        if(Push)
         {
-            if(!Restore(S,P,true)) return TEXT("banked kit reload");
+            auto Carry=BeforeGate;
+            Carry.HP=Carry.MaxHP(); Carry.Ammo=Carry.MaxAmmo(); Carry.Claimed=false;
+            Carry.Frags=Carry.Shots=Carry.WeakHits=Carry.DamageDone=Carry.DamageTaken=Carry.Rescues=0;
+            Carry.Earned=Carry.FieldSpent=Carry.ShopSpent=Carry.Downs=0;
+            if(R.ChoiceBits || R.Elapsed || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Carry,0))
+                return TEXT("push changed the build or retained prior sector stats");
+            if(!Restore(S,P,true)) return TEXT("pushed checkpoint reload");
             ++World;
             Leg=1;
             Kills=BossMask=0;

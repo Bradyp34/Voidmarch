@@ -31,7 +31,7 @@ foreach ($Name in $Files) {
         [byte[]] $Header = Get-Content -LiteralPath $Source.FullName -AsByteStream -TotalCount 20
         $Tag = [Text.Encoding]::ASCII.GetString($Header, 0, 4)
         if ($Tag -ceq 'VMCP') {
-            if ($Source.Length -le 20 -or [BitConverter]::ToUInt32($Header, 4) -ne 1 -or
+            if ($Source.Length -le 20 -or [BitConverter]::ToUInt32($Header, 4) -notin 1,2 -or
                 [BitConverter]::ToUInt32($Header, 8) -ne ($Source.Length - 16) -or
                 [Text.Encoding]::ASCII.GetString($Header, 16, 4) -cne 'GVAS') {
                 throw "Unsupported or incomplete VMCP checkpoint in $Name"

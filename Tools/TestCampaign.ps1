@@ -7,8 +7,8 @@ $Mode=if($Combat){'combat'}else{'fast'}
 $Plans=if($Combat){'EEEEE'}else{'EEEEE,HHHHH,EHMHE'}
 $Routes=if($Combat){1}else{3}
 $Worlds=if($Combat){1}else{6}
-$Extractions=$Routes*$Worlds
-$Rooms=12*$Extractions
+$DeparturesExpected=$Routes*$Worlds
+$Rooms=12*$DeparturesExpected
 $Reloads=if($Combat){0}else{159} # Eight per planet plus five transfers per plan
 $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms errors=0"
 
@@ -44,17 +44,18 @@ try {
         throw "Unreal reported an error or failed to exit normally. Exit code $($Player.ExitCode)."
     }
     $Stops=@($Evidence -clike 'VM CAMPAIGN ROOM *')
-    $Departures=@($Evidence -clike 'VM CAMPAIGN EXTRACT *')
+    $Departures=@($Evidence -cmatch '^VM CAMPAIGN (EXTRACT|PUSH) ')
     $Completed=@($Evidence -clike 'VM CAMPAIGN COMPLETE *')
-    if($Completed.Count -ne 1 -or $Completed[0] -cne $Summary -or $Stops.Count -ne $Rooms -or $Departures.Count -ne $Extractions){
-        throw "Expected '$Summary' and $Extractions extractions. Found $($Stops.Count) rooms and $($Departures.Count) extractions."
+    if($Completed.Count -ne 1 -or $Completed[0] -cne $Summary -or $Stops.Count -ne $Rooms -or $Departures.Count -ne $DeparturesExpected){
+        throw "Expected '$Summary' and $DeparturesExpected departures. Found $($Stops.Count) rooms and $($Departures.Count) departures."
     }
     if($Evidence -cnotcontains "VM CAMPAIGN RELOADS count=$Reloads"){throw "Expected $Reloads checkpoint reloads."}
     $Index=0
     foreach($Plan in $Plans.Split(',')){
         for($World=0;$World -lt $Worlds;$World++){
             $Route="seed=$Seed gates=$Plan world=$World"
-            if($Departures[$Index] -cnotlike "VM CAMPAIGN EXTRACT $Route *"){throw "Missing extraction for $Route."}
+            $Choice=if($World -eq $Worlds-1){'EXTRACT'}else{'PUSH'}
+            if($Departures[$Index] -cnotlike "VM CAMPAIGN $Choice $Route *"){throw "Missing $Choice for $Route."}
             foreach($Leg in 1..12){
                 $Room="$Route leg=$($Leg.ToString('00'))"
                 if($Stops[$Index*12+$Leg-1] -cnotlike "VM CAMPAIGN ROOM $Room *"){throw "Missing or out of order $Room."}

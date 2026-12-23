@@ -55,11 +55,13 @@ void VMPlanetTest(AVMState* S,float Dt)
     }
     if(T.Wait>30){Fail(TEXT("timeout"));return;}
 
-    // Start on the easy route to ensure it cannot bypass the planet objective.
+    // Use a real Earth launch, then isolate one planet's Easy objective.
+    // The full campaign fixture covers the intervening ship decisions.
     auto Launch=[&](){
         if(R.Stage!=VM::Base) S->EnterBase();
-        S->Launch(T.World,false);
-        if(R.Stage!=VM::Fight || R.World!=T.World || R.Leg!=1){Fail(TEXT("launch"));return;}
+        S->Launch(0,false);
+        if(R.Stage!=VM::Fight || R.World!=0 || R.Leg!=1 || R.Furthest<T.World){Fail(TEXT("launch"));return;}
+        R.World=T.World;
         S->SetRoom(2,0);
     };
     if(Host && R.Stage==VM::Base && T.Step==Blocked){Launch();return;}
@@ -97,7 +99,16 @@ void VMPlanetTest(AVMState* S,float Dt)
         if(!Reward)
         {
             if(R.Leg==3 || R.Leg==7) S->SetRoom(R.Leg+4,3);
-            else Local->Act(6,2,FVector::ForwardVector);
+            else
+            {
+                const bool Ship=R.Leg==12;
+                Local->Act(6,2,FVector::ForwardVector);
+                if(Ship)
+                {
+                    if(Local->Screen!=VM::Departure || R.Stage!=VM::Gate){Fail(TEXT("ship decision"));return;}
+                    Local->Choose(0);
+                }
+            }
         }
         return;
     }
@@ -126,7 +137,8 @@ void VMPlanetTest(AVMState* S,float Dt)
         break;
     case Extract:
         Reached=R.Leg==12 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&
-            R.NextWorld==(T.World+1)%6 && R.CanResume==(T.World<5);
+            R.NextWorld==0 && !R.CanResume && R.Furthest==FMath::Clamp(T.World+1,2,5) &&
+            R.ClearMask==(1<<(T.World+1))-1 && R.Stake==0 && R.Settled==3 && R.Forfeit==0;
         break;
     }
     if(!T.Ready)
@@ -142,7 +154,7 @@ void VMPlanetTest(AVMState* S,float Dt)
         Role,T.World,Names[T.Step],R.Layout());
     if(Host)
     {
-        if(T.Step==Blocked){S->EnterBase();S->Launch(T.World,true);}
+        if(T.Step==Blocked){S->EnterBase();S->Launch(0,true);}
         if(T.Step==Restored) for(auto* P:Crew) P->Kit.HP=0;
         if(T.Step==Wiped) Launch();
         if(T.Step==Extract && T.World<5) S->EnterBase();

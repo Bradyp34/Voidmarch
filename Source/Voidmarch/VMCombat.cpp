@@ -80,6 +80,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         }
         Run.Remaining--;
         Run.Kills++;
+        if(F.Boss && Run.Leg==11) SecureWorld();
         RollDrop(F);
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }

@@ -14,11 +14,12 @@ namespace VMPressure
         const float Rooms=float(Progress(R));
         const float Level=Boss ? 2.2f+.125f*Rooms+.0016f*Rooms*Rooms : 1.15f+.072f*Rooms;
         const float TimeBonus=R.Threat()*(Boss?.09f:.052f);
-        return (Level+TimeBonus)*(R.Route==2?1.15f:1.f)*(1.f+Allies*(Boss?.70f:.36f));
+        const float Push=1.f+.01f*R.Pushes*FVMRun::PushHealthPercent;
+        return (Level+TimeBonus)*(R.Route==2?1.15f:1.f)*(1.f+Allies*(Boss?.70f:.36f))*Push;
     }
     inline float Pace(const FVMRun& R,int32 Allies)
     {
-        return 1.f+.023f*Progress(R)+.06f*Allies+.025f*R.Threat();
+        return (1.f+.023f*Progress(R)+.06f*Allies+.025f*R.Threat())*(1.f+.01f*R.Pushes*FVMRun::PushPacePercent);
     }
     inline int32 GunTier(const FVMRun& R)
     {

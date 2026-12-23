@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMReward.h"
+#include "VMObjective.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameUserSettings.h"
@@ -48,7 +49,7 @@ void AVMPilot::Menu(int32 Id)
     if(Id==VM::Launch && State)
     {
         const auto& R=State->Run;
-        Selected=R.CanResume?6:FMath::Clamp(R.NextWorld,0,FMath::Clamp(R.Furthest,0,5));
+        Selected=R.CanResume?6:0;
     }
     if(Id!=VM::None)
     {
@@ -69,6 +70,9 @@ int32 AVMPilot::Count() const
         case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
         case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
+        case VM::Departure:
+            return State && State->Run.World<5 && State->Run.World<State->Run.Furthest && !VMObjective::Tour(State)?2:1;
+        case VM::Restart:
         case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
@@ -82,9 +86,39 @@ int32 AVMPilot::Count() const
         default:return 1;
     }
 }
+namespace
+{
+bool Gathered(AVMPilot* Host,int32 Gate)
+{
+    for(auto* P:Host->State->Team())
+        if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),Host->State->Level.Stations[Gate])>520)
+        {
+            Host->Tell(TEXT("Gather your squad at this gate"),6);
+            return false;
+        }
+    return true;
+}
+}
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::Departure)
+    {
+        if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Gate ||
+            State->Run.Leg!=12 || Kit.HP<=0) return;
+        if(!Near(2) || !Gathered(this,2)){Menu(VM::None);return;}
+        Menu(VM::None);
+        State->Finish(true,Slot==1);
+        return;
+    }
+    if(Screen==VM::Restart)
+    {
+        if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Base) return;
+        if(Slot==0){Menu(VM::Launch);return;}
+        if(!Near(3)){Tell(TEXT("Move closer to Mission launch"),6);return;}
+        State->Launch(0,false,true);
+        return;
+    }
     if(Screen==VM::ReviewCrew)
     {
         if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Base) return;
@@ -269,9 +303,9 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     {
         int32 Route=R.Path(Value-1);
         if(Route>2 && Value!=2) return;
-        for(auto* P:State->Team()) if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),State->Level.Stations[Value])>520)
-        {Tell(TEXT("Gather your squad at this gate"),6);return;}
-        if(Route==5) State->Finish(true);
+        if(Route==5 && !IsLocallyControlled()){Tell(TEXT("The host chooses whether to extract"),6);return;}
+        if(!Gathered(this,Value)) return;
+        if(Route==5) Menu(VM::Departure);
         else
         {
             if(R.Boss()) R.Points+=R.Leg==11?2:1;
@@ -343,11 +377,13 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     {
         if(!IsLocallyControlled()){Tell(TEXT("Host controls deployment"),6);return;}
         if(Value>6 || (Value==6 && !R.CanResume)) return;
-        if(Value>0 && Value<6 && Value>R.Furthest)
+        if(Value>0 && Value<6 && !VMObjective::Tour(State))
         {
-            Tell(FString::Printf(TEXT("Extract from %s to unlock"),VM::Worlds[Value-1]),6);
+            Tell(Value>R.Furthest?FString::Printf(TEXT("Defeat the final boss on %s"),VM::Worlds[Value-1]):
+                FString(TEXT("Start on Earth and push deeper to get here")),6);
             return;
         }
+        if(Value==0 && R.CanResume){Menu(VM::Restart);return;}
         State->Launch(Value,Value==6);
         return;
     }

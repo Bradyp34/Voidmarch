@@ -73,6 +73,9 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
     }
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
     Run.ChoiceBits=C.ChoiceBits;
+    Run.Pushes=C.Pushes; Run.Stake=C.Stake;
+    Run.PriorKills=C.PriorKills; Run.PriorSeconds=C.PriorSeconds;
+    Run.ClearedHere=C.ClearedHere;
     Run.Elapsed=C.Elapsed; RunClock=Run.Elapsed;
     bool Cleared=C.Stage==VM::Gate;
     auto RestoreKit=[&](AVMPilot* P,int32 Id)
@@ -117,23 +120,25 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
     if(!Review.Smaller) Save(true);
     ForceNetUpdate();
 }
-void AVMState::BankSector()
+void AVMState::SecureWorld()
 {
-    if(Run.World>=5) return;
-    Snapshot();
-    auto& Next=Profile->Checkpoint;
-    Next.World=Run.World+1; Next.Leg=1; Next.Route=1; Next.Stage=VM::Fight;
-    Next.Kills=0; Next.Elapsed=0;
-    Next.ChoiceBits=0;
-    Profile->Field.Reset();
-    for(auto& K:Profile->Kits)
-    {
-        K.Ammo=K.MaxAmmo(); K.Heal(K.MaxHP()); K.Claimed=false;
-        K.Frags=K.Shots=K.WeakHits=K.DamageDone=K.DamageTaken=K.Rescues=0;
-        K.Earned=K.FieldSpent=K.ShopSpent=K.Downs=0;
-    }
-    Profile->Timers.Reset();
-    Run.SavedWorld=Next.World; Run.SavedLeg=1;
+    if(!HasAuthority() || Run.World<0 || Run.World>5 || Run.Leg!=11) return;
+    const int32 Bit=1<<Run.World;
+    if(Run.ClearMask&Bit) return;
+    Run.ClearMask|=Bit;
+    Run.ClearedHere=true;
+    Run.Points+=FVMRun::FirstClearPoints;
+    const int32 Before=Run.Furthest;
+    Run.Furthest=FMath::Max(Before,FMath::Min(5,Run.World+1));
+    // Save the award even if reinforcements wipe the team or the game closes
+    // before the cache. Leave the playable checkpoint at its safe boundary.
+    if(Profile && Run.CanResume && Profile->Checkpoint.World==Run.World)
+        Profile->Checkpoint.ClearedHere=true;
+    Save(false);
+    const FString Award=FString::Printf(TEXT("First clear   /   +%d points   /   %s"),FVMRun::FirstClearPoints,
+        Run.Furthest>Before?VM::Worlds[Run.Furthest]:VM::Worlds[Run.World]);
+    for(auto* P:Team()) P->Tell(Award,7);
+    ForceNetUpdate();
 }
 int32 AVMPilot::PageTabs() const
 {
