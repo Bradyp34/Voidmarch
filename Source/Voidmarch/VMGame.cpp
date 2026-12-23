@@ -2,6 +2,7 @@
 #include "VMPressure.h"
 #include "VMReward.h"
 #include "VMImpact.h"
+#include "VMCheckpoint.h"
 #include "VMObjective.h"
 #include "VMArena.h"
 #include "VMEconomy.h"
@@ -149,10 +150,10 @@ void AVMState::BeginPlay()
         Audio.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/%s.%s"),Name,Name)));
     if(HasAuthority())
     {
-        if(!Test && !VMObjective::Tour(this) && !VM::NetCheck() && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
-            Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
+        if(!Test && !VMObjective::Tour(this) && !VM::NetCheck())
+            Profile=VMCheckpoint::Load(SaveNotice);
         if(!Profile) Profile=NewObject<UVMProfile>(this);
-        Profile->Migrate();
+        if(!SaveNotice.IsEmpty()) UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
         Run=Profile->Account;
         if(VMObjective::Tour(this)) Run.Furthest=5;
         History=Profile->Debriefs;
@@ -165,14 +166,17 @@ void AVMState::Sound(int32 Id,float Volume,float Pitch)
     auto* P=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0));
     UGameplayStatics::PlaySound2D(this,Audio[Id],Volume*(P?P->Volume:.7f),Pitch);
 }
-void AVMState::Save(bool bSnapshot)
+bool AVMState::Save(bool bSnapshot)
 {
-    if(!Profile) return;
+    if(!Profile) return false;
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
-    if(!Test && !VMObjective::Tour(this) && !VM::NetCheck() && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
-        for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
+    if(Test || VMObjective::Tour(this) || VM::NetCheck()) return true;
+    if(VMCheckpoint::Save(Profile,SaveNotice)) return true;
+    UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
+    for(auto* P:Team()) P->Tell(SaveNotice,6);
+    return false;
 }
 void AVMState::Place(AVMPilot* P,int32 Index)
 {

@@ -3,6 +3,7 @@
 #include "VMControls.h"
 #include "VMPressure.h"
 #include "VMNav.h"
+#include "VMCheckpoint.h"
 #include "VMLanAddress.h"
 #include "VMReward.h"
 #include "VMImpact.h"
@@ -146,6 +147,20 @@ void AVMState::Verify(float Dt)
     auto* P=Party[0];
     auto* PC=Cast<APlayerController>(P->GetController());
     if(!PC || !P->State || !P->Eye) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointFixture")))
+    {
+        if(VMCheckpoint::TestLegacy(*this))
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM CHECKPOINT LEGACY PASS"));
+            FPlatformMisc::RequestExitWithStatus(false,0);
+        }
+        else
+        {
+            UE_LOG(LogTemp,Error,TEXT("VM CHECKPOINT LEGACY FAIL"));
+            FPlatformMisc::RequestExitWithStatus(false,3);
+        }
+        return;
+    }
     Step++; Time+=Dt;
     P->Auto=true;
     auto Key=[&](FKey K,bool Down){
@@ -978,6 +993,7 @@ void AVMState::Verify(float Dt)
         if(Step==4)
         {
             Check(VMRecordTest(Profile),TEXT("mixed save migration preserves summaries and ownership after a wipe"));
+            Check(VMCheckpoint::Test(),TEXT("checkpoint rotation, interruption, validation and newer save protection"));
             StandAt(4); P->Interact();
             Check(P->Screen==VM::Records && P->Count()==6 && P->Kit.Coat==2,TEXT("base records and equipped finish after wipe"));
             P->Selected=5; P->MessageTime=0;

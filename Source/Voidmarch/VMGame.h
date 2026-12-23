@@ -359,7 +359,8 @@ public:
     void Place(AVMPilot* P,int32 Index);
     void EnterBase();
     void Launch(int32 World,bool bResume);
-    void Save(bool bSnapshot);
+    FString SaveNotice;
+    bool Save(bool bSnapshot);
     void Finish(bool Win);
     void Rebuild();
     void RefreshProps();

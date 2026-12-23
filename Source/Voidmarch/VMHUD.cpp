@@ -472,6 +472,11 @@ void AVMHUD::DrawHUD()
             {
                 Rect(W-291,31,259,71,Ink,.79f);
                 Label(TEXT("Mission launch ahead"),W-47,38,21,Paper,1);
+                if(!S->SaveNotice.IsEmpty())
+                {
+                    Rect(32,108,575,36,Ink,.9f);
+                    Label(S->SaveNotice,46,115,17,Gold,0,545);
+                }
                 Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+(PadInput?TEXT("   Map     Menu   Pause"):TEXT("   Map     P   Menu")),W-47,71,16,Ice,1,228);
             }
             else
@@ -1192,7 +1197,7 @@ void AVMHUD::DrawHUD()
             {
                 const TCHAR* Options[]={TEXT("Resume"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
                 Main=Options[I];
-                if(I==2 && !BaseNow && R.CanResume) Detail=TEXT("Checkpoint saved");
+                if(I==2 && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
                 if(I==3) Detail=TEXT("Exit to desktop");
             }
             if(Locked && Page!=Backpack && Page!=Launch) Detail=TEXT("Locked    /    Archive");
@@ -1343,6 +1348,8 @@ void AVMHUD::DrawHUD()
             Label(TEXT("Use the same build on a trusted network."),50,608,18,Muted,0,590);
             Label(TEXT("The host starts Host LAN.cmd and waits in the base."),50,639,18,Muted,0,590);
         }
+        if((Splash || Page==Launch || Page==Pause) && !S->SaveNotice.IsEmpty())
+            Label(S->SaveNotice,49,691,17,Gold,0,591);
         Line(48,H-93,644,H-93,Muted,1,.30f);
         FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
