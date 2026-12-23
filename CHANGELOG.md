@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-### Development playtest · Operator identities
+### Development playtest · Hard routes and progression
+
+- [VOID-45](Verification/VOID-45.md) carries the objective gate difficulty through the boss and the following depot raid. Enemy numbers, health and attack frequency rise within each planet.
+- Added levels and two rolled attributes per found gun, melee weapon, grenade and spell. Added Glacier, Singularity, Thunder lance and Solar eruption.
+- New profiles start with two pilots. The Archive adds level requirements, planet gates and hidden combat feats. All 14 pilots can unlock a second tactical and a second passive independently. Saves upgrade to version 4.
+
+## Approved playtest · Operator identities · playtest/VOID-44
 
 - [VOID-44](Verification/VOID-44.md) gives all 14 operators distinct species, animated faces, first-person gauntlets, tactical gestures and gameplay effects. The roster shows their tactics, passives, gear and paths.
 - Added weapon-specific moving parts, six firing cycles, staged muzzle flashes, grenade flight trails and animated effects for all 22 casts.

@@ -35,13 +35,25 @@ Choose **Settings → Controls** for separate mouse and keyboard or controller l
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Hard routes, equipment and mastery · VOID-45
+
+**Hard persists through an objective, its boss and the depot raid that follows.** Expect faster pursuit, more ranged fire and less time between waves. On Earth with one player and no extra threat, the three Hard depot fights now have 10, 14 and 17 enemies. The boss clear still gives you a chance to pick a reward before the raid.
+
+On a new profile, choose **Vanguard** or **Mender**. Each 150 XP earns a level and one Archive point. Buy **Strider** for 3 points or **Pyre** for 4 without a planet clear. Later gear and characters require account levels, planet clears or specific combat feats. Secret entries give hints. Existing profiles keep their previous roster and equipment.
+
+At **Operators → Abilities**, choose one tactical and one passive for the selected pilot. Every pilot has an alternate for each slot. Finish a Hard boss encounter standing to qualify for that pilot’s alternate tactical, then spend 5 points. Alternate passives cost 4 points each from account level 4. The host buys each option once for the squad. Switch freely at base.
+
+Starting equipment is plain. Each gun, melee weapon, spell or grenade found in a cache or dropped by an enemy gets a level and two random attributes. Higher levels increase base damage or healing by 9% per level. Press **I** to inspect the gear you’re carrying. A root pins enemies while they can still attack. A stun interrupts attacks too. Bosses shorten both effects and resist repeated control.
+
+[Verification and playtest notes](Verification/VOID-45.md) · [Approved operator build](https://github.com/Bradyp34/Voidmarch/tree/playtest/VOID-44)
+
 ## Operators and combat art · VOID-44
 
-To try all 14 operators, start **Planet tour.cmd** and choose **Play**. Hold **Tab** to find **Operators**. Turn the model with **A / D** or the right stick. Compare the preview, signature tactical, passive and two paths. Select a pilot, then change gear at **Armory**. All 24 guns, five melee weapons and eight ordnance choices are available in this practice profile. Regular expeditions still begin with five pilots.
+To try all 14 operators, start **Planet tour.cmd** and choose **Play**. Hold **Tab** to find **Operators**. Turn the model with **A / D** or the right stick. Compare the preview, signature tactical, passive and two paths. Select a pilot, then change gear at **Armory**. All 24 guns, five melee weapons, four grenades and eight spells are available in this practice profile.
 
 Try **Strider** first. Fire a few rounds, throw Arc with **Q**, then use **V** to restore your magazine, stamina and ordnance. After the hand returns to the gun, throw Arc again. Switch to **Catalyst** and land a rift on a group to shorten your next ordnance cooldown. With **Vanguard**, wait for a charge and interrupt it before contact. Bosses resist the shove.
 
-Each pilot has a species silhouette, armor, gloves, facial movement and casting gesture. All 24 guns have moving parts, with timing and muzzle effects grouped by mechanism. The two grenades have separate casings, throws, trails and bursts. Reduced motion keeps a steady pose and a readable effect at the impact point.
+Each pilot has a species silhouette, armor, gloves, facial movement and casting gesture. All 24 guns have moving parts, with timing and muzzle effects grouped by mechanism. Grenades have separate casings, throws, trails and bursts. Reduced motion keeps a steady pose and a readable effect at the impact point.
 
 [Watch the 48-second comparison](Verification/VOID-44-Operators.mp4) · [All tactical effects and playtest evidence](Verification/VOID-44.md)
 
@@ -51,9 +63,9 @@ Each pilot has a species silhouette, armor, gloves, facial movement and casting 
 
 Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
 
-After the first or second recovery stop, a **+24** gate can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. Clear that room to earn 24 bonus salvage per player. The other gates keep their usual difficulty.
+After the first or second depot raid, a **+24** gate can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. Clear that room to earn 24 bonus salvage per player. The other gates keep their usual difficulty.
 
-The **Records** panel shows the seed, first clear, elapsed expedition time and crew damage taken on each planet. Existing checkpoints retain their original encounters, even after continuing. Back up Saved before upgrading. Earlier games cannot save over a version 3 profile.
+The **Records** panel shows the seed, first clear, elapsed expedition time and crew damage taken on each planet. Version 3 checkpoints retain their seed and choices and use the new difficulty tuning. Back up Saved before upgrading. Earlier games cannot read a version 4 profile.
 
 | Planet | Alternate objective | Alternate boss attack |
 | --- | --- | --- |
@@ -151,7 +163,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators and follow any objective shown beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
-5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises weapon tiers and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Each boss leads to a depot with a short fight, a cache and a fabricator.
+5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises equipment levels earlier and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
 6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
 7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
 
@@ -166,9 +178,9 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 | Records | View lifetime totals and the seven most recent debriefs. |
 | Settings | Change look sensitivity, field of view, volume, motion, graphics, frame cap and bindings. Also available at the title and pause screens. |
 
-Five of the fourteen operators are open initially. Six firearm designs enter the initial drop pool. There are 24 variants in six families, five melee weapons, eight powers, four augments and four suit finishes including Factory. Operators may use their signature equipment before it enters the general pool.
+The first shared loadouts include Pulse rifle, Spore needler, Chainblade, Grav hammer, Shatter grenade and Mender glyph. A pilot can use signature equipment before it enters the shared loot pool.
 
-Chest spells and grenades can come from the full pool. Finding one lets you use it during this expedition. Permanent starting equipment still comes from the Archive.
+The Archive expands both starting choices and expedition drops. Try **Glacier grenade** to freeze a group, **Singularity grenade** for a delayed pull, **Thunder lance** for a narrow strike or **Solar eruption** against burning enemies.
 
 **Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase adds 13 salvage to future stat prices. Buying damage or fire rate adds another 32 to that same upgrade. Healing and cooldown resets keep their base prices. Teammates earn one salvage on another player's kill and seven on a boss. [Encounter and weapon progression](Verification/VOID-38.md).
 
