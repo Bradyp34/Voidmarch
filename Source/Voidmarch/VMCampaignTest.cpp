@@ -146,7 +146,9 @@ struct FTest
         if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Enemies+=4;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
-        if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=(Mission() && Path()!=0) ||
+        // Redoubt is now the medium objective. Easy and Hard use two distinct
+        // field plans, both different from the approach just completed.
+        if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=(Mission() && Path()==1) ||
             (S.Level.Plan==EVMPlan::Pit || S.Level.Plan==EVMPlan::Colonnade)!=Boss())
             return TEXT("objective and terrain disagree");
         if(!Combat && Leg==2 && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
