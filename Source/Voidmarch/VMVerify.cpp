@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMControls.h"
 #include "VMReward.h"
 #include "VMImpact.h"
 #include "VMArena.h"
@@ -111,6 +112,140 @@ void AVMState::Verify(float Dt)
         PC->SetControlRotation(FRotator::ZeroRotator);
         P->View(.016f,0,0);
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMControls")))
+    {
+        P->Auto=false;
+        auto Press=[&](int32 When,FKey Input,int32 Duration=2)
+        {
+            if(Step==When || Step==When+Duration) Key(Input,Step==When);
+        };
+        const FKey A=EKeys::Gamepad_FaceButton_Bottom,B=EKeys::Gamepad_FaceButton_Right;
+        const FKey Y=EKeys::Gamepad_FaceButton_Top,Down=EKeys::Gamepad_DPad_Down;
+        if(Step==8) Check(P->Screen==VM::Title,TEXT("controller starts at title"));
+        Press(10,Down);
+        Press(15,A);
+        if(Step==20)
+        {
+            Check(P->Screen==VM::Settings && P->PadActive,TEXT("controller opens title settings"));
+            P->Selected=6;
+        }
+        Press(22,A);
+        Press(27,A);
+        Press(32,B);
+        if(Step==36)
+        {
+            Check(P->Screen==VM::Keys && P->Panel==1 && P->Rebinding==VM::JumpKey &&
+                P->SwapWith==VM::CrouchKey && P->PadBinds==VM::PadDefaults(),TEXT("conflict waits for confirmation"));
+            Photo(TEXT("Controls-Conflict"));
+        }
+        Press(39,A);
+        if(Step==43) Check(P->PadBinds[VM::JumpKey]==B && P->PadBinds[VM::CrouchKey]==A,TEXT("controller swap"));
+        Press(45,Down);
+        Press(50,A);
+        if(Step==54) P->PadChange=-1;
+        if(Step==58) Check(P->Screen==VM::Keys && P->Selected==1 && P->Rebinding<0 && !P->PadActive,
+            TEXT("disconnect cancels listening and keeps highlighted row"));
+        Press(60,EKeys::Tab);
+        Press(65,EKeys::Delete);
+        Press(70,EKeys::Down);
+        Press(75,EKeys::Enter);
+        Press(80,EKeys::MiddleMouseButton);
+        if(Step==85)
+        {
+            Check(!P->Binds[VM::Forward].IsValid() && P->Binds[VM::Backward]==EKeys::MiddleMouseButton,
+                TEXT("keyboard fallback unbinds and captures mouse"));
+            P->Menu(VM::Settings);
+            P->Volume=1;
+            for(int I:{2,3,7,8,9}) P->Choose(I);
+            P->Selected=8;
+            P->PadBinds=VM::PadDefaults();
+            P->Binds=VM::Defaults();
+            P->Volume=P->Shake=P->HudScale=1.f;
+            P->HighContrast=false;
+            P->StickRate=180;
+            P->LoadControls();
+            Check(P->PadBinds[VM::JumpKey]==B && !P->Binds[VM::Forward].IsValid() && P->Binds[VM::Backward]==EKeys::MiddleMouseButton &&
+                P->Volume==0 && P->Shake==0 && P->HighContrast && P->HudScale>1.14f && P->StickRate==225,
+                TEXT("isolated controls, mute, motion, contrast and scale round trip"));
+            Photo(TEXT("Controls-Settings"));
+        }
+        if(Step==89) P->PadChange=1;
+        if(Step==94)
+        {
+            P->Menu(VM::Keys);
+            P->Panel=0;
+            P->Choose(P->Count()-1);
+            Check(P->Binds==VM::Defaults() && P->PadBinds[VM::JumpKey]==B,TEXT("restore only chosen device"));
+            P->Panel=1;
+            P->Choose(P->Count()-1);
+            Check(P->PadBinds==VM::PadDefaults(),TEXT("restore controller defaults"));
+        }
+        Press(97,B);
+        Press(102,B);
+        if(Step==106) Check(P->Screen==VM::Title && P->PadActive,TEXT("reconnected controller returns to title"));
+        Press(108,A);
+        Press(114,EKeys::Gamepad_Special_Left,8);
+        if(Step==119)
+        {
+            Check(P->Screen==VM::None && P->ActionHeld(PC,VM::MapKey),TEXT("controller expands base map"));
+            Photo(TEXT("Controls-BaseMap"));
+        }
+        for(int I=0;I<6;++I)
+        {
+            const int Start=126+I*20;
+            if(Step==Start) StandAt(I);
+            Press(Start+2,Y);
+            if(Step==Start+6) Check(P->Screen==I+1,VM::Stations[I]);
+            if(I<3)
+            {
+                Press(Start+7,EKeys::Gamepad_RightShoulder);
+                if(Step==Start+11) Check(P->Panel==1,TEXT("shoulder switches station tab"));
+            }
+            Press(Start+13,B);
+            if(Step==Start+18) Check(P->Screen==VM::None,TEXT("back leaves station"));
+        }
+        if(Step==248) StandAt(3);
+        Press(251,Y);
+        Press(256,A);
+        if(Step==265)
+        {
+            Check(Run.Stage==VM::Fight,TEXT("controller deploys"));
+            if(Run.Stage!=VM::Fight){FPlatformMisc::RequestExitWithStatus(false,2);return;}
+            Run.Countdown=0;
+            P->Guard=10;
+        }
+        Press(268,EKeys::Gamepad_LeftTrigger,24);
+        Press(284,EKeys::Gamepad_RightTrigger);
+        if(Step==289) Check(P->Kit.Ammo<P->Kit.MaxAmmo() && P->WantsScope,TEXT("trigger aim and fire"));
+        Press(295,EKeys::Gamepad_DPad_Up);
+        if(Step==299) Check(P->Screen==VM::Backpack,TEXT("controller opens inventory"));
+        Press(301,B);
+        Press(306,EKeys::Gamepad_Special_Right);
+        if(Step==310) Check(P->Screen==VM::Pause,TEXT("controller pauses"));
+        Press(312,B);
+        if(Step==317)
+        {
+            for(auto Size:{FIntPoint(1280,720),FIntPoint(1280,960),FIntPoint(1920,1080),FIntPoint(3440,1440),FIntPoint(3840,2160)})
+            {
+                const float Scale=FMath::Min(Size.X/1440.f,Size.Y/810.f);
+                const float Hud=Scale*P->HudScale;
+                Check(Size.Y/Hud>=690 && Size.X/Hud>=1200 && VMControls::DebriefHit(-153,167)==0 &&
+                    VMControls::DebriefHit(153,167)==1 && VMControls::DebriefHit(0,167)==INDEX_NONE,
+                    TEXT("expanded HUD and debrief geometry"));
+            }
+            Finish(false);
+        }
+        if(Step==322) Photo(TEXT("Controls-Debrief"));
+        Press(325,Y);
+        if(Step==332)
+        {
+            Check(Run.Stage==VM::Base && P->Screen==VM::Title,TEXT("controller returns from debrief"));
+            UE_LOG(LogTemp,Display,TEXT("VM CONTROLS COMPLETE errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
+        }
+        return;
+    }
     auto LookAtDrop=[&](const FVMDrop& D){
         P->GetCharacterMovement()->StopMovementImmediately();
         // Frame the hinges and floating reward together in the crate review.

@@ -12,7 +12,9 @@ void AVMPilot::Menu(int32 Id)
 {
     if(Id==VM::Settings && Screen!=VM::Keys)
         FromPage=(Screen==VM::Title || Screen==VM::Pause)?Screen:VM::None;
-    if(Id!=VM::Keys) {Rebinding=-1;AwaitRelease=false;}
+    Rebinding=SwapWith=-1;
+    StickDirection=0;
+    StickRepeat=0;
     if(Id!=Screen && IsLocallyControlled())
     {
         if(auto* PC=Cast<APlayerController>(Controller))
@@ -37,6 +39,7 @@ void AVMPilot::Menu(int32 Id)
     MenuPointer=FVMMenuPointer();
     First=0;
     Panel=0;
+    if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
     if(Id==VM::Settings && Previous==VM::Keys) Selected=6;
     if(Id==VM::Launch && State)
@@ -66,8 +69,8 @@ int32 AVMPilot::Count() const
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
         case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
-        case VM::Settings:return 7;
-        case VM::Keys:return VM::BindCount+1;
+        case VM::Settings:return 10;
+        case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
         case VM::Pause:return 4;
         case VM::Title:return 3;
@@ -98,20 +101,20 @@ void AVMPilot::Choose(int32 Slot)
     }
     if(Screen==VM::Keys)
     {
-        if(Slot==VM::BindCount)
+        if(BindAction(Slot)==VM::BindCount)
         {
-            Binds=VM::Defaults(); SaveKeys();
+            if(Panel) PadBinds=VM::PadDefaults(); else Binds=VM::Defaults();
+            SaveKeys();
             Rebinding=-1;
-            State->Sound(7,.35f);
+            Tell(Panel?TEXT("Controller defaults restored"):TEXT("Keyboard and mouse defaults restored"),7);
         }
-        else Rebinding=Slot;
-        AwaitRelease=true;
+        else Rebinding=BindAction(Slot);
         return;
     }
     if(Screen==VM::Settings)
     {
         if(Slot==6){Menu(VM::Keys);return;}
-        if(Slot>=4)
+        if(Slot==4 || Slot==5)
         {
             if(auto* Settings=UGameUserSettings::GetGameUserSettings())
             {
@@ -145,11 +148,10 @@ void AVMPilot::Choose(int32 Slot)
             if(Slot==1) FOV=FOV>=110?80:FOV+5;
             if(Slot==2) Volume=Volume>.94f?0:FMath::Min(Volume+.1f,1.f);
             if(Slot==3) Shake=Shake>.9f?0:Shake+.5f;
-            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Sensitivity"),Sens,GGameUserSettingsIni);
-            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Sound"),Volume,GGameUserSettingsIni);
-            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("FieldOfView"),FOV,GGameUserSettingsIni);
-            GConfig->SetFloat(TEXT("Voidmarch"),TEXT("Motion"),Shake,GGameUserSettingsIni);
-            GConfig->Flush(false,GGameUserSettingsIni);
+            if(Slot==7) HudScale=HudScale>1.1f?.85f:HudScale+.15f;
+            if(Slot==8) HighContrast=!HighContrast;
+            if(Slot==9) StickRate=StickRate>=360?90:StickRate+45;
+            SaveKeys();
         }
         State->Sound(7,.3f);
         return;
