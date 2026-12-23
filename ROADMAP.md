@@ -18,7 +18,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-28 planetary objectives and boss encounters](Verification/VOID-28.md)**
+**Current focus · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**
+
+Compare time to kill, boss attacks seen, weapon tier and deaths on Earth, Luna and the Outer Ruins. Record the seed, operator and gate choices. After a checkpoint, try returning in a different order and canceling a smaller roster. Use the same build on each PC.
+
+**In playtest · [VOID-28 planetary objectives and boss encounters](Verification/VOID-28.md)**
 
 Check whether players can identify each objective from the HUD and landmarks. Watch for threats hidden by the terrain, especially during ADS. Record the seed, room, health phase and whether the personal warning matched the hit. Try sharing deliveries on Mars and handing off the timed sprint in the Belt.
 
@@ -42,7 +46,7 @@ Compare a banked Shatter throw with Arc contact, then cast while a squadmate pro
 
 Compare the six starter weapons in first person and from a teammate’s position. Review grip placement, sight clarity, sound timing and how quickly the support hand recovers after each reload. Check interruptions before trying the faster reload modifiers.
 
-Playtest sprint stops, jump momentum, gun handling and the transition to the physical sight first. Follow up with frame captures (VOID-21) and a separate-PC session (VOID-17). Version the checkpoint (VOID-19) before testing full-process recovery (VOID-20). Resolve disconnects (VOID-18) before the four-player campaign test. A release candidate depends on that test, save migration and accessibility checks.
+The Windows Development build now covers frame profiling, terrain uploads, save recovery, departures and full-process restarts. The next network milestone is a separate-PC session with latency and loss (VOID-17), followed by the four-player campaign test. Repeat upgrade, recovery and accessibility checks before release.
 
 ## Prototype history
 
@@ -77,23 +81,23 @@ The packaged test uses the actual controller for movement, aim and several inter
 
 The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and samples real character movement over four different inclines. Navigation tests exercise actual collision traces and sample attacks across roles and phases. The separate squad script uses one host and one guest on one PC. It reorders saved IDs and simulates a missing third profile and an unfamiliar ID. No four-PC network trial or long-session performance benchmark has been completed.
 
-## Planned work
+## Work and verification
 
 ### VOID-2 · Co-op and saves
 
 | Key | Outcome | How to check |
 | --- | --- | --- |
 | VOID-17 | Run a two- and four-PC LAN test with latency and packet loss | Compare two- and four-PC results under delay and loss. |
-| VOID-18 | Allow a squad to continue when someone leaves during a reward or revive | Drop a guest during a chest, revive and gate. Quit as host. |
-| VOID-19 | Version checkpoints and preserve the last good save after interrupted writes | Test old, corrupt and interrupted saves without losing the last valid copy. |
-| VOID-20 | Restore a returning squad after a full restart and explain roster changes | Rejoin in a different order and confirm a smaller roster deliberately. |
+| VOID-18 | Keep the run playable after guest departures | [Five departure cases and host quit](Verification/VOID-18.md) |
+| VOID-19 | Version checkpoints and preserve the last good save | [Old builds, corruption and interrupted writes](Verification/VOID-19.md) |
+| VOID-20 | Restore a returning squad after a full restart | [Seven sessions including cancellation and confirmed removal](Verification/VOID-20.md) |
 
 ### VOID-3 · FPS feel and performance
 
 | Key | Outcome | How to check |
 | --- | --- | --- |
-| VOID-21 | Profile generation, enemy arrivals and sustained fire on repeatable seeds | Record median, tail and worst frame times, CPU, GPU and peak memory. |
-| VOID-22 | Reduce measured frame spikes and check memory over repeated rooms | Compare identical runs before and after each optimization. |
+| VOID-21 | Profile generation, enemy arrivals and sustained fire | [1080p baseline, thread costs, GPU and memory](Verification/VOID-21.md) |
+| VOID-22 | Reduce frame spikes and check memory over repeated rooms | [Paired measurements and remaining collection spikes](Verification/VOID-22.md) |
 | VOID-23 | Tune sprint, landing, recoil and true ADS across frame rates and FOVs | Check six families at 30, 60 and 120 fps, ultrawide, near walls and at 56 cm. |
 | VOID-24 | Differentiate weapon silhouettes, reloads and first-person hand contact | Inspect hand contact, muzzle, canceled swaps and ammo timing from both views. |
 | VOID-25 | Make grenades, spells and operator tacticals readable in co-op | Check fuse and impact behavior, cue overlap and reduced motion. |

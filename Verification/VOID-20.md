@@ -20,4 +20,20 @@ The harness runs headlessly with scripted gate setup. It does not cover separate
 
 ## Results
 
-Packaged execution pending integration with the checkpoint and disconnect changes.
+The Windows Development build passed all seven sessions on 22 December 2026. All 21 processes exited successfully. The host and returning guests identified each kit in reverse order after a full shutdown. Cancel, a new ID and a removed ID left the host file byte-identical. The smaller roster survived a second shutdown and a different join order.
+
+| Role | Gun index | HP | Relic mask | Tactical / ordnance / buff in seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Host | 0 | 58 | 1 | 14 / 11 / 8 |
+| 1 | 3 | 65 | 2 | 16 / 12 / 11 |
+| 2 | 2 | 72 | 4 | 18 / 13 / 14 |
+| 3 | 1 | 79 | 8 | 20 / 14 / 17 |
+
+The host verified all four rows on the full restart and the host, 3 and 1 on the final restart. The separate squad and finish checks passed, including per-guest appearance after rejoining and both loadouts in the wipe record.
+
+## Combined Windows Development build
+
+- The extracted archive matched the staged executable and passed 181 checks with isolated user data. The v0.1.0 Luna gate and VOID-28 history upgrades passed, including the in-game reload after migration. Recovery, invalid files and unknown versions passed the [checkpoint checks](VOID-19.md).
+- All [five departure cases](VOID-18.md) passed. UE 5.7 writes an error-level notice on deliberate host quit. The harness accepts only the expected host-closure and connection-lost messages for the surviving guest after it acknowledges the new room. The guest then has to use the title controls.
+- All 48 planet events agreed between the solo player, server and client. The terrain, [campaign and weapon checks](VOID-38.md) passed.
+- A final 3,600-frame [profile](VOID-22.md) recorded a 6.01 ms median room entry, an 8.72 ms worst entry, 6.61 ms P95 and 8.09 ms P99 across all frames. The four forced collections missed 16.67 ms, with a 32.91 ms worst frame. Peak resident memory reached 738.5 MiB.

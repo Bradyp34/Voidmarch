@@ -10,7 +10,7 @@ $Token=[guid]::NewGuid().ToString('N')
 $Dir="$Root\Saved\Rejoin\$Token"
 $Slot="$Dir\P0\Saved_$Token\SaveGames\Voidmarch_1.sav"
 $Ids=@{}
-$Flags="-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -forcelogflush -multihome=127.0.0.1 -VMRejoin -VMSeed=481537 -saveddirsuffix=$Token -seconds=180"
+$Flags="-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -multihome=127.0.0.1 -VMRejoin -VMSeed=481537 -saveddirsuffix=$Token -seconds=180"
 
 function Wait-RejoinMarker([string]$Text){
     $Limit=[DateTime]::UtcNow.AddSeconds(75)
