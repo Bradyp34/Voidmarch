@@ -4,6 +4,7 @@
 #include "VMWeaponPose.h"
 #include "VMesh.h"
 #include "VMExtras.h"
+#include "VMSpeciesArt.h"
 
 namespace VMArmory
 {
@@ -495,64 +496,168 @@ V ForeEnd(FVMesh& M, int Frame, uint32 Paint, uint32 Tint)
     return {L,0,-9.7};
 }
 
-void Glove(FVMesh& M, bool Left, uint32 Paint)
+void Glove(FVMesh& M, bool Left, uint32 Paint, int32 Op, FVMesh* Knuckles=nullptr)
 {
     constexpr uint32 Hide = 0x393E48, Pads = 0x5E6872;
+    const auto& Species=VMSpecies::Palette[Op];
+    const uint32 Glow=Species.Glow|0x9C000000u;
     if(Left)
     {
         // Local origin at center of support grip.
         M.Oval({-1.25,-3.62,-1.78},{5.65,2.72,4.06},Hide,R(17,0,0));
         M.Oval({-4.07,-4.88,-3.81},{3.57,3.69,3.58},Rubber);
-        Plate(M,{-1.91,-5.88,-1.48},{6.3,1.47,4.13},Pads,.56,R(13,0,6));
+        Plate(M,{-1.91,-5.88,-1.48},{6.3,1.47,4.13},Paint,.56,R(13,0,6));
         Plate(M,{-1.98,-6.61,-1.49},{4.4,.51,1.19},Black,.24,R(13,0,6));
-        Plate(M,{-2.35,-6.91,-1.57},{2.11,.14,.51},Paint,.07,R(13,0,6));
+        Plate(M,{-2.35,-6.91,-1.57},{2.11,.14,.51},Glow,.07,R(13,0,6));
         // Thumb braces the near side of the fore-end above the fingers.
         M.Oval({-2.9,-4.13,1.1},{3.86,1.71,1.74},Hide,R(40,0,0));
-        M.Oval({.52,-4.41,3.34},{3.35,1.45,1.4},Rubber,R(11,0,0));
-        Plate(M,{.68,-5.73,3.37},{2.91,.54,1.43},Pads,.21,R(11,0,0));
+        M.Oval({.52,-4.41,3.34},{3.35,1.45,1.4},Species.Skin,R(11,0,0));
+        Plate(M,{.68,-5.73,3.37},{2.91,.54,1.43},Species.Trim,.21,R(11,0,0));
+        Plate(M,{.68,-6.02,3.37},{1.81,.09,.37},Glow,.04,R(11,0,0));
+        FVMesh& F=Knuckles?*Knuckles:M;
         for(int I=0;I<4;++I)
         {
             const double X = 3.34-I*2.2, Z = I==3?-.53:0;
-            M.Oval({X,-1.23,-3.95},{1.19,3.09,1.48},Hide,R(0,-5,8));
-            M.Oval({X,2.64,-3.48+Z},{1.12,2.53,1.3},Rubber,R(0,0,-31));
-            M.Oval({X-.23,4,-1.24+Z},{1.1,1.12,2.13},Hide,R(6,0,3));
-            Plate(M,{X,4.92,-1.43+Z},{1.6,.42,1.41},Black,.19);
+            F.Oval({X,-1.23,-3.95},{1.19,3.09,1.48},Hide,R(0,-5,8));
+            F.Oval({X,2.64,-3.48+Z},{1.12,2.53,1.3},Rubber,R(0,0,-31));
+            F.Oval({X-.23,4,-1.24+Z},{1.1,1.12,2.13},Species.Skin,R(6,0,3));
+            Plate(F,{X,4.92,-1.43+Z},{1.6,.42,1.41},I==0?Species.Trim:Paint,.19);
         }
     }
     else
     {
         M.Oval({-4,3.14,-18.47},{5.88,2.83,5.68},Hide);
         M.Oval({-7.3,3.82,-20.31},{4.77,3.84,3.95},Rubber);
-        M.Oval({-4,-2.49,-15.5},{4.26,1.53,1.45},Hide,R(16,0,0));
+        M.Oval({-4,-2.49,-15.5},{4.26,1.53,1.45},Species.Skin,R(16,0,0));
+        Plate(M,{-4,-3.91,-15.5},{3.46,.64,1.41},Paint,.23,R(16,0,0));
+        Plate(M,{-4,-4.24,-15.5},{1.92,.12,.35},Glow,.04,R(16,0,0));
         M.Oval({1.1,1.28,-15.28},{2.34,2.36,1.13},Rubber);
         for(int I=0;I<3;++I)
         {
             M.Oval({-1.14-I*.41,-.12,-17.28-I*2.16},{1.41,3.42,1.21},Rubber);
-            M.Oval({-2.57-I*.41,-2.93,-17.28-I*2.16},{2.07,1.16,1.09},Hide);
+            M.Oval({-2.57-I*.41,-2.93,-17.28-I*2.16},{2.07,1.16,1.09},I?Species.Skin:Pads);
         }
     }
 }
 
-void SleeveMesh(FVMesh& M, uint32 Paint,uint32 Tint)
+void SleeveMesh(FVMesh& M, uint32 Paint,int32 Op)
 {
+    const auto& Species=VMSpecies::Palette[Op];
+    const uint32 Tint=Species.Glow|0x9C000000u, Trim=Species.Trim, Skin=Species.Skin;
     auto Cuff = [&](double X,double End,float A,float B,uint32 C)
     {
         M.Tube({X,0,0},{End,0,0},A,B,C,16);
     };
     Cuff(0,30,6.76,3.72,Rubber);
     Cuff(4.5,18.7,6.9,5.66,Alloy);
-    Cuff(18.7,19.85,5.63,5.51,Paint);
+    Cuff(18.7,19.85,5.63,5.51,Trim);
     Cuff(19.85,21.2,5.5,5.26,Black);
     for(int I=0;I<4;++I) Cuff(21.46+I*1.48,22.41+I*1.48,5.18f-.17f*I,5.08f-.17f*I,Black);
-    Cuff(27,28.25,4.37,4.39,Steel);
+    Cuff(27,28.25,4.37,4.39,Trim);
     Cuff(28.25,28.67,4.39,4.39,Tint);
     Cuff(28.67,29.65,4.39,4.22,Black);
-    for(int S : {-1,1})
+    // The palm rolls independently of the forearm. Mount the silhouette on
+    // the dorsal plate so the insignia stays legible during the reach.
+    Plate(M,{12.3,0,5.66},{14.26,7.1,1.92},Paint,.76,R(-5.2,0,0));
+    Plate(M,{14.6,0,6.32},{9,4.3,.72},Black,.3,R(-5.2,0,0));
+    for(int S:{-1,1})
     {
-        Plate(M,{12.3,0,5.66*S},{14.26,7.1,1.92},Paint,.76,R(-5.2*S,0,0));
-        Plate(M,{12.6,0,6.56*S},{8.16,3.38,.72},Black,.3,R(-5.2*S,0,0));
+        Plate(M,{12.3,5.1*S,2.65},{12.4,2.24,4.18},Paint,.48,R(-3,-4*S,28*S));
+        Plate(M,{13.5,5.98*S,2.94},{7.3,.41,1.23},Trim,.16,R(-3,-4*S,28*S));
+        Plate(M,{16.9,5.92*S,2.94},{1.42,.54,.61},Tint,.12,R(-3,-4*S,28*S));
+    }
+    auto Stud=[&](double X,double Y,double Z,float Radius,uint32 Color)
+    {
+        M.Tube({X,Y,Z-.81},{X,Y,Z},Radius,Radius*.91f,Color,8);
+    };
+    switch(Op)
+    {
+    case 0: // Reinforced horn and two locking lugs
+        M.Tube({16,0,6.1},{11,0,9.4},2.06,.24,Trim,6);
+        for(int S:{-1,1}) Stud(17,2.2*S,6.65,.83f,Tint);
+        break;
+    case 1: // Axolotl gill fans
+        for(int S:{-1,1}) for(int I=0;I<3;++I)
+        {
+            V Tip(7+I*3.5,S*(5.-I*.52),8.6-I*.3);
+            M.Tube({11+I*3.5,1.2*S,6.45},Tip,1.02,.46,Skin,7);
+            M.Oval(Tip,V(.63),Tint,R::ZeroRotator,7,4);
+        }
+        break;
+    case 2: // Jackal ears framing a gold spear point
+        for(int S:{-1,1}) M.Tube({15,2.*S,6.46},{8,3.24*S,9.18},1.67,0,Trim,4);
+        M.Tube({11,0,6.98},{18,0,6.43},.84,0,Tint,4);
+        break;
+    case 3: // Overlapping red scales with hot seams
         for(int I=0;I<3;++I)
-            Plate(M,{10.81+1.93*I,0,(7.06-.16*I)*S},{1.04,1.92,.19},Tint,.06,R(-5.2*S,0,0));
+        {
+            Plate(M,{9.6+I*3.76,0,7.1-I*.33},{4.21,6.64-I*.5,1.56},Skin,.61,R(-24,0,0));
+            M.Tube({9.4+I*3.76,0,7.46-I*.33},{6.8+I*3.76,0,10.-I*.44},1.01,0,I==0?Tint:Trim,5);
+        }
+        break;
+    case 4: // Tentacle and sucker beads
+        for(int I=0;I<5;++I)
+        {
+            const double Y=1.41*FMath::Sin(I*1.32), Z=7.13-I*.18;
+            M.Oval({9+I*2.6,Y,Z},{2.52,1.48,1.04},Skin,R::ZeroRotator,9,5);
+            Stud(9+I*2.6,Y,Z+1.13,.78f,Trim);
+            Stud(9+I*2.6,Y,Z+1.2,.46f,Tint);
+        }
+        break;
+    case 5:
+        for(int I=0;I<2;++I) for(int S:{-1,1})
+            M.Tube({10+I*5.,2.45*S,5.61},{10+I*5.,2.45*S,7.73-I*.46},2.7,2.18,I?Skin:Trim,6);
+        M.Tube({17.5,0,6.2},{17.5,0,7.4},2.47,1.68,Paint,6);
+        Stud(17.5,0,7.6,1.1f,Tint);
+        break;
+    case 6:
+        Stud(14,0,7.3,3.21f,Trim);
+        Stud(14,0,7.63,2.46f,Black);
+        M.Oval({14,0,7.73},{1.77,1.77,.86},Tint);
+        break;
+    case 7: case 11: // Broad white primaries and swept copper flight feathers
+        for(int I=-2;I<=2;++I)
+        {
+            const double X=Op==7?10.+FMath::Abs(I):9.+2*FMath::Abs(I);
+            M.Oval({X,I*1.97,7.23},{Op==7?6.2:5.,1.36,.68},I?Skin:Trim,R(-11,-I*7,0),8,5);
+            M.Tube({X-4,I*2.43,8.55},{X+3,I*1.61,7.13},.05,.27,I?Paint:Tint,5);
+        }
+        break;
+    case 8:
+        for(int S:{-1,1}) for(int I=0;I<3;++I)
+        {
+            V Point(8.+I*3.1,(6.-I*.71)*S,8.21-I*.29);
+            M.Tube({17,1.1*S,6.6},Point,1.03,0,I?Trim:Skin,4);
+        }
+        Stud(16,0,7.2,1.16f,Tint);
+        break;
+    case 9:
+        for(int S:{-1,1})
+        {
+            M.Tube({10,2.8*S,7.1},{20,.88*S,6.8},1.94,0,Skin,4);
+            for(int I=0;I<3;++I) M.Tube({11+I*2.,2.*S,7.2},{13+I*2.,4.32*S,8.8},.77,0,Trim,4);
+        }
+        Stud(13,0,7.2,.84f,Tint);
+        break;
+    case 10:
+        M.Tube({7,0,7},{18,0,6.78},.82,.34,Skin,6);
+        for(int S:{-1,1}) for(int I=0;I<2;++I)
+            M.Oval({10+I*4.8,S*2.28,7.24},{3.47,1.36,.67},I?Trim:Paint,R(-18,-34*S,0),7,4);
+        Stud(18,0,7.49,1.08f,Tint);
+        break;
+    case 12:
+        for(int S:{-1,1})
+        {
+            M.Oval({12,2.2*S,7.1},{6.39,1.51,1.09},Skin,R(-13,-9*S,0));
+            M.Oval({12,2.2*S,7.95},{4.21,.78,.37},Trim,R(-13,-9*S,0));
+        }
+        Stud(18,0,6.83,.87f,Tint);
+        break;
+    case 13:
+        Plate(M,{13,0,6.84},{9.88,5.66,1.11},Tint,.51,R(-5,0,0));
+        for(int I=0;I<3;++I) for(int S:{-1,1})
+            Plate(M,{9.6+I*3.6,1.63*S,7.31-I*.26},{3.37,3.21,2.61},I==1?Trim:Skin,.78,R(-13,10*S,7*S));
+        break;
     }
 }
 
@@ -567,6 +672,152 @@ uint32 Enamel(int32 Index)
         0x867D60,0xC2CE5D,0x4F9678,0xB84130,0x926343,0xFFBE3C
     };
     return Colors[Index%UE_ARRAY_COUNT(Colors)];
+}
+
+// Work on the rear shoulder of the receiver where the player can see the
+// mechanism. The sliding pieces share the action in both camera rigs.
+void Instrument(FVMesh& M,FVMesh& Bolt,int32 Index,uint32 Tint)
+{
+    const uint32 Paint=Enamel(Index), Glow=(Tint&0xffffffu)|0x9b000000u;
+    for(int S:{-1,1})
+    {
+        const double Side=double(S);
+        auto Cap=[&](double Y,double Z,float Radius,uint32 Shell)
+        {
+            V Tip(-3.66,Y*Side,Z);
+            Bolt.Tube(Tip,Tip+V(3.74,0,0),Radius,Radius,Shell,10);
+            Bolt.Tube(Tip-V(.11,0,0),Tip,Radius*.8f,Radius*.8f,Black,10);
+            Bolt.Tube(Tip-V(.2,0,0),Tip,Radius*.47f,Radius*.47f,Glow,10);
+        };
+        auto Vanes=[&](int Count,double Height,double Angle,uint32 Edge)
+        {
+            for(int I=0;I<Count;++I)
+            {
+                V Base(2.15*I-3.61,4.67*Side,-6.32);
+                R Sweep(Angle,0,14*Side);
+                Plate(Bolt,Base+Sweep.RotateVector({0,0,Height*.5}),{1.58,1.64,Height},Paint,.33,Sweep);
+                Plate(Bolt,Base+Sweep.RotateVector({0,0,Height}),{1.54,1.55,.42},Edge,.15,Sweep);
+            }
+        };
+        auto Cable=[&](V A,V B,V C,uint32 Surface)
+        {
+            A.Y*=Side; B.Y*=Side; C.Y*=Side;
+            M.Tube(A,B,.41,.44,Surface,7);
+            M.Tube(B,C,.44,.46,Surface,7);
+            M.Oval(B,V(.48),Steel,R::ZeroRotator,7,4);
+        };
+        // A narrow illuminated slot under the sliding handle reveals the
+        // travel even when firing down sights.
+        Plate(M,{-3.4,3.79*Side,-5.98},{9.8,1.28,1.48},Black,.36);
+        M.Box({-4.22,4.46*Side,-5.93},{6.74,.14,.34},Glow);
+        Plate(Bolt,{-1.21,4.54*Side,-5.93},{5.14,1.78,1.84},Paint,.42);
+        switch(Index)
+        {
+        case 0: // Pulse rifle, slotted white carrier
+            for(int I=0;I<3;++I)
+                M.Box({-2.61+I*1.26,3.76*Side,-4.34},{.64,1.87,.71},Alloy,R(-17,0,0));
+            Cap(4.51,-5.67,.72f,Steel);
+            break;
+        case 1: // Paired brass shell indicators
+            Cap(4.86,-4.95,1.21f,Brass);
+            Cap(6.19,-6.82,.97f,Black);
+            break;
+        case 2:
+            Cable({1,4.49,0},{6,5.86,-3.4},{9,3.46,-5.8},Brass);
+            Vanes(3,2.4,-24,Glow);
+            break;
+        case 3:
+            for(int I=0;I<3;++I)
+                Bolt.Oval({-2.45+I*1.82,4.93*Side,-4.87},{1.07,.99,1.69},I==1?Glow:Paint,R(-23,0,0),8,5);
+            break;
+        case 4:
+            Bolt.Tube({-1.72,4.74*Side,-5.96},{.83,7.38*Side,2.11},1.08,0,Paint,4);
+            Bolt.Tube({-2.2,4.97*Side,-5.54},{.4,7.14*Side,1.4},.47,0,Glow,4);
+            break;
+        case 5:
+            Vanes(2,3.78,21,Brass);
+            Cap(5.64,-6.41,1.4f,Black);
+            break;
+        case 6:
+            Cable({1,5.17,-1.3},{3.77,7.13,.51},{11,3.6,-5.8},Glow);
+            Cap(5.3,-5.04,1.29f,Paint);
+            break;
+        case 7:
+            for(int I=0;I<2;++I)
+                Bolt.Tube({-2.41+I*2.1,4.84*Side,-5.4},{1.77+I*3.,6.64*Side,.67+I*1.65},1.12,0,I?Glow:White,5);
+            break;
+        case 8:
+            Vanes(4,3.43,-31,White);
+            break;
+        case 9:
+            if(S<0) Ring(M,2.57,4.19,.48,.67,Paint);
+            Cap(4.91,-4.27,1.24f,Steel);
+            Cable({0,4.41,0},{-1.31,6.07,-1.8},{0,3.72,-6.14},Glow);
+            break;
+        case 10:
+            Cap(5.66,-4.31,1.19f,White);
+            Cap(5.41,-6.77,1.41f,Paint);
+            break;
+        case 11:
+            Bolt.Oval({-.89,5.49*Side,-4.32},{2.06,1.77,2.03},Glow);
+            for(int I=0;I<3;++I)
+                Plate(Bolt,{-2.34+I*1.39,6.57*Side,-4.21},{.69,1.23,3.73},Paint,.25,R(-16,0,0));
+            break;
+        case 12: // Split prisms
+            Plate(Bolt,{-.52,5.89*Side,-3.11},{2.47,.86,6.74},Paint,.34,R(-19,0,17*Side));
+            Plate(Bolt,{-1.74,5.89*Side,-2.8},{.22,.49,5.47},Glow,.1,R(-19,0,17*Side));
+            break;
+        case 13:
+            if(S<0)
+            {
+                M.Tube({.41,0,3.85},{.41,0,4.79},1.61,1.36,Black,12);
+                M.Tube({.41,0,4.72},{.41,0,4.98},1.41,1.41,Brass,12);
+                Cap(5.71,-5.51,1.32f,Brass);
+            }
+            break;
+        case 14:
+            Vanes(3,2.62,16,Glow);
+            Cable({2,4.42,-1.45},{8,5.41,-2.7},{12,3.31,-6.02},Brass);
+            break;
+        case 15:
+            Bolt.Tube({-2.12,5.01*Side,-5.41},{-2.12,6.39*Side,.45},1.17,.85,Black,8);
+            Bolt.Oval({-2.12,6.39*Side,.45},V(.94),Glow,R::ZeroRotator,8,5);
+            break;
+        case 16:
+            Cap(5.45,-5.66,1.84f,Black);
+            Cable({-.38,4.41,-.74},{1,6.97,1.47},{6,4.42,-6.8},Glow);
+            break;
+        case 17:
+            for(int I=0;I<3;++I)
+                Bolt.Tube({-2.4+I*2.17,4.89*Side,-5.43},{1.96+I*2.17,(6.58-I*.46)*Side,-.32-I*.81},.98,0,I==1?Glow:Paint,4);
+            break;
+        case 18: // Exposed belt links
+            Vanes(4,2.46,24,Black);
+            if(S<0) for(int I=0;I<4;++I)
+                M.Tube({-3.32+I*2.12,-6.37,-10.64},{-3.32+I*2.12,-4.77,-6.46},.91,.76,Brass,8);
+            break;
+        case 19:
+            Cap(5.31,-4.7,.92f,Paint);
+            Cable({-1,4.43,-2.65},{-5.1,5.37,-2.89},{-6.7,3.85,-5.69},Glow);
+            break;
+        case 20:
+            Cable({3,4.41,-1.49},{8,6.27,-3.7},{12,3.5,-5.8},Paint);
+            Bolt.Oval({-1.66,5.33*Side,-4.69},{2.78,1.16,1.57},Glow,R(29,0,0),8,6);
+            break;
+        case 21:
+            Vanes(3,3.64,31,Brass);
+            Cap(5.71,-5.47,.83f,Black);
+            break;
+        case 22:
+            Cap(5.84,-5.31,1.76f,Brass);
+            Vanes(3,2.07,-21,Steel);
+            break;
+        case 23:
+            Vanes(4,3.36,19,Glow);
+            Cable({0,4.02,0},{2.91,6.41,2.46},{6.51,5.36,-4.81},Paint);
+            break;
+        }
+    }
 }
 
 V Attachment(FVMesh& M, int Index, uint32 Tint)
@@ -632,9 +883,9 @@ V Attachment(FVMesh& M, int Index, uint32 Tint)
     return End;
 }
 
-void GripModel(FVMesh& M,bool Left,uint32 Paint)
+void GripModel(FVMesh& M,bool Left,uint32 Paint,int32 OperatorId)
 {
-    Glove(M,Left,Paint);
+    Glove(M,Left,Paint,FMath::Clamp(OperatorId,0,int32(UE_ARRAY_COUNT(VMSpecies::Palette))-1));
 }
 
 V WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell,FVMesh* LooseBolt)
@@ -644,6 +895,7 @@ V WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell,FVMesh* LooseBolt)
     FVMesh Cell,Bolt,UnusedDot;
     Chassis(M,Bolt,Cell,Arm.Family,Enamel(Index),Tint);
     Optic(M,UnusedDot,Arm.Family,Tint);
+    Instrument(M,Bolt,Index,Tint);
     if(LooseCell) *LooseCell=MoveTemp(Cell);
     else M.Append(Cell,SampleWeapon(Arm.Family,0).Cell);
     if(LooseBolt) *LooseBolt=MoveTemp(Bolt);
@@ -723,26 +975,53 @@ void BladeModel(FVMesh& M,int32 Index)
 void PowerModel(FVMesh& M,int32 Index)
 {
     const uint32 Tint=VMAbility::Color(Index)|0xFF000000u;
-    if(Index==0 || Index==1)
+    if(Index==0)
     {
-        M.Oval(V::ZeroVector,V(4.47,4.47,5.26),Tint);
+        // Shatter. Dark segmented casing, live orange fuse, spoon and pin.
+        M.Oval(V::ZeroVector,V(4.41,4.41,5.14),Tint);
         for(int J=0;J<8;++J)
         {
             const R Turn(0,45*J,0);
-            V P=Turn.RotateVector(V(4.14,0,0));
+            const V P=Turn.RotateVector(V(4.14,0,0));
             for(int K=-1;K<=1;++K)
-                Plate(M,P+V(0,0,2.83*K),V(1.52,2.81,2.33),Index==0?Alloy:Rubber,.36,Turn);
-            // Leave the band visible above the fingers in both perspectives.
-            if(Index==0)
-                M.Box(Turn.RotateVector(V(4.91,0,2.83)),V(.15,1.74,.62),Tint,Turn);
-            else
-                M.Tube(Turn.RotateVector(V(4.85,0,.65)),Turn.RotateVector(V(4.85,0,3.68)),.23,.23,Tint,6);
+                Plate(M,P+V(0,0,2.83*K),V(1.52,2.97,2.38),K==1?0xDE6836:K?Alloy:Rubber,.36,Turn);
+            for(int S:{-1,1})
+                M.Box(Turn.RotateVector(V(4.91,.42*S,2.83)),V(.15,1.07,.34),Tint,(Turn.Quaternion()*R(0,0,S*36.).Quaternion()).Rotator());
         }
         M.Tube({0,0,3.55},{0,0,5.88},3.53,2.67,Black);
+        M.Tube({0,0,4.91},{0,0,5.37},3.29,3.13,Tint);
         Plate(M,{0,.83,6.09},{2.15,6.4,1.46},Steel);
         Plate(M,{0,4.74,3.6},{2.15,1.31,6.8},Steel,.3,R(0,0,9));
-        if(Index==1)
-            for(int S:{-1,1}) M.Tube({2.*S,0,4.47},{2.34*S,0,8.01},.82,.51,Tint,6);
+        M.Tube({-2.16,-1.38,6.19},{2.16,-1.38,6.19},.53,.53,Brass,8);
+        for(int I=0;I<12;++I)
+        {
+            const V Center(-2.1,-2.64,6.71), Radius(0,1.31,0);
+            M.Tube(Center+R(0,0,30*I).RotateVector(Radius),Center+R(0,0,30*(I+1)).RotateVector(Radius),.21,.21,Brass,6);
+        }
+    }
+    if(Index==1)
+    {
+        // Arc. A caged induction cell with a live gap between the terminals.
+        M.Tube({0,0,-5.63},{0,0,5.01},2.25,2.25,Tint,12);
+        for(int S:{-1,1})
+        {
+            M.Tube({0,0,3.38*S},{0,0,4.88*S},4.68,4.07,0x335F9F,8);
+            M.Tube({0,0,4.87*S},{0,0,5.39*S},3.71,3.33,Black,8);
+            M.Tube({0,0,5.39*S},{0,0,5.59*S},3.31,3.11,Tint,8);
+            M.Tube({0,1.92*S,5.57},{0,2.33*S,7.52},.88,.51,Brass,7);
+            M.Oval({0,2.33*S,7.52},V(.68),Tint,R::ZeroRotator,8,4);
+        }
+        for(int I=-2;I<=2;++I)
+            M.Tube({0,0,I*1.26-.28},{0,0,I*1.26+.28},3.47,3.47,Brass,12);
+        for(int I=0;I<4;++I)
+        {
+            const R Twist(0,45.+90*I,0);
+            Plate(M,Twist.RotateVector({4.19,0,0}),{1.27,1.76,7.42},Rubber,.33,Twist);
+            M.Box(Twist.RotateVector({4.85,0,0}),{.15,.58,5.27},Tint,Twist);
+        }
+        M.Tube({0,-2.33,7.52},{0,.31,8.24},.26,.15,Tint,5);
+        M.Tube({0,.31,8.24},{0,-.39,6.86},.15,.29,0xFFFFFFFF,5);
+        M.Tube({0,-.39,6.86},{0,2.33,7.52},.29,.22,Tint,5);
     }
     if(Index==2 || Index==7)
     {
@@ -791,6 +1070,72 @@ void PowerModel(FVMesh& M,int32 Index)
 }
 
 
+// Discharge geometry is built once per weapon change. The hot core contracts
+// along the barrel while the second component expands and clears the bore.
+void Discharge(FVMesh& Core,FVMesh& Wake,int32 Family,uint32 Tint)
+{
+    constexpr uint32 Hot=0xFFFFF4D8;
+    auto Jet=[&](V Port,V End,float Width)
+    {
+        Core.Tube(Port,End,Width,0,Tint,8);
+        Core.Tube(Port-V(.25,0,0),Port+(End-Port)*.61,Width*1.11f,0,Hot,8);
+    };
+    switch(Family)
+    {
+    case 0:
+        Jet(V::ZeroVector,{14,0,0},2.04f);
+        for(int S:{-1,1})
+            Core.Tube({0,1.61*S,0},{7,5.36*S,1.41},.84,0,Tint,5);
+        break;
+    case 1:
+        for(int S:{-1,1})
+        {
+            V Port(0,2.55*S,1.17);
+            Jet(Port,Port+V(11,2.21*S,0),2.34f);
+            for(int I:{-1,1})
+                Core.Tube(Port,Port+V(8,1.7*S,4.72*I),1.41,0,Tint,6);
+        }
+        break;
+    case 2:
+        Jet(V::ZeroVector,{17,0,0},1.37f);
+        for(int S:{-1,1})
+        {
+            V Bend(6,3.48*S,1.64*S);
+            Core.Tube({0,1.61*S,0},Bend,.32,.18,Tint,5);
+            Core.Tube(Bend,{15,0,0},.28,.16,Hot,5);
+        }
+        Ring(Wake,1.62,4.23,.38,.64,Tint);
+        break;
+    case 3:
+        for(int I=-1;I<=1;++I)
+        {
+            V Port(0,I*3.3,I?.07:2.49);
+            Jet(Port,Port+V(I?10.:13.,I*1.64,I?-1.:.88),1.f);
+        }
+        break;
+    case 4:
+        Core.Tube({0,0,0},{17,0,0},1.18,.67,Hot,8);
+        for(int S:{-1,1}) for(int I=0;I<8;++I)
+        {
+            auto Spiral=[&](int J){return R(0,0,45.*J).RotateVector({J*2.,S*(3.67-.33*J),0});};
+            Core.Tube(Spiral(I),Spiral(I+1),.44,.31,Tint,6);
+        }
+        Ring(Wake,.87,3.92,.54,.66,Tint);
+        break;
+    case 5:
+        Jet(V::ZeroVector,{13,0,0},3.96f);
+        Ring(Wake,1.16,5.69,.83,.94,Tint);
+        break;
+    }
+    constexpr int Count[]={6,12,5,7,4,9};
+    for(int I=0;I<Count[Family];++I)
+    {
+        const R Spin(0,0,I*360./Count[Family]);
+        V Start(2.31*FMath::Cos(I*1.41),3.48+I%3,0);
+        Wake.Tube(Spin.RotateVector(Start),Spin.RotateVector(Start+V(3.21,1.45,0)),I%2?.31:.22,0,I%2?Tint:Hot,4);
+    }
+}
+
 // Keep progressing between replicated timer samples. A new action or explicit
 // cancellation snaps the clock, so the old grip never affects subsequent ADS.
 float AnimateProgress(float Phase,float& Clock,float Dt,float Duration)
@@ -813,10 +1158,10 @@ void FVMGun::Ground(FVMesh& M,int32 Gun)
     VMArmory::WorldGun(M,Gun);
 }
 
-void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat)
+void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat, int32 OperatorId)
 {
     using namespace VMArmory;
-    for (FPart Part : {Cell,LeftHand,LeftSleeve,RightSleeve,Flash,Dot,Bolt,Receiver,Tool,Payload,Bracer})
+    for (FPart Part : {Cell,Fingers,LeftHand,LeftSleeve,RightSleeve,Flash,Echo,Dot,Bolt,Receiver,Tool,Payload,Bracer})
         if(Part.IsValid()) Part->DestroyComponent();
     *this = FVMGun();
     if(!Camera) return;
@@ -826,29 +1171,19 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
 
     const uint32 Paint = Coat>0?VM::Paint[Coat]:Enamel(Gun);
     const uint32 Tint = VM::Tints[VM::Guns[Gun].Element] | 0xFF000000u;
-    FVMesh Body, Action, Mag, Reticle, Grip, Arm, Burst, BladeShape, Spell;
+    FVMesh Body, Action, Mag, Reticle, Grip, Knuckles, Arm, Burst, Wake, BladeShape, Spell;
     BladeModel(BladeShape,Blade);
     AbilityModel(Spell,Power,false);
     Chassis(Body,Action,Mag,Frame,Paint,Tint);
     Optic(Body,Reticle,Frame,Tint);
+    Instrument(Body,Action,Gun,Tint);
     BarrelEnd = Attachment(Body,Gun,Tint);
-    Glove(Body,false,Paint);
-    Glove(Grip,true,Paint);
-    SleeveMesh(Arm,Paint,Tint);
-
-    // Vary the jet profile and number of tongues. Keep all of them inside
-    // the tested 19 cm flash envelope at full recoil and at the wall.
-    constexpr int32 Rays[]={6,10,4,3,0,8};
-    constexpr double Length[]={13,9,16,11,16,12}, Radius[]={2.16,3.16,1.4,1.5,1.18,3.25};
-    const double Size=Radius[Frame], Jet=Length[Frame];
-    Burst.Tube({0,0,0},{Jet,0,0},Size,Frame==4?.62:0,Tint,10);
-    Burst.Tube({-.8,0,0},{Jet*.66,0,0},Size*1.09,0,0xFFFFF2CB,8);
-    for(int I=0;I<Rays[Frame];++I)
-    {
-        double Angle=I*UE_DOUBLE_TWO_PI/Rays[Frame];
-        V Direction(0,FMath::Cos(Angle),FMath::Sin(Angle));
-        Burst.Tube(Direction*(Size*.6),Direction*(Size*(I%2?1.95:1.52))+V(Jet*(I%2?.68:.47),0,0),Size*.34,0,Tint,5);
-    }
+    const int32 Op=FMath::Clamp(OperatorId,0,int32(UE_ARRAY_COUNT(VMSpecies::Palette))-1);
+    const uint32 Armor=Coat>0?VM::Paint[Coat]:VMSpecies::Palette[Op].Armor;
+    Glove(Body,false,Armor,Op);
+    Glove(Grip,true,Armor,Op,&Knuckles);
+    SleeveMesh(Arm,Armor,Op);
+    Discharge(Burst,Wake,Frame,Tint);
     auto Attach = [](const FVMesh& Shape, USceneComponent* Parent)
     {
         auto* Piece = Shape.Attach(Parent,false);
@@ -861,12 +1196,14 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
     Cell = Attach(Mag,Receiver.Get());
     Bolt = Attach(Action,Receiver.Get());
     LeftHand = Attach(Grip,Camera);
+    Fingers = Attach(Knuckles,LeftHand.Get());
     Tool = Attach(BladeShape,Camera);
     Payload = Attach(Spell,Camera);
     Bracer = Attach(FVMesh(),Camera);
     LeftSleeve = Attach(Arm,Camera);
     RightSleeve = Attach(Arm,Camera);
     Flash = Attach(Burst,Receiver.Get());
+    Echo = Attach(Wake,Receiver.Get());
     Flash->SetRelativeLocation(BarrelEnd);
     Animate(0,0,0,0,0,0,0,0,0,0,0);
 }
@@ -1009,6 +1346,12 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     if(T>0 && T<1)
         Support=FTransform(Rotation,Left).GetRelativeTransform(Receiver->GetRelativeTransform());
     LeftHand->SetRelativeLocationAndRotation(Left,Rotation);
+    // Uncurl around the heel of the palm as the grenade leaves the hand.
+    // The wrist and forearm stay on the shared pose through the follow-through.
+    const V Hinge(0,-2.2,-3.9);
+    const float Release=!Tactical && PowerId<2?Ease(.411f,.513f,T):Ease(.14f,.35f,T);
+    const FQuat Open=R(0,0,66.*Ability.Reach*Release).Quaternion();
+    Fingers->SetRelativeLocationAndRotation(Hinge-Open.RotateVector(Hinge),Open);
     auto Sleeve = [&](FPart& Part,V Elbow,V Wrist)
     {
         const V Reach = Wrist - Elbow;
@@ -1019,14 +1362,24 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     Sleeve(RightSleeve,V(4,30,-29),Center+Pose.RotateVector(V(-7.3,3.82,-20.31)));
 
 
-    if(Kick>PreviousKick+.025f || (Frame==4 && Kick>.56f)) Flare=1;
-    else Flare = FMath::Max(0.f,Flare-Dt*18.f);
+    if(Kick>PreviousKick+.025f) Flare=1;
+    else Flare = FMath::Max(0.f,Flare-Dt*8.5f);
     PreviousKick=Kick;
-    Flash->SetVisibility(Flare>.01f);
-    if(Flare>.01f)
+    const double Hot=Ease(Frame==4?.21f:.48f,1,Flare);
+    Flash->SetVisibility(Hot>.02);
+    Echo->SetVisibility(Flare>.03f && Motion>.01f);
+    if(Hot>.02)
     {
-        Flash->SetRelativeRotation(R(0,0,Time*2913));
-        Flash->SetRelativeScale3D(V(Flare*(1.05+.11*FMath::Sin(Time*400)),Flare,Flare));
+        // Never rotate twin or triple ports off the actual bore centers.
+        if(Frame==4) Flash->SetRelativeRotation(R(0,0,Time*1320*Motion));
+        const double Width=Frame==1 || Frame==3?1.:(.43+.57*Motion)*FMath::Sqrt(Hot);
+        Flash->SetRelativeScale3D(V(Hot*(.49+.51*Motion),Width,Width));
+    }
+    if(Flare>.03f && Motion>.01f)
+    {
+        const double Age=1.-Flare, Radius=(.31+.69*Age)*Motion;
+        Echo->SetRelativeLocationAndRotation(BarrelEnd+V(2.76+11.33*Age,0,0),R(0,0,Age*66*Motion));
+        Echo->SetRelativeScale3D(V(Flare,Radius,Radius));
     }
 }
 

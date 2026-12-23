@@ -186,11 +186,11 @@ void AVMPilot::Tick(float Dt)
         }
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
-    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*Kit.Coat));
+    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*(Kit.Coat+8*Kit.Op)));
     if(Rendered!=VisualKey)
     {
         Rendered=VisualKey;
-        Weapon.Build(Eye,Kit.Gun,Kit.Blade,ActivePower(),Kit.Coat);
+        Weapon.Build(Eye,Kit.Gun,Kit.Blade,ActivePower(),Kit.Coat,Kit.Op);
     }
     MessageTime-=Dt;
     Harm=FMath::Max(0.f,Harm-Dt*2.5f);

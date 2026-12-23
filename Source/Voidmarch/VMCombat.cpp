@@ -166,12 +166,12 @@ void AVMPilot::Shoot(FVector D)
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
     Kit.Ammo--;
     const FVector Start=Origin();
-    const bool Piercing=Arm.Family==2 || Arm.Family==4;
+    const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
     const float Strength=Arm.Impact*Kit.Strength();
     float Cone=Arm.Spread/Kit.Stability();
     if(Scoped) Cone*=Arm.Lanes==1?0.f:.72f;
     else Cone*=1.f+float(GetVelocity().Size2D())*.00072f;
-    if(Kit.Op==11) Cone*=.72f;
+    if(Kit.Op==11) Cone*=FocusedShot()?.35f:.72f;
     TArray<FVMContact> Contacts;
     Contacts.Reserve(Arm.Lanes>1?3:1);
     const auto& Run=State->Run;
@@ -327,31 +327,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     }
     if(Which==4 && Skill<=0)
     {
-        Skill=19;
-        TacticalTime=.65f;
-        Reload=0;
-        Scoped=Sprinting=false;
-        const int I=Kit.Op,Id=VMAbility::TacticalBase+I;
-        State->AbilityCast(this,Id,Here,State->Run.Serial);
-        float Radius=0;
-        if(I==1 || I==10) Restore(76);
-        else if(I==5 || I==13)
-        {
-            for(auto* P:State->Team()) P->Guard=6;
-        }
-        else if(I==2 || I==9 || I==11)
-        {
-            Kit.Ammo=Kit.MaxAmmo(); Grenade=0; Energy=1; Buff=7;
-        }
-        else
-        {
-            const int E=I==3?VM::Heat:I==4||I==8?VM::Void:I==7||I==12?VM::Cold:I==6?VM::Shock:VM::Kinetic;
-            Radius=VMTalents::TacticalRadius(Kit,I==0?640.f:860.f);
-            State->Burst(Here,Radius,I==0?225:155,E,this,E==VM::Void,true);
-            Buff=4;
-        }
-        VMTalents::Tactical(*this);
-        State->AbilityImpact(this,Id,Here,Radius,State->Run.Serial,FVector::UpVector);
+        CastTactical(D);
     }
 }
 

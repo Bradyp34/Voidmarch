@@ -23,6 +23,29 @@ namespace
         {{.16f,.32f,.635f,.80f},{10,0,-17.6},{25.4,-1.64,-11.98},{0,-.42,-1.75},{82,0,0},{3,1.7,7.4},{3,-12,64},1.3f},
         {{.21f,.365f,.71f,.865f},{11,0,-20},{25,-1.59,-13.85},{0,-1.65,-2.8},{16,0,-4},{3,3.3,9.1},{8,-12,59},4.2f}
     };
+
+    // Measured in the local exponential kick envelope. This also works when
+    // an observer receives several shots in a single replication update.
+    float Cycle(int32 Family,float Kick)
+    {
+        if(Kick<.0001f) return 0;
+        struct FStroke {float Delay, Open, Dwell, Close;};
+        constexpr FStroke Strokes[]={
+            {0,     .013f,.025f,.078f}, // gas piston
+            {.046f, .136f,.161f,.29f},  // manual pump
+            {0,     .032f,.107f,.208f}, // rail carriage cooling
+            {0,     .011f,.016f,.053f}, // injector
+            {0,     .016f,.023f,.048f}, // beam aperture
+            {.012f, .079f,.146f,.308f}  // launcher breech and drum ratchet
+        };
+        const FStroke& Stroke=Strokes[Family];
+        const float Age=-FMath::Loge(Kick)/18.f;
+        const float Slide=FMath::SmoothStep(Stroke.Delay,Stroke.Open,Age)
+            *(1-FMath::SmoothStep(Stroke.Dwell,Stroke.Close,Age));
+        if(Family!=5) return Slide;
+        const float Index=FMath::SmoothStep(.308f,.339f,Age)*(1-FMath::SmoothStep(.339f,.396f,Age));
+        return Slide+.34f*Index;
+    }
 }
 
 float ReloadBeat(int32 Family,int32 Beat)
@@ -96,7 +119,7 @@ FWeaponPose SampleWeapon(int32 Family,float Reload01,float Kick01)
             break;
     }
     Pose.Cell=FTransform(Twist,Path);
-    Pose.Bolt.SetTranslation(FVector(-F.Travel*FMath::Max(Action,Kick01),0,0));
+    Pose.Bolt.SetTranslation(FVector(-F.Travel*FMath::Max(Action,Cycle(Family,Kick01)),0,0));
     Pose.Offset+=FVector(.5,-.45,1.15)*Seat;
     Pose.Rotation+=FRotator(-2.4,.9,-3.3)*Seat;
 

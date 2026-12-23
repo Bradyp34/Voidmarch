@@ -4,10 +4,70 @@
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace VMFlight
 {
 constexpr float Hull=6.f;
+
+// A single non-colliding component follows the flight axis independently of
+// the casing's tumble. Its local +X faces downrange, with the fuse at zero.
+void BuildWake(FVMThrown& Shot,USceneComponent* Root)
+{
+    if(!FApp::CanEverRender()) return;
+    FVMesh Mesh;
+    const uint32 Tint=VMAbility::Color(Shot.Type)|0xE0000000u;
+    auto Radial=[](double Phase,double Radius,double Depth)
+    {
+        return FVector(-Depth,Radius*FMath::Cos(Phase),Radius*FMath::Sin(Phase));
+    };
+    if(Shot.Type==0)
+    {
+        // Three hot fragments orbit a segmented fuse ring. The tails fold
+        // into the ring after a bounce that brings the grenade to rest.
+        for(int I=0;I<3;++I)
+        {
+            const double A=UE_TWO_PI*I/3;
+            for(int J=0;J<4;++J)
+                Mesh.Tube(Radial(A+.39*J,10,0),Radial(A+.39*(J+1),10,0),.75,.75,Tint,4);
+            Mesh.Tube(Radial(A,7,2),Radial(A+.16,9,48+10*I),1.32,0,0xC9FF8544,5);
+            Mesh.Tube(Radial(A,7,2),Radial(A+.08,8,16+3*I),.98,0,0xF9FFF6B3,5);
+        }
+    }
+    else
+    {
+        // The induction cell trails a pair of broken, counterposed arcs.
+        for(int I=0;I<2;++I)
+        {
+            const double A=I*UE_PI;
+            FVector Last=Radial(A,6,3);
+            for(int J=1;J<=8;++J)
+            {
+                const FVector Tip=Radial(A+.34*J,J%2?13:6,J*10);
+                Mesh.Tube(Last,Tip,1.58-.16*J,1.42-.16*J,J%2?Tint:0xDAE3FAFF,4);
+                if(J==3) Mesh.Tube(Tip,Radial(A+.54,17,48),.92,0,Tint,4);
+                Last=Tip;
+            }
+        }
+    }
+    Shot.Wake=Mesh.Attach(Root,false);
+    Shot.Wake->SetAbsolute(false,true,true);
+}
+
+void AnimateWake(const FVMThrown& Shot,float Motion,bool Bounced)
+{
+    auto* Wake=Shot.Wake.Get();
+    if(!Wake) return;
+    const double Fuse=Shot.Age/Shot.Fuse;
+    const double Pulse=FMath::Sin(UE_TWO_PI*(2+3*Fuse)*Fuse);
+    const double Width=1.+Motion*(.15*Pulse+.29*Fuse);
+    const double Speed=FMath::Clamp(Shot.Velocity.Size()/2100.,0.,1.);
+    const double Stretch=Bounced?0.:Motion*Speed*FMath::SmoothStep(0.,.046,double(Shot.Age));
+    FRotator Facing=(Shot.Resting?Shot.Normal:Shot.Velocity).Rotation();
+    Facing.Roll=Motion*Shot.Age*(Shot.Type==0?195:485);
+    Wake->SetWorldRotation(Facing);
+    Wake->SetWorldScale3D(FVector(.06+.94*Stretch,Width,Width));
+}
 
 // Monsters are animated meshes without collision. Sweep their gameplay
 // volumes along the same segment as the scenery and take the nearest hit.
@@ -110,11 +170,15 @@ void AVMState::Toss_Implementation(AVMPilot* Pilot, FVector_NetQuantize10 A, FVe
     FVMesh Shape;
     VMArmory::PowerModel(Shape,Type);
     Shape.Attach(Root,false);
+    VMFlight::BuildWake(Shot,Root);
     Obj->SetActorHiddenInGame(true);
     Shot.Visual=Obj;
 }
 void AVMState::Flight(float Dt)
 {
+    if(Thrown.IsEmpty()) return;
+    const auto* Viewer=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0));
+    const float Motion=Viewer?Viewer->Shake:0;
     for(int J=Thrown.Num()-1; J>=0; --J)
     {
         auto& Shot=Thrown[J];
@@ -133,11 +197,13 @@ void AVMState::Flight(float Dt)
             VMAbility::FlightCue(this,Shot.At,Shot.Type,false);
         }
         const float Frame=FMath::Min(Shot.Age,Shot.Fuse)-FMath::Max(0.f,Before);
+        const int32 Bounces=Shot.Bounces;
         const bool Contact=VMFlight::Advance(this,Shot,Frame);
         if(Shot.Visual.IsValid())
         {
             Shot.Visual->SetActorLocation(Shot.At);
-            if(!Shot.Resting) Shot.Visual->SetActorRotation(FRotator(540*Shot.Age,180*Shot.Age,245*Shot.Age));
+            if(!Shot.Resting) Shot.Visual->SetActorRotation(FRotator(540,180,245)*(Shot.Age*Motion));
+            VMFlight::AnimateWake(Shot,Motion,Bounces!=Shot.Bounces);
         }
         if(!Contact && Shot.Age<Shot.Fuse) continue;
         // Remove the flight before dispatching effects or damage. A second

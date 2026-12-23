@@ -288,6 +288,8 @@ struct FVMFoe
     UPROPERTY() uint8 ElementMarks=0;
     TWeakObjectPtr<AVMPilot> Instigator;
     float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
+    // Host integrates a short push along walkable ground. Peers receive Pos.
+    FVector RecoilTravel=FVector::ZeroVector;
     float Duration=1;
     int32 Sequence=0, LastPhase=0;
     int32 Phase() const {return !Boss || HP>MaxHP*.67f ? 0 : HP>MaxHP*.34f ? 1 : 2;}
@@ -316,6 +318,7 @@ struct FVMThrown
 {
     TWeakObjectPtr<AVMPilot> Pilot;
     TWeakObjectPtr<AActor> Visual;
+    TWeakObjectPtr<UProceduralMeshComponent> Wake;
     FVector At=FVector::ZeroVector, Velocity=FVector::ZeroVector;
     float Age=-.265f, Gravity=0, Duration=0, Fuse=0, Factor=1;
     int32 Type=0, Room=0, Bounces=0;
@@ -520,6 +523,8 @@ public:
     void Wound(float Damage);
     void Shoot(FVector D);
     void UseSkill(int32 Which,FVector D);
+    void CastTactical(FVector AimDirection);
+    bool FocusedShot() const {return Kit.Op==11 && Buff>0 && Scoped;}
 
     FVector Origin() const;
     UFUNCTION(Server,Reliable) void Act(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir);

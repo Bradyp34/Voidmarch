@@ -26,8 +26,8 @@ AVMPilot* Viewer(AVMState* S)
     return Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(S,0));
 }
 
-// One short-lived mesh per field. Accents never cover the middle of the
-// circle. Enemy danger lines and countdowns render above it in the HUD.
+// Keep the perimeter independent of the moving effects. The pilot can
+// read blast coverage through the entire cast, even with motion off.
 void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=false)
 {
     auto* Eye=Viewer(S);
@@ -175,7 +175,8 @@ void Field(AVMState* S,AVMPilot* Owner,int32 Id,V At,float Radius,bool Glint=fal
     Mesh.Attach(Root,false);
     const float Life=Glint?.15f:Team?.95f:Local?.83f:.61f;
     const float Spin=Style.Shape==Spiral?-48.f:Team?18.f:0;
-    S->Markers.Add(FMarker{Actor,At,0,Life,Spin,Id,Local,Sloped});
+    auto& Marker=S->Markers.Add_GetRef(FMarker{Actor,At,0,Life,Spin,Id,Local,Sloped,{}});
+    if(!Glint) StartAccent(Marker,Owner,Peak,Radius>0?float(Ring):0,Eye->Shake);
 }
 }
 
@@ -202,6 +203,7 @@ void Advance(AVMState* S,float Dt)
             S->Markers.RemoveAtSwap(I);
             continue;
         }
+        AdvanceAccent(M,Motion);
         // Scaling a fitted ring would push its uphill edge into the ground.
         if(M.Sloped) continue;
         const float T=M.Age/M.Life;
@@ -272,10 +274,14 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
         Pilot->CueId=Id;
         Pilot->CueTime=.68f;
     }
-    // Squad healing and protection apply to every member regardless of range.
+    // Warden and Bastion also project a damaging wave at the cast point.
+    // Teammates still see their individual support effect at their feet.
     if(Id==7 || Id==9 || Id==18 || Id==13 || Id==21)
     {
-        for(auto* Member:Team()) VMAbility::Field(this,Pilot,Id,Member->GetActorLocation(),0);
+        for(auto* Member:Team())
+            if(Member!=Pilot || Radius<=0)
+                VMAbility::Field(this,Pilot,Id,Member->GetActorLocation(),0);
+        if(Radius>0) VMAbility::Field(this,Pilot,Id,Point,Radius);
     }
     else VMAbility::Field(this,Pilot,Id,Point,Radius);
 }
