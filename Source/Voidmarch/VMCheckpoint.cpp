@@ -405,6 +405,7 @@ bool TestLegacy(AVMState& S)
     FString Notice;
     auto* P=Fixture.Load(Notice);
     if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
+        P->Account.Furthest!=2 || P->Account.NextWorld || P->Account.Stake || P->Account.Pushes ||
         P->Crew.Num()!=1 || P->Crew[0]!=TEXT("Captain") || P->Kits.Num()!=1 ||
         P->Timers.Num()!=1 || !P->Timers[0].Equals(FVector(12,8,4),.05) ||
         P->Field.Num()!=1 || P->Field[0].ID!=73 || P->Field[0].Gun!=1 ||

@@ -195,10 +195,12 @@ void AVMState::Sound(int32 Id,float Volume,float Pitch)
 bool AVMState::Save(bool bSnapshot)
 {
     if(!Profile) return false;
+    // Practice visits must never create a suspended campaign, even in memory.
+    if(VMObjective::Tour(this)) return true;
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
-    if(Test || VMObjective::Tour(this) || VM::NetCheck()) return true;
+    if(Test || VM::NetCheck()) return true;
     if(VMCheckpoint::Save(Profile,SaveNotice)) return true;
     UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
     for(auto* P:Team()) P->Tell(SaveNotice,6);

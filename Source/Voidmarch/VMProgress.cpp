@@ -135,8 +135,8 @@ void AVMState::SecureWorld()
     if(Profile && Run.CanResume && Profile->Checkpoint.World==Run.World)
         Profile->Checkpoint.ClearedHere=true;
     Save(false);
-    const FString Award=FString::Printf(TEXT("First clear   /   +%d points   /   %s"),FVMRun::FirstClearPoints,
-        Run.Furthest>Before?VM::Worlds[Run.Furthest]:VM::Worlds[Run.World]);
+    FString Award=FString::Printf(TEXT("First clear   /   +%d points"),FVMRun::FirstClearPoints);
+    if(Run.Furthest>Before) Award+=FString::Printf(TEXT("   /   %s unlocked"),VM::Worlds[Run.Furthest]);
     for(auto* P:Team()) P->Tell(Award,7);
     ForceNetUpdate();
 }

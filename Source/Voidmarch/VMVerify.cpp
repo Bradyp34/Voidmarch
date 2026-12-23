@@ -380,7 +380,7 @@ void AVMState::Verify(float Dt)
                     StandAt(VM::Launch-1);
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
                     Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==2 &&
-                        Run.Furthest==5 && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment"));
+                        Run.Furthest==5 && !Run.CanResume && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment without a campaign checkpoint"));
                     EnterBase();
                 }
                 UE_LOG(LogTemp,Display,TEXT("VM TOUR COMPLETE errors=%d"),Errors);
@@ -886,8 +886,15 @@ void AVMState::Verify(float Dt)
             }
             if(Run.Leg==12 && P->Screen==VM::Departure)
             {
-                if(Snaps && GateStep<6) return;
-                Photo(TEXT("08-Ship"));
+                // Screenshot requests resolve at the end of the frame.
+                if(Snaps && GateStep<8)
+                {
+                    if(GateStep==3) Photo(TEXT("08-Ship"));
+                    if(GateStep==4) P->Selected=1;
+                    if(GateStep==6) Photo(TEXT("08-Push"));
+                    return;
+                }
+                P->Selected=0;
                 const int Balance=Run.Points;
                 P->Choose(0);
                 Check(Run.Stage==VM::Extracted && Run.Points==Balance+3 && Run.Settled==3 &&
@@ -971,13 +978,17 @@ void AVMState::Verify(float Dt)
         {
             StandAt(3); P->Interact();
             Check(P->Screen==VM::Launch && P->Count()==7 && P->Selected==6,TEXT("suspended Earth defaults to Continue"));
-            const int Seed=Run.Seed;
             P->Choose(0);
             Check(P->Screen==VM::Restart && !P->Selected && Run.CanResume,TEXT("new expedition asks before replacing a live run"));
+            Photo(TEXT("10-Restart"));
+        }
+        if(Step==27)
+        {
+            const int Seed=Run.Seed;
             P->Choose(0);
             Check(P->Screen==VM::Launch && Run.CanResume && Profile->Checkpoint.Seed==Seed,TEXT("cancel preserves the suspended checkpoint"));
         }
-        if(Step==27) Photo(TEXT("10-Continue"));
+        if(Step==29) Photo(TEXT("10-Continue"));
         if(Step==31)
         {
             P->Choose(6);
@@ -1033,6 +1044,25 @@ void AVMState::Verify(float Dt)
             P->Selected=5; P->MessageTime=0;
         }
         if(Step==8) Photo(TEXT("11-Records"));
+        if(Step==9)
+        {
+            P->Menu(VM::None);
+            Launch(0,false);
+            // A suspended Luna kit would lose two of its three exposed
+            // points on a wipe. Intentionally replacing it costs the same.
+            Run.World=1; Run.Pushes=1; Run.Stake=3;
+            P->Kit.Relics=17;
+            SetRoom(1,1);
+            EnterBase();
+        }
+        if(Step==11)
+        {
+            const int Points=Run.Points;
+            StandAt(3); P->Interact(); P->Choose(0); P->Choose(1);
+            Check(Run.Stage==VM::Fight && Run.World==0 && Run.Points==Points+1 && Run.Pushes==0 &&
+                Run.Stake==0 && !P->Kit.Relics && Run.SavedWorld==0 && Profile->Checkpoint.World==0 &&
+                Profile->Account.Points==Points+1,TEXT("confirmed restart settles old bonus once and saves a fresh Earth kit"));
+        }
         if(Step==12)
         {
             UE_LOG(LogTemp,Display,TEXT("VM VERIFY COMPLETE errors=%d"),Errors);

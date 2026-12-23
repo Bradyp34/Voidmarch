@@ -1361,7 +1361,11 @@ void AVMHUD::DrawHUD()
                 Label(TEXT("End of the route. Extract to collect your entire bonus."),51,428,19,Paper,0,590);
             }
             if(R.ClearedHere)
-                Label(FString::Printf(TEXT("First clear    /    +%d points already banked"),FVMRun::FirstClearPoints),51,506,18,Mint,0,590);
+            {
+                FString Secured=FString::Printf(TEXT("First clear    /    +%d points banked"),FVMRun::FirstClearPoints);
+                if(R.World>=2 && R.World<5) Secured+=FString::Printf(TEXT("    /    %s unlocked"),Worlds[R.World+1]);
+                Label(Secured,51,506,18,Mint,0,590);
+            }
         }
         if(Replacing && HasCheckpoint)
         {

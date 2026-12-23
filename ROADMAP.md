@@ -18,7 +18,18 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**
+**Current focus · VOID-39 · Earth-first expeditions**
+
+Start every fresh run on Earth. Luna and Mars are already on the route. Reaching the next planet means choosing to push deeper at the ship. The last boss of a frontier planet permanently opens the next destination. The host can bank the ship bonus and end the expedition instead. A wipe keeps account progression and half the carried bonus rounded down.
+
+| Work | Evidence or next decision |
+| --- | --- |
+| VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
+| VOID-41 · Expedition recovery | Test host decisions, kit identity, a full restart, lost stakes and a fresh run after extraction. |
+| VOID-42 · Repeated visits and pacing | Compare early routes across seeds, investigate new objectives, boss variants and rare events. Measure whether a full human run fits 52–65 minutes. |
+| VOID-43 · Ascension | After the first Outer Ruins victory, prototype opt-in modifiers with visible tier rewards. Tune after the base route playtest. |
+
+**In playtest · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**
 
 Compare time to kill, boss attacks seen, weapon tier and deaths on Earth, Luna and the Outer Ruins. Record the seed, operator and gate choices. After a checkpoint, try returning in a different order and canceling a smaller roster. Use the same build on each PC.
 
@@ -67,7 +78,7 @@ The Windows Development build now covers frame profiling, terrain uploads, save 
 
 - **Movement and aim.** Accelerated movement, sprint stamina, air control, buffered jumps, crouch and landing smoothing, configurable motion, recoil and return. The physical rear and front optic points line up with the camera at full aim. Weapon geometry moves with both hand positions. Other players have a separate body and weapon rig.
 - **Starting choices.** Fourteen operators, each with stats, a passive, tactical and default equipment. Five start unlocked. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Operators share several ability behaviors.
-- **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The final stop extracts and banks the kit for the next planet. A wipe ends the run. XP, unlock points, records and the farthest available destination persist.
+- **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The last stop offers extraction or travel with the current kit. The Outer Ruins end with extraction. A new expedition resets gear, upgrades and salvage.
 - **Generation.** Eight plan types include two boss configurations, a redoubt, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
 - **Planet objectives.** The pre-boss rooms on every path use the destination's objective. Each boss adds a regional attack that escalates as it loses health. The crew shares mission progress and each pilot gets a personal danger cue.
 - **Encounters.** Three monster body types have regional variants and selected attack sets. Twelve attack patterns include moving projectiles, slams, charges, falling strikes and pulls. Bosses have three health phases. The map distinguishes enemy roles and teammates. Shields, armor and flesh respond differently to damage types.
@@ -77,7 +88,7 @@ The Windows Development build now covers frame profiling, terrain uploads, save 
 
 ## Verification and limits
 
-The packaged test uses the actual controller for movement, aim and several interactions. It measures sight alignment during motion, fires at a weak spot, checks close-range shield damage, walks the reward flow, serializes a save in memory, restores floor loot, purchases a relic and a permanent unlock, and carries a kit from Earth to Luna. The test also samples other planets and forces a wipe. Later waves are accelerated, the player has temporary protection, and positions are advanced for interaction tests. This exercises state transitions without proving balance or uninterrupted human play.
+The packaged test uses the actual controller for movement, aim and several interactions. It measures sight alignment during motion, fires at a weak spot, checks close-range shield damage, walks the reward flow, restores floor loot, purchases a relic and a permanent unlock, extracts on Earth and verifies a fresh start. The campaign tests carry the build between planets. Later waves are accelerated, the player has temporary protection, and positions are advanced for interaction tests. This exercises state transitions without proving balance or uninterrupted human play.
 
 The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and samples real character movement over four different inclines. Navigation tests exercise actual collision traces and sample attacks across roles and phases. The separate squad script uses one host and one guest on one PC. It reorders saved IDs and simulates a missing third profile and an unfamiliar ID. No four-PC network trial or long-session performance benchmark has been completed.
 
