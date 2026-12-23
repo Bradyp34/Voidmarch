@@ -1,0 +1,237 @@
+#include "VMGame.h"
+#if !UE_BUILD_SHIPPING
+#include "VMNav.h"
+#include "VMObjective.h"
+#include "VMReward.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+
+// Run regular combat on a disposable save. No teleporting, clock changes,
+// spawned equipment, damage overrides or wave skips. Both local controllers
+// have a real character, a separate wallet and independent cooldowns.
+namespace VMCampaignInput { FVector Dodge(const AVMState*,FVector,FVector); }
+namespace VMLedger
+{
+struct FDriver
+{
+    float Blocked=0;
+    int32 BoughtAt=0;
+    void Walk(AVMState* S,AVMPilot* P,FVector Goal,float Dt)
+    {
+        const FVector Here=P->GetActorLocation();
+        FVector Dir=(S->Waypoint(Here,Goal,57)-Here).GetSafeNormal2D();
+        if(P->GetVelocity().Size2D()<30) Blocked+=Dt;
+        else if(Blocked<.35f || Blocked>1.f) Blocked=0;
+        else Blocked+=Dt;
+        if(Blocked>.35f)
+        {
+            Dir=(Goal-Here).GetSafeNormal2D().RotateAngleAxis(72,FVector::UpVector);
+            if(Blocked>1.f) Blocked=0;
+        }
+        P->AddMovementInput(Dir);
+    }
+
+    static void Aim(AVMPilot* P,FVector D,bool Scope,float Dt)
+    {
+        const auto Look=FMath::RInterpConstantTo(P->GetControlRotation(),D.Rotation(),Dt,540.f);
+        P->GetController()->SetControlRotation(Look);
+        P->WantsScope=Scope;
+        P->Stance(false,Scope);
+    }
+
+    void Shoot(AVMPilot* P,FVector At,float Dt)
+    {
+        const FVector D=(At-P->Origin()).GetSafeNormal();
+        Aim(P,D,true,Dt);
+        if(P->Casting() || P->Reload>0 || P->Swing>0) return;
+        if(!P->Kit.Ammo) P->Act(1,0,D);
+        else if(P->FireTimer<=0 && P->Aim>=1 && (P->GetControlRotation().Vector()|D)>.99999)
+            P->Act(0,0,P->GetControlRotation().Vector());
+    }
+
+    void Fight(AVMState* S,AVMPilot* P,int I,float Dt)
+    {
+        auto& R=S->Run;
+        if(P->Kit.HP<=0 || R.Countdown>0) return;
+        auto& K=P->Kit;
+        if(!P->Casting() && K.MaxHP()-K.HP>=40)
+        {
+            if(P->Grenade<=0) P->Act(3,0,FVector::ForwardVector);
+            else if(P->Skill<=0) P->Act(4,0,FVector::ForwardVector);
+        }
+        const FVector Eye=P->Origin(),Here=P->GetActorLocation();
+        const FVMFoe* Nearest=nullptr;
+        FVector Best=FVector::ZeroVector;
+        double Value=DBL_MAX;
+        for(int J=0;J<S->Foes.Num();++J)
+        {
+            const auto& F=S->Foes[J];
+            if(F.HP<=0 || F.Arrival<1 || !S->Puppets.IsValidIndex(J) || !S->Puppets[J].Actor.IsValid()) continue;
+            if(!Nearest || FVector::Dist2D(F.Pos,Here)<FVector::Dist2D(Nearest->Pos,Here)) Nearest=&F;
+            const auto& Mesh=S->Puppets[J].Model;
+            FVector Point=Mesh.WeakSpot();
+            if(!S->Clear(Eye,Point)) Point=Mesh.Core();
+            if(!S->Clear(Eye,Point)) continue;
+            const double Score=FVector::Dist2D(F.Pos,Here)-(F.Attack>0?5000:0)-(F.Type==2?750:0);
+            if(Score<Value){Value=Score;Best=Point;}
+        }
+        if(R.Remaining>0)
+        {
+            const FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
+            if(!Move.IsNearlyZero()) P->AddMovementInput(Move);
+            else if(Nearest && Value==DBL_MAX) Walk(S,P,Nearest->Pos,Dt);
+            if(Value<DBL_MAX) Shoot(P,Best,Dt);
+            return;
+        }
+        if(!R.Hold() || I>0) return;
+        const auto Points=VMObjective::Nodes(S);
+        for(const auto& N:Points)
+        {
+            if(!N.Active || (R.World==2 && ((N.Id==2)!=(P->Cargo>=0)))) continue;
+            const FVector C=VMObjective::Center(R,N);
+            const double Distance=FVector::Dist2D(N.Pos,Here);
+            if((R.World==1 || R.World==5) && S->Clear(Eye,C))
+                Shoot(P,C,Dt);
+            else if(R.World==3 && Distance<174 && S->Clear(Eye,C))
+            {
+                const FVector D=(C-Eye).GetSafeNormal();
+                Aim(P,D,false,Dt);
+                if((P->GetControlRotation().Vector()|D)>.99) P->Act(2,0,D);
+            }
+            else
+            {
+                Aim(P,N.Pos-Here,false,Dt);
+                if(Distance>55) Walk(S,P,N.Pos,Dt);
+            }
+            break;
+        }
+    }
+
+    void Reward(AVMState* S,AVMPilot* P,int I,int Policy,float Dt)
+    {
+        if(P->Kit.Claimed) return;
+        auto& K=P->Kit;
+        if(Policy==1 && I==S->Run.Leg%S->Team().Num())
+        {
+            const auto* Box=S->Drops.FindByPredicate([](const FVMDrop& D){return D.Cost>0;});
+            if(Box && K.Money>=Box->Cost)
+            {
+                if(FVector::Dist2D(P->GetActorLocation(),Box->Pos)<190 && S->Clear(P->Origin(),Box->Pos+FVector(0,0,52)))
+                    P->Act(9,Box->ID,FVector::ForwardVector);
+                else Walk(S,P,Box->Pos,Dt);
+                return;
+            }
+        }
+        if(!P->Near(0)){Walk(S,P,S->Level.Stations[0],Dt);return;}
+        const auto Hand=VMReward::Deal(S->Run,K);
+        int Slot=0,Value=-1;
+        for(int J=0;J<3;++J)
+        {
+            using namespace VMReward;
+            const auto& Card=Hand[J];
+            int Weight=Card.Kind==EKind::Path?8:Card.Kind==EKind::Artifact?5:
+                Card.Kind==EKind::Upgrade?(Card.Id==4 || Card.Id==3?6:3):0;
+            if(Weight>Value){Slot=J;Value=Weight;}
+        }
+        P->Act(10+VM::Loot,Slot,FVector::ForwardVector);
+    }
+
+    void Gate(AVMState* S,AVMPilot* P,int Door,int Policy,float Dt)
+    {
+        if(S->Run.Cache() && BoughtAt!=S->Run.Serial)
+        {
+            if(!P->Near(0)){Walk(S,P,S->Level.Stations[0],Dt);return;}
+            if(Policy!=2 || S->Run.World>=3)
+            {
+                for(int J=0;J<4;++J)
+                {
+                    const int Slot=P->Kit.Purchases%2?3:4;
+                    if(P->Kit.Money<P->Kit.Price(Slot)) break;
+                    P->Act(10+VM::Shop,Slot,FVector::ForwardVector);
+                }
+            }
+            BoughtAt=S->Run.Serial;
+        }
+        if(!P->Near(Door)) Walk(S,P,S->Level.Stations[Door],Dt);
+    }
+};
+}
+
+void VMEconomyTest(AVMState* S,float Dt)
+{
+    static const bool Squad=FParse::Param(FCommandLine::Get(),TEXT("VMDuo"));
+    static const bool Hard=FParse::Param(FCommandLine::Get(),TEXT("VMHard"));
+    static int32 Policy=0,Serial=-1,Last=0;
+    static float Wait=0;
+    static VMLedger::FDriver Pilots[2];
+    static bool Added=false;
+    auto Crew=S->Team();
+    auto& R=S->Run;
+    auto Quit=[&](bool Good){
+        UE_LOG(LogTemp,Display,TEXT("VM ECONOMY END success=%d worlds=%d victory=%d"),int(Good),R.World+1,int(R.Stage==VM::Extracted));
+        S->Test=false;
+        FPlatformMisc::RequestExitWithStatus(false,Good?0:3);
+    };
+    if(S->GetNetMode()!=NM_Standalone || !S->Test || Dt<=0) {Quit(false);return;}
+    if(Squad && !Added && Crew.Num()==1)
+    {
+        Added=true;
+        if(!UGameplayStatics::CreatePlayer(S,1,true)) Quit(false);
+        return;
+    }
+    if(R.Serial!=Serial || R.Stage!=Last){Serial=R.Serial;Last=R.Stage;Wait=0;}
+    Wait+=Dt;
+    if(Wait>180.f)
+    {
+        for(auto* P:Crew)
+            UE_LOG(LogTemp,Error,TEXT("VM ECONOMY TIMEOUT planet=%d leg=%d stage=%d objective=%d remaining=%d pos=%s claimed=%d hp=%.1f"),R.World,R.Leg,R.Stage,R.ObjectiveStep,R.Remaining,*P->GetActorLocation().ToString(),int(P->Kit.Claimed),P->Kit.HP);
+        Quit(false);
+        return;
+    }
+    if(Crew.Num()!=(Squad?2:1)) return;
+    for(auto* P:Crew)
+    {
+        if(!P->State || !P->SawTitle) return;
+        P->Auto=true;
+        if(P->Screen!=VM::None) P->Menu(VM::None);
+    }
+    if(R.Stage==VM::Base)
+    {
+        FParse::Value(FCommandLine::Get(),TEXT("VMPolicy="),Policy);
+        for(int I=0;I<Crew.Num();++I)
+        {
+            auto* P=Crew[I];
+            if(I==1) P->Participant=TEXT("Training partner");
+            P->Kit.Op=1; P->Kit.Gun=2; P->Kit.Blade=1; P->Kit.Power=7;
+            P->Kit.HP=P->Kit.MaxHP();
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM ECONOMY START squad=%d hard=%d policy=%d"),int(Squad),int(Hard),Policy);
+        S->Launch(0,false);
+        return;
+    }
+    if(R.Stage==VM::Lost || R.Stage==VM::Extracted)
+    {
+        if(R.Stage==VM::Lost || R.World==5){Quit(true);return;}
+        int Previous=R.World;
+        S->EnterBase();
+        Crew[0]->Buy(0,Previous);
+        S->Launch(0,true);
+        if(R.World!=Previous+1) Quit(false);
+        return;
+    }
+    const int Door=R.Path(1)>2?2:Hard?3:1;
+    bool Gathered=true;
+    for(int I=0;I<Crew.Num();++I)
+    {
+        auto* P=Crew[I];
+        if(R.Stage==VM::Fight) Pilots[I].Fight(S,P,I,Dt);
+        if(R.Stage==VM::Reward) Pilots[I].Reward(S,P,I,Policy,Dt);
+        if(R.Stage==VM::Gate)
+        {
+            Pilots[I].Gate(S,P,Door,Policy,Dt);
+            if(!P->Near(Door)) Gathered=false;
+        }
+    }
+    if(R.Stage==VM::Gate && Gathered) Crew[0]->Act(6,Door,FVector::ForwardVector);
+}
+#endif

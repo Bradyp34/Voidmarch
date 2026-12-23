@@ -46,6 +46,13 @@ struct FVMKit
     UPROPERTY() int32 Rank=0;
     UPROPERTY() int32 Vitality=0;
     UPROPERTY() int32 Purchases=0;
+    UPROPERTY() int32 DamageBuys=0;
+    UPROPERTY() int32 CycleBuys=0;
+    UPROPERTY() int32 Earned=0;
+    UPROPERTY() int32 FieldSpent=0;
+    UPROPERTY() int32 ShopSpent=0;
+    UPROPERTY() int32 Downs=0;
+    void Credit(int32 Amount){Money+=Amount; Earned+=Amount;}
     UPROPERTY() int32 Perk=-1;
     UPROPERTY() int32 Coat=0;
     UPROPERTY() int32 Relics=0;
@@ -73,7 +80,7 @@ struct FVMKit
     UPROPERTY() bool Claimed=false;
     const VM::FArm& Arm() const {return VM::Guns[Gun];}
     float MaxHP() const {return VM::Ops[Op].HP+Vitality;}
-    int32 Price(int32 I) const {return VM::Prices[I]+(I<6?12*Purchases:0);}
+    int32 Price(int32 I) const;
     float Strength() const {return Damage*(1+.09f*Tier)*(Mod==4?1.18f:1.f);}
     int32 MaxAmmo() const {return FMath::RoundToInt(Arm().Clip*Mag*(Mod==3?1.4f:1.f));}
     float ReloadTime() const {return Arm().Load/(Loading*(Mod==5?1.38f:1.f));}

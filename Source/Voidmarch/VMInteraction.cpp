@@ -283,6 +283,9 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         const int32 Cost=Kit.Price(Value);
         if(Kit.Money<Cost){Tell(TEXT("More salvage required"),6);return;}
         Kit.Money-=Cost;
+        Kit.ShopSpent+=Cost;
+        if(Value==3) ++Kit.CycleBuys;
+        if(Value==4) ++Kit.DamageBuys;
         if(Value<6) ++Kit.Purchases;
         switch(Value)
         {
