@@ -35,6 +35,10 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Earth power junction · VOID-61
+
+In room 2 of a new Earth run, follow the cables from the landing area to the turbine. The host can leave it alone, route power to a shelter, or call down a storm for a stronger gear offer. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)
+
 ## Echo vaults · VOID-59–60
 
 After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Complete the chosen action or six-second sequence in the next objective room and survive the encounter as a squad to earn the power. Retry the first action if the timer expires.

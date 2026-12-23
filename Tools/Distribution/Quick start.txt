@@ -13,6 +13,10 @@ After claiming the reward, use the glowing central gate. Inspect a route with th
 The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
+EARTH POWER JUNCTION
+Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. The host chooses for everyone. You can wait until the room is clear. Walk past it for the usual boss fight.
+Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
+
 ECHO VAULTS
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
 Each player chooses independently. Leave the spawn area in the next room to start. Complete the task before the room clears. A timed pair can be retried by repeating the first move. Missing a trial leaves normal rewards intact.
