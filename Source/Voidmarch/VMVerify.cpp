@@ -1,6 +1,8 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
+#include "VMPressure.h"
+#include "VMNav.h"
 #include "VMLanAddress.h"
 #include "VMReward.h"
 #include "VMImpact.h"
@@ -55,6 +57,42 @@ bool CheckSun(AActor* Rig)
     TInlineComponentArray<UDirectionalLightComponent*> Lights(Rig);
     return Lights.Num()==2 && Lights[0]->IsRegistered() && Lights[1]->IsRegistered() &&
         Lights[0]->ForwardShadingPriority!=Lights[1]->ForwardShadingPriority;
+}
+
+bool CheckPressure()
+{
+    FVMRun R;
+    R.Seed=483404;
+    R.Route=1;
+    float Health=0,Delay=10,BossScale=0;
+    int Tier=0;
+    for(R.World=0;R.World<6;++R.World)
+    for(R.Leg=1;R.Leg<=12;++R.Leg)
+    {
+        if(R.Cache()) continue;
+        const float Mult=VMPressure::HealthScale(R,0,false);
+        const float Gap=VMNav::SpawnDelay(R,2,0);
+        const int Gun=VMPressure::GunTier(R);
+        if(Mult<=Health || Gun>Tier+1 || Gun<1 || Gun>8) return false;
+        if(!R.Boss() && Gap>=Delay) return false;
+        if(!R.Boss()) Delay=Gap;
+        Health=Mult;
+        Tier=FMath::Max(Tier,Gun);
+        FRandomStream Random;
+        const auto Solo=VMNav::MakeFoe(R,0,0,R.Boss(),Random);
+        const auto Squad=VMNav::MakeFoe(R,0,3,R.Boss(),Random);
+        if(Squad.HP<=Solo.HP || (R.Boss() && (Solo.HP<4300 || Squad.HP<Solo.HP*3))) return false;
+        if(R.Boss())
+        {
+            if(VMPressure::HealthScale(R,0,true)<=BossScale) return false;
+            BossScale=VMPressure::HealthScale(R,0,true);
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM PRESSURE world=%d leg=%d boss=%d health=%.0f squad=%.0f gap=%.3f tier=%d"),
+            R.World,R.Leg,int(R.Boss()),Solo.HP,Squad.HP,Gap,Gun);
+    }
+    FVMKit K;
+    K.Purchases=2; K.DamageBuys=1;
+    return K.Price(4)==134 && K.Price(3)==102 && K.Price(6)==35;
 }
 }
 
@@ -330,6 +368,7 @@ void AVMState::Verify(float Dt)
                 return;
             }
             Check(CheckMenuPointer(),TEXT("wheel navigation survives mouse drift until intentional hover or click"));
+            Check(CheckPressure(),TEXT("all six worlds escalate health and spawn pace while upgrade tiers grow gradually"));
             Photo(TEXT("01-Base"));
         }
         if(Step==51) PC->SetControlRotation(FRotator(-15,0,0));

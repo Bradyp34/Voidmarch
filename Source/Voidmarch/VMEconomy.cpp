@@ -19,9 +19,9 @@ bool Original()
 int32 FVMKit::Price(int32 I) const
 {
     if(I>=6) return VM::Prices[I];
-    if(Original()) return VM::Prices[I]+12*Purchases;
+    if(Original()) return (I==3 || I==4 ? 58 : VM::Prices[I])+12*Purchases;
     const int32 Repeats=I==3?CycleBuys:I==4?DamageBuys:0;
-    return VM::Prices[I]+9*Purchases+18*Repeats;
+    return VM::Prices[I]+13*Purchases+32*Repeats;
 }
 
 int32 VMEconomy::Crate(const FVMRun& R)

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMPressure.h"
 #include "VMesh.h"
 #include "VMNav.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -155,9 +156,7 @@ namespace VMNav
         else F.Type=Pick<(Run.Route==0?76:Run.Route==2?45:62)?0:1;
 
         const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type];
-        const float Scaling=1+.078f*FMath::Max(0,Run.Depth()-1)+.055f*Run.Threat()+
-            (Boss?.63f:.36f)*Allies+(Run.Route==2?.17f:0.f);
-        F.MaxHP=F.HP=Base*Scaling*(.94f+.024f*(F.Variant%6))*(1+.29f*Run.World);
+        F.MaxHP=F.HP=Base*VMPressure::HealthScale(Run,Allies,Boss)*(.94f+.024f*(F.Variant%6));
         if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
         F.Wait=Boss?1.32f:F.Type==2?1.12f:1.22f;
         return F;
@@ -180,8 +179,7 @@ namespace VMNav
         const int32 Pack=Hard?5:Run.Route==0?3:4;
         const float Gap=Hard?.46f:Run.Route==0?.68f:.56f;
         const float Pause=Hard?.96f:Run.Route==0?1.52f:1.24f;
-        const float Rate=1.f+.05f*Run.World+.06f*Allies+.025f*Run.Threat();
-        return FMath::Max(.34f,(Spawned%Pack==0?Pause:Gap)/Rate);
+        return FMath::Max(.22f,(Spawned%Pack==0?Pause:Gap)/VMPressure::Pace(Run,Allies));
     }
 
     // Aim once when the tell appears. The marked point will stay fixed,
@@ -554,7 +552,7 @@ void AVMState::Simulate(float Dt)
     if (Pending>0)
     {
         const int32 Active=Run.Remaining-Pending;
-        const int32 Cap=FMath::Min(8,4+int(Hard)+int(Run.Depth()>=5)+int(Run.World>=3)+Allies);
+        const int32 Cap=FMath::Min(9,4+int(Hard)+VMPressure::Progress(Run)/7+Allies);
         WaveClock-=Dt;
         if (!Active && SpawnIndex>0) WaveClock=FMath::Min(WaveClock,.37f);
         if (WaveClock<=0 && Active<Cap)

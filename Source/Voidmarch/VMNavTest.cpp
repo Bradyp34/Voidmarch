@@ -95,7 +95,7 @@ namespace VMNav
         if (!(Easy>Medium && Medium>Hard && SpawnDelay(R,5,0)>Hard &&
             SpawnDelay(R,1,3)<Hard)) return false;
         R.World=5; R.Elapsed=8*240;
-        if (SpawnDelay(R,1,3)<.32f || SpawnDelay(R,1,3)>=Hard) return false;
+        if (!FMath::IsNearlyEqual(SpawnDelay(R,1,3),.22f) || SpawnDelay(R,1,3)>=Hard) return false;
 
         // There is clear ground around deployment, with the perimeter
         // directly behind it. Neither a jump nor a wall can lift the mark.

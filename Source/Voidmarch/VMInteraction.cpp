@@ -310,11 +310,11 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Value<6) ++Kit.Purchases;
         switch(Value)
         {
-            case 0: Kit.Mag+=.2f; Kit.Ammo=Kit.MaxAmmo();break;
-            case 1: Kit.Handling+=.2f;break;
-            case 2: Kit.Loading+=.18f;break;
-            case 3: Kit.Cycle+=.12f;break;
-            case 4: Kit.Damage+=.14f;break;
+            case 0: Kit.Mag+=.15f; Kit.Ammo=Kit.MaxAmmo();break;
+            case 1: Kit.Handling+=.15f;break;
+            case 2: Kit.Loading+=.14f;break;
+            case 3: Kit.Cycle+=.07f;break;
+            case 4: Kit.Damage+=.08f;break;
             case 5: Kit.Payload+=.25f;break;
             case 6: Kit.Heal(60);break;
             case 7: Skill=Grenade=Swing=0;break;
