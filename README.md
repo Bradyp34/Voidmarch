@@ -27,6 +27,16 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Practice fire and Luna playtest fixes · VOID-37
+
+**If you use Unreal Editor**, save your work, close the old session and run [Open Voidmarch Editor.cmd](<Open Voidmarch Editor.cmd>). It builds the current module before reopening the project. A session that was already running can still show an older version. The packaged Windows game works independently.
+
+In the orbital base, use **left mouse** to practice with the equipped weapon. Hold **right mouse** to aim and press **R** to reload. Shots show elemental impacts and use the normal magazine and recoil. Everyone in the base is safe. Deployment starts you with a full magazine.
+
+On a mission, look for three ranged enemies in the first six arrivals. Watch for burning, acid, ice or void effects on living enemies. When you have all twelve relics, field crates offer a **Vital shard** for the price shown. Each shard adds 4 current and maximum HP for the expedition.
+
+[Watch six weapon and ordnance effects in 18 seconds](Verification/VOID-37-Impacts.mp4) · [Playtest guide and verification](Verification/VOID-37.md)
+
 ## Class paths and rewards · VOID-36
 
 ![A three-card reward chest in the Windows build](Verification/VOID-36-Cache.png)
@@ -120,7 +130,7 @@ The host can return to the lobby from the pause menu. A checkpoint stores the st
 | E | Interact or swap gear. Hold near a downed ally to revive. |
 | I, hold Tab | Inspect class paths and relics, expand the map |
 | P or Escape | Pause or close a panel. Use P in the editor. |
-| W/S, arrows, wheel | Move through a list |
+| W/S, arrows, wheel | Move through a list. Slight mouse movement keeps the current row selected. Click to choose immediately. |
 | Click, Enter, E or 1–9 | Choose a visible row |
 | Tab, left/right arrows or click a tab | Change equipment or unlock category |
 | Enter or M at debrief | Return to the base or main menu as host |

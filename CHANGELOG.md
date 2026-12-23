@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### VOID-37 · Luna playtest fixes
+
+- Keep wheel and keyboard selection steady through mouse drift. Give the main directional light priority over the fill light on every planet.
+- Animate field crates and show the result of each purchase. Full relic sets can buy Vital shards for +4 current and maximum HP.
+- Raise enemy health and guarantee ranged opponents in mixed groups. Make elemental impacts last longer and carry active effects with the affected enemy.
+- Enable harmless practice fire and reloading at the base. Add an editor launcher that rebuilds first. [Playtest guide](Verification/VOID-37.md)
+
 ### VOID-36 · Operator paths, mixed rewards and difficulty
 
 - Choose one of three shuffled cards. Find firearms, spells, grenades, relics and stat upgrades. Boss chests add class paths. Each of the 14 operators can commit to one of two paths with three ranks.

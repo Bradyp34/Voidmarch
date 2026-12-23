@@ -18,7 +18,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · [VOID-36 class paths, rewards and difficulty](Verification/VOID-36.md)**
+**Current focus · [VOID-37 Luna playtest fixes](Verification/VOID-37.md)**
+
+Try a weapon in the base, then compare ranged pressure and impact visibility on Earth and Luna. Check a field crate once the inventory reaches twelve relics. Record the seed, gate and operator for any encounter that feels unfair.
+
+**In playtest · [VOID-36 class paths, rewards and difficulty](Verification/VOID-36.md)**
 
 Play Earth twice with the same operator and try a different path each time. Record the first heavy hit, deaths, boss choices, healing and purchases. Compare the new results with the [VOID-26 campaign baseline](Verification/VOID-26.md). VOID-29 still needs player timings and actual spending choices over full campaigns.
 
@@ -89,6 +93,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | VOID-24 | Differentiate weapon silhouettes, reloads and first-person hand contact | Inspect hand contact, muzzle, canceled swaps and ammo timing from both views. |
 | VOID-25 | Make grenades, spells and operator tacticals readable in co-op | Check fuse and impact behavior, cue overlap and reduced motion. |
 | VOID-35 | Animate elemental hits on enemies and scenery | Compare six damage types, sky misses, piercing rounds, grenade bursts and sustained fire across motion settings. |
+| VOID-37 | Fix wheel selection, field crates and lighting. Enable practice fire and improve ranged pressure and impacts. | [Check the lobby, mixed waves and full inventory on Luna](Verification/VOID-37.md). |
 
 ### VOID-4 · Campaign variety
 
