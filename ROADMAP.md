@@ -108,15 +108,15 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | VOID-36 | Offer three mixed rewards, two exclusive paths per operator and more dangerous waves | [Try two builds on the same route and compare pressure and reward choices](Verification/VOID-36.md). |
 | VOID-27 | Generate connected multi-height rooms with ramps and safe entrances | Check 10,000 layouts, then test player and enemy traversal in game. |
 | VOID-28 | Give each planet a distinct objective and boss arena mechanic | [Verify objectives, warnings, restore and extraction solo and in a squad](Verification/VOID-28.md). |
-| VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | Compare income, spending, stacking and clear times across full runs. |
-| VOID-30 | Show earned finishes and richer expedition history in the base | Check preview, guest visibility and retained records after migration. |
+| VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | [Compare six matched pairs and per-world ledgers](Verification/VOID-29.md). |
+| VOID-30 | Show earned finishes and richer expedition history in the base | [Check preview, guest rejoin and migrated records](Verification/VOID-30.md). |
 
 ### VOID-5 · Distribution and extensibility
 
 | Key | Outcome | How to check |
 | --- | --- | --- |
-| VOID-31 | Review accessibility, remapping and controller navigation end to end | Check readable cues and menu navigation after changing devices. |
-| VOID-32 | Qualify a Shipping build on a clean Windows installation | Install, host, join and migrate a save on a PC without Unreal. |
+| VOID-31 | Review accessibility, remapping and controller navigation end to end | [Check five display sizes, saved controls and device loss](Verification/VOID-31.md). |
+| VOID-32 | Qualify a Shipping build on a clean Windows installation | [Install, host, join and migrate a save on a PC without Unreal](Verification/VOID-32.md). |
 | VOID-33 | Evaluate trusted online identity and session discovery before matchmaking | Review provider support, privacy, ownership and failure cases. |
 | VOID-34 | Prototype a versioned content format and decide mod support scope | Exercise invalid data, legacy saves and mismatched client catalogs. |
 
