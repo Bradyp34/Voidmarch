@@ -34,6 +34,9 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-55 · Build variety | [Branches and exchange](Verification/VOID-54.md). Compare early loot, the cost of changing builds and each fork's effects. |
 | VOID-56 · Planetary terrain | [Environment review](Verification/VOID-54.md). Check silhouettes, planted surfaces and structural details against collision. |
 | VOID-57 · Enemy variety | [Lineups](Verification/VOID-54.md). Check attack cues, healing and readable silhouettes in mixed groups. |
+| VOID-59 · Echo vaults | [Optional trials](Verification/VOID-59.md). Choose personal challenges at each assault exit, retry timed actions and keep the choice on resume. |
+| VOID-60 · Echo powers | [Expedition builds](Verification/VOID-59.md). Earn 18 powers, combine three at once and track discoveries across runs. |
+| VOID-61 · Earth diversion | Planned prototype. Explore an optional relay branch that changes the next boss arena. Compare a defensive field, an overload for better loot, and the standard fight. |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

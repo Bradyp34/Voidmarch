@@ -13,6 +13,11 @@ After claiming the reward, use the glowing central gate. Inspect a route with th
 The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
+ECHO VAULTS
+After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
+Each player chooses independently. Leave the spawn area in the next room to start. Complete the task before the room clears. A timed pair can be retried by repeating the first move. Missing a trial leaves normal rewards intact.
+The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in the host's Archive.
+
 DISCOVERIES
 Take gear, powers and upgrades during an expedition to record them in the host's Archive. Run finds shows collected Surges, relics and upgrades. The Gear tab records grenades and spells. Seeing a card alone keeps its entry hidden. Secret operators join the roster when their challenge is complete, free at any account level.
 
