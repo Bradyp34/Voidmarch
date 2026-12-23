@@ -266,14 +266,14 @@ void AVMPilot::Showcase(float Dt)
         Item=Panel==0?Selected:Kit.Op; Category=0;
         if(Panel==1)
         {
-            const auto Choices=VMArmory::Extras(State->Run);
+            const auto Choices=VMArmory::Extras(Progress());
             if(Choices.IsValidIndex(Selected) && Choices[Selected]>=4) Finish=Choices[Selected]-4;
         }
     }
     if(Screen==VM::Archive && Panel>=0 && Panel<int32(UE_ARRAY_COUNT(VM::ArchiveRows)) &&
         Selected>=0 && Selected<VM::ArchiveRows[Panel])
     {
-        if(VMArchive::Hidden(State->Run,Panel,Selected)) Category=Panel==0?UnknownPilot:UnknownGear;
+        if(VMArchive::Hidden(Progress(),Panel,Selected)) Category=Panel==0?UnknownPilot:UnknownGear;
         else if(Panel==0){Item=Selected+2;Category=0;}
         else if(Panel==1){Item=VM::GunId(Selected);Category=1;}
         else if(Panel==2){Item=Selected<3?Selected+2:VM::PowerIndex(Selected);Category=Selected<3?2:3;}
@@ -285,7 +285,7 @@ void AVMPilot::Showcase(float Dt)
         Category=0;
         if(Panel==VMArmory::Gun && Selected>=0)
         {
-            const int32 Candidate=VMArmory::Item(State->Run,Kit,Panel,Selected);
+            const int32 Candidate=VMArmory::Item(Progress(),Kit,Panel,Selected);
             if(Candidate>=0 && Candidate<int32(UE_ARRAY_COUNT(VM::Guns))) PreviewGun=Candidate;
         }
     }
@@ -293,8 +293,8 @@ void AVMPilot::Showcase(float Dt)
     if(Screen==VM::Loot || (Screen==VM::Shop && Panel==1 && Selected>=0 && Selected<4))
     {
         using VMReward::EKind;
-        const auto Card=Screen==VM::Shop?VMFabricator::Offer(State->Run,Kit,Selected).Card:
-            VMReward::Deal(State->Run,Kit)[FMath::Clamp(Selected,0,2)];
+        const auto Card=Screen==VM::Shop?VMFabricator::Offer(ViewRun(),Kit,Selected).Card:
+            VMReward::Deal(ViewRun(),Kit)[FMath::Clamp(Selected,0,2)];
         if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
         else if(Card.Kind==EKind::Melee) { Item=Card.Id; Category=2; }
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }
@@ -309,9 +309,9 @@ void AVMPilot::Showcase(float Dt)
     if(Category==0)
     {
         if(Item<0 || Item>=int32(UE_ARRAY_COUNT(VM::Ops)) ||
-            (Item>=2 && VMArchive::Hidden(State->Run,0,Item-2))) Category=UnknownPilot;
+            (Item>=2 && VMArchive::Hidden(Progress(),0,Item-2))) Category=UnknownPilot;
         else if(Finish<0 || Finish>=int32(UE_ARRAY_COUNT(VM::Paint)) ||
-            (Finish>0 && VMArchive::Hidden(State->Run,4,Finish-1))) Category=UnknownGear;
+            (Finish>0 && VMArchive::Hidden(Progress(),4,Finish-1))) Category=UnknownGear;
     }
     const bool Mystery=Category==UnknownPilot || Category==UnknownGear;
     const bool LootBlade=Category==2 && (Screen==VM::Loot || Screen==VM::Shop);
@@ -333,7 +333,7 @@ void AVMPilot::Showcase(float Dt)
             PreviewGun=VM::Ops[Item].Gun;
             // An operator's default equipment can itself be a secret.
             for(int32 I=0;I<VM::ArchiveRows[1];++I)
-                if(VM::GunId(I)==PreviewGun && VMArchive::Hidden(State->Run,1,I))
+                if(VM::GunId(I)==PreviewGun && VMArchive::Hidden(Progress(),1,I))
                 {
                     PreviewGun=0;
                     Key+=7*512; // Separate stand for an anonymized starter.
@@ -711,7 +711,7 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     Kick=!Down && Kit.Shots>LastShots?1.f:Kick*FMath::Exp(-20.f*Dt);
     LastShots=Kit.Shots;
     const auto Pose=VMArmory::SampleWeapon(Kit.Arm().Family,Reload,Impulse);
-    const double Recoil=Impulse*(.55+.6*Kit.Arm().Recoil);
+    const double Recoil=Impulse*(1.-Impulse)*Aim*(.55+.6*Kit.Arm().Recoil);
     const double Strike=FMath::Sin(UE_DOUBLE_PI*Wave);
     const double Low=Sprint*.82+Fall*.88;
     const R Orientation=R(Pitch-16.*Low-18.*Strike+1.7*Recoil,-4.*(1.-Aim)-12.*Low,

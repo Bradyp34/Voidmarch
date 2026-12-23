@@ -223,7 +223,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     };
     Tile(L.Bounds,C,.09f);
     // Collision bands extend past the terrain edges. Clip them to the walkable
-    // rectangle and show elevation as a tint under the obstacles and spawns.
+    // rectangle and show elevation under cover. Reinforcement sites stay hidden.
     for(const auto& Grade:L.Grades)
     {
         const int Axis=Grade.A.X==Grade.B.X?1:0;
@@ -240,12 +240,14 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         }
     }
     for(const auto& Block:L.Solids) Tile(Block,0x90ADCB,.73f);
-    for(auto Pos:L.Spawns) Box(U(Pos)-2,V(Pos)-2,4,4,Red,.95f);
     Star(U(L.Start),V(L.Start),6,Mint);
     Star(U(L.Stations[2]),V(L.Stations[2]),6,Gold);
-    Print(TEXT("Entry"),941,350,16,Mint,74);
-    Print(TEXT("Spawn sites"),1020,350,16,Red,112);
-    Print(TEXT("Exit"),1155,350,16,Gold,67);
+    Star(946,360,6,Mint);
+    Print(TEXT("Entry"),961,350,16,Mint,65);
+    Box(1031,355,11,10,0x90ADCB,.73f);
+    Print(TEXT("Cover"),1050,350,16,Paper,64);
+    Star(1135,360,6,Gold);
+    Print(TEXT("Exit"),1150,350,16,Gold,67);
     Print(Terrain(L.Plan),1374,348,19,Paper,127,1);
     Stroke(936,387,1376,387,Muted,1,.38f);
     Print(N.Boss()?TEXT("ARENA HAZARD"):N.Cache()?TEXT("AFTER CLEAR"):Contract?TEXT("PATROL BOUNTY"):TEXT("AFTER THIS ROOM"),938,403,16,C,420);

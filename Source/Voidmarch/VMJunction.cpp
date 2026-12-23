@@ -31,13 +31,57 @@ bool Danger(const AVMPilot& P)
         FVector::DistSquared2D(P.GetActorLocation(),R.GridPoint)<=ShockRadius*ShockRadius;
 }
 
-void Commit(AVMPilot& P,int Route)
+int Choice(const AVMPilot& P)
 {
-    if(!P.HasAuthority() || !P.IsLocallyControlled() || !Near(P) ||
-        (Route!=Shelter && Route!=Overload)) return;
+    if(!P.State || P.JunctionBallot/4!=P.State->Run.Serial) return Bypass;
+    return P.JunctionBallot%4;
+}
+
+FVotes CountVotes(const AVMState& S)
+{
+    FVotes Votes;
+    // Include downed teammates. A brief knockdown must never give another
+    // player the deciding vote while the squad can still revive them.
+    for(const auto* Member:S.Team())
+    {
+        ++Votes.Crew;
+        const int Circuit=Choice(*Member);
+        if(Circuit==Shelter) ++Votes.Shield;
+        if(Circuit==Overload) ++Votes.Storm;
+    }
+    return Votes;
+}
+
+void Commit(AVMPilot& P,int Ballot)
+{
+    if(!P.HasAuthority() || !P.GetController() || !Near(P) || Ballot<0) return;
     auto& S=*P.State;
+    const int Circuit=Ballot%4;
+    if(S.Run.Junction!=Bypass || Ballot/4!=S.Run.Serial ||
+        (Circuit!=Shelter && Circuit!=Overload) || Ballot==P.JunctionBallot) return;
+    P.JunctionBallot=Ballot;
+    P.ForceNetUpdate();
+    Recount(S);
+}
+
+void Recount(AVMState& S)
+{
     auto& R=S.Run;
-    if(R.Junction!=Bypass || P.Screen!=VM::Junction || P.MapSerial!=R.Serial) return;
+    if(!S.HasAuthority() || !Site(R) || R.Junction!=Bypass) return;
+    const FVotes Votes=CountVotes(S);
+    const int Route=Votes.Result();
+    if(Route==Bypass)
+    {
+        // A split stays open for changes until departure. Gathering at the
+        // exit without choosing a majority leaves the default fight intact.
+        if(Votes.Shield+Votes.Storm)
+        {
+            const FString Notice=FString::Printf(TEXT("Shelter %d    /    Overload %d    /    %d votes needed"),
+                Votes.Shield,Votes.Storm,Votes.Needed());
+            for(auto* Pilot:S.Team()) Pilot->Tell(Notice,13);
+        }
+        return;
+    }
     R.Junction=Route;
     // Carry just the decision into the room-start snapshot. Taking a fresh
     // snapshot while the wave is live would let players duplicate field loot.
@@ -47,7 +91,6 @@ void Commit(AVMPilot& P,int Route)
         if(Eligible(C) && C.Layout()==R.Layout() && C.Stage==VM::Fight && C.Seed==R.Seed)
             C.Junction=Route;
     }
-    P.Menu(VM::None);
     for(auto* Pilot:S.Team())
     {
         Pilot->Tell(Route==Shelter?TEXT("Shelter linked   /   18s field at the boss"):

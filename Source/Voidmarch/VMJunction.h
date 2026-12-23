@@ -19,7 +19,16 @@ namespace VMJunction
     bool Near(const AVMPilot& P);
     bool Protected(const AVMPilot& P);
     bool Danger(const AVMPilot& P);
-    void Commit(AVMPilot& P,int Route);
+    struct FVotes
+    {
+        int Crew=0,Shield=0,Storm=0;
+        int Needed() const {return Crew/2+1;}
+        int Result() const {return Shield>=Needed()?Shelter:Storm>=Needed()?Overload:Bypass;}
+    };
+    int Choice(const AVMPilot& P);
+    FVotes CountVotes(const AVMState& S);
+    void Recount(AVMState& S);
+    void Commit(AVMPilot& P,int Ballot);
     void Step(AVMState& S,float Dt);
 #if !UE_BUILD_SHIPPING
     bool Test(AVMState& S,AVMPilot& P);

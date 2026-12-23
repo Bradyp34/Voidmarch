@@ -14,16 +14,16 @@ The chart counts all 12 stops, including three depots. Compare terrain, opponent
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
 EARTH POWER JUNCTION
-Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. The host chooses for everyone. You can wait until the room is clear. Walk past it for the usual boss fight.
+Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
 
 ECHO VAULTS
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
-Each player chooses independently. Leave the spawn area in the next room to start. Complete the task before the room clears. A timed pair can be retried by repeating the first move. Missing a trial leaves normal rewards intact.
-The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in the host's Archive.
+Each player chooses independently. Leave the spawn area in the next room to start. Complete the task before the room clears. Choose a timed burst or a three-part sequence. Check the goal and timer on the card. Repeat the opener to retry after time runs out. Missing a trial leaves normal rewards intact.
+The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
 DISCOVERIES
-Take gear, powers and upgrades during an expedition to record them in the host's Archive. Run finds shows collected Surges, relics and upgrades. The Gear tab records grenades and spells. Seeing a card alone keeps its entry hidden. Secret operators join the roster when their challenge is complete, free at any account level.
+Take gear, powers and upgrades during an expedition to record them in your Archive. Run finds shows collected Surges, relics and upgrades. The Gear tab records grenades and spells. Seeing a card alone keeps its entry hidden. Secret operators join the roster when their challenge is complete, free at any account level.
 
 SURGES AND CLASS TREES
 Claim a cache to gain 1 insight, or 2 after a boss. Once everyone has claimed a reward, press I to open your bag. Use Tab, LB/RB or a tab title to inspect each equipped Surge and your chosen class path. Spend insight between fights. Choose one side of each fork. The last row resets that tree for 30 salvage and returns the points.
@@ -37,7 +37,7 @@ Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell.
 OPERATORS
 Use the roster to compare species, gear, tactical, passive and two paths. Hold A or D or use the right stick to turn the model. Select a pilot first, then customize the kit at the Armory. New profiles start with Vanguard and Mender. Buy Strider for 3 points or Pyre for 4 in the Archive, even before clearing Earth. Each 150 XP earns one account level and one point. Check the Archive for level, planet and secret challenges.
 At Armory, select Gun, Melee, Ordnance, Active or Passive. Highlight a gun to preview it in your operator's hands. Click an item to equip it. Use Loadout, right-click, Escape or controller B to back out. Available gear includes your operator's own starting kit. Browse locked gear at the Archive. Secret entries keep their names and models hidden until you acquire them.
-Finish a Hard boss encounter standing to qualify for that operator's second active ability (5 points). At account level 4 you can buy a second passive for each operator (4 points each). The host buys for the squad. After purchase, switch for free. Planet tour opens both slots.
+Earn both alternate abilities separately on the operator you want to use. Active (5 points) requires specific kills within six seconds of using the default ability and a Hard boss clear on the same planet. Passive (4 points) requires a different kill goal and reaching the end of the final boss fight without a down on that planet. Open Pause > Squad to check progress. In the Archive, select a completed secret to review the challenge. Previous purchases remain unlocked.
 Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on Q, press V to refresh it and throw again. Aim Catalyst's V at a cluster to recover ordnance time. Overdrive boosts damage and firing speed. Guard prevents damage.
 The base allows harmless gunfire. Try a burst against the wall, then aim and repeat. Settings > ADS look sensitivity changes aim speed from 40% to 160% for mouse and controller. Crouching requires solid ground.
 
@@ -48,13 +48,14 @@ Public - Share the displayed lobby name. Guests choose Join game and select the 
 Private - Use Copy code or read the eight digits to your guests. On Join game, guests type the digits, paste with Ctrl+V or use the keypad, then choose Join with code. New code expires the previous invitation. Connected players stay in the squad.
 Offline - Closes the lobby. With guests connected, select Offline a second time to confirm disconnection. To leave as a guest, open the field menu and choose Leave lobby.
 Stay in the orbital base while guests join. Lobbies have four seats including the host. Host LAN.cmd is an optional shortcut for a public lobby. Internet matchmaking is unavailable. If the list stays empty, check that both PCs can reach each other and your private network allows UDP discovery on 47837 and gameplay on 7777.
-The host controls deployment and saves. When someone is missing, Continue shows who will return. Cancel to wait without changing the checkpoint. Confirming the smaller team removes absent players from this run. A guest with a new profile needs their original ID to resume.
+The host keeps the expedition checkpoint. Each guest brings their local Archive and keeps their own points, operators, gear, abilities and finishes. Use separate profiles and the same build. When someone is missing, Continue shows who will return. Cancel to wait without changing the checkpoint. Confirming the smaller team removes absent players from this run. A guest with a new profile needs their original ID to resume.
 If the host quits, guests return to the title. If a guest leaves mid-run, the others can keep playing. The next checkpoint records the remaining team.
 
 SAVE COMPATIBILITY
 Keep a copy of the entire Saved folder before upgrading. This build reads earlier saves. Earlier builds cannot read the new format. If the game reports recovery or disabled saving, keep the primary and backup files together.
 
 CONTROLS
+Hip fire keeps your view still. Watch the reticle expand with movement and sustained fire. Aim down sights for tighter shots with gentle kick. You can sprint during reloads.
 Settings > Gameplay lets you invert controller Y and choose Hold or Toggle separately for sprint, crouch and aiming. The right stick looks up when pushed up. Sprint and crouch toggle by default. Hold LT or right mouse to aim. Use Display & sound for HUD size and contrast.
 Choose Controls to remap actions. Delete or X clears a binding. Restore defaults resets bindings for the selected device.
 On controller use the sticks to move and look. Y interacts, RT fires, X reloads, A jumps. Click the left stick while moving forward to sprint. Tap B to crouch. Double-tap B or press D-pad Down to dash. The double tap follows your controller crouch binding. You can disable the shortcut in Gameplay. Hold D-pad up or down to scroll menus. A selects and B goes back.
@@ -81,7 +82,7 @@ MELEE
 Press F once per swing. The Chainblade recovers quickly. Swing the Grav hammer into groups. Aim at the center of an enemy for full damage. The Armory shows damage, interval and reach for each weapon you can use.
 
 CLEARING A SECTOR
-The squad can look around safely until one living player leaves spawn. Cross the gold line on the map to release the next group. Watch for melee attackers leaping onto cover. In objective rooms, moving starts the waves. Secure the objective to stop reinforcements, then finish the survivors.
+The squad can look around safely until one living player leaves spawn. Enemies arrive as you move forward. Hold the map button to see the icon key. Watch for melee attackers leaping onto cover. In objective rooms, moving starts the waves. Secure the objective to stop reinforcements, then finish the survivors.
 
 Before you travel, check the gold lock duration. An assault locks one room. An objective locks three, including its boss and depot raid. Boss and depot charts show the remaining commitment.
 
@@ -91,7 +92,7 @@ GUN CONVERSIONS
 Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit either offer for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends. The next depot offers a different pair.
 Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
 
-In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. The personal warning stays visible while aiming. Safe means you are clear of that attack only.
+In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
 Luna            Shoot the gold dish cores. Jump at impact or escape the quake.

@@ -243,7 +243,7 @@ void Choose(AVMPilot& P,int32 Code)
 {
     if(!P.HasAuthority() || !P.State) return;
     const int Prior=P.Kit.Insights;
-    if(!Apply(P.State->Run,P.Kit,Code))
+    if(!Apply(P.ViewRun(),P.Kit,Code))
     {
         P.Tell(P.State->Run.Stage!=VM::Gate?TEXT("Claim the cache and clear the room first"):TEXT("Check the path and cost first"),6);
         return;

@@ -204,14 +204,7 @@ FString Hint(const AVMState* S,const AVMPilot* P)
 {
     const FVMRun& R=S->Run;
     if(!P || P->Kit.HP<=0 || R.ArenaTime<=0 || !Source(S)) return {};
-    static const TCHAR* Dodge[]={TEXT("Leave the thorns"),TEXT("Jump at impact or run out"),TEXT("Crouch or take cover"),TEXT("Move inside or out"),TEXT("Leave the crater"),TEXT("Move between beams")};
-    static const TCHAR* Sidestep[]={TEXT("Cross the vines"),TEXT("Jump or cross the fault"),TEXT("Jump or take cover"),TEXT("Reach a hollow or run out"),TEXT("Leave the impact row"),TEXT("Stand between rails")};
-    const bool Alternate=VMVisit::AlternateBoss(R);
-    const bool Risk=!Safe(S,P);
-    const TCHAR* Cue=Risk ? (Alternate?Sidestep:Dodge)[R.World] : TEXT("Safe");
-    if(Risk && (R.World==1 || (R.World==2 && Alternate)) && R.ArenaTime<=.55f) Cue=TEXT("Jump now");
-    if(Risk && Shards(R)) Cue=Alternate?TEXT("Sidestep the debris"):TEXT("Return to crater or run out");
-    return FString::Printf(TEXT("%s   %.1fs   /   %s"),Shards(R)?TEXT("Fragments"):AttackTitle(R),UntilHit(R),Cue);
+    return FString::Printf(TEXT("%.1f s"),UntilHit(R));
 }
 
 struct FVisual
@@ -434,7 +427,8 @@ bool Test(AVMState* S,AVMPilot* P)
             R.ArenaCycle=0;
             R.ArenaTime=0;
             Step(S,.05f);
-            if(R.ArenaCycle!=1 || R.ArenaTime<2 || R.ArenaPhase!=Phase || !Hint(S,P).StartsWith(AttackTitle(R))) return false;
+            if(R.ArenaCycle!=1 || R.ArenaTime<2 || R.ArenaPhase!=Phase ||
+                Hint(S,P)!=FString::Printf(TEXT("%.1f s"),UntilHit(R))) return false;
             const FPattern Shape(R);
             if(Shape.Alternate!=Alternate || !Shape.Exposed(S,V::ZeroVector,false)) return false;
             V Refuge(0,940,0);

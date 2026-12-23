@@ -14,17 +14,17 @@ namespace
 enum ESecret { Duel=1, Eye=2, NoDowns=4, Heat=8, Sharpshooter=16, FirstBlade=32, Airborne=64, Bastion=128 };
 struct FGate {int Book,Slot,Bit; const TCHAR* Hint;};
 constexpr FGate Secrets[]={
-    {0,4,FirstBlade,TEXT("Secret   /   Finish any enemy with a melee strike.")},
-    {0,6,Duel,TEXT("Secret   /   Defeat a boss with a melee strike.")},
-    {0,9,Eye,TEXT("Secret   /   Defeat a boss with a weak spot hit.")},
-    {0,10,Airborne,TEXT("Secret   /   Defeat an enemy while airborne.")},
-    {0,11,Bastion,TEXT("Secret   /   Clear the last boss on Hard, Mars or beyond.")},
-    {1,20,Duel,TEXT("Secret   /   A blade must end a boss.")},
-    {1,21,Sharpshooter,TEXT("Secret   /   Land 50 weak hits on one planet.")},
-    {2,2,Duel,TEXT("Secret   /   A blade must end a boss.")},
-    {2,10,NoDowns,TEXT("Secret   /   Face a final boss without falling.")},
-    {2,12,Heat,TEXT("Secret   /   Let fire finish a boss.")},
-    {3,3,Heat,TEXT("Secret   /   Let fire finish a boss.")}
+    {0,4,FirstBlade,TEXT("Secret   /   6 melee kills on one planet.")},
+    {0,6,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
+    {0,9,Eye,TEXT("Secret   /   12 weak kills on a planet. Finish a Hard boss with one.")},
+    {0,10,Airborne,TEXT("Secret   /   4 airborne weak kills on one planet.")},
+    {0,11,Bastion,TEXT("Secret   /   40 kills, no downs. Beat the final Hard boss on Mars or later.")},
+    {1,20,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
+    {1,21,Sharpshooter,TEXT("Secret   /   120 weak hits and 20 weak kills on one planet.")},
+    {2,2,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
+    {2,10,NoDowns,TEXT("Secret   /   30 kills and no downs through the final boss.")},
+    {2,12,Heat,TEXT("Secret   /   15 heat kills on one planet, ending on a boss.")},
+    {3,3,Heat,TEXT("Secret   /   15 heat kills on one planet, ending on a boss.")}
 };
 const FGate* Gate(int Book,int Slot)
 {
@@ -37,28 +37,107 @@ void Recruit(FVMRun& R)
     for(const auto& G:Secrets)
         if(!G.Book && (R.Secrets&G.Bit)) R.Unlocked|=1<<(2+G.Slot);
 }
-void Grant(AVMState& S)
+enum class EGoal { Any, Blade, Weak, Flame, Ice, Shock, Toxic, Rift, Air, Hurt, Full };
+struct FChallenge { EGoal Active; int Need; EGoal Passive; int Target; };
+constexpr FChallenge Feats[]={
+    {EGoal::Any,10,EGoal::Blade,12},   // Vanguard
+    {EGoal::Full,7,EGoal::Toxic,20},   // Mender
+    {EGoal::Weak,6,EGoal::Air,12},     // Strider
+    {EGoal::Flame,9,EGoal::Hurt,12},   // Pyre
+    {EGoal::Rift,8,EGoal::Weak,24},    // Catalyst
+    {EGoal::Blade,5,EGoal::Full,24},   // Aegis
+    {EGoal::Shock,8,EGoal::Blade,14},  // Sentinel
+    {EGoal::Ice,8,EGoal::Weak,28},     // Rime
+    {EGoal::Blade,6,EGoal::Rift,22},   // Vesper
+    {EGoal::Air,5,EGoal::Shock,22},    // Vector
+    {EGoal::Toxic,8,EGoal::Full,26},   // Warden
+    {EGoal::Weak,8,EGoal::Air,14},     // Harrier
+    {EGoal::Ice,9,EGoal::Blade,10},    // Relay
+    {EGoal::Any,12,EGoal::Hurt,14}     // Bastion
+};
+static_assert(UE_ARRAY_COUNT(Feats)==UE_ARRAY_COUNT(VM::Ops));
+const TCHAR* Objective(EGoal Goal)
 {
-    auto& R=S.Run;
-    const int32 Before=R.Unlocked;
-    Recruit(R);
-    if(Before==R.Unlocked) return;
-    const int32 Added=R.Unlocked&~Before;
-    const FString Text=FMath::CountBits(uint64(Added))>1?TEXT("New operators recruited   /   Visit the roster"):
-        FString::Printf(TEXT("New operator   /   %s"),VM::Ops[FMath::CountTrailingZeros(uint32(Added))].Name);
-    for(auto* Member:S.Team()) Member->Tell(Text,7);
-    S.ForceNetUpdate();
-    // Retain the previous safe room boundary even if the player falls
-    // immediately after the challenge or returns to base mid-fight.
-    S.Save(false);
+    constexpr const TCHAR* Labels[]={TEXT("kills"),TEXT("melee kills"),TEXT("weak kills"),TEXT("heat kills"),
+        TEXT("cryo kills"),TEXT("shock kills"),TEXT("toxic kills"),TEXT("void kills"),TEXT("airborne kills"),
+        TEXT("kills below half HP"),TEXT("kills at full HP")};
+    return Labels[int(Goal)];
 }
+bool Matches(EGoal Goal,const AVMPilot& P,int Element,bool Weak,bool Blade,bool Air)
+{
+    switch(Goal)
+    {
+    case EGoal::Blade:return Blade;
+    case EGoal::Weak:return Weak;
+    case EGoal::Flame:return Element==VM::Heat;
+    case EGoal::Ice:return Element==VM::Cold;
+    case EGoal::Shock:return Element==VM::Shock;
+    case EGoal::Toxic:return Element==VM::Toxic;
+    case EGoal::Rift:return Element==VM::Void;
+    case EGoal::Air:return Air;
+    case EGoal::Hurt:return P.Kit.HP<P.Kit.MaxHP()*.5f;
+    case EGoal::Full:return P.Kit.HP>=P.Kit.MaxHP()-.01f;
+    default:return true;
+    }
+}
+void Grant(AVMPilot& P)
+{
+    auto& A=P.Progress();
+    const int32 Before=A.Unlocked;
+    Recruit(A);
+    const int Added=A.Unlocked&~Before;
+    if(Added)
+    {
+        const FString Message=FMath::CountBits(uint64(Added))>1?TEXT("New operators   /   Visit the roster"):
+            FString::Printf(TEXT("New operator   /   %s"),VM::Ops[FMath::CountTrailingZeros(uint32(Added))].Name);
+        P.Tell(Message,7);
+    }
+    else P.Tell(TEXT("Secret challenge complete   /   Visit your Archive"),7);
+    P.State->ForceNetUpdate();
+    P.State->Save(false);
+}
+}
+
+FString Feat(int Op,bool Passive)
+{
+    const auto& F=Feats[Op];
+    return Passive?FString::Printf(TEXT("%d %s  /  Clear final boss with no downs"),F.Target,Objective(F.Passive)):
+        FString::Printf(TEXT("%d %s within 6s of %s  /  Beat a Hard boss"),F.Need,Objective(F.Active),VM::Ops[Op].Skill);
+}
+FString Counter(const FVMKit& K,bool Passive)
+{
+    const auto& F=Feats[K.Op];
+    return FString::Printf(TEXT("%d/%d %s"),Passive?K.TraitFeats:K.SkillFeats,Passive?F.Target:F.Need,
+        Objective(Passive?F.Passive:F.Active));
+}
+void OnCast(AVMPilot& P)
+{
+    if(P.HasAuthority() && P.State && P.State->Run.Stage==VM::Fight && !P.Kit.Alt)
+        P.FeatTime=6.f;
+}
+
+FString Proof(const FVMRun& R,int Book,int Slot)
+{
+    const auto* G=Gate(Book,Slot);
+    if(!G || !R.HasUnlock(Book,Slot)) return {};
+    if(R.LegacySecrets&G->Bit)
+    {
+        const TCHAR* Old=G->Bit==FirstBlade?TEXT("Melee finisher"):G->Bit==Airborne?TEXT("Airborne kill"):
+            G->Bit==Eye?TEXT("Boss weak-point finisher"):G->Bit==Duel?TEXT("Melee boss finisher"):
+            G->Bit==Heat?TEXT("Heat boss finisher"):G->Bit==Sharpshooter?TEXT("50 weak hits on one planet"):
+            G->Bit==NoDowns?TEXT("Final boss with no downs"):TEXT("Final boss with no downs under earlier rules");
+        return FString(TEXT("Legacy challenge   /   "))+Old;
+    }
+    FString Hint=G->Hint;
+    Hint.RemoveFromStart(TEXT("Secret   /   "));
+    return FString(TEXT("Completed   /   "))+Hint;
 }
 
 int32 FindCount(){return int32(VMSurge::Count)+UE_ARRAY_COUNT(VM::Artifacts)+UpgradeCount;}
 
 bool Valid(const FVMRun& R)
 {
-    return !(R.SeenConversions&~14) && !(R.Secrets&~SecretMask) && !(R.SeenSurges>>VMSurge::Count) &&
+    return !(R.TraitMastery&~16383) && !(R.LegacySecrets&~SecretMask) && !(R.SeenConversions&~14) && !(R.Secrets&~SecretMask) && !(R.SeenSurges>>VMSurge::Count) &&
         !(R.SeenEchoes>>VMEchoPower::Count) && !(R.SeenRelics>>UE_ARRAY_COUNT(VM::Artifacts)) && !(R.SeenUpgrades>>UpgradeCount) &&
         !(R.SeenPowers>>UE_ARRAY_COUNT(VM::Powers)) && !(R.SeenAugments>>UE_ARRAY_COUNT(VM::Augments));
 }
@@ -73,6 +152,13 @@ void Restore(FVMRun& R)
     {
         if(R.Secrets&NoDowns) R.Secrets|=Bastion;
         R.ChallengeRoster=true;
+    }
+    if(!R.PersonalChallenges)
+    {
+        R.LegacySecrets=R.Secrets;
+        R.Mastery=R.Tactics;
+        R.TraitMastery=R.Passives;
+        R.PersonalChallenges=true;
     }
     Recruit(R);
 }
@@ -175,59 +261,77 @@ FString Requirement(const FVMRun& R,int Book,int I)
 }
 void OnWeakHit(AVMPilot& P)
 {
-    if(P.HasAuthority() && P.State && P.Kit.WeakHits>=50) P.State->Run.Secrets|=Sharpshooter;
+    if(!P.HasAuthority() || !P.State || P.State->Run.Stage!=VM::Fight) return;
+    auto& A=P.Progress();
+    if(!(A.Secrets&Sharpshooter) && P.Kit.WeakHits>=120 && P.Kit.PrecisionKills>=20)
+    {
+        A.Secrets|=Sharpshooter;
+        Grant(P);
+    }
 }
 void OnKill(AVMPilot& P,bool Boss,int Element,bool Critical)
 {
-    if(!P.HasAuthority() || !P.State || P.State->Run.Stage!=VM::Fight) return;
-    auto& R=P.State->Run;
-    const int32 Before=R.Secrets;
-    if(P.IsMelee && !P.Proc)
+    if(!P.HasAuthority() || !P.State || P.State->Run.Stage!=VM::Fight || P.Kit.HP<=0) return;
+    auto& K=P.Kit;
+    auto& A=P.Progress();
+    const auto& Run=P.State->Run;
+    const int32 Before=A.Secrets;
+    const bool Blade=P.IsMelee && !P.Proc;
+    const bool Air=P.GetCharacterMovement()->IsFalling();
+    if(Blade && ++K.BladeKills>=6) A.Secrets|=FirstBlade;
+    if(Blade && Boss && K.BladeKills>=10) A.Secrets|=Duel;
+    if(Critical)
     {
-        R.Secrets|=FirstBlade;
-        if(Boss) R.Secrets|=Duel;
+        ++K.PrecisionKills;
+        if(Air && ++K.AirCritKills>=4) A.Secrets|=Airborne;
+        if(Boss && VMPressure::Hard(Run) && K.PrecisionKills>=12) A.Secrets|=Eye;
+        if(K.WeakHits>=120 && K.PrecisionKills>=20) A.Secrets|=Sharpshooter;
     }
-    if(P.GetCharacterMovement()->IsFalling() && P.Kit.HP>0) R.Secrets|=Airborne;
-    if(Boss && Critical) R.Secrets|=Eye;
-    if(Boss && Element==VM::Heat) R.Secrets|=Heat;
-    if(Before!=R.Secrets) Grant(*P.State);
+    if(Element==VM::Heat && ++K.HeatKills>=15 && Boss) A.Secrets|=Heat;
+    const auto& F=Feats[K.Op];
+    if(P.FeatTime>0 && K.SkillFeats<F.Need && Matches(F.Active,P,Element,Critical,Blade,Air)) ++K.SkillFeats;
+    if(K.TraitFeats<F.Target && Matches(F.Passive,P,Element,Critical,Blade,Air)) ++K.TraitFeats;
+    if(Before!=A.Secrets) Grant(P);
 }
 void OnClear(AVMState& S)
 {
     if(!S.HasAuthority() || !S.Run.Boss()) return;
-    auto& R=S.Run;
+    const auto& R=S.Run;
     for(auto* P:S.Team())
     {
-        if(P->Kit.HP<=0) continue;
-        if(R.Leg==11 && !P->Kit.Downs)
+        const auto& K=P->Kit;
+        if(K.HP<=0) continue;
+        auto& A=P->Progress();
+        const int Before=A.Secrets,Bit=1<<K.Op;
+        const auto& F=Feats[K.Op];
+        if(R.Leg==11 && !K.Downs)
         {
-            R.Secrets|=NoDowns;
-            if(R.World>=2 && VMPressure::Hard(R)) R.Secrets|=Bastion;
+            if(K.Frags>=30) A.Secrets|=NoDowns;
+            if(R.World>=2 && VMPressure::Hard(R) && K.Frags>=40) A.Secrets|=Bastion;
+            if(K.TraitFeats>=F.Target) A.TraitMastery|=Bit;
         }
-        if(VMPressure::Hard(R)) R.Mastery|=1<<P->Kit.Op;
+        if(VMPressure::Hard(R) && K.SkillFeats>=F.Need) A.Mastery|=Bit;
+        if(Before!=A.Secrets) Grant(*P);
     }
-    Grant(S);
 }
 void Equip(AVMPilot& P,int Choice)
 {
     if(!P.HasAuthority() || !P.State || P.State->Run.Stage!=VM::Base || Choice<0 || Choice>3) return;
-    auto& R=P.State->Run;
+    auto& R=P.Progress();
     const int Bit=1<<P.Kit.Op;
     const bool Passive=Choice>=2;
     const int Variant=Choice%2,Cost=Passive?PassiveCost:TacticalCost;
     int32& Owned=Passive?R.Passives:R.Tactics;
     if(Variant && !(Owned&Bit))
     {
-        if(Passive && R.Level()<PassiveLevel){P.Tell(TEXT("Requires account level 4"),6);return;}
-        if(!Passive && !(R.Mastery&Bit)){P.Tell(TEXT("Survive a Hard boss with this operator"),6);return;}
-        if(!P.IsLocallyControlled()){P.Tell(TEXT("Host purchases squad abilities"),6);return;}
+        if(!((Passive?R.TraitMastery:R.Mastery)&Bit)){P.Tell(Feat(P.Kit.Op,Passive),6);return;}
         if(R.Points<Cost){P.Tell(FString::Printf(TEXT("Requires %d Archive points"),Cost),6);return;}
         R.Points-=Cost;
         Owned|=Bit;
     }
     if(Passive) P.Kit.Trait=Variant;
     else P.Kit.Alt=Variant;
-    if(P.IsLocallyControlled()) P.State->Save(false);
+    P.State->Save(false);
     P.State->ForceNetUpdate();
     P.ForceNetUpdate();
     if(Passive) P.Tell(Variant?VMTraits::Description(P.Kit.Op):VM::Traits[P.Kit.Op],7);

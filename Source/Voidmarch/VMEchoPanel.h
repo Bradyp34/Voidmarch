@@ -208,8 +208,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Mark(X+70,Y+38,.8f);
     Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
     Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(Pending?TEXT("Complete the highlighted task before the next room clears."):
-        TEXT("Complete the chosen task in the next room to claim its reward."),54,113,21,Paper,0,812);
+    Text(TEXT("Follow the steps in order. Your first action starts the clock. Retry if time runs out."),54,113,21,Paper,0,812);
     Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
     for(int I=0;I<3;++I)
     {
@@ -231,7 +230,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         }
         const auto& Power=VMEchoPower::Info(Id);
         const bool Focus=Pending?Id==K.EchoTrial:I==P.Selected;
-        const bool Seen=(R.SeenEchoes&(1<<Id))!=0;
+        const bool Seen=(P.Progress().SeenEchoes&(1<<Id))!=0;
         const bool Repeat=(K.EchoBank&(1<<Id))!=0;
         const uint32 Tint=Power.Color;
         const uint32 Accent=Focus?Tint:Muted;
@@ -269,7 +268,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     const auto& Confirm=VMEchoLayout::Accept;
     Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x213B50);
     Text(P.PadActive?TEXT("B     Back"):TEXT("RMB     Back"),Exit.X+Exit.W*.5f,Exit.Y+16,21,Paper,.5f,Exit.W-22);
-    if(Pending) Text(TEXT("The trial begins when you enter the next room."),615,724,20,Muted,.5f,660);
+    if(Pending) Text(TEXT("Complete your trial and clear the next room to earn the Echo."),615,724,20,Muted,.5f,660);
     else Text(P.PadActive?TEXT("D-pad to choose. Missing the goal costs nothing."):
         TEXT("Choose a card with 1 / 2. Missing the goal costs nothing."),615,724,20,Muted,.5f,660);
     Box(Confirm.X,Confirm.Y,Confirm.W,Confirm.H,0x153E50);

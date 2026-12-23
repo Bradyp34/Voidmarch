@@ -182,6 +182,7 @@ void AVMMode::Logout(AController* Exiting)
         }
         P->Tell(FString::Printf(TEXT("Guest left   /   %d in squad"),Remaining.Num()),6);
     }
+    VMJunction::Recount(*S);
     // Reward and gate checks read Team() directly. The next ordinary save
     // commits these survivors without banking partial combat or unpaid loot.
     UE_LOG(LogTemp,Display,TEXT("VM GUEST LEFT crew=%d stage=%d cancelled=%d"),Remaining.Num(),S->Run.Stage,Cancelled);
@@ -256,7 +257,8 @@ bool AVMState::Save(bool bSnapshot)
     // Practice visits must never create a suspended campaign, even in memory.
     if(VMObjective::Tour(this)) return true;
     if(Run.Stage!=VM::Base)
-        for(const auto* Pilot:Team()) VMArchive::Observe(Run,Pilot->Kit);
+        for(auto* Pilot:Team()) VMArchive::Observe(Pilot->Progress(),Pilot->Kit);
+    for(auto* Pilot:Team()) Pilot->SyncArchive();
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
@@ -271,10 +273,12 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Cargo=INDEX_NONE;
     const int32 Offset[]={0,-1,1,2};
     if(P->IsLocallyControlled() && P->Participant.IsEmpty()) P->Participant=TEXT("Captain");
-    if(Run.Stage==VM::Base && Profile) P->Kit.Coat=Profile->FinishFor(P->Participant);
+    if(Run.Stage==VM::Base && Profile) P->Kit.Coat=P->SelectedCoat();
+    P->FeatTime=0;
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->DeploymentPoint=P->GetActorLocation();
+    P->JunctionBallot=0;
     P->LastGrowth.Reset();
     P->EchoTimers.Reset();
     VMConversion::Reset(*P);
@@ -320,6 +324,11 @@ void AVMState::EnterBase()
     for(auto* P:Team())
     {
         int32 Op=P->Kit.Op,Perk=P->Kit.Perk,Alt=P->Kit.Alt,Trait=P->Kit.Trait;
+        const auto& Access=P->Progress();
+        if(!(Access.Unlocked&(1<<Op))) Op=0;
+        if(Perk>=0 && !(Access.PerkMask&(1<<Perk))) Perk=-1;
+        if(!(Access.Tactics&(1<<Op))) Alt=0;
+        if(!(Access.Passives&(1<<Op))) Trait=0;
         P->Kit=FVMKit();
         P->Kit.Perk=Perk;
         P->Kit.Alt=Alt;
@@ -365,7 +374,7 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
         for(auto* P:Team())
         {
             auto& K=P->Kit;
-            K.Money=(K.Perk==0 || Run.Banked==0)?45:0;
+            K.Money=(K.Perk==0 || (P->IsLocallyControlled() && Run.Banked==0))?45:0;
             if(K.Perk==1) K.Damage+=.12f;
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
@@ -485,7 +494,14 @@ FVMOffer AVMState::Offer(int32 Slot) const
 }
 void AVMState::Grant()
 {
-    const int32 PreviousMastery=Run.Mastery;
+    auto Proofs=[](const AVMPilot& Pilot)
+    {
+        const auto& A=Pilot.Progress();
+        const int Bit=1<<Pilot.Kit.Op;
+        return int(bool(A.Mastery&Bit))+int(bool(A.TraitMastery&Bit));
+    };
+    TMap<AVMPilot*,int> Before;
+    if(Run.Boss()) for(auto* Pilot:Team()) Before.Add(Pilot,Proofs(*Pilot));
     VMArchive::OnClear(*this);
     if(Run.Leg==11) SecureWorld();
     Run.Stage=VM::Reward;
@@ -500,9 +516,9 @@ void AVMState::Grant()
         P->Kit.Heal(P->Kit.Op==1 && !P->Kit.Trait?12:6);
         P->Kit.Credit(VMEconomy::ClearPay(Run));
         if(VMEcho::Settle(*P)) continue;
-        if((Run.Mastery&~PreviousMastery)&(1<<P->Kit.Op))
+        if(Run.Boss() && Proofs(*P)>Before.FindRef(P))
         {
-            P->Tell(TEXT("Mastery earned   /   New active ability at Armory"),13);
+            P->Tell(TEXT("Operator challenge complete   /   Visit the Armory"),13);
             continue;
         }
         P->Tell(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None?
@@ -541,6 +557,7 @@ void AVMState::Finish(bool Win,bool Pushing)
             auto& K=P->Kit;
             K.Frags=K.Shots=K.WeakHits=K.DamageDone=K.DamageTaken=K.Rescues=0;
             K.Earned=K.FieldSpent=K.ShopSpent=K.Downs=0;
+            K.BladeKills=K.AirCritKills=K.PrecisionKills=K.HeatKills=K.SkillFeats=K.TraitFeats=0;
         }
         SetRoom(1,1);
         return;
@@ -553,6 +570,7 @@ void AVMState::Finish(bool Win,bool Pushing)
     }
     if(Win) ++Run.Victories;
     Run.Settle(Win);
+    for(auto* P:Team()) if(!P->IsLocallyControlled()) P->Progress().Points+=Run.Settled;
     Run.CanResume=false;
     Run.SavedWorld=-1; Run.SavedLeg=Run.SavedCount=0;
     Profile->Checkpoint=FVMRun();
@@ -587,7 +605,7 @@ void AVMState::Tick(float Dt)
         {
             if(T.Num()==1 && P->IsLocallyControlled() && P->Screen!=VM::None) Paused=true;
             Alive|=P->Kit.HP>0;
-            Discovered|=VMArchive::Observe(Run,P->Kit);
+            Discovered|=VMArchive::Observe(P->Progress(),P->Kit);
             if(P->Kit.HP>0) Claimed&=P->Kit.Claimed;
         }
         // Preserve the discovery even if the crew immediately returns to
@@ -605,7 +623,11 @@ void AVMState::Tick(float Dt)
             Run.Elapsed=int32(RunClock);
             if(Run.Stage==VM::Fight)
             {
-                for(auto* Pilot:T) VMConversion::Step(*Pilot,Dt);
+                for(auto* Pilot:T)
+                {
+                    Pilot->FeatTime=FMath::Max(0.f,Pilot->FeatTime-Dt);
+                    VMConversion::Step(*Pilot,Dt);
+                }
                 // Replicate whole seconds only, using the exact deadline even
                 // when the first action occurred late in the displayed second.
                 for(auto* P:T) if(P->Kit.EchoUntil>0)
@@ -634,7 +656,7 @@ void AVMState::Tick(float Dt)
             else if(Run.Stage==VM::Reward && Claimed)
             {
                 Run.Stage=VM::Gate;
-                Run.Earn(Run.ClearXP());
+                for(auto* Pilot:T) Pilot->Progress().Earn(Run.ClearXP());
                 Save(true);
             }
         }

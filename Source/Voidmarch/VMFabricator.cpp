@@ -117,7 +117,7 @@ void Purchase(AVMPilot& P,int32 Slot)
 {
     if(!P.HasAuthority() || !P.State || !P.Near(0) || P.Kit.HP<=0 || Slot<0 || Slot>=Slots) return;
     if(P.Swing>0 || P.Casting()){P.Tell(TEXT("Finish your action first"),6);return;}
-    const auto& R=P.State->Run;
+    const auto R=P.ViewRun();
     if(R.Stage!=VM::Gate || !R.Cache()) return;
     const FOffer O=Offer(R,P.Kit,Slot);
     if(O.Sold){P.Tell(TEXT("Already purchased here"),6);return;}

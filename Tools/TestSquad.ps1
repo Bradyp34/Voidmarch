@@ -36,6 +36,10 @@ foreach($Route in 0..2){
     $Expected=$null
     foreach($Peer in 'host','guest'){
         $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
+        $Shield=@(1,2,0)[$Route]
+        $Storm=2-$Shield
+        $Ballot="VM JUNCTION VOTE $Peer route=$Route shelter=$Shield overload=$Storm needed=2"
+        if(!(Select-String -LiteralPath $Log -SimpleMatch $Ballot -Quiet)){throw "Expected '$Ballot' in $Log"}
         $Pattern="VM JUNCTION PASS $Peer route=$Route (seed=-?\d+ layout=-?\d+ boss=\d+) slot=-?\d+ kind=-?\d+ item=-?\d+ level=\d+"
         $Results=@(Select-String -LiteralPath $Log -Pattern $Pattern)
         if($Results.Count -ne 1){throw "Expected one junction result for route $Route in $Log"}

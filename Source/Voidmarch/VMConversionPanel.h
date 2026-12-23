@@ -209,7 +209,7 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
     TRect& Rect,TLine& Line,TLabel& Label,TDiamond& Diamond)
 {
     using namespace VM;
-    const auto& R=P.State->Run;
+    const auto R=P.ViewRun();
     const bool Hidden=InArchive && VMConversion::Hidden(R,Id);
     const bool Normal=Id==VMConversion::Stock;
     const int Active=P.Kit.Conversion;

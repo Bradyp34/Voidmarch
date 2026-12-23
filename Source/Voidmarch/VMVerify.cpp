@@ -428,7 +428,74 @@ void AVMState::Verify(float Dt)
         }
         if(Step==1216) P->Interact();
         if(Step==1227) Photo(TEXT("61-Cache"));
-        if(Step==1231){Test=false;FPlatformMisc::RequestExitWithStatus(false,0);}
+        if(Step==1231)
+        {
+            Run.Seed=134690; Run.Junction=0;
+            P->Kit=FVMKit();
+            Scene(0,2,2);
+            const FVector At=Level.JunctionPoint;
+            P->SetActorLocation(Level.Start+FVector(96,0,92));
+            PC->SetControlRotation((At+FVector(0,0,166)-P->Origin()).Rotation());
+        }
+        if(Step==1258) Photo(TEXT("63-Bank"));
+        if(Step==1260 || Step==1275)
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Tab,Step==1260?IE_Pressed:IE_Released,Step==1260?1.f:0.f));
+        if(Step==1271)
+        {
+            Check(P->ActionHeld(PC,VM::MapKey),TEXT("Tab opens field map with legend"));
+            Photo(TEXT("63-Legend"));
+        }
+        if(Step==1278)
+        {
+            extern void VMEnemyLineup(AVMState*,AVMPilot*,int32);
+            Scene(0,1,1);
+            VMEnemyLineup(this,P,2);
+            Run.Stage=VM::Fight;
+            Run.Remaining=Foes.Num();
+            auto& Caster=Foes.Last();
+            Caster.Source=Caster.Pos;
+            Caster.Target=Level.Start;
+            Caster.Pattern=2;
+            Caster.Attack=.41f;
+            P->Guard=0;
+        }
+        if(Step==1307) Photo(TEXT("63-Aura"));
+        if(Step==1310)
+        {
+            P->Kit=FVMKit();
+            Run.Tactics=Run.Passives=Run.Mastery=Run.TraitMastery=Run.XP=Run.Points=0;
+            Run.GunMask=9; Run.PowerMask=129; Run.BladeMask=3;
+            EnterBase();
+        }
+        if(Step==1318)
+        {
+            P->SetActorLocation(Level.Stations[1]+FVector(-145,0,92));
+            P->Menu(VM::Bench);
+            P->Selected=VMArmory::Passive;
+        }
+        if(Step==1342)
+        {
+            Check(P->Screen==VM::Bench && P->Panel==VMArmory::Overview,TEXT("Armory overview capture"));
+            Photo(TEXT("63-Armory"));
+        }
+        if(Step==1344){P->Choose(VMArmory::Passive);P->Selected=1;}
+        if(Step==1361)
+        {
+            Check(P->Screen==VM::Bench && P->Panel==VMArmory::Passive,TEXT("passive challenge capture"));
+            Photo(TEXT("63-Passive"));
+        }
+        if(Step==1364)
+        {
+            Run.PersonalChallenges=true;
+            Run.Unlocked|=1<<6;
+            Run.Secrets|=32;
+            Run.LegacySecrets=0;
+            P->SetActorLocation(Level.Stations[2]+FVector(-145,0,92));
+            P->Menu(VM::Archive);
+            P->Selected=4;
+        }
+        if(Step==1388) Photo(TEXT("63-Proof"));
+        if(Step==1393){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -611,7 +678,7 @@ void AVMState::Verify(float Dt)
         if(Step==185)
         {
             P->Menu(VM::Junction);
-            P->Act(94,1,FVector::ForwardVector);
+            P->Act(94,Run.Serial*4+1,FVector::ForwardVector);
             Check(!Run.Junction,TEXT("junction refuses distant commit"));
             P->Menu(VM::None);
             AtSwitch();
@@ -625,7 +692,8 @@ void AVMState::Verify(float Dt)
         Press(217,EKeys::Gamepad_DPad_Right);
         if(Step==221)
         {
-            P->Act(94,3,FVector::ForwardVector);
+            P->Act(94,Run.Serial*4+3,FVector::ForwardVector);
+            P->Act(94,(Run.Serial-1)*4+1,FVector::ForwardVector);
             Check(!Run.Junction && P->Screen==VM::Junction,TEXT("reject unknown diversion"));
             P->Kit.Money+=77;
         }
@@ -635,7 +703,7 @@ void AVMState::Verify(float Dt)
             const int Money=P->Kit.Money-77;
             Check(Run.Junction==2 && Profile->Checkpoint.Junction==2 && P->Screen==VM::None,
                 TEXT("host accepts overload mid-fight and banks decision"));
-            P->Interact();P->Act(94,1,FVector::ForwardVector);P->Menu(VM::None);
+            P->Interact();P->Act(94,Run.Serial*4+1,FVector::ForwardVector);P->Menu(VM::None);
             Check(Run.Junction==2,TEXT("a second commit cannot replace overload"));
             EnterBase();Launch(0,true);
             Check(Run.Leg==2 && Run.Junction==2 && P->Kit.Money==Money && !Run.WaveBand,
@@ -1434,9 +1502,9 @@ void AVMState::Verify(float Dt)
             {
                 TestedTrial=true;
                 Check(P->Kit.EchoTrial==TrialId && P->Kit.EchoProgress==0,TEXT("resume keeps the chosen trial at room start"));
-                // Simulate one of each combat input. The same entry point also
-                // handles a pilot with no equipped powers on their first run.
-                for(int J=0;J<4;++J) for(int I=0;I<6;++I)
+                // Exercise the full timed sequence through its ordinary events,
+                // including a pilot with no equipped powers on their first run.
+                for(int J=0;J<12;++J) for(int I=0;I<6;++I)
                     VMEchoPower::Fire(*P,VMEchoPower::EAction(I),P->Origin());
                 Check(P->Kit.EchoProgress>0 && !P->Kit.EchoBank && !Run.SeenEchoes,
                     TEXT("a completed task waits for room clear before granting a power"));

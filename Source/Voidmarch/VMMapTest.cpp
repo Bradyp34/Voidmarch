@@ -9,6 +9,34 @@
 // every paint mark, normal and triangle survives batching and index rebasing.
 struct FVMMapMeshCheck
 {
+    // Inspect the rendered cap rims, not just the collision used by pathing.
+    // The carved entry must be free of shelf fungi on either side of Earth.
+    static bool Junction(int32 Seed,int32 Route)
+    {
+        FVMRun R;
+        R.World=0; R.Leg=2; R.Route=Route; R.Seed=Seed;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        FVMLevel L;
+        L.Leg=R.Leg; L.Route=Route; L.VisitPlan=VMVisit::Plan(R);
+        L.LongRoute=L.JunctionPath=true;
+        FVMesh Art;
+        L.Generate(R.Layout(),0,&Art);
+        const auto Lip=FLinearColor::FromSRGBColor(FColor(255,206,86));
+        int32 Rims[2]={};
+        for(int32 I=0;I<Art.Vertices.Num();I++)
+        {
+            const FVector& V=Art.Vertices[I];
+            if(V.X<L.Bounds.Min.X || V.X>L.Solids[4].Max.X || FMath::Abs(V.Y)>2100) continue;
+            const auto& C=Art.Colors[I];
+            if(C.R!=Lip.R || C.G!=Lip.G || C.B!=Lip.B) continue;
+            const int32 Side=V.Y>0;
+            const double Face=Side?L.Solids[5].Min.Y:L.Solids[4].Max.Y;
+            if(FMath::Abs(V.Y-Face)>66.) return false;
+            ++Rims[Side];
+        }
+        return Rims[0]>0 && Rims[0]==Rims[1];
+    }
+
     // In a foundry, the large wall directly facing the start supports the
     // roof of a freight lane. Require a full structural face at the trace
     // plane and relief on the front, including on Earth. Restrict the
@@ -271,6 +299,14 @@ static bool VMExportTerrain()
 bool VMMapTest()
 {
     if(FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest")) && !VMExportTerrain()) return false;
+    for(int Route=0;Route<3;Route++)
+    {
+        if(!FVMMapMeshCheck::Junction(134690,Route))
+        {
+            UE_LOG(LogTemp,Error,TEXT("VMMapTest unsupported junction foliage seed=134690 route=%d"),Route);
+            return false;
+        }
+    }
     if(!VMMapValidation::Biomes())
     {
         UE_LOG(LogTemp,Error,TEXT("VMMapTest biome profiles or streamed scene mismatch"));

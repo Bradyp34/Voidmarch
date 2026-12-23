@@ -344,6 +344,38 @@ namespace VMNav
         return F.ControlLock==0;
     }
 
+    static bool CueTest(AVMState& State)
+    {
+        const FVector Front=FVector::ForwardVector,Right=FVector::RightVector;
+        const FVector V=State.Level.Start+FVector(0,0,90);
+        if(Bearing(V+Front,V,Right)!=FVector2D(0,-1) || Bearing(V-Front,V,Right)!=FVector2D(0,1) ||
+           Bearing(V+Right,V,Right)!=FVector2D(1,0) || Bearing(V-Right,V,Right)!=FVector2D(-1,0) ||
+           Bearing(V+Right,V,-Front)!=FVector2D(0,-1)) return false;
+        FVMFoe F;
+        F.Pos=F.Source=State.Level.Start+Front*125;
+        F.Target=State.Level.Start;
+        F.Attack=.15f;
+        const auto Bite=F.Strikes(&State.Level)[0];
+        if(GroundCue(F) || !Threatens(State,F,Bite,V) || Threatens(State,F,Bite,V+Right*259) ||
+           Threatens(State,F,Bite,V+FVector(0,0,210))) return false;
+        State.Level.Solids.Emplace(V+FVector(35,-75,-90),V+FVector(70,75,120));
+        const bool Blocked=!Threatens(State,F,Bite,V);
+        State.Level.Solids.Pop();
+        if(!Blocked) return false;
+        F.Type=2; F.Pattern=2;
+        F.Pos=F.Source=State.Level.Start+Front*625;
+        const auto Dart=F.Strikes(&State.Level)[0];
+        if(GroundCue(F) || !Threatens(State,F,Dart,V) || !Threatens(State,F,Dart,V+Front*300) ||
+           Threatens(State,F,Dart,V+Right*365)) return false;
+        F.Breed=VMBeast::Glassray;
+        F.Pattern=Choose(F,625,true);
+        if(!GroundCue(F)) return false;
+        F.Breed=0; F.Type=1; F.Pattern=5;
+        if(GroundCue(F)) return false;
+        F.Boss=true;
+        return GroundCue(F);
+    }
+
     static bool AttackTest()
     {
         TSet<int32> Seen;
@@ -498,6 +530,11 @@ bool VMNavTest(AVMState* State)
     if (!VMNav::RosterTest())
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest enemy health, ranged mix or boss roster mismatch"));
+        return false;
+    }
+    if (!VMNav::CueTest(*State))
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest directional warning, cover or selective ground cue mismatch"));
         return false;
     }
     if (!VMNav::AttackTest())

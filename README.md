@@ -33,7 +33,11 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
-At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
+At **Operators → Augments & finishes**, preview a suit and equip it after you unlock it. Your own profile remembers the choice when you play as a guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
+
+## Squad playtest · VOID-63
+
+[Playtest guide and evidence](Verification/VOID-63.md) covers the map key, directional warnings, steadier gun handling, voting, timed trials and personal progression. Start a fresh Earth expedition to try the new challenges. Bring the same build to every PC in the squad.
 
 ## Weapon conversions · VOID-62
 
@@ -41,13 +45,13 @@ Clear the first depot after Earth's opening boss. Open the Fabricator with **E /
 
 ## Earth power junction · VOID-61
 
-In room 2 of a new Earth run, follow the cables from the landing area to the turbine. The host can leave it alone, route power to a shelter, or call down a storm for a stronger gear offer. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)
+In room 2 of a new Earth run, follow the cables from the landing area to the turbine. Each player can vote for Shelter or Overload. More than half of the connected squad must agree. Change your vote at the turbine before a majority forms. Moving on without a majority leaves the boss unchanged. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)
 
 ## Echo vaults · VOID-59–60
 
-After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Complete the chosen action or six-second sequence in the next objective room and survive the encounter as a squad to earn the power. Retry the first action if the timer expires.
+After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Complete the timed burst or three-part sequence in the next objective room and survive the encounter as a squad to earn the power. Retry the first action if the timer expires.
 
-Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. The host's Archive remembers what the squad earned. Extracting or wiping ends the build.
+Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. Your own Archive remembers the powers you earned. Extracting or wiping ends the build.
 
 [Vault walkthrough, builds to try and verification](Verification/VOID-59.md)
 
@@ -59,7 +63,7 @@ Press **I → Echoes** to inspect your collection or swap your three active powe
 
 **Find gear before buying it for the base.** Run drops include ordinary guns, melee weapons, grenades and spells from the start. Secret gear retains its challenge gates. Vector boots improve movement speed. Look for chevron-shaped pickups that add stats without swapping equipment.
 
-The host's Archive remembers actual finds across expeditions. Discover a power to see it in Gear. **Run finds** tracks 12 Surges, 12 relics and 14 upgrades. Previewing an offer leaves it hidden. Five secret operators join automatically when their challenges are complete, at any level and without a point cost.
+Your Archive remembers actual finds across expeditions. Discover a power to see it in Gear. **Run finds** tracks 12 Surges, 12 relics and 14 upgrades. Previewing an offer leaves it hidden. Five secret operators join automatically when their challenges are complete, at any level and without a point cost.
 
 [Enemy lineups, six planetary environments and test notes](Verification/VOID-54.md)
 
@@ -67,7 +71,7 @@ The host's Archive remembers actual finds across expeditions. Discover a power t
 
 **Read the gold bars before you travel.** An assault commits you for one stop. An objective commits you for three stops including its boss and depot raid. The next two charts count down that commitment.
 
-Leave spawn to start a fight. The first living squad member across the dashed gold line releases the next group. In objective rooms, start moving to engage, complete the objective to stop reinforcements and clear the survivors. Melee enemies can follow you onto cover. Watch the landing marker.
+Leave spawn to start a fight. Enemy groups engage as you move deeper. The map shows active enemies and items. In objective rooms, start moving to engage, complete the objective to stop reinforcements and clear the survivors. Melee enemies can follow you onto cover. Check the red directional arc when a threat approaches.
 
 At a cleared depot, compare values under **Upgrades & services**. Switch to **Rotating stock** for six personal offers, including rolled weapons, ordnance and tactical cooldown upgrades. Each offer sells once per player per depot. A swap leaves your previous equipment on the floor.
 
@@ -112,7 +116,7 @@ Press **F** once per swing. Close hits deal full damage and glancing hits retain
 
 On a new profile, choose **Vanguard** or **Mender**. Each 150 XP earns a level and one Archive point. Buy **Strider** for 3 points or **Pyre** for 4 without a planet clear. Later gear and characters require account levels, planet clears or specific combat feats. Secret entries give hints. Existing profiles keep their previous roster and equipment.
 
-At **Armory**, choose one active and one passive for the selected pilot. Every pilot has an alternate for each slot. Finish a Hard boss encounter standing to qualify for that pilot’s alternate active ability, then spend 5 points. Alternate passives cost 4 points each from account level 4. The host buys each option once for the squad. Switch freely at base.
+At **Armory**, choose one active and one passive for the selected pilot. Every pilot has an alternate for each slot. Check the two cards for that operator's personal kill objectives. Active progress counts during the six seconds following each use of the starting ability. Reach the target and clear a Hard boss while standing on that planet to qualify for the alternate active (5 points). Reach the passive target and clear a planet's final boss without a down on that planet for the alternate passive (4 points). Check **Pause → Squad** for progress. After purchase you can switch freely at base.
 
 Starting equipment is plain. Each gun, melee weapon, spell or grenade found in a cache or dropped by an enemy gets a level and two random attributes. Higher levels increase base damage or healing by 9% per level. Press **I** to inspect the gear you’re carrying. A root pins enemies while they can still attack. A stun interrupts attacks too. Bosses shorten both effects and resist repeated control.
 
@@ -153,7 +157,7 @@ The **Records** panel shows the seed, first clear, elapsed expedition time and c
 
 For quick solo testing, open **Planet tour.cmd** in the extracted Development build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
 
-Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3, 6 and 9**, watch the countdown and your personal warning while aiming. **Safe** applies to the named attack only. Faster casts and shorter recovery windows start with the next attack after a health threshold.
+Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3, 6 and 9**, watch for the red directional warning and ground markers on special attacks. Faster casts and shorter recovery windows start with the next attack after a health threshold.
 
 | Destination | Squad objective | Boss counter |
 | --- | --- | --- |
@@ -170,7 +174,7 @@ Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers 
 
 **If you use Unreal Editor**, save your work, close the old session and run [Open Voidmarch Editor.cmd](<Open Voidmarch Editor.cmd>). It builds the current module before reopening the project. A session that was already running can still show an older version. The packaged Windows game works independently.
 
-In the orbital base, use **left mouse** to practice with the equipped weapon. Hold **right mouse** to aim and press **R** to reload. Shots show elemental impacts and use the normal magazine and recoil. Everyone in the base is safe. Deployment starts you with a full magazine.
+In the orbital base, use **left mouse** to practice with the equipped weapon. Hold **right mouse** to aim and press **R** to reload. Shots show elemental impacts and use the normal magazine and shot pattern. Everyone in the base is safe. Deployment starts you with a full magazine.
 
 On a mission, look for three ranged enemies in the first six arrivals. Watch for burning, acid, ice or void effects on living enemies. When you have all twelve relics, field crates offer a **Vital shard** for the price shown. Each shard adds 4 current and maximum HP for the expedition.
 
@@ -224,9 +228,9 @@ On a new save, choose between the Pulse rifle and Spore needler at **Armory → 
 
 [Watch the same input sequence before and after the change](Verification/VOID-23.mp4) · [Measurements and playtest checklist](Verification/VOID-23.md)
 
-Hold **W**, tap **Shift**, then hold **right mouse**. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. A brief delay after firing keeps the gun up between shots.
+Hold **W**, tap **Shift**, then hold **right mouse**. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. You can also sprint while reloading. A brief delay after firing keeps the gun up between shots.
 
-The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil affects the sight and direction of fire. Pull against a burst to control the climb. Aiming and crouching both steady the weapon. You can only crouch on the ground. **ADS look sensitivity** scales mouse and controller input from 40% to 160% after lens compensation. At the default 100%, a small correction near the reticle covers a similar screen distance at different zoom levels.
+The **Motion** setting reduces cosmetic sway, lean and landing movement. Hip fire has no camera recoil. The reticle widens as spread grows. Aimed fire uses a small, smooth rise and recovery. Aiming and crouching both steady the weapon. You can only crouch on the ground. **ADS look sensitivity** scales mouse and controller input from 40% to 160% after lens compensation. At the default 100%, a small correction near the reticle covers a similar screen distance at different zoom levels.
 
 ## Start playing
 
@@ -244,12 +248,12 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 | --- | --- |
 | Operators | Choose your pilot. The second tab equips a permanent augment and suit finish. |
 | Armory | Change gun, melee, ordnance, active and passive independently. Choose the operator first, since this resets the starting kit. |
-| Archive | Spend points to add operators, equipment, augments or finishes. Every 150 XP gives one point, and bosses and extraction also award points. The host owns the unlocks. |
+| Archive | Spend points to add operators, equipment, augments or finishes. Every 150 XP gives one point, and bosses and extraction also award points. Each player owns their unlocks. |
 | Mission launch | Choose a visited world for a new expedition or resume the stored room with the saved inventory. |
 | Records | View lifetime totals and the seven most recent debriefs. |
 | Settings | Change look sensitivity, field of view, volume, motion, graphics, frame cap and bindings. Also available at the title and pause screens. |
 
-The first shared loadouts include Pulse rifle, Spore needler, Chainblade, Grav hammer, Shatter grenade and Mender glyph. A pilot can use signature equipment before it enters the shared loot pool.
+The first loadouts include Pulse rifle, Spore needler, Chainblade, Grav hammer, Shatter grenade and Mender glyph. A pilot can use signature equipment before it enters the shared loot pool.
 
 The Archive expands starting choices. Try **Glacier grenade** to freeze a group, **Singularity grenade** for a delayed pull, **Thunder lance** for a narrow strike or **Solar eruption** against burning enemies.
 
@@ -291,7 +295,7 @@ Stay in the orbital base for arrivals. The browser hides full and deployed rooms
 
 Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
 
-The host keeps the run. Guests have a local profile ID in their game settings. Gather the squad and select **Continue**. If anyone is missing, review the operators and weapons marked **Returning** or **Missing**. **Cancel** lets you wait with the checkpoint intact. Confirming a smaller squad permanently removes absent players from this expedition. Changing computers or resetting a guest profile can prevent recognition. [Restart and roster checks](Verification/VOID-20.md)
+The host keeps the expedition checkpoint. Guests have a local profile ID in their game settings. The guest's own Archive supplies permanent unlocks. Earnings, discoveries, challenge credit and purchases go back to that player's local profile, preserving their own suspended solo run. Gather the squad and select **Continue**. If anyone is missing, review the operators and weapons marked **Returning** or **Missing**. **Cancel** lets you wait with the checkpoint intact. Confirming a smaller squad permanently removes absent players from this expedition. Changing computers or resetting a guest profile can prevent recognition. [Restart and roster checks](Verification/VOID-20.md)
 
 If a guest leaves mid-run, the remaining team can finish a chest, revive or gate. The next checkpoint records the remaining team. If the host quits, guests return to the title with a connection notice. Sessions use trusted LAN connections without host migration. [Disconnect tests](Verification/VOID-18.md)
 

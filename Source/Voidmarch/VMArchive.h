@@ -9,7 +9,11 @@ struct FVMKit;
 namespace VMArchive
 {
     constexpr int TacticalCost=5;
-    constexpr int PassiveCost=4,PassiveLevel=4;
+    constexpr int PassiveCost=4;
+    FString Proof(const FVMRun& Run,int Book,int Slot);
+    FString Feat(int Op,bool Passive);
+    FString Counter(const FVMKit& K,bool Passive);
+    void OnCast(AVMPilot& P);
     constexpr int32 UpgradeCount=14;
     constexpr int32 SecretMask=255;
     int32 FindCount();

@@ -32,8 +32,13 @@ double RingError(FMinimalViewInfo View,const FVMGun& Gun,int32 Width)
     return Error;
 }
 
-bool CheckRecoil()
+bool CheckRecoil(AVMPilot& P)
 {
+    TGuardValue<FVMKit> Restore(P.Kit,FVMKit{});
+    TGuardValue<float> Timer(P.FireTimer,0);
+    TGuardValue<bool> Scope(P.Scoped,false);
+    P.GetCharacterMovement()->Velocity=FVector::ZeroVector;
+    float MaxPitch=0,MaxStep=0;
     for(int32 Id=0;Id<UE_ARRAY_COUNT(VM::Guns);++Id)
     {
         const auto& Arm=VM::Guns[Id];
@@ -44,22 +49,53 @@ bool CheckRecoil()
             R.Advance(.065f);
             return R;
         };
-        auto Hip=Shot(0,1,false);
+        const auto Hip=Shot(0,1,false);
         const auto ADS=Shot(1,1,false);
-        if(Hip.Pitch<.2f || Hip.Yaw==0 || ADS.Pitch>=Hip.Pitch || ADS.Pitch<=0 ||
+        if(Hip.Pitch!=0 || Hip.Yaw!=0 || Hip.Lift!=0 || ADS.Pitch<=0 ||
            Shot(1,1,true).Pitch>=ADS.Pitch || Shot(1,2,false).Pitch>=ADS.Pitch) return false;
-        Hip.Advance(1.4f);
-        if(Hip.Pitch>.01f || FMath::Abs(Hip.Yaw)>.01f) return false;
+        VMHandling::FRecoil Tap;
+        Tap.Fire(Id,Arm.Family,Arm.Recoil,1,1,false);
+        for(int Frame=0;Frame<60;++Frame)
+        {
+            const float Before=Tap.Pitch;
+            Tap.Advance(1.f/60.f);
+            MaxStep=FMath::Max(MaxStep,FMath::Abs(Tap.Pitch-Before));
+            MaxPitch=FMath::Max(MaxPitch,Tap.Pitch);
+        }
+        if(Tap.Pitch>.002f || FMath::Abs(Tap.Yaw)>.002f || MaxStep>.13f || MaxPitch>.36f) return false;
+
+        // Exercise a real hip shot and its local feedback. Neither the action
+        // stroke nor a pellet volley should move the camera or stack bloom.
+        P.Kit.Gun=Id;
+        P.Kit.Ammo=P.Kit.MaxAmmo();
+        P.FireTimer=P.Aim=0;
+        P.WantsScope=false;
+        const float Rest=P.ConeDegrees(false),Aimed=P.ConeDegrees(true);
+        if(Rest<=Aimed || (Arm.Lanes==1 && Aimed!=0)) return false;
+        P.Shoot(FVector::UpVector);
+        P.RecoilShot();
+        const float Fired=P.ConeDegrees(false);
+        if(Fired<=Rest || P.ConeDegrees(true)!=Aimed || P.HipSpread.Bloom!=.37f ||
+           P.Recoil.Pitch!=0 || P.Recoil.Lift!=0 || P.Kit.Ammo!=P.Kit.MaxAmmo()-1) return false;
+        P.HipSpread.Advance(.1f);
+        if(P.ConeDegrees(false)>=Fired || P.ConeDegrees(false)<=Rest) return false;
+        P.HipSpread.Advance(.4f);
+        if(P.ConeDegrees(false)!=Rest) return false;
+        P.GetCharacterMovement()->Velocity=FVector(600,0,0);
+        if(P.ConeDegrees(false)<=Rest) return false;
+        P.GetCharacterMovement()->Velocity=FVector::ZeroVector;
     }
+    UE_LOG(LogTemp,Display,TEXT("VM HANDLING comfort guns=%d hip_kick_deg=0 max_ads_deg=%.4f max_step_60hz_deg=%.4f"),
+        int(UE_ARRAY_COUNT(VM::Guns)),MaxPitch,MaxStep);
 
     const auto& Rifle=VM::Guns[0];
     VMHandling::FRecoil Burst;
     for(int32 Shot=0;Shot<5;++Shot)
     {
-        Burst.Fire(0,Rifle.Family,Rifle.Recoil,0,1,false);
+        Burst.Fire(0,Rifle.Family,Rifle.Recoil,1,1,false);
         Burst.Advance(Rifle.Period);
     }
-    if(Burst.Pitch<3 || Burst.Yaw<.1f) return false;
+    if(Burst.Pitch<.3f || Burst.Pitch>.6f || Burst.Yaw<=0 || Burst.Yaw>.12f) return false;
     auto Rest=Burst;
     Rest.Advance(.3f);
     for(int32 Hz:{30,60,120})
@@ -101,7 +137,7 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
     if(S->Foes.IsEmpty() || S->Puppets.IsEmpty() || !S->Puppets[0].Actor.IsValid()) return false;
     int32 Cases=0,CloseHits=0,Blocked=0;
     double MaxError=0,MaxDepth=0;
-    bool Passed=CheckRecoil();
+    bool Passed=CheckRecoil(*P);
     if(!Passed) UE_LOG(LogTemp,Error,TEXT("VM HANDLING recoil or compensation failed"));
     P->Sens=.1f;
     P->ADSSens=1;
@@ -166,7 +202,8 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
             P->LandingAge=0;
             P->LandingSpeed=1;
             P->RecoilShot();
-            const float InitialPitch=P->Recoil.Lift;
+            auto Reference=P->Recoil;
+            Reference.Advance(.1f);
             for(int32 I=0;I<Rate/2;++I)
             {
                 P->View(Dt,310*Dt,40*Dt);
@@ -178,7 +215,7 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
                 if(I+1==Rate/10)
                 {
                     const double Lift=(View.Rotation-P->GetController()->GetControlRotation()).GetNormalized().Pitch;
-                    OK&=FMath::Abs(Lift-InitialPitch*52.f/(52.f-2.35f)*(FMath::Exp(-.235f)-FMath::Exp(-5.2f)))<.001;
+                    OK&=Lift>0 && Lift<.36 && FMath::Abs(Lift-Reference.Pitch)<.001;
                 }
                 CheckDepth();
             }
@@ -212,8 +249,22 @@ bool VMHandlingTest(AVMState* S,AVMPilot* P)
             P->Eye->SetWorldLocation(Origin);
             P->Act(1,0,Axis);
             OK&=P->Reload>0;
+            P->Energy=1;
+            P->WantsScope=false;
+            P->WantsSprint=true;
+            P->Stance(true,false);
+            Move->Velocity=FVector(926,0,0);
             for(int32 I=0;I<Rate*3;++I)
             {
+                if(I==Rate/2)
+                {
+                    OK&=P->Sprinting && P->RunAlpha>.9f && P->Reload>0 && P->Energy<1 &&
+                        Move->MaxWalkSpeed>750 && !P->Weapon.SightVisible();
+                    P->WantsSprint=false;
+                    P->WantsScope=true;
+                    P->Stance(false,false);
+                    Move->Velocity=FVector::ZeroVector;
+                }
                 P->Drive(Dt);
                 P->View(Dt,0,0);
                 if(P->Reload>0 && P->Reload<P->Kit.ReloadTime()*.5f)

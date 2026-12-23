@@ -1426,7 +1426,9 @@ void FVMGun::Animate(float Dt,float Aim,float Move01,float StrafeSigned,float Sp
     Tactical01=AnimateProgress(Tactical01,TacticalClock,Dt,.65f);
     const float Draw = Ease(0,.24f,Melee01)*(1-Ease(.62f,1,Melee01));
     const float Run = Sprint01*(1-Change)*(1-Draw);
-    const float Impulse = Kick*KickWeight[Frame]*Motion;
+    // Cycle the action and flash at hip level without throwing the weapon
+    // upward. Ease the small axial movement into and out of the aimed pose.
+    const float Impulse = Kick*(1-Kick)*.6f*KickWeight[Frame]*Motion*Aim;
 
     // Only axial translation survives at full aim. Recoil rotates both sight and shot.
     V Hip(32,13.5,-7.35);

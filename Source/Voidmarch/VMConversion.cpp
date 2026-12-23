@@ -247,9 +247,10 @@ void FShot::Resolve(AVMPilot& P) const
     if(Id<Bank || Id>Delay || !P.HasAuthority() || !P.State || P.State->Run.Stage!=VM::Fight) return;
     auto& S=*P.State;
     auto& R=S.Run;
-    if(Hidden(R,Id))
+    auto& OwnerArchive=P.Progress();
+    if(Hidden(OwnerArchive,Id))
     {
-        R.SeenConversions|=1<<Id;
+        OwnerArchive.SeenConversions|=1<<Id;
         S.Save(false);
         S.ForceNetUpdate();
         P.Tell(FString::Printf(TEXT("Archive   /   %s discovered"),Name(Id)),13);

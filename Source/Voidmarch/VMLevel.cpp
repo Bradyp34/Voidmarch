@@ -2111,6 +2111,9 @@ struct FBuild
     {
         const V D(-N.Y,N.X,0);
         V Center=P-N*6;
+        // The face of a rock can recede behind its collision plane. Embed
+        // a short stem into that face so the cap is always attached.
+        M.Tube(Center-N*32,Center+N*13,Radius*.22,Radius*.13,0x582032,6);
         for(int K=0;K<9;K++)
         {
             auto Edge=[&](int J)
@@ -2134,7 +2137,10 @@ struct FBuild
         const V Anchor(End,0,0);
         auto Edge=[&](int Sign,double Offset)
         {
-            V Q=Anchor+V(Offset,Sign*(W-8),0);
+            // A junction carves away one bank and leaves the narrow pier
+            // only at the mouth. Grow foliage on the remaining rock face.
+            const double Face=Sign>0?L.Solids[5].Min.Y:BankBox.Max.Y;
+            V Q=Anchor+V(Offset,Face-Sign*8,0);
             Q.Z=L.Floor(Q);
             return Q;
         };
@@ -2143,9 +2149,12 @@ struct FBuild
         if(World==0 || World==2 || World==4)
         {
             const bool Cables=World==4;
+            // The short pier still supports the bunting. Sink both ends
+            // into masonry, even on the lowest depot roof.
+            const double Crown=FMath::Min3(BankBox.Max.Z,L.Solids[5].Max.Z,704.)-(Cables?63.:24.);
             auto Cable=[&](double U)
             {
-                return Anchor+V(0,W*U,526+162*U*U);
+                return Anchor+V(0,(W+22)*U,526+(Crown-526)*U*U);
             };
             for(int J=0;J<20;J++)
             {

@@ -66,7 +66,8 @@ foreach($Scenario in $Case){
             throw "Host checkpoint missing from isolated directory $Dir"
         }
         foreach($Role in 'departing','survivor'){
-            if(Test-Path -LiteralPath "$Dir\$Role\Saved_$Token\SaveGames\Voidmarch_1.sav"){
+            if((Test-Path -LiteralPath "$Dir\$Role\Saved_$Token\SaveGames\Voidmarch_1.sav") -and
+                !(Select-String -LiteralPath "$Dir\$Role.log" -SimpleMatch 'VM PERSONAL PASS guest archive without host checkpoint' -Quiet)){
                 throw "Unexpected guest checkpoint in $Dir\$Role"
             }
         }

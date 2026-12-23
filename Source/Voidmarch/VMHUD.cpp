@@ -21,7 +21,7 @@
 #include "VMFinds.h"
 #include "VMRouteChart.h"
 #include "VMLobbyPanel.h"
-#include "VMEncounter.h"
+#include "VMNav.h"
 #include "VMBeast.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
@@ -60,6 +60,64 @@ constexpr FOperatorCard Cards[]={
 };
 static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VM::Ops));
 static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VMSpecies::Palette));
+
+// Keep the sight clear. Overlapping shots from a single direction share
+// one crescent and brighten as the nearest impact approaches.
+struct FAttackArcs
+{
+    struct FArc { FVector2D Dir; float Progress; };
+    TArray<FArc,TInlineAllocator<4>> Arcs;
+    void Add(FVector2D Dir,float Progress)
+    {
+        if(Dir.IsNearlyZero()) return;
+        int Faintest=0;
+        for(int I=0;I<Arcs.Num();++I)
+        {
+            auto& Arc=Arcs[I];
+            if((Arc.Dir|Dir)>.87)
+            {
+                if(Arc.Progress<Progress) Arc=FArc{Dir,Progress};
+                return;
+            }
+            if(Arcs[Faintest].Progress>Arc.Progress) Faintest=I;
+        }
+        if(Arcs.Num()<4) Arcs.Add(FArc{Dir,Progress});
+        else if(Arcs[Faintest].Progress<Progress) Arcs[Faintest]=FArc{Dir,Progress};
+    }
+
+    template<class FLine>
+    void Draw(float X,float Y,bool Contrast,FLine&& Line) const
+    {
+        for(const FArc& Arc:Arcs)
+        {
+            const FVector2D Side(-Arc.Dir.Y,Arc.Dir.X);
+            const float Alpha=.62f+.38f*Arc.Progress;
+            const float Width=(Contrast?6.f:4.f)+2*Arc.Progress;
+            auto At=[&](int I)
+            {
+                const float A=.045f*I;
+                return FVector2D(X,Y)+(Arc.Dir*FMath::Cos(A)+Side*FMath::Sin(A))*100.;
+            };
+            auto A=At(-6);
+            for(int I=-5;I<=6;++I)
+            {
+                const auto B=At(I);
+                const float Fade=1.f-FMath::Abs(I-.5f)/6.5f;
+                const float Thickness=Width*Fade;
+                Line(A.X,A.Y,B.X,B.Y,0xFF160D,Thickness+13,.25f*Fade*Alpha);
+                Line(A.X,A.Y,B.X,B.Y,0x540505,Thickness+3,.7f*Fade);
+                Line(A.X,A.Y,B.X,B.Y,0xFF3025,Thickness+1,Alpha);
+                A=B;
+            }
+            const auto Tip=At(0)+Arc.Dir*8.;
+            for(int Sign:{-1,1})
+            {
+                const auto Base=At(Sign*2);
+                Line(Base.X,Base.Y,Tip.X,Tip.Y,Contrast?0xFFDDD5:0xFF5647,3.f,Alpha);
+            }
+        }
+    }
+};
 }
 
 void AVMHUD::DrawHUD()
@@ -70,7 +128,7 @@ void AVMHUD::DrawHUD()
     auto* P=PC?Cast<AVMPilot>(PC->GetPawn()):nullptr;
     if(!P || !P->State || !Canvas || P->State->Seen<0) return;
     auto* S=P->State.Get();
-    const auto& R=S->Run; const auto& K=P->Kit;
+    const auto R=P->ViewRun(); const auto& K=P->Kit;
     if(S->Seen!=R.Serial) return;
     const bool BaseNow=R.Stage==Base;
     const bool Tour=VMObjective::Tour(S);
@@ -199,8 +257,7 @@ void AVMHUD::DrawHUD()
     if(P->Screen==None)
     {
         const float Fade=P->Aim;
-        float DangerProgress=0;
-        const TCHAR* DangerName=nullptr;
+        FAttackArcs Incoming;
         const bool Mission=R.Stage==Fight && R.Hold();
         const bool VaultHere=R.Stage==Gate && VMEcho::Site(R);
         const bool JunctionHere=VMJunction::Site(R);
@@ -334,6 +391,7 @@ void AVMHUD::DrawHUD()
             int32 Inspected=INDEX_NONE;
             double AimScore=.97;
             const FVector Forward=P->Eye->GetForwardVector();
+            const FVector Player=P->GetActorLocation(),EyeRight=P->Eye->GetRightVector();
             for(int I=0;I<S->Foes.Num();I++)
             {
                 const auto& F=S->Foes[I];
@@ -361,15 +419,11 @@ void AVMHUD::DrawHUD()
                         const auto& Zone=Zones[J];
                         if((F.Spent & (1<<J)) || F.Attack>=Zone.At) continue;
                         const float Progress=F.Attack/Zone.At;
+                        const bool Danger=K.HP>0 && VMNav::Threatens(*S,F,Zone,Player);
+                        if(Danger) Incoming.Add(VMNav::Bearing(F.Source,Player,EyeRight),Progress);
+                        if(!VMNav::GroundCue(F)) continue;
                         const FVector Along=(Zone.B-Zone.A).GetSafeNormal2D();
                         const FVector Across=Along.IsNearlyZero()?FVector::RightVector:FVector(-Along.Y,Along.X,0);
-                        const FVector Center=Zone.Closest(P->GetActorLocation());
-                        const bool Danger=FVector::Dist2D(P->GetActorLocation(),Center)<Zone.Radius;
-                        if(Danger && Progress>DangerProgress)
-                        {
-                            DangerProgress=Progress;
-                            DangerName=F.SkillName();
-                        }
                         const uint32 Tone=Danger || Progress>.77f ? Red : Gold;
                         // Two semicircles joined on both sides also cover
                         // long charge lanes and the three-way ground attack.
@@ -410,14 +464,13 @@ void AVMHUD::DrawHUD()
                     if(F.Shield>0) Bar(X-190,59,380,F.Shield/F.MaxShield,Ice,4);
                     for(int J=1;J<=2;J++) Rect(X-191+126.7f*J,64,2,9,Ink);
                     Label(FString::Printf(TEXT("PHASE  %d / 3"),F.Phase()+1),X-189,78,16,Muted);
-                    if(F.Attack>0) Label(FString(F.SkillName()).ToUpper(),X+189,78,16,Gold,1);
                     const FString Counter=VMArena::Hint(S,P);
                     if(!Counter.IsEmpty())
                     {
-                        const uint32 Cue=VMArena::Safe(S,P)?Mint:VMArena::UntilHit(R)<.8f?Red:Gold;
-                        Rect(X-246,108,492,33,Ink,.9f);
-                        Rect(X-246,108,3,33,Cue);
-                        Label(Counter,X,113,18,Cue,.5f,470);
+                        const bool Safe=VMArena::Safe(S,P);
+                        if(!Safe) Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
+                            1.f-FMath::Clamp(VMArena::UntilHit(R)/2.85f,0.f,1.f));
+                        Label(Counter,X+189,78,16,Safe?Mint:Red,1);
                     }
                     continue;
                 }
@@ -440,11 +493,6 @@ void AVMHUD::DrawHUD()
                     const uint32 Tone=F.Shield>0 ? Ice : F.Type==1 ? Gold : Red;
                     Rect(Q.X-94,Q.Y-29,188,27,Ink,.84f);
                     Label(F.Name(R.World),Q.X-88,Q.Y-26,16,F.Breed?VMBeast::Info(F.Breed).Light:Paper,0,116);
-                    if(F.Breed && F.Attack>0)
-                    {
-                        Rect(Q.X-94,Q.Y-52,188,23,Ink,.86f);
-                        Label(F.SkillName(),Q.X,Q.Y-49,15,Gold,.5f,177);
-                    }
                     Label(Defense,Q.X+88,Q.Y-25,14,Tone,1);
                     Bar(Q.X-94,Q.Y-2,188,F.HP/F.MaxHP,Red,4);
                     if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
@@ -529,18 +577,6 @@ void AVMHUD::DrawHUD()
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
             }
         }
-        if(R.Stage==Fight && !R.WaveBand)
-        {
-            Rect(X-210,46,420,46,Ink,.86f);
-            Label(R.Hold()?TEXT("Move to begin   /   Waves until secured"):TEXT("Leave spawn to begin"),X,56,19,Ice,.5f);
-        }
-        else if(R.Stage==Fight && R.WaveBand<3 && S->Level.Stations.Num()>=3 &&
-                !S->Foes.ContainsByPredicate([](const FVMFoe& F){return F.HP>0;}))
-        {
-            const double Distance=VMEncounter::Boundary(R,S->Level,R.WaveBand)-P->GetActorLocation().X;
-            Rect(X-170,46,340,46,Ink,.86f);
-            Label(FString::Printf(TEXT("Advance %d m for next group"),FMath::Max(1,FMath::CeilToInt(Distance/100.))),X,56,19,Gold,.5f);
-        }
         int Pickup=Focus<0?P->NearestDrop():-1;
         for(const auto& D:S->Drops)
         {
@@ -586,7 +622,10 @@ void AVMHUD::DrawHUD()
         {
             // Fade the brackets, but never drop the center point before the optic takes over.
             const float Open=1.f-FMath::SmoothStep(.15f,.88f,Fade);
-            const float G=(7+P->Kick*11+float(P->GetVelocity().Size2D())*.004f)*Open;
+            // The eye preserves vertical FOV. Project the same cone used by
+            // the next hip shot, including movement, stability and burst heat.
+            const float Focal=.5f*H*P->Eye->AspectRatio/FMath::Tan(FMath::DegreesToRadians(.5f*P->Eye->FieldOfView));
+            const float G=FMath::Max(4.f,Focal*FMath::Tan(FMath::DegreesToRadians(P->ConeDegrees(false))))*Open;
             for(int I:{-1,1})
             {
                 Line(X+G*I,Y,X+(G+6)*I,Y,Paper,2,Open);
@@ -647,7 +686,10 @@ void AVMHUD::DrawHUD()
                 const TCHAR* Bearing=FMath::Abs(Side)<.28?(InFront?TEXT("Ahead"):TEXT("Behind")):
                     Side>0?TEXT("Right"):TEXT("Left");
                 const int Meters=FMath::RoundToInt(FVector::Dist2D(P->GetActorLocation(),JunctionPos)/100.);
-                Label(TEXT("Optional    /    Power junction"),70,Top+7,17,GridTint,0,225);
+                const auto Votes=VMJunction::CountVotes(*S);
+                if(Votes.Shield || Votes.Storm)
+                    Label(FString::Printf(TEXT("Shelter %d   /   Overload %d"),Votes.Shield,Votes.Storm),70,Top+7,17,GridTint,0,225);
+                else Label(Votes.Crew>1?TEXT("Vote    /    Power junction"):TEXT("Optional    /    Power junction"),70,Top+7,17,GridTint,0,225);
                 Label(Meters<=2?FString(TEXT("Nearby")):FString::Printf(TEXT("%s   %d m"),Bearing,Meters),
                     432,Top+7,17,Paper,1,126);
             }
@@ -840,7 +882,7 @@ void AVMHUD::DrawHUD()
         if(Focus>=0)
         {
             const bool AtJunction=Focus==VMJunction::FocusId;
-            FString Prompt=AtJunction?(R.Junction?TEXT("Review junction"):P->HasAuthority()?TEXT("Route power"):TEXT("Inspect junction")):
+            FString Prompt=AtJunction?(R.Junction?TEXT("Review junction"):S->Team().Num()>1?TEXT("Vote on power"):TEXT("Route power")):
                 BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Ship?TEXT("Extract"):TEXT("Open route map");
             if(VaultHere && Focus==1) Prompt=K.EchoTrial>=0?TEXT("Review trial"):TEXT("Open Echo vault");
             const bool ExitGate=Ship && Focus==2;
@@ -862,11 +904,12 @@ void AVMHUD::DrawHUD()
         }
         if(Large || (!BaseNow && Fade<.45f))
         {
-            const float CX=Large?X:W-136, CY=Large?Y+15:206;
+            const float CX=Large?X:W-136, CY=Large?Y+(Mission?18:4):206;
             if(Large)
             {
                 Rect(X-413,Y-312,826,624,Ink,.96f);
-                Label(BaseNow?TEXT("ORBITAL BASE"):FString::Printf(TEXT("%s    /    SEED  %d"),Worlds[R.World],R.Seed),X,Y-288,22,Ice,.5f);
+                Label(BaseNow?TEXT("ORBITAL BASE"):FString::Printf(TEXT("%s    /    SEED  %d"),Worlds[R.World],R.Seed),X,Y-296,22,Ice,.5f);
+                if(Mission) Label(VMObjective::Instruction(S,P),X,Y-261,17,Paper,.5f,792);
             }
             else
             {
@@ -875,8 +918,44 @@ void AVMHUD::DrawHUD()
                 Line(CX+111,CY+100,CX+84,CY+100,Ice,2,.66f);
             }
             const auto B=S->Level.Bounds;
-            float Scale=FMath::Min((Large?715.f:202.f)/float(B.GetSize().Y),(Large?470.f:181.f)/float(B.GetSize().X));
+            float Scale=FMath::Min((Large?715.f:202.f)/float(B.GetSize().Y),(Large?(Mission?434.f:462.f):181.f)/float(B.GetSize().X));
             auto Map=[&](FVector A){return FVector2D(CX+A.Y*Scale,CY-A.X*Scale);};
+            // Use the map's own glyphs in the legend. The current font need
+            // not contain any special arrow or geometric symbol characters.
+            auto SlopeMark=[&](FVector2D Center,FVector2D Up,float Size)
+            {
+                const FVector2D Side(-Up.Y,Up.X);
+                const auto Tip=Center+Up*Size*.8;
+                for(int Sign:{-1,1})
+                {
+                    const auto End=Center+Side*Size*Sign;
+                    Line(End.X,End.Y,Tip.X,Tip.Y,Ice,2);
+                }
+            };
+            auto HostileMark=[&](FVector2D Q,int Type,float Size)
+            {
+                if(Type==0) Diamond(Q.X,Q.Y,Size,Red);
+                else if(Type==1) Rect(Q.X-Size,Q.Y-Size,Size*2,Size*2,0xFF9058);
+                else
+                {
+                    Line(Q.X-Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
+                    Line(Q.X+Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
+                    Line(Q.X-Size,Q.Y+Size,Q.X+Size,Q.Y+Size,0xFF7DC0);
+                }
+            };
+            auto PilotMark=[&](FVector2D Q,FVector2D Dir,float Size,uint32 Tint)
+            {
+                const FVector2D Side(-Dir.Y,Dir.X);
+                const auto Tip=Q+Dir*Size,Rear=Q-Dir*(Size*.28);
+                for(int Sign:{-1,1})
+                {
+                    const auto Wing=Q+(Side*(.64*Sign)-Dir*.66)*Size;
+                    Line(Tip.X,Tip.Y,Wing.X,Wing.Y,Ink,5);
+                    Line(Wing.X,Wing.Y,Rear.X,Rear.Y,Ink,5);
+                    Line(Tip.X,Tip.Y,Wing.X,Wing.Y,Tint,2.6f);
+                    Line(Wing.X,Wing.Y,Rear.X,Rear.Y,Tint,2.6f);
+                }
+            };
             // Each band uses the same plan projection as the world. Distinguish
             // slopes from solid cover and point the chevron uphill.
             for(const auto& G:S->Level.Grades)
@@ -895,16 +974,8 @@ void AVMHUD::DrawHUD()
                     const auto Center=(A+End)*.5+Side*(Half*((2.*I+1.)/Count-1));
                     const FVector World((CY-Center.Y)/Scale,(Center.X-CX)/Scale,0);
                     if(S->Level.Floor(World)>(G.A.Z+G.B.Z)*.5+1.) continue;
-                    const auto Tip=Center+D*(G.B.Z>G.A.Z?4.:-4.);
-                    for(int Sign:{-1,1}) Line(Center.X+Side.X*5*Sign,Center.Y+Side.Y*5*Sign,Tip.X,Tip.Y,Ice,1.6,.9f);
+                    SlopeMark(Center,G.B.Z>G.A.Z?D:-D,5);
                 }
-            }
-            if(R.Stage==Fight && R.WaveBand>0 && R.WaveBand<3 && S->Level.Stations.Num()>=3)
-            {
-                const float Front=CY-VMEncounter::Boundary(R,S->Level,R.WaveBand)*Scale;
-                const float End=CX+B.Max.Y*Scale;
-                for(float DashX=CX+B.Min.Y*Scale;DashX<End;DashX+=10)
-                    Line(DashX,Front,FMath::Min(End,DashX+6.f),Front,Gold,2,.9f);
             }
             for(const auto& Box:S->Level.Solids)
             {
@@ -922,14 +993,7 @@ void AVMHUD::DrawHUD()
                 auto Q=Map(F.Pos);
                 float Size=Large?6:3;
                 if(F.Boss) Diamond(Q.X,Q.Y,Size+4,Gold);
-                if(F.Type==0) Diamond(Q.X,Q.Y,Size,Red);
-                else if(F.Type==1) Rect(Q.X-Size,Q.Y-Size,Size*2,Size*2,0xFF9058);
-                else
-                {
-                    Line(Q.X-Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
-                    Line(Q.X+Size,Q.Y+Size,Q.X,Q.Y-Size,0xFF7DC0);
-                    Line(Q.X-Size,Q.Y+Size,Q.X+Size,Q.Y+Size,0xFF7DC0);
-                }
+                HostileMark(Q,F.Type,Size);
                 if(Large) Label(F.Name(R.World),Q.X,Q.Y+9,14,Paper,.5f,104);
             }
             for(int I=0;I<S->Level.Stations.Num();I++)
@@ -983,31 +1047,44 @@ void AVMHUD::DrawHUD()
                     Label(Node.Label,Q.X+Side*9,Q.Y-32,16,Tint,.5f-Side*.5f,116);
                 }
             }
-            for(auto* A:S->Team())
+            auto DrawPilot=[&](AVMPilot* A)
             {
-                auto Q=Map(A->GetActorLocation()),D=Map(A->GetActorLocation()+A->GetActorForwardVector()*((Large?18:10)/Scale));
-                uint32 Tone=A==P?Ice:A->Kit.HP>0?Mint:Red;
-                Diamond(Q.X,Q.Y,Large?7:4,Tone);
-                Line(Q.X,Q.Y,D.X,D.Y,Tone,2.5f);
-                if(Large || A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+8,Large?16:12,Tone,.5f,Large?106:57);
+                const auto Q=Map(A->GetActorLocation());
+                const auto D=A->GetActorForwardVector();
+                const uint32 Tone=A==P?Ice:A->Kit.HP>0?Mint:Red;
+                PilotMark(Q,FVector2D(D.Y,-D.X).GetSafeNormal(),Large?12:7,Tone);
+                if(A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+(Large?12:8),Large?16:12,Tone,.5f,Large?106:57);
+            };
+            for(auto* A:S->Team()) if(A!=P) DrawPilot(A);
+            DrawPilot(P);
+            if(Large)
+            {
+                const float Row=Y+282;
+                Line(X-386,Row-22,X+386,Row-22,0x486273,1.5f);
+                const FVector2D North(0,-1);
+                PilotMark({X-365,Row},North,12,Ice);
+                Label(TEXT("You"),X-347,Row-11,17,Paper);
+                PilotMark({X-276,Row},North,12,Mint);
+                Label(TEXT("Squad"),X-258,Row-11,17,Paper);
+                if(BaseNow)
+                    Label(TEXT("Approach a station and press ")+P->Button(UseKey),X+364,Row-11,17,Paper,1,512);
+                else
+                {
+                    SlopeMark({X-163,Row+3},North,9);
+                    Label(TEXT("Uphill"),X-146,Row-11,17,Paper);
+                    for(int Type=0;Type<3;Type++) HostileMark({X-62+Type*16,Row},Type,5.5f);
+                    Label(TEXT("Hostiles"),X-14,Row-11,17,Paper);
+                    Rect(X+92,Row-5,10,10,0xCE9FFF);
+                    Label(TEXT("Gear"),X+113,Row-11,17,Paper);
+                    Diamond(X+196,Row,8,Gold);
+                    Label(TEXT("Cache"),X+213,Row-11,17,Paper);
+                    Diamond(X+308,Row,8,Ship?Gold:Ice);
+                    Label(Ship?TEXT("Ship"):TEXT("Exit"),X+325,Row-11,17,Paper);
+                }
             }
-            if(Large) Label(Mission?VMObjective::Instruction(S,P):BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill      Arrow   Squad      Shapes   Hostiles      Small squares   Gear"),X,Y+267,17,Paper,.5,792);
         }
         if(Large && ChargedBoss && K.HP>0) VMJunctionPanel::Battle(*P,X-182,Y+177,Rect,Label);
-        // Keep the warning in front of the expanded map as well as the sight.
-        // Progress is replicated as a fraction, never guessed in seconds.
-        if(DangerName)
-        {
-            const float Top=Large?Y-345:Y+83;
-            Rect(X-140,Top,280,43,Ink,.97f);
-            for(int Sign:{-1,1})
-            {
-                Line(X+115*Sign,Top+10,X+125*Sign,Top+18,Paper,3);
-                Line(X+115*Sign,Top+26,X+125*Sign,Top+18,Paper,3);
-            }
-            Label(FString(TEXT("EVADE   /   "))+FString(DangerName).ToUpper(),X,Top+5,21,Paper,.5f,212);
-            Bar(X-133,Top+35,266,DangerProgress,Contrast?Paper:Red,5);
-        }
+        Incoming.Draw(X,Y,Contrast,Line);
     }
     else if(P->Screen==Junction)
     {
@@ -1029,7 +1106,7 @@ void AVMHUD::DrawHUD()
     else if(P->Screen==RouteMap)
     {
         VMRouteMap::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
-        VMJunctionPanel::Forecast(R,W,H,Rect,Label);
+        VMJunctionPanel::Forecast(*S,W,H,Rect,Label);
         return;
     }
     else if(P->Screen==Loot)
@@ -1539,7 +1616,17 @@ void AVMHUD::DrawHUD()
             Label(TEXT("PATH"),49,Up+184,16,Muted,0,103);
             Label(View.Path,173,Up+180,22,Kit.Path<0?Muted:Gold,0,467);
             Label(View.PathEffect,173,Up+211,18,Paper,0,467);
-            if(P->MessageTime>0) Label(P->Notice,49,681,17,Gold,0,590);
+            if(!BaseNow && &Pilot==P)
+            {
+                const bool Done=(R.Mastery&(1<<Kit.Op))!=0;
+                const bool EarnedTrait=(R.TraitMastery&(1<<Kit.Op))!=0;
+                Label(Done?FString(TEXT("Active challenge complete")):TEXT("Active    /    ")+VMArchive::Counter(Kit,false)+TEXT(" within 6s of skill, then a Hard boss"),
+                    49,Up+242,16,Done?Mint:Ice,0,590);
+                Label(EarnedTrait?FString(TEXT("Passive challenge complete")):TEXT("Passive    /    ")+VMArchive::Counter(Kit,true)+
+                    (Kit.Downs?TEXT("    /    Retry next planet"):TEXT("    /    Final boss, no downs")),
+                    49,Up+265,16,EarnedTrait?Mint:Muted,0,590);
+            }
+            if(P->MessageTime>0 && (BaseNow || &Pilot!=P || Crew.Num()<3)) Label(P->Notice,49,681,17,Gold,0,590);
             Line(48,H-93,644,H-93,Muted,1,.30f);
             Label(PadInput?TEXT("D-pad   Inspect player       B   Back"):
                 TEXT("W / S   Inspect player       ESC / RMB   Back"),51,H-65,18,Ice,0,588);
@@ -1644,7 +1731,7 @@ void AVMHUD::DrawHUD()
                         Caption=TEXT("UNDISCOVERED");
                         Heading=TEXT("Unknown operator");
                         Line1=TEXT("A secret challenge guards this recruit.");
-                        Line2=TEXT("Look for a clue in the Archive.");
+                        Line2=VMArchive::Requirement(R,0,I-2);
                         Accent=Gold;
                     }
                 }
@@ -1705,7 +1792,7 @@ void AVMHUD::DrawHUD()
                 const bool IsSkill=Part>=VMArmory::Active;
                 const bool IsPassive=Part==VMArmory::Passive;
                 const bool Owned=VMArmory::Available(R,K,Part,Id);
-                const bool Earned=IsPassive?R.Level()>=VMArchive::PassiveLevel:(R.Mastery&(1<<K.Op))!=0;
+                const bool Earned=((IsPassive?R.TraitMastery:R.Mastery)&(1<<K.Op))!=0;
                 const int Cost=IsPassive?VMArchive::PassiveCost:VMArchive::TacticalCost;
                 Equipped=Id==VMArmory::Worn(K,Part);
                 FString Effect;
@@ -1744,8 +1831,7 @@ void AVMHUD::DrawHUD()
                     }
                     Tint=IsPassive?0xAE9CFF:Ice;
                     Detail=Equipped?TEXT("Equipped"):Owned?TEXT("Equip"):!Earned?
-                        (IsPassive?TEXT("Level 4 required"):TEXT("Mastery required")):
-                        !P->HasAuthority()?TEXT("Host unlocks"):FString::Printf(TEXT("Unlock    /    %d points"),Cost);
+                        FString::Printf(TEXT("Locked    /    %d points"),Cost):FString::Printf(TEXT("Unlock    /    %d points"),Cost);
                 }
                 if(On && !AbilityPage)
                 {
@@ -1772,9 +1858,8 @@ void AVMHUD::DrawHUD()
                     SlotMark(Part,93,Top+42,Tint);
                     Label(FString(VMArmory::Slots[Part]).ToUpper(),142,Top+12,16,Tint,0,220);
                     Label(Main,141,Top+33,27,On?Paper:0xDCE7F1,0,374);
-                    if(Part<VMArmory::Active)
-                        Label(FString::Printf(TEXT("%d available"),VMArmory::Count(R,K,Part)),586,Top+31,17,On?Paper:Muted,1,107);
-                    else Label(IsPassive?TEXT("Always on"):P->Button(SkillKey),586,Top+31,17,On?Paper:Muted,1,112);
+                    const int UnlockedCount=IsSkill?1+int(VMArmory::Available(R,K,Part,1)):VMArmory::Count(R,K,Part);
+                    Label(FString::Printf(TEXT("%d available"),UnlockedCount),586,Top+31,17,On?Paper:Muted,1,112);
                     Line(609,Top+34,616,Top+41,On?Ice:Muted,2);
                     Line(616,Top+41,609,Top+48,On?Ice:Muted,2);
                     continue;
@@ -1787,9 +1872,10 @@ void AVMHUD::DrawHUD()
                     Label(Main,69,Top+12,27,Paper,0,340);
                     Label(Detail,622,Top+18,18,Tone,1,195);
                     Label(Effect,69,Top+54,20,0xDCE7F1,0,552);
-                    Label(!Owned && !Earned?(IsPassive?TEXT("Reach level 4 to qualify."):TEXT("Finish a Hard boss encounter standing.")):
-                        IsPassive?TEXT("Always active"):TEXT("19s cooldown"),69,Top+94,17,Muted,0,415);
-                    if(!Owned && !Earned) Label(N(Cost)+TEXT(" points"),622,Top+94,17,Gold,1,120);
+                    if(Id)
+                        Label(Earned?FString(TEXT("Challenge complete")):TEXT("This planet    /    ")+VMArchive::Feat(K.Op,IsPassive),
+                            69,Top+94,17,Earned?Mint:Muted,0,552);
+                    else Label(IsPassive?TEXT("Always active"):TEXT("19s cooldown"),69,Top+94,17,Muted,0,552);
                     continue;
                 }
             }
@@ -1879,11 +1965,14 @@ void AVMHUD::DrawHUD()
                         Status=Gate.StartsWith(TEXT("Secret"))?TEXT("Complete the challenge first."):
                             TEXT("Discover in a run to reveal this entry.");
                     else if(Owned)
-                        Status=Section<3?TEXT("Available to your squad."):Equipped?TEXT("Select to remove."):TEXT("Select to equip.");
+                    {
+                        Status=VMArchive::Proof(R,Section,I);
+                        if(Status.IsEmpty()) Status=Section<3?TEXT("Available in your loadout."):Equipped?TEXT("Select to remove."):TEXT("Select to equip.");
+                    }
                     else
                     {
                         const FString HintText=Gate.StartsWith(TEXT("Secret"))?TEXT("Complete the challenge"):!Gate.IsEmpty()?Gate:
-                            !P->HasAuthority()?TEXT("Host unlocks for the squad"):R.Points<Cost?
+                            R.Points<Cost?
                             FString::Printf(TEXT("Earn %d more"),Cost-R.Points):TEXT("Select to unlock");
                         Status=FString::Printf(TEXT("%d %s    /    %s"),Cost,Cost==1?TEXT("point"):TEXT("points"),*HintText);
                     }
@@ -2129,7 +2218,7 @@ void AVMHUD::DrawHUD()
                     Caption=TEXT("ACCESSIBILITY");
                     Heading=Main;
                     Line1=I==VMControls::Motion?TEXT("Zero reduces camera and weapon sway."):I==VMControls::HudSize?TEXT("Adjust field HUD and menu text."):TEXT("Brighter text and thicker warnings.");
-                    Line2=I==VMControls::Motion?TEXT("Recoil still changes your aim."):TEXT("EVADE names the incoming attack.");
+                    Line2=I==VMControls::Motion?TEXT("Set to zero for minimum camera motion."):TEXT("Red arcs point toward incoming attacks.");
                     Line3=Detail;
                 }
             }
@@ -2423,6 +2512,7 @@ void AVMHUD::DrawHUD()
                 Line2=FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
                 Accent=Ice;
             }
+            Status=TEXT("One planet per attempt    /    Track in Pause / Squad");
             Line3=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[K.Gun].Name,Blades[K.Blade],Powers[K.Power]);
         }
         if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || Page==Shop || HiddenPilot))

@@ -42,6 +42,8 @@ bool ValidId(const FString& Id)
 bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
+    for(int Count:{K.BladeKills,K.AirCritKills,K.PrecisionKills,K.HeatKills,K.SkillFeats,K.TraitFeats})
+        if(Count<0 || Count>1000000) return false;
     return K.Conversion>=0 && K.Conversion<=3 && VMEcho::Valid(K) && VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
         !(K.Relics>>UE_ARRAY_COUNT(VM::Artifacts)) && K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
         K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
@@ -233,7 +235,8 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
         // Recover finds carried by a suspended older build. An unlocked
         // roster, account level or historical roll seed proves no finds.
         if(Candidate->Kits.IsEmpty()) VMArchive::Observe(Account,Candidate->Inventory);
-        for(const auto& Kit:Candidate->Kits) VMArchive::Observe(Account,Kit);
+        const int32 Captain=Candidate->Crew.IndexOfByKey(TEXT("Captain"));
+        if(Candidate->Kits.IsValidIndex(Captain)) VMArchive::Observe(Account,Candidate->Kits[Captain]);
     }
     Out=Candidate;
     return EStatus::Good;
@@ -394,6 +397,11 @@ bool Test()
     P->Kits[0].Pace=6;
     P->Kits[0].SurgeBank=11;
     P->Kits[0].FoundUpgrades=1<<7;
+    // Captain is slot 1. Only the captain's own discoveries can be
+    // reconstructed from a resumed crew's equipment.
+    P->Kits[1].FoundUpgrades=1<<5;
+    P->Kits[1].SkillFeats=6;
+    P->Kits[1].TraitFeats=11;
     A.SeenRelics=32;
     A.SeenSurges=1<<3;
     A.Passives=A.Mastery=A.Tactics=1;
@@ -415,9 +423,10 @@ bool Test()
             Copy->Kits[0].Conversion==3 && Copy->Account.SeenConversions==10 &&
             Copy->Account.SeenEchoes==0x28005 &&
             Copy->Kits[0].Pace==6 && Copy->Kits[0].SurgeBank==11 &&
-            Copy->Kits[0].FoundUpgrades==(1<<7) && Copy->Account.SeenUpgrades==(1<<7) &&
-            Copy->Account.SeenRelics==32 && Copy->Account.SeenPowers==1 &&
-            Copy->Account.SeenSurges==11 && Copy->Account.ChallengeRoster;
+            Copy->Kits[0].FoundUpgrades==(1<<7) && Copy->Account.SeenUpgrades==(1<<5) &&
+            Copy->Kits[1].SkillFeats==6 && Copy->Kits[1].TraitFeats==11 &&
+            Copy->Account.SeenRelics==32 && Copy->Account.SeenPowers==0 &&
+            Copy->Account.SeenSurges==8 && Copy->Account.ChallengeRoster;
     };
     if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
     A.Points=1;
