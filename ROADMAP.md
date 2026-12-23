@@ -117,7 +117,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | --- | --- | --- |
 | VOID-31 | Review accessibility, remapping and controller navigation end to end | [Check five display sizes, saved controls and device loss](Verification/VOID-31.md). |
 | VOID-32 | Qualify a Shipping build on a clean Windows installation | [Install, host, join and migrate a save on a PC without Unreal](Verification/VOID-32.md). |
-| VOID-33 | Evaluate trusted online identity and session discovery before matchmaking | Review provider support, privacy, ownership and failure cases. |
+| VOID-33 | Evaluate trusted online identity and session discovery before matchmaking | [Compare providers and replay the offline invitation and ownership checks](Verification/VOID-33.md). Live account tests remain open. |
 | VOID-34 | Prototype a versioned content format and decide mod support scope | Exercise invalid data, legacy saves and mismatched client catalogs. |
 
 Online play and public mod distribution each require a separate decision after the prototype evaluation. The current build supports trusted LAN sessions.

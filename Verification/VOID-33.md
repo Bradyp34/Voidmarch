@@ -57,6 +57,10 @@ For both providers, keep invitation state in memory until reply, expiry, deploym
 
 ## Boundary with the current game
 
+The Windows Development regression used a listen host and a guest on the same machine. Both pilots saw the same layout and distinct reward choices. The host rejected a replacement participant, restored the original two kits by identity and removed an absent seat after a smaller squad continued. A separate guest process rejoined wearing its prior finish. These are local game results. The 37 model checks above run independently and cannot establish provider identity or transport behavior.
+
+For the game checks, run [TestSquad](../Tools/TestSquad.ps1), [TestFinishes](../Tools/TestFinishes.ps1) with `-Packaged` and [TestLanJoin](../Tools/TestLanJoin.ps1) on a trusted test machine. The Development game can open separate Unreal diagnostic TCP listeners even when gameplay uses loopback.
+
 The [LAN pilot](../Source/Voidmarch/VMPilot.cpp) supplies a local GUID. [VMGame](../Source/Voidmarch/VMGame.cpp) assigns `Captain` to the local host and checks capacity and deployment. [VMProgress](../Source/Voidmarch/VMProgress.cpp) parses the guest GUID, matches the crew to saved kits and commits a successful subset resume. A syntactically valid guest GUID cannot prove online account ownership. The [existing squad run](<Squad check.txt>) covers the LAN restore path separately.
 
 For a provider trial, isolate the online net driver and save slots from LAN. Use the verified provider, product, environment and account to key each host slot and each participant. Derive identity from the validated connection on the host. Ignore client-supplied GUIDs, display names, join order and lobby ownership changes. Reject duplicate or unverified identities before spawning. Never import a LAN checkpoint automatically. Preserve the last good snapshot on any failed restore. Warn the host before committing a smaller roster.

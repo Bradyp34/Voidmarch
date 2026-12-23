@@ -8,6 +8,7 @@
 - [VOID-30](Verification/VOID-30.md) adds finish previews, guest-specific selections, final loadouts and gate history. Existing summaries remain readable.
 - [VOID-31](Verification/VOID-31.md) adds controller navigation, independent bindings, conflict confirmation, device recovery, HUD size, contrast and named strike warnings.
 - [VOID-32](Verification/VOID-32.md) adds Join LAN to the title, a separate Shipping archive, checksum and an upgrade recovery rehearsal. Stable release awaits clean-PC testing.
+- [VOID-33](Verification/VOID-33.md) compares providers and adds a separate offline invitation model. The game remains solo and trusted LAN only.
 
 ### VOID-28 · Planet encounters
 
