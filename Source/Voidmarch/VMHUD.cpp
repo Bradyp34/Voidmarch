@@ -25,6 +25,9 @@ void AVMHUD::DrawHUD()
     const auto& R=S->Run; const auto& K=P->Kit;
     if(S->Seen!=R.Serial) return;
     const bool BaseNow=R.Stage==Base;
+    const bool Tour=VMObjective::Tour(S);
+    const bool Ship=R.Stage==Gate && R.Leg==12;
+    const bool CanPush=Ship && !Tour && R.World>=0 && R.World<5 && R.World<R.Furthest;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     if(U<.05f) return;
     const bool Playing=P->Screen==None && R.Stage<Lost;
@@ -114,14 +117,26 @@ void AVMHUD::DrawHUD()
     {
         Rect(0,0,W,H,Ink,.83f);
         Mark(X,Y-254,1.45f);
-        Label(R.Stage==Lost?TEXT("SQUAD LOST"):TEXT("SECTOR SECURED"),X,Y-187,62,R.Stage==Lost?Red:Mint,.5f);
+        const bool Wipe=R.Stage==Lost;
+        const int RunTime=R.PriorSeconds+R.Elapsed;
+        Label(Wipe?TEXT("SQUAD LOST"):Tour?TEXT("TOUR COMPLETE"):R.World==5?TEXT("EXPEDITION COMPLETE"):TEXT("EXTRACTED"),
+            X,Y-187,62,Wipe?Red:Mint,.5f,1080);
         const auto Outfit=FVMOutfit::Capture(K);
         Label(Outfit.Suit,X,Y-99,24,Paper,.5f,1000);
         Label(Outfit.Gear,X,Y-65,20,Muted,.5f,1000);
-        Label(TEXT("GATES     ")+R.Difficulty(),X,Y-31,19,Ice,.5f,1000);
-        Label(FString::Printf(TEXT("%s    /    Room %d of 9    /    %d kills    /    %d salvage    /    %02d:%02d"),Worlds[R.World],R.Depth(),R.Kills,K.Money,R.Elapsed/60,R.Elapsed%60),X,Y+9,25,Paper,.5f);
-        Label(FString::Printf(TEXT("%d unlock points available at the base"),R.Points),X,Y+48,22,Gold,.5f);
-        Label(FString::Printf(TEXT("%d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f);
+        Label(FString(Worlds[R.World]).ToUpper()+TEXT("   /   GATES     ")+R.Difficulty(),X,Y-31,19,Ice,.5f,1000);
+        Label(FString::Printf(TEXT("%d kills    /    %02d:%02d    /    %d %s    /    %d salvage left"),
+            R.PriorKills+R.Kills,RunTime/60,RunTime%60,R.Pushes,R.Pushes==1?TEXT("push"):TEXT("pushes"),K.Money),X,Y+9,25,Paper,.5f,1000);
+        if(Tour) Label(TEXT("Practice only    /    Campaign progress unchanged"),X,Y+48,22,Gold,.5f);
+        else
+        {
+            FString Result=FString::Printf(TEXT("Bonus banked  +%d"),R.Settled);
+            if(R.Forfeit) Result+=FString::Printf(TEXT("    /    Lost  %d"),R.Forfeit);
+            Result+=FString::Printf(TEXT("    /    Available at base  %d points"),R.Points);
+            Label(Result,X,Y+48,22,Gold,.5f,1000);
+        }
+        Label(FString::Printf(TEXT("This planet    /    %d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f,1000);
+        if(!S->SaveNotice.IsEmpty()) Label(S->SaveNotice,X,Y+220,19,Gold,.5f,920);
         if(!P->HasAuthority()) Label(TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
         else for(int32 I=0;I<2;++I)
         {
@@ -359,7 +374,7 @@ void AVMHUD::DrawHUD()
             {
                 int J=R.Path(I-1);
                 if(J>2 && I!=2) continue;
-                C=PathColors[J];Name=Paths[J];
+                C=PathColors[J];Name=Ship?TEXT("Departure"):Paths[J];
             }
             else continue;
             FVector2D Q;
@@ -482,10 +497,18 @@ void AVMHUD::DrawHUD()
             }
             else
             {
-                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(R.Leg==12?TEXT("Extract"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
+                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):R.Boss()?TEXT("Enter recovery"):TEXT("Select a gate")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
                 if(!Mission) Label(Objective,37,115,20,Paper);
+                if(Ship && !Tour)
+                {
+                    Rect(32,149,340,65,Ink,.85f);
+                    Label(FString::Printf(TEXT("Extract    /    Bank +%d points"),R.Payout()),46,155,18,Mint,0,312);
+                    Label(CanPush?FString::Printf(TEXT("Push to %s    /    Risk %d"),Worlds[R.World+1],R.AtRisk()):
+                        FString(TEXT("Last stop    /    Return to base")),46,182,18,Gold,0,312);
+                }
                 Rect(W-253,24,228,71,Ink,.78f);
-                Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),R.Elapsed/60,R.Elapsed%60,K.Money),W-36,34,21,Gold,1);
+                const int RunTime=R.PriorSeconds+R.Elapsed;
+                Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),RunTime/60,RunTime%60,K.Money),W-36,34,21,Gold,1,205);
                 Label(P->Button(MapKey)+TEXT("  Map    ")+P->Button(PackKey)+(PadInput?TEXT("  Bag    Menu  Pause"):TEXT("  Bag    P  Menu")),W-36,66,16,Paper,1,205);
             }
             Rect(32,H-113,269,81,Ink,.83f);
@@ -531,8 +554,12 @@ void AVMHUD::DrawHUD()
         if(Focus>=0)
         {
             FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Paths[R.Path(Focus-1)];
+            const bool ExitGate=Ship && Focus==2;
+            if(ExitGate && CanPush) Prompt=TEXT("Extract or push deeper");
+            const FString Action=ExitGate && !P->HasAuthority()?FString(TEXT("Host chooses departure")):
+                TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt;
             Rect(X-153,Y+131,306,44,Ink,.9f);
-            Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt,X,Y+140,21,Ice,.5f,291);
+            Label(Action,X,Y+140,21,Ice,.5f,291);
         }
         if(BaseNow && Focus<0)
         {
@@ -887,6 +914,10 @@ void AVMHUD::DrawHUD()
         const int Start=P->First;
         const int Selected=FMath::Clamp(P->Selected,0,FMath::Max(0,Rows-1));
         const bool Splash=Page==Title;
+        const bool Departing=Page==VM::Departure;
+        const bool Replacing=Page==VM::Restart;
+        if(Departing && (!Ship || R.World<0 || R.World>=6)) return;
+        const bool HasCheckpoint=R.CanResume && R.SavedWorld>=0 && R.SavedWorld<6;
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
             TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
@@ -926,9 +957,11 @@ void AVMHUD::DrawHUD()
                 Label(N(R.Points)+TEXT("  POINTS"),643,44,17,Gold,1);
             else if(Page==Shop || Page==Backpack)
                 Label(N(K.Money)+TEXT("  SALVAGE"),643,44,17,Gold,1);
-            else if(Page==Launch || Page==Pause)
+            else if(Page==Launch || Page==Pause || Departing || Replacing)
                 Label(FString::Printf(TEXT("SQUAD     %d / 4"),S->Team().Num()),643,44,17,Muted,1);
-            if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
+            if(Departing) Label(FString::Printf(TEXT("%s secured"),Worlds[R.World]),46,80,51,Paper,0,597);
+            else if(Replacing) Label(TEXT("Replace checkpoint?"),46,80,51,Paper,0,597);
+            else if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
         }
         VMRejoin::FReview Review;
         const bool HostReview=P->HasAuthority() && (Page==ReviewCrew || (Page==Launch && Selected==6));
@@ -937,7 +970,11 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
+        if(Page==Launch) Hint=Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+            P->HasAuthority()?TEXT("Start on Earth. Preview the route below."):TEXT("The host launches the expedition. Preview your route.");
+        if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
+        if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
+            TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
@@ -1092,6 +1129,39 @@ void AVMHUD::DrawHUD()
                 Detail=I==0?TEXT("Keep all profiles"):Changed?TEXT("Back to launch"):TEXT("Remove missing profiles");
                 Tint=I==0?Mint:Gold;
             }
+            if(Replacing)
+            {
+                Main=I?TEXT("Start over"):TEXT("Cancel");
+                Detail=I?TEXT("New run on Earth"):TEXT("Keep checkpoint");
+                Tint=I?Red:Mint;
+            }
+            if(Departing)
+            {
+                const bool Push=I==1 && CanPush;
+                Main=Push?TEXT("Push deeper"):TEXT("Extract");
+                Detail=Push?FString(Worlds[R.World+1]):Tour?FString(TEXT("Return to base")):
+                    FString::Printf(TEXT("Bank +%d points"),R.Payout());
+                Tint=Push?Gold:Mint;
+                if(On)
+                {
+                    Accent=Tint;
+                    Caption=Push?TEXT("NEXT DESTINATION"):TEXT("RETURN TO BASE");
+                    Heading=Push?Worlds[R.World+1]:TEXT("Orbital base");
+                    if(Push)
+                    {
+                        Line1=FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(R.World+1));
+                        Line2=FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(R.World+1));
+                        Line3=TEXT("Keep your gear, upgrades and salvage.");
+                    }
+                    else
+                    {
+                        Line1=Tour?FString(TEXT("Campaign progress unchanged.")):
+                            FString::Printf(TEXT("Balance after extraction    /    %d points"),R.Points+R.Payout());
+                        Line2=TEXT("Leave run gear and salvage behind.");
+                        Line3=Tour?TEXT("Choose another planet to practice."):TEXT("Your next expedition starts on Earth.");
+                    }
+                }
+            }
             if(Page==Launch)
             {
                 if(I==6)
@@ -1102,13 +1172,18 @@ void AVMHUD::DrawHUD()
                 }
                 else
                 {
-                    Main=Worlds[I]; Detail=Terrain[I]; Locked=I>R.Furthest; Tint=Orbits[I];
+                    Main=Worlds[I]; Locked=I>R.Furthest; Tint=Orbits[I];
+                    Detail=Tour?Terrain[I]:I==0?TEXT("Start expedition"):
+                        (R.ClearMask&(1<<I))?TEXT("Cleared    /    Preview"):TEXT("On route    /    Preview");
                 }
                 if(On)
                 {
-                    Caption=I==6?TEXT("CHECKPOINT"):Locked?TEXT("UNEXPLORED"):TEXT("NEW EXPEDITION");
+                    Caption=I==6?TEXT("CHECKPOINT"):Tour?TEXT("PLANET TOUR"):Locked?TEXT("LOCKED"):
+                        I==0?TEXT("NEW EXPEDITION"):TEXT("ROUTE PREVIEW");
                     Heading=Main;
-                    Line1=I==6?FString::Printf(TEXT("Saved squad    /    %d"),FMath::Max(1,R.SavedCount)):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
+                    Line1=I==6?FString::Printf(TEXT("Saved squad    /    %d"),FMath::Max(1,R.SavedCount)):
+                        Locked && I>0?FString::Printf(TEXT("Defeat the final boss on %s."),Worlds[I-1]):
+                        I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(I));
                     Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
                     if(I==6 && HostReview && (!Review.Problem.IsEmpty() || Review.Smaller))
@@ -1234,6 +1309,14 @@ void AVMHUD::DrawHUD()
                 }
                 else Diamond(75,Top+23,4,Muted);
             }
+            else if(Page==Launch && I<6 && !Tour)
+            {
+                if(I>0) Line(77,Top,77,Top+11,Locked?0x416074:Mint,1.5f);
+                if(I<5) Line(77,Top+35,77,Top+52,I<R.Furthest?Mint:0x416074,1.5f);
+                if(Locked) Diamond(77,Top+23,6,Light);
+                else Dot(77,Top+23,5,Light);
+                if(On) Diamond(77,Top+23,10,Paper);
+            }
             else if(Equipped || (Page==Backpack && !Locked) || (Page==Launch && I<6 && !Locked))
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-Start+1),77,Top+13,17,On?Light:Muted,.5);
@@ -1252,12 +1335,58 @@ void AVMHUD::DrawHUD()
             Rect(658,209+Step*Start,3,9*Step,Ice,.86f);
             Label(FString::Printf(TEXT("%d / %d"),Selected+1,Rows),643,681,17,Muted,1);
         }
-        if(Splash)
+        if(Departing && !Tour)
         {
-            Label(TEXT("EXPEDITION ROUTE"),49,453,17,Ice);
+            const bool Pushing=CanPush && Selected==1;
+            const int Bonus=R.Payout();
+            const int Loss=CanPush?R.AtRisk():0;
+            auto Stat=[&](float L,const TCHAR* Name,int Amount,uint32 ColorCode)
+            {
+                Label(Name,L,346,16,Muted,0,176);
+                Label(N(Amount),L,372,35,ColorCode,0,176);
+            };
+            Line(48,327,643,327,Muted,1,.3f);
+            Stat(51,TEXT("BANKED"),R.Points,Mint);
+            Stat(248,TEXT("SHIP BONUS"),Bonus,Gold);
+            Stat(445,TEXT("RISK ON PUSH"),Loss,Loss?Red:Muted);
+            if(CanPush)
+            {
+                Label(FString::Printf(TEXT("On %s    /    Extract for +%d or lose %d on a wipe"),
+                    Worlds[R.World+1],Bonus+R.NextBonus(),Loss),51,428,19,Paper,0,590);
+                Label(FString::Printf(TEXT("Next push    /    +%d%% enemy HP    /    +%d%% spawn rate"),
+                    (R.Pushes+1)*FVMRun::PushHealthPercent,(R.Pushes+1)*FVMRun::PushPacePercent),51,466,19,Pushing?Gold:Muted,0,590);
+            }
+            else
+            {
+                Label(TEXT("End of the route. Extract to collect your entire bonus."),51,428,19,Paper,0,590);
+            }
+            if(R.ClearedHere)
+            {
+                FString Secured=FString::Printf(TEXT("First clear    /    +%d points banked"),FVMRun::FirstClearPoints);
+                if(R.World>=2 && R.World<5) Secured+=FString::Printf(TEXT("    /    %s unlocked"),Worlds[R.World+1]);
+                Label(Secured,51,506,18,Mint,0,590);
+            }
+        }
+        if(Replacing && HasCheckpoint)
+        {
+            Label(TEXT("SUSPENDED EXPEDITION"),51,348,17,Ice);
+            Label(FString::Printf(TEXT("%s    /    Leg %d    /    Squad of %d"),Worlds[R.SavedWorld],R.SavedLeg,
+                FMath::Max(1,R.SavedCount)),51,382,26,Paper,0,590);
+            Label(TEXT("The squad loses its current gear, upgrades and salvage."),51,437,20,Gold,0,590);
+            if(R.Stake>0)
+                Label(FString::Printf(TEXT("Ship bonus    /    Keep %d points    /    Lose %d"),R.Stake/2,(R.Stake+1)/2),51,476,20,Gold,0,590);
+            Label(TEXT("Banked points and unlocked worlds stay yours."),51,514,19,Mint,0,590);
+        }
+        if(Splash || Replacing || Departing)
+        {
+            const int Highlight=Departing?(Selected==1 && CanPush?R.World+1:R.World):
+                Replacing && HasCheckpoint?R.SavedWorld:R.Furthest;
             const float A=77;
             const float Span=103;
-            const float Mid=528;
+            const float Mid=Splash?528:608;
+            Label(Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            if(!Tour) Label(FString::Printf(TEXT("OPEN THROUGH   /   %s"),Worlds[FMath::Clamp(R.Furthest,0,5)]),
+                643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
                 Line(A+Span*I+15,Mid,A+Span*(I+1)-15,Mid,I<R.Furthest?Mint:0x416074,1.5f);
             for(int I=0;I<6;++I)
@@ -1265,14 +1394,18 @@ void AVMHUD::DrawHUD()
                 const float L=A+Span*I;
                 const bool Open=I<=R.Furthest;
                 const uint32 Tone=Open?Orbits[I]:0x4A6176;
-                if(I==R.Furthest) Diamond(L,Mid,20,Ice);
+                if(I==Highlight) Diamond(L,Mid,20,Ice);
                 Dot(L,Mid,I==1?5:I==5?7:9,Tone);
                 if(I==4) Line(L-14,Mid+4,L+14,Mid-4,Open?Gold:Muted,1.4f);
-                Label(Worlds[I],L,561,16,Open?Paper:Muted,.5f,95);
+                Label(Worlds[I],L,Mid+33,16,Open?Paper:Muted,.5f,95);
             }
-            if(R.CanResume && R.SavedWorld>=0 && R.SavedWorld<6)
+        }
+        if(Splash)
+        {
+            if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
-            else Label(TEXT("Choose a loadout at the base. Survive three boss gates to extract."),49,614,19,Paper,0,578);
+            else Label(Tour?TEXT("Choose any planet at Mission launch. Campaign saves are off."):
+                TEXT("Start on Earth. After each planet, extract or push deeper."),49,614,19,Paper,0,578);
         }
         if(Page==Backpack)
         {
@@ -1353,7 +1486,9 @@ void AVMHUD::DrawHUD()
                 Label(P->Button(Order[I]),L,T,17,Ice,0,70);
                 Label(BindLabels[Order[I]],L+76,T,17,Paper,0,112);
             }
-            Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,636,19,Muted,0,590);
+            if(!Tour && !BaseNow && R.Stake>0)
+                Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,636,19,Gold,0,590);
+            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,636,19,Muted,0,590);
         }
         if(Page==ReviewCrew && S->Profile)
         {
@@ -1379,7 +1514,12 @@ void AVMHUD::DrawHUD()
         else if(Page==Launch)
         {
             Label(FString::Printf(TEXT("%s     /     %s     /     %s"),Op.Name,K.Arm().Name,Powers[K.Power]),51,619,20,Paper,0,590);
-            if(R.CanResume) Label(TEXT("Starting a new run replaces your checkpoint."),51,662,17,Gold);
+            if(!Tour && R.CanResume && Selected==0)
+                Label(TEXT("Starting over replaces your checkpoint after confirmation."),51,659,17,Gold,0,590);
+            else if(!Tour && Selected==6 && R.Stake>0)
+                Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,659,17,Gold,0,590);
+            else if(!Tour)
+                Label(TEXT("Defeat a planet's final boss to secure the next world, even after a wipe."),51,659,17,Ice,0,590);
         }
         if(Page==JoinLan)
         {
@@ -1388,7 +1528,7 @@ void AVMHUD::DrawHUD()
             Label(TEXT("Use the same build on a trusted network."),50,608,18,Muted,0,590);
             Label(TEXT("The host starts Host LAN.cmd and waits in the base."),50,639,18,Muted,0,590);
         }
-        if((Splash || Page==Launch || Page==Pause) && !S->SaveNotice.IsEmpty())
+        if((Splash || Page==Launch || Page==Pause || Departing || Replacing) && !S->SaveNotice.IsEmpty())
             Label(S->SaveNotice,49,691,17,Gold,0,591);
         Line(48,H-93,644,H-93,Muted,1,.30f);
         FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");

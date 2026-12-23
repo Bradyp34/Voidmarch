@@ -1,5 +1,7 @@
 # VOID-19 · Checkpoint migration and recovery
 
+The following describes the original version 1 release. The [expedition build](VOID-40.md) writes version 2, reads both previous formats and protects the ship bonus. Keep a backup before changing versions.
+
 ## What happens to a save
 
 The Windows host owns `Saved/SaveGames/Voidmarch_1.sav`. A legacy UE 5.7 GVAS profile loads directly, including v0.1.0 and summary-only history. Opening it does not rewrite it. The next successful save retains the original as `.sav.bak`. The old game cannot read the new primary.

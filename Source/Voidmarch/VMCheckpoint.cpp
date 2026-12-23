@@ -19,7 +19,8 @@ namespace
 // inside a fixed little-endian envelope. Reject future schemas before UE
 // sees the payload, even when an older, readable backup is present.
 constexpr uint32 Magic=0x50434D56; // VMCP
-constexpr uint32 Version=1;
+// v2 adds expedition stakes. A v1 game must refuse to write these saves.
+constexpr uint32 Version=2;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -51,6 +52,13 @@ bool ValidKit(const FVMKit& K)
 bool Valid(const UVMProfile& P)
 {
     const auto& A=P.Account;
+    auto Progress=[](const FVMRun& R)
+    {
+        return R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
+            R.Stake>=0 && R.Stake<=35 && R.PriorKills>=0 && R.PriorKills<=100000000 &&
+            R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
+    };
+    if(!Progress(A)) return false;
     if(A.Furthest<0 || A.Furthest>=6 || A.NextWorld<0 || A.NextWorld>=6 ||
         A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
         A.Points<0 || A.Points>1000000000 || (A.GunMask&63)!=63 ||
@@ -80,6 +88,8 @@ bool Valid(const UVMProfile& P)
     }
     if(!A.CanResume) return true;
     const auto& C=P.Checkpoint;
+    if(!Progress(C) || C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
+        C.Stake!=A.Stake || C.Pushes!=A.Pushes) return false;
     if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>12 || C.Route<0 || C.Route>4 ||
         (C.Stage!=VM::Gate && C.Stage!=VM::Fight) || C.Kills<0 || C.Kills>1000000000 ||
         C.Elapsed<0 || C.Elapsed>1000000000 || !FMath::IsFinite(C.Charge) ||
@@ -115,7 +125,7 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
     if(Tag==Magic)
     {
         if(Schema>Version) return EStatus::Newer;
-        if(Schema!=Version || Bytes.Num()<=HeaderSize) return EStatus::Damaged;
+        if(Schema<1 || Bytes.Num()<=HeaderSize) return EStatus::Damaged;
         Header << Size << Crc;
         if(Size!=uint32(Bytes.Num()-HeaderSize) || Crc!=FCrc::MemCrc32(Bytes.GetData()+HeaderSize,Size))
             return EStatus::Damaged;
@@ -157,6 +167,31 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
     Candidate->Serialize(Ar);
     if(Ar.IsError() || Reader.IsError() || Reader.Tell()!=Bytes.Num()) return EStatus::Damaged;
     Candidate->Migrate();
+    auto& Account=Candidate->Account;
+    if(Tag!=Magic || Schema==1)
+    {
+        // On the old route, reaching a planet meant extracting from all
+        // earlier ones. Keep suspended sector transfers without new debt.
+        if(Account.Furthest<0 || Account.Furthest>5) return EStatus::Damaged;
+        const int32 Previous=Account.Furthest;
+        Account.ClearMask=(1<<Previous)-1;
+        Account.Furthest=FMath::Max(2,Previous);
+        Account.NextWorld=0;
+        if(Account.CanResume)
+        {
+            auto& C=Candidate->Checkpoint;
+            if(C.World<0 || C.World>5) return EStatus::Damaged;
+            Account.Furthest=FMath::Max(Account.Furthest,C.World);
+            if(C.Leg==12 || (C.Leg==11 && C.Stage==VM::Gate))
+            {
+                Account.Furthest=FMath::Max(Account.Furthest,FMath::Min(5,C.World+1));
+                Account.ClearMask|=1<<C.World;
+            }
+            C.Furthest=Account.Furthest;
+            C.ClearMask=Account.ClearMask;
+            C.NextWorld=0;
+        }
+    }
     if(!Valid(*Candidate)) return EStatus::Damaged;
     Out=Candidate;
     return EStatus::Good;
@@ -310,6 +345,15 @@ bool Test()
     A.Points=2;
     TArray<uint8> Data;
     if(!Encode(P,Data)) return false;
+    auto V1=Data;
+    V1[4]=1;
+    UVMProfile* Upgraded=nullptr;
+    if(Decode(V1,Upgraded)!=EStatus::Good || !Upgraded || Upgraded->Account.Furthest!=2 ||
+        Upgraded->Account.Stake || !Upgraded->Account.CanResume || Upgraded->Checkpoint.World!=1 ||
+        Upgraded->Account.ClearMask!=3 || Upgraded->Crew!=P->Crew) return false;
+    P->Checkpoint.Stake=3;
+    if(Valid(*P)) return false;
+    P->Checkpoint.Stake=0;
     auto Write=[](const FString& Path,const TArray<uint8>& Bytes){
         return FFileHelper::SaveArrayToFile(Bytes,*Path);
     };
@@ -361,6 +405,7 @@ bool TestLegacy(AVMState& S)
     FString Notice;
     auto* P=Fixture.Load(Notice);
     if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
+        P->Account.Furthest!=2 || P->Account.NextWorld || P->Account.Stake || P->Account.Pushes ||
         P->Crew.Num()!=1 || P->Crew[0]!=TEXT("Captain") || P->Kits.Num()!=1 ||
         P->Timers.Num()!=1 || !P->Timers[0].Equals(FVector(12,8,4),.05) ||
         P->Field.Num()!=1 || P->Field[0].ID!=73 || P->Field[0].Gun!=1 ||

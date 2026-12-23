@@ -56,14 +56,17 @@ void VMEconomy::Record(AVMState* S,bool Win)
     if(!FParse::Param(FCommandLine::Get(),TEXT("VMRecordEconomy")) &&
         !(S->Test && FParse::Param(FCommandLine::Get(),TEXT("VMEconomy")))) return;
     // Local opt-in only. Seat numbers identify rows within this session.
+    // Measure before settlement. Points are already secure, and payout is
+    // the total available to extract, including the stake from earlier pushes.
     const auto Crew=S->Team();
     const auto& R=S->Run;
     for(int I=0;I<Crew.Num();I++)
     {
         const auto& K=Crew[I]->Kit;
-        UE_LOG(LogTemp,Display,TEXT("VM LEDGER seed=%d original=%d crew=%d seat=%d world=%d win=%d stop=%d seconds=%d earned=%d field=%d shop=%d cash=%d downs=%d kills=%d taken=%d shots=%d op=%d gun=%d power=%d path=%d rank=%d relics=%d damage=%.3f cycle=%.3f purchases=%d xp=%d points=%d operators=%d guns=%d finishes=%d"),
+        UE_LOG(LogTemp,Display,TEXT("VM LEDGER seed=%d original=%d crew=%d seat=%d world=%d win=%d stop=%d seconds=%d earned=%d field=%d shop=%d cash=%d downs=%d kills=%d taken=%d shots=%d op=%d gun=%d power=%d path=%d rank=%d relics=%d damage=%.3f cycle=%.3f purchases=%d xp=%d points=%d operators=%d guns=%d finishes=%d pushes=%d stake=%d payout=%d"),
             R.Seed,int(Original()),Crew.Num(),I,R.World,int(Win),R.Leg,R.Elapsed,K.Earned,K.FieldSpent,K.ShopSpent,K.Money,K.Downs,K.Frags,K.DamageTaken,K.Shots,
-            K.Op,K.Gun,K.Power,K.Path,K.Rank,K.Relics,K.Damage,K.Cycle,K.Purchases,R.XP,R.Points+(Win?3:0),R.Unlocked,R.GunMask,R.CoatMask);
+            K.Op,K.Gun,K.Power,K.Path,K.Rank,K.Relics,K.Damage,K.Cycle,K.Purchases,R.XP,R.Points,R.Unlocked,R.GunMask,R.CoatMask,
+            R.Pushes,R.Stake,Win?R.Payout():0);
     }
 #endif
 }

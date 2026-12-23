@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Expeditions
+
+- [VOID-40](Verification/VOID-40.md) starts every new campaign on Earth. Luna and Mars are open on the route. Defeating the final boss on a new planet permanently secures its first-clear award and the next destination.
+- At the final depot, choose **Extract** to bank the ship bonus or **Push deeper** to keep the build and face stronger waves. A wipe keeps half the carried bonus, rounded down. The Outer Ruins end with extraction.
+- **Continue expedition** restores a saved squad and the pending bonus. Starting over asks for confirmation. Keep a copy of Saved before upgrading to schema 2.
+
 ### Development playtest · Combat pressure and returning squads
 
 - [Enemy health and spawn rates](Verification/VOID-38.md) rise throughout the campaign. Boss health scales more sharply. Guns gain tiers more slowly, and stacking damage or fire rate costs more salvage.

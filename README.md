@@ -2,7 +2,7 @@
 
 **A first-person roguelite for Windows · Unreal Engine 5.7.4 · 0.2.0-rc.1**
 
-Choose an operator at an orbital base, gear up and take a squad from Earth to the Outer Ruins. Each gate changes the fight ahead. Spend salvage on a reliable upgrade or gamble on a relic, then extract with the kit you earned. A squad wipe ends the expedition.
+Choose an operator at the orbital base and start on Earth. After each planet, decide whether to extract for points or push deeper with your build. A squad wipe ends the expedition. [Expedition rules and payouts](Verification/VOID-40.md)
 
 [Roadmap](ROADMAP.md) · [Development workflow](CONTRIBUTING.md) · [Test evidence](Verification/) · [Change log](CHANGELOG.md)
 
@@ -120,8 +120,9 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil 
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. During the five-second entry period, look around, find cover and move. Once gates open, aim at the bright cores. Dodge the attack indicators and follow any objective shown beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a grenade or spell, and a stat upgrade in random order. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep both equipment slots. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
-5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises weapon tiers and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Each boss leads to a depot with a short fight, a cache and a fabricator. Use the last gate to extract.
-6. A successful Earth extraction unlocks Luna. Use **Continue** at Mission launch to take the earned kit forward. A **new** run replaces the checkpoint and starts from your lobby loadout.
+5. Approach a gate and press **E**. Choose Easy, Medium or Hard when offered. Hard adds enemies and salvage, raises weapon tiers and boosts stat cards. Mandatory bosses appear at stops **3, 7 and 11**. Each boss leads to a depot with a short fight, a cache and a fabricator.
+6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
+7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
 
 ## Lobby and progression
 
@@ -212,7 +213,7 @@ After the editor target builds, run the following from the project root in Power
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
 - **TestPlanets** checks six objectives, eighteen boss warnings, checkpoint restore, wipes and extraction on a solo run and two loopback peers. It compares all three logs in `Saved/Planets`. [Test scope](Verification/VOID-28.md)
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
-- **TestCampaign** checks all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth expedition using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Campaign test guide](Verification/VOID-26.md)
+- **TestCampaign** pushes through all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
 - The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.
 
 ## Evidence from the baseline

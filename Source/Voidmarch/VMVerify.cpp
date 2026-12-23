@@ -380,7 +380,7 @@ void AVMState::Verify(float Dt)
                     StandAt(VM::Launch-1);
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
                     Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==2 &&
-                        Run.Furthest==5 && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment"));
+                        Run.Furthest==5 && !Run.CanResume && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment without a campaign checkpoint"));
                     EnterBase();
                 }
                 UE_LOG(LogTemp,Display,TEXT("VM TOUR COMPLETE errors=%d"),Errors);
@@ -462,6 +462,10 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==2 && Step>5)
     {
+        Check(Run.Furthest==2 && Run.ClearMask==0 && !Run.CanResume,TEXT("Earth, Luna and Mars on the initial route"));
+        P->Choose(1); P->Choose(2); P->Choose(5);
+        Launch(2,false);
+        Check(Run.Stage==VM::Base && P->Screen==VM::Launch,TEXT("route previews cannot bypass Earth"));
         P->Choose(0);
         Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && Run.Countdown>=4.9f,TEXT("deploy Earth with countdown"));
         Check(CheckSun(Lighting.Get()),TEXT("Earth lights use distinct forward priorities"));
@@ -880,11 +884,29 @@ void AVMState::Verify(float Dt)
                 Check(P->Kit.Mag>1,TEXT("cache purchase"));
                 P->Menu(VM::None);
             }
+            if(Run.Leg==12 && P->Screen==VM::Departure)
+            {
+                // Screenshot requests resolve at the end of the frame.
+                if(Snaps && GateStep<8)
+                {
+                    if(GateStep==3) Photo(TEXT("08-Ship"));
+                    if(GateStep==4) P->Selected=1;
+                    if(GateStep==6) Photo(TEXT("08-Push"));
+                    return;
+                }
+                P->Selected=0;
+                const int Balance=Run.Points;
+                P->Choose(0);
+                Check(Run.Stage==VM::Extracted && Run.Points==Balance+3 && Run.Settled==3 &&
+                    Run.Stake==0 && !Run.CanResume,TEXT("Earth extraction banks the bonus and closes the expedition"));
+                return;
+            }
             const int Old=Run.Leg;
             StandAt(2);
             Check(P->Focus()==2,TEXT("focused exit portal"));
             P->Interact();
-            Check(Run.Leg==Old+1 || (Old==12 && Run.Stage==VM::Extracted),TEXT("gate advances"));
+            Check(Run.Leg==Old+1 || (Old==12 && P->Screen==VM::Departure && P->Count()==2 &&
+                Run.Stage==VM::Gate && Run.CanResume),TEXT("gate advances or opens the ship decision"));
             if(Run.Leg==2 && Old==1)
             {
                 const int Seed=Run.Layout();
@@ -895,8 +917,8 @@ void AVMState::Verify(float Dt)
         }
         if(Run.Stage==VM::Extracted)
         {
-            Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && Run.CanResume && Run.SavedWorld==1 &&
-                Run.SavedLeg==1 && Run.NextWorld==1,TEXT("three boss gates and extraction to saved Luna run"));
+            Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && !Run.CanResume && Run.ClearMask==1 &&
+                Run.Furthest==2 && Run.NextWorld==0,TEXT("first clear survives extraction and next run starts on Earth"));
             Banked=P->Kit;
             Check(History.Num()==1 && History[0].Summary.Contains(TEXT("Earth")) &&
                 History[0].Summary.Contains(TEXT("Extracted")) && History[0].Loadouts.Num()==1 &&
@@ -945,17 +967,34 @@ void AVMState::Verify(float Dt)
         {
             P->Menu(VM::None);
             StandAt(3); P->Interact();
-            Check(P->Screen==VM::Launch && P->Count()>=7,TEXT("resume option at physical launch station"));
-            P->Selected=6;
+            Check(P->Screen==VM::Launch && P->Count()==6,TEXT("no Continue after extraction"));
+            P->Choose(0);
+            Check(Run.World==0 && Run.Stage==VM::Fight && !P->Kit.Relics && P->Kit.Mag==1 &&
+                P->Kit.Path==-1 && !P->Kit.Rank && !Run.Stake && !Run.Pushes && Run.HasUnlock(0,0),
+                TEXT("new Earth expedition resets the build and keeps account unlocks"));
         }
-        if(Step==27) Photo(TEXT("10-Continue"));
+        if(Step==24) EnterBase();
+        if(Step==26)
+        {
+            StandAt(3); P->Interact();
+            Check(P->Screen==VM::Launch && P->Count()==7 && P->Selected==6,TEXT("suspended Earth defaults to Continue"));
+            P->Choose(0);
+            Check(P->Screen==VM::Restart && !P->Selected && Run.CanResume,TEXT("new expedition asks before replacing a live run"));
+            Photo(TEXT("10-Restart"));
+        }
+        if(Step==27)
+        {
+            const int Seed=Run.Seed;
+            P->Choose(0);
+            Check(P->Screen==VM::Launch && Run.CanResume && Profile->Checkpoint.Seed==Seed,TEXT("cancel preserves the suspended checkpoint"));
+        }
+        if(Step==29) Photo(TEXT("10-Continue"));
         if(Step==31)
         {
             P->Choose(6);
-            Check(Run.Stage==VM::Fight && Run.World==1 && Run.Leg==1 && Run.SavedWorld==1 && Run.Kills==0 &&
-                P->Kit.HP==P->Kit.MaxHP() && P->Kit.Ammo==P->Kit.MaxAmmo() && P->Kit.Relics==Banked.Relics &&
-                P->Kit.Mag==Banked.Mag && SameWeapon(P->Kit,Banked) && P->Kit.Path==Banked.Path && P->Kit.Rank==3 &&
-                Run.HasUnlock(0,0),TEXT("continue Luna with earned kit, chosen path and account unlock"));
+            Check(Run.Stage==VM::Fight && Run.World==0 && Run.Leg==1 && Run.SavedWorld==0 && Run.Kills==0 &&
+                P->Kit.HP==P->Kit.MaxHP() && P->Kit.Ammo==P->Kit.MaxAmmo() && !P->Kit.Relics &&
+                Run.HasUnlock(0,0),TEXT("continue the new Earth checkpoint"));
             Check(P->Kit.Coat==2 && Run.ChoiceBits==0,TEXT("current finish overrides banked kit and new sector clears gate choices"));
             Index=1; Next();
         }
@@ -963,7 +1002,13 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==12)
     {
-        if(Step==2 && Index>1) Launch(Index,false);
+        if(Step==2)
+        {
+            // Isolate destination lighting without exposing a direct campaign launch.
+            if(Index>1) Launch(0,false);
+            Run.World=Index;
+            SetRoom(1,1);
+        }
         if(Step==5) Run.Countdown=0;
         if(Step==16)
         {
@@ -999,6 +1044,25 @@ void AVMState::Verify(float Dt)
             P->Selected=5; P->MessageTime=0;
         }
         if(Step==8) Photo(TEXT("11-Records"));
+        if(Step==9)
+        {
+            P->Menu(VM::None);
+            Launch(0,false);
+            // A suspended Luna kit would lose two of its three exposed
+            // points on a wipe. Intentionally replacing it costs the same.
+            Run.World=1; Run.Pushes=1; Run.Stake=3;
+            P->Kit.Relics=17;
+            SetRoom(1,1);
+            EnterBase();
+        }
+        if(Step==11)
+        {
+            const int Points=Run.Points;
+            StandAt(3); P->Interact(); P->Choose(0); P->Choose(1);
+            Check(Run.Stage==VM::Fight && Run.World==0 && Run.Points==Points+1 && Run.Pushes==0 &&
+                Run.Stake==0 && !P->Kit.Relics && Run.SavedWorld==0 && Profile->Checkpoint.World==0 &&
+                Profile->Account.Points==Points+1,TEXT("confirmed restart settles old bonus once and saves a fresh Earth kit"));
+        }
         if(Step==12)
         {
             UE_LOG(LogTemp,Display,TEXT("VM VERIFY COMPLETE errors=%d"),Errors);

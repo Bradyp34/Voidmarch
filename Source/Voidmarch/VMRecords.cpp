@@ -73,11 +73,11 @@ FVMOutfit FVMOutfit::Capture(const FVMKit& K)
     return Out;
 }
 
-void AVMState::RecordDebrief(bool Win)
+void AVMState::RecordDebrief(bool Win,bool Pushing)
 {
     FVMDebrief Entry;
     Entry.Summary=FString::Printf(TEXT("%s    /    %s    /    %d kills    /    %02d:%02d"),
-        VM::Worlds[Run.World],Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60);
+        VM::Worlds[Run.World],Pushing?TEXT("Pushed on"):Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60);
     Entry.Difficulty=Run.Difficulty();
     for(auto* P:Team())
     {

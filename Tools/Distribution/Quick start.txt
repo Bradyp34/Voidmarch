@@ -50,4 +50,13 @@ Outer Ruins     Shoot runes in order. Move between the arms of the cross.
 
 Open the chest with E. Inspect the three choices with the arrows or W/S. Press Enter, click or use 1-3 to claim one. Swapped guns and abilities fall beside the chest. Grab an upgrade or relic to keep both items. Upgrades from a depot raise future upgrade costs.
 
-Pick a class path from a boss chest to lock it in for this expedition. Further boss chests offer its next rank. Press I to inspect your build. Use Continue at the base to carry gear and path ranks to the next planet.
+Pick a class path from a boss chest to lock it in for this expedition. Further boss chests offer its next rank. Press I to inspect your build.
+
+AT THE SHIP
+New expeditions start on Earth. Luna and Mars are already on the route. The last boss on Mars unlocks Europa. Clear Europa to open the Asteroid Belt and clear the Belt to reach the Outer Ruins. Each first clear banks two points. These unlocks survive a wipe.
+
+After the last depot, gather at the center gate. The host presses E to choose.
+Extract banks the displayed ship bonus and ends this run. A new run starts with your base loadout.
+Push deeper takes the squad to the next planet with gear, salvage, relics and upgrades intact. Health and magazines refill. Enemies get stronger and arrive faster. The bonus grows, but a wipe costs half the carried bonus rounded up. Outer Ruins ends with extraction.
+
+Return to base from the pause menu to suspend a run. Use Continue expedition at the globe to resume. Confirming Start over abandons the suspended gear and settles the bonus like a wipe.

@@ -211,12 +211,8 @@ void VMEconomyTest(AVMState* S,float Dt)
     }
     if(R.Stage==VM::Lost || R.Stage==VM::Extracted)
     {
-        if(R.Stage==VM::Lost || R.World==5){Quit(true);return;}
-        int Previous=R.World;
-        S->EnterBase();
-        Crew[0]->Buy(0,Previous);
-        S->Launch(0,true);
-        if(R.World!=Previous+1) Quit(false);
+        Quit(!R.CanResume && R.Stake==0 && (R.Stage==VM::Lost ||
+            (R.World==5 && R.Victories==1 && R.Settled==48 && R.ClearMask==63)));
         return;
     }
     const int Door=R.Path(1)>2?2:Hard?3:1;
@@ -232,6 +228,17 @@ void VMEconomyTest(AVMState* S,float Dt)
             if(!P->Near(Door)) Gathered=false;
         }
     }
-    if(R.Stage==VM::Gate && Gathered) Crew[0]->Act(6,Door,FVector::ForwardVector);
+    if(R.Stage==VM::Gate && Gathered)
+    {
+        const int World=R.World;
+        const bool Ship=R.Leg==12;
+        Crew[0]->Act(6,Door,FVector::ForwardVector);
+        if(!Ship) return;
+        if(Crew[0]->Screen!=VM::Departure){Quit(false);return;}
+        Crew[0]->Choose(World==5?0:1);
+        if(World<5 && (R.World!=World+1 || R.Pushes!=World+1 || R.Stage!=VM::Fight ||
+            R.Stake!=(World+1)*(World+3))) Quit(false);
+        if(World==5 && R.Stage!=VM::Extracted) Quit(false);
+    }
 }
 #endif

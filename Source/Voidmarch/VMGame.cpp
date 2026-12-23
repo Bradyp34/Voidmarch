@@ -195,10 +195,12 @@ void AVMState::Sound(int32 Id,float Volume,float Pitch)
 bool AVMState::Save(bool bSnapshot)
 {
     if(!Profile) return false;
+    // Practice visits must never create a suspended campaign, even in memory.
+    if(VMObjective::Tour(this)) return true;
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
-    if(Test || VMObjective::Tour(this) || VM::NetCheck()) return true;
+    if(Test || VM::NetCheck()) return true;
     if(VMCheckpoint::Save(Profile,SaveNotice)) return true;
     UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
     for(auto* P:Team()) P->Tell(SaveNotice,6);
@@ -257,10 +259,12 @@ void AVMState::EnterBase()
         Place(P,I++);
     }
 }
-void AVMState::Launch(int32 World,bool bResume)
+void AVMState::Launch(int32 World,bool bResume,bool Replace)
 {
-    if(Run.Stage!=VM::Base) return;
+    if(!HasAuthority() || Run.Stage!=VM::Base) return;
     if(bResume){Resume();return;}
+    if(World<0 || World>5 || (World!=0 && !VMObjective::Tour(this))) return;
+    if(Run.CanResume && !Replace) return;
     TSet<FString> Known;
     for(auto* P:Team())
     {
@@ -272,8 +276,13 @@ void AVMState::Launch(int32 World,bool bResume)
         Known.Add(P->Participant);
     }
     {
+        if(Run.CanResume) Run.Settle(false);
         Run.CanResume=false;
-        Run.World=FMath::Clamp(World,0,5);
+        Run.Pushes=Run.Stake=Run.Settled=Run.Forfeit=0;
+        Run.PriorKills=Run.PriorSeconds=Run.ChoiceBits=0;
+        Run.ClearedHere=false;
+        Run.NextWorld=0;
+        Run.World=World;
         Run.Seed=FMath::RandRange(100000,999999);
 #if !UE_BUILD_SHIPPING
         FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
@@ -400,6 +409,7 @@ FVMOffer AVMState::Offer(int32 Slot) const
 }
 void AVMState::Grant()
 {
+    if(Run.Leg==11) SecureWorld();
     Run.Stage=VM::Reward;
     // Boss points are paid on gate entry so replaying a checkpoint cannot duplicate them.
     for(auto* P:Team())
@@ -410,26 +420,51 @@ void AVMState::Grant()
         P->Tell(TEXT("Area clear   /   Recover the cache"),13);
     }
 }
-void AVMState::Finish(bool Win)
+void AVMState::Finish(bool Win,bool Pushing)
 {
+    if(!HasAuthority() || Run.Stage<VM::Fight || Run.Stage>VM::Gate) return;
+    if(Win && (Run.Stage!=VM::Gate || Run.Leg!=12)) return;
+    if(Pushing && (!Win || Run.World>=5 || Run.World>=Run.Furthest || VMObjective::Tour(this))) return;
     VMEconomy::Record(this,Win);
-    Run.Stage=Win?VM::Extracted:VM::Lost;
-    Run.CanResume=false;
     Run.TotalKills+=Run.Kills;
-    Run.Best=FMath::Max(Run.Best,Run.Kills);
+    Run.Best=FMath::Max(Run.Best,Run.PriorKills+Run.Kills);
     for(auto* P:Team())
     {
         Run.LifetimeDamage+=P->Kit.DamageDone;
         Run.LifetimeRevives+=P->Kit.Rescues;
     }
-    if(Win)
+    RecordDebrief(Win,Pushing);
+    if(Pushing)
     {
-        Run.Victories++; Run.Points+=3; Run.NextWorld=(Run.World+1)%6;
-        Run.Furthest=FMath::Max(Run.Furthest,Run.NextWorld);
-        BankSector();
+        Run.Stake=Run.Payout();
+        ++Run.Pushes;
+        Run.PriorKills+=Run.Kills;
+        Run.PriorSeconds+=Run.Elapsed;
+        Run.Kills=Run.Elapsed=Run.ChoiceBits=0;
+        RunClock=0;
+        Run.ClearedHere=false;
+        ++Run.World;
+        // Keep each player's rolls, class, upgrades, relics, prices and
+        // salvage. SetRoom handles refills and snapshots the next landing.
+        for(auto* P:Team())
+        {
+            auto& K=P->Kit;
+            K.Frags=K.Shots=K.WeakHits=K.DamageDone=K.DamageTaken=K.Rescues=0;
+            K.Earned=K.FieldSpent=K.ShopSpent=K.Downs=0;
+        }
+        SetRoom(1,1);
+        return;
     }
-    RecordDebrief(Win);
+    Run.Stage=Win?VM::Extracted:VM::Lost;
+    if(Win) ++Run.Victories;
+    Run.Settle(Win);
+    Run.CanResume=false;
+    Run.SavedWorld=-1; Run.SavedLeg=Run.SavedCount=0;
+    Profile->Checkpoint=FVMRun();
+    Profile->Crew.Reset(); Profile->Kits.Reset(); Profile->Timers.Reset();
+    Profile->Field.Reset(); Profile->Inventory=FVMKit();
     Save(false);
+    ForceNetUpdate();
     Sound(Win?13:8);
 }
 void AVMState::Tick(float Dt)

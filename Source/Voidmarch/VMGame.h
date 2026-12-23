@@ -97,7 +97,30 @@ struct FVMRun
     UPROPERTY() int32 Stage=VM::Base;
     UPROPERTY() float Countdown=0;
     UPROPERTY() int32 XP=0;
-    UPROPERTY() int32 Furthest=0;
+    // Highest reachable destination. A fresh campaign always launches on Earth.
+    UPROPERTY() int32 Furthest=2;
+    UPROPERTY() int32 ClearMask=0;
+    UPROPERTY() bool ClearedHere=false;
+    // Only the ship bonus is exposed. Points already earned can be spent at the base.
+    UPROPERTY() int32 Pushes=0;
+    UPROPERTY() int32 Stake=0;
+    UPROPERTY() int32 Settled=0;
+    UPROPERTY() int32 Forfeit=0;
+    UPROPERTY() int32 PriorKills=0;
+    UPROPERTY() int32 PriorSeconds=0;
+    static constexpr int32 FirstClearPoints=2;
+    static constexpr int32 PushHealthPercent=8;
+    static constexpr int32 PushPacePercent=5;
+    int32 Payout() const { return Stake+3+2*Pushes; }
+    int32 NextBonus() const { return 5+2*Pushes; }
+    int32 AtRisk() const { return (Payout()+1)/2; }
+    void Settle(bool Extract)
+    {
+        Forfeit=Extract?0:(Stake+1)/2;
+        Settled=Extract?Payout():Stake-Forfeit;
+        Points+=Settled;
+        Stake=0;
+    }
     UPROPERTY() int32 GunMask=63;
     UPROPERTY() int32 BladeMask=7;
     UPROPERTY() int32 PowerMask=135;
@@ -330,14 +353,14 @@ public:
     bool MatchCrew(TArray<int32>& Indices) const;
     void Snapshot();
     void Resume(const TArray<int32>* ApprovedSlots=nullptr);
-    void BankSector();
+    void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
     UPROPERTY(Replicated) TArray<FVMDebrief> History;
-    void RecordDebrief(bool Win);
+    void RecordDebrief(bool Win,bool Pushing);
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
     FVMLevel Level;
@@ -361,10 +384,10 @@ public:
     void SetRoom(int32 Leg,int32 Route,bool NewCheckpoint=true);
     void Place(AVMPilot* P,int32 Index);
     void EnterBase();
-    void Launch(int32 World,bool bResume);
+    void Launch(int32 World,bool bResume,bool Replace=false);
     FString SaveNotice;
     bool Save(bool bSnapshot);
-    void Finish(bool Win);
+    void Finish(bool Win,bool Pushing=false);
     void Rebuild();
     void RefreshProps();
     void Light();
