@@ -436,11 +436,19 @@ public:
     UFUNCTION(Server,Reliable) void Identify(const FString& Id);
     bool EquipFinish(int32 Id);
     TArray<FKey> Binds=VM::Defaults();
-    int32 Rebinding=-1,FromPage=VM::None;
-    bool AwaitRelease=false;
+    TArray<FKey> PadBinds=VM::PadDefaults();
+    bool PadActive=false,HighContrast=false,WaitNeutral=false;
+    float HudScale=1.f,StickRate=180.f,StickRepeat=0.f;
+    int32 StickDirection=0,PadChange=0;
+    int32 Rebinding=-1,SwapWith=-1,FromPage=VM::None;
+    int32 BindAction(int32 Row) const {return Panel==1?Row+VM::JumpKey:Row;}
+    void LoadControls();
     void SaveKeys();
+    void ClearBinding(int32 Action);
     bool ReadBind(APlayerController* PC);
+    FString KeyLabel(int32 I,bool Pad) const;
     FString Button(int I) const;
+    bool ActionHeld(APlayerController* PC,int32 I) const;
     int32 NearestDrop() const;
     void Buy(int32 P,int32 Slot);
     int32 PageTabs() const;

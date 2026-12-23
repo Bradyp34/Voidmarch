@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMCacheLayout.h"
+#include "VMControls.h"
 #include "VMHandling.h"
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
@@ -128,25 +129,22 @@ void AVMPilot::Tick(float Dt)
     if(LastRoom!=State->Seen || LastStage!=State->Run.Stage)
     {
         if(LastRoom!=State->Seen || State->Run.Stage>=VM::Lost || Screen==VM::Loot) Menu(VM::None);
+        if(State->Run.Stage>=VM::Lost && HasAuthority())
+        {
+            PC->bShowMouseCursor=true;
+            PC->SetInputMode(FInputModeGameAndUI());
+        }
+        else if(LastStage>=VM::Lost && Screen==VM::None)
+        {
+            PC->bShowMouseCursor=false;
+            PC->SetInputMode(FInputModeGameOnly());
+        }
         LastRoom=State->Seen; LastStage=State->Run.Stage;
     }
     if(!SawTitle)
     {
         SawTitle=true;
-        TArray<FKey> Loaded;
-        for(int32 I=0;I<VM::BindCount;I++)
-        {
-            FString Key;
-            if(!GConfig->GetString(TEXT("Voidmarch"),*FString::Printf(TEXT("Key%d"),I),Key,GGameUserSettingsIni)) break;
-            FKey Candidate{FName(*Key)};
-            if(!Candidate.IsValid() || Loaded.Contains(Candidate)) break;
-            Loaded.Add(Candidate);
-        }
-        if(Loaded.Num()==VM::BindCount && !State->Test) Binds=MoveTemp(Loaded);
-        GConfig->GetFloat(TEXT("Voidmarch"),TEXT("Sensitivity"),Sens,GGameUserSettingsIni);
-        GConfig->GetFloat(TEXT("Voidmarch"),TEXT("Sound"),Volume,GGameUserSettingsIni);
-        GConfig->GetFloat(TEXT("Voidmarch"),TEXT("FieldOfView"),FOV,GGameUserSettingsIni);
-        GConfig->GetFloat(TEXT("Voidmarch"),TEXT("Motion"),Shake,GGameUserSettingsIni);
+        if(!State->Test) LoadControls();
         if(auto* Settings=UGameUserSettings::GetGameUserSettings())
         {
             bool CustomRate=false;
@@ -316,25 +314,82 @@ void AVMPilot::Drive(float Dt)
 }
 void AVMPilot::ReadInput(float Dt,APlayerController* PC)
 {
-    auto Down=[PC](FKey K){return PC->IsInputKeyDown(K);};
-    auto Tap=[PC](FKey K){return PC->WasInputKeyJustPressed(K);};
-    if(AwaitRelease)
+    if(PadChange)
     {
-        if(!Down(EKeys::Enter) && !Down(EKeys::E) && !Down(EKeys::LeftMouseButton)) AwaitRelease=false;
+        const bool Lost=PadChange<0;
+        PadChange=0;
+        // Clear a held trigger, revive, or pending binding without moving the
+        // current row. Keyboard and mouse remain live during reconnection.
+        PC->FlushPressedKeys();
+        Rebinding=SwapWith=-1;
+        StickDirection=0;
+        StickRepeat=0;
+        WaitNeutral=BlockTrigger=true;
+        PadActive=HeldTrigger=WantsScope=WantsSprint=false;
+        JumpBuffer=0;
+        StopJumping();
+        Stance(false,false);
+        Act(8,0,FVector::ForwardVector);
+        Tell(Lost?TEXT("Controller lost. Keyboard and mouse active."):TEXT("Controller connected. Release sticks and buttons."),6);
         return;
     }
+    float MoveX=0,MoveY=0,LookX=0,LookY=0,DX=0,DY=0;
+    PC->GetInputAnalogStickState(EControllerAnalogStick::CAS_LeftStick,MoveX,MoveY);
+    PC->GetInputAnalogStickState(EControllerAnalogStick::CAS_RightStick,LookX,LookY);
+    PC->GetInputMouseDelta(DX,DY);
+    bool PadMotion=FMath::Max(FMath::Abs(MoveX),FMath::Abs(MoveY))>.1f ||
+        FMath::Max(FMath::Abs(LookX),FMath::Abs(LookY))>.1f;
+    bool PadPress=PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right);
+    bool PadHeld=PC->IsInputKeyDown(EKeys::Gamepad_Special_Right);
+    for(const auto& Pair:VMControls::PadButtons())
+    {
+        PadPress|=PC->WasInputKeyJustPressed(Pair.Key);
+        if(WaitNeutral) PadHeld|=PC->IsInputKeyDown(Pair.Key);
+    }
+    if(WaitNeutral)
+    {
+        WaitNeutral=PadHeld || PadPress || PadMotion;
+        MoveX=MoveY=LookX=LookY=0;
+    }
+    else if(PadPress || PadMotion) PadActive=true;
+    auto Tap=[&](FKey K){return K.IsValid() && (!WaitNeutral || !K.IsGamepadKey()) && PC->WasInputKeyJustPressed(K);};
+    auto Pressed=[&](int32 I){return Tap(Binds[I]) || Tap(PadBinds[I]);};
+    auto Down=[&](int32 I){return ActionHeld(PC,I);};
+    if(PadActive)
+    {
+        if(FMath::Abs(DX)+FMath::Abs(DY)>.2f || Tap(EKeys::LeftMouseButton) || Tap(EKeys::RightMouseButton) ||
+            Tap(EKeys::P) || Tap(EKeys::Escape) || Tap(EKeys::Enter) || Tap(EKeys::Up) || Tap(EKeys::Down) ||
+            Tap(EKeys::Left) || Tap(EKeys::Right) || Tap(EKeys::MouseScrollDown) || Tap(EKeys::MouseScrollUp) ||
+            Tap(EKeys::W) || Tap(EKeys::S) || Tap(EKeys::Tab) || Tap(EKeys::Delete)) PadActive=false;
+        for(FKey K:Binds) if(Tap(K)) {PadActive=false;break;}
+    }
     if(ReadBind(PC)) return;
-    bool Back=Tap(EKeys::Escape) || Tap(EKeys::P);
+    const bool ConfirmKey=Tap(EKeys::Enter) || Tap(EKeys::Gamepad_FaceButton_Bottom);
+    const bool Back=Tap(EKeys::Escape) || Tap(EKeys::P) || Tap(EKeys::Gamepad_Special_Right) ||
+        (Screen!=VM::None && (Tap(EKeys::Gamepad_FaceButton_Right) || Tap(EKeys::RightMouseButton)));
     if(State->Run.Stage>=VM::Lost)
     {
-        if(Tap(EKeys::Enter) || Tap(EKeys::M))
+        int32 Choice=INDEX_NONE;
+        if(Tap(EKeys::LeftMouseButton))
+        {
+            int32 VX=0,VY=0;
+            float MX=0,MY=0;
+            PC->GetViewportSize(VX,VY);
+            const float Scale=FMath::Min(VX/1440.f,VY/810.f);
+            if(PC->GetMousePosition(MX,MY) && Scale>0)
+                Choice=VMControls::DebriefHit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale);
+        }
+        const bool TitleKey=Tap(EKeys::M) || Tap(EKeys::Gamepad_FaceButton_Top) || Choice==1;
+        if(HasAuthority() && (ConfirmKey || TitleKey || Choice==0))
         {
             Act(90,0,FVector::ForwardVector);
-            if(Tap(EKeys::M) && IsLocallyControlled() && HasAuthority()) {LastRoom=State->Seen;LastStage=State->Run.Stage;Menu(VM::Title);}
+            if(TitleKey) {LastRoom=State->Seen;LastStage=State->Run.Stage;Menu(VM::Title);}
         }
         return;
     }
-    if(PC->WasInputKeyJustReleased(Binds[VM::UseKey])) Act(8,0,FVector::ForwardVector);
+    auto Released=[&](FKey K){return K.IsValid() && PC->WasInputKeyJustReleased(K);};
+    if((Released(Binds[VM::UseKey]) || Released(PadBinds[VM::UseKey])) && !Down(VM::UseKey))
+        Act(8,0,FVector::ForwardVector);
     if(Back)
     {
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
@@ -342,19 +397,43 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }
-    if(Tap(EKeys::I) && (Screen==VM::None || Screen==VM::Backpack) && State->Run.Stage!=VM::Base)
-    {Menu(Screen?VM::None:VM::Backpack);return;}
+    if(Pressed(VM::PackKey) && Screen==VM::None && State->Run.Stage!=VM::Base)
+    {Menu(VM::Backpack);return;}
+    if(Screen==VM::Backpack && Tap(EKeys::I)) {Menu(VM::None);return;}
     if(Screen!=VM::None)
     {
         int32 CountNow=Count();
-        int32 Step=int32(Tap(EKeys::S)||Tap(EKeys::Down)||Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::W)||Tap(EKeys::Up)||Tap(EKeys::MouseScrollUp));
-        if(Screen==VM::Loot) Step+=int32(Tap(EKeys::Right))-int32(Tap(EKeys::Left));
+        if(Screen==VM::Keys && (Tap(EKeys::Delete) || Tap(EKeys::Gamepad_FaceButton_Left)))
+        {
+            ClearBinding(BindAction(Selected));
+            return;
+        }
+        const int32 Direction=MoveY<-.55f?1:MoveY>.55f?-1:0;
+        StickRepeat-=Dt;
+        int32 Stick=0;
+        if(Direction && (Direction!=StickDirection || StickRepeat<=0))
+        {
+            Stick=Direction;
+            StickRepeat=Direction==StickDirection?.13f:.38f;
+        }
+        StickDirection=Direction;
+        const bool Prev=Tap(EKeys::Left) || Tap(EKeys::Gamepad_DPad_Left) || Tap(EKeys::Gamepad_LeftShoulder);
+        const bool NextTab=Tap(EKeys::Right) || Tap(EKeys::Gamepad_DPad_Right) || Tap(EKeys::Gamepad_RightShoulder);
+        const bool Lower=Tap(EKeys::S) || Tap(EKeys::Down) || Tap(EKeys::MouseScrollDown) || Tap(EKeys::Gamepad_DPad_Down);
+        const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up) || Tap(EKeys::MouseScrollUp) || Tap(EKeys::Gamepad_DPad_Up);
+        int32 Step=Lower?1:Higher?-1:Stick;
+        if(Screen==VM::Loot && (NextTab || Prev)) Step=Prev?-1:1;
         if(Step){Selected=(Selected+Step+CountNow)%CountNow; State->Sound(6,.26f);}
-        const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab)||Tap(EKeys::Left)||Tap(EKeys::Right));
+        const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab) || Prev || NextTab);
         if(ChangeTab)
-        {Panel=(Panel+(Tap(EKeys::Left)?PageTabs()-1:1))%PageTabs(); First=Selected=0; State->Sound(6,.34f);}
+        {
+            Panel=(Panel+(Prev?PageTabs()-1:1))%PageTabs();
+            First=Selected=0;
+            State->Sound(6,.34f);
+            return;
+        }
         FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
-        for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){Choose(I+First);return;}
+        for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
         int32 VX=0,VY=0;
         float MX=0,MY=0;
         PC->GetViewportSize(VX,VY);
@@ -376,30 +455,31 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
             if(Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
+                PadActive=false;
                 Selected=Row+First;
                 if(Clicked){Choose(Selected);return;}
             }
         }
         else if(Step || ChangeTab) MenuPointer=FVMMenuPointer();
         First=FMath::Clamp(First,FMath::Max(0,Selected-8),Selected);
-        if(Tap(EKeys::Enter)||Tap(EKeys::E)) Choose(Selected);
+        if(ConfirmKey || Tap(EKeys::E)) Choose(Selected);
         return;
     }
     if(Kit.HP<=0){View(Dt,0,0);return;}
-    if(Tap(Binds[VM::UseKey])){Interact(); if(LastRoom!=State->Run.Serial) return;}
+    if(Pressed(VM::UseKey)){Interact(); if(LastRoom!=State->Run.Serial) return;}
     if(Screen) return;
     bool Hub=State->Run.Stage==VM::Base;
     if(Hub && Tap(EKeys::Enter) && Near(3)) {Menu(VM::Launch);return;}
-    float X=float(Down(Binds[VM::Forward]))-float(Down(Binds[VM::Backward]));
-    float Y=float(Down(Binds[VM::Right]))-float(Down(Binds[VM::Left]));
-    if(!Down(Binds[VM::FireKey])) BlockTrigger=false;
-    bool Fire=!BlockTrigger && (Down(Binds[VM::FireKey])||Tap(Binds[VM::FireKey]));
-    const bool CrouchHeld=(!Binds.Contains(EKeys::LeftControl) && Down(EKeys::LeftControl))||Down(Binds[VM::CrouchKey]);
-    const bool AimDown=Down(Binds[VM::AimKey]);
+    float X=FMath::Clamp(float(Down(VM::Forward))-float(Down(VM::Backward))+MoveY,-1.f,1.f);
+    float Y=FMath::Clamp(float(Down(VM::Right))-float(Down(VM::Left))+MoveX,-1.f,1.f);
+    if(!Down(VM::FireKey)) BlockTrigger=false;
+    bool Fire=!BlockTrigger && (Down(VM::FireKey)||Pressed(VM::FireKey));
+    const bool CrouchHeld=(Binds[VM::CrouchKey]==EKeys::C && !Binds.Contains(EKeys::LeftControl) && PC->IsInputKeyDown(EKeys::LeftControl))||Down(VM::CrouchKey);
+    const bool AimDown=Down(VM::AimKey);
     const bool AimHeld=AimDown && !Casting() && Reload<=0 && Swing<=0;
     if(Fire) SprintDelay=.14f;
     if(!Fire || Reload>0 || Swing>0) HeldTrigger=false;
-    bool Fast=(Down(Binds[VM::SprintKey])||(!Binds.Contains(EKeys::RightShift) && Down(EKeys::RightShift))) && X>.1f
+    bool Fast=(Down(VM::SprintKey)||(Binds[VM::SprintKey]==EKeys::LeftShift && !Binds.Contains(EKeys::RightShift) && PC->IsInputKeyDown(EKeys::RightShift))) && X>.1f
         && SprintDelay<=0 && !AimDown && !Casting() && !CrouchHeld && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
     if(Fast!=WantsSprint || AimHeld!=WantsScope)
     {
@@ -410,17 +490,18 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     Motion(Dt,Fast,AimHeld);
     if(CrouchHeld) Crouch(); else UnCrouch();
     if(GetCharacterMovement()->IsMovingOnGround()) Grace=.085f; else Grace-=Dt;
-    if(Tap(Binds[VM::JumpKey])) JumpBuffer=.12f; else JumpBuffer-=Dt;
+    if(Pressed(VM::JumpKey)) JumpBuffer=.12f; else JumpBuffer-=Dt;
     if(JumpBuffer>0 && Grace>0)
     {
         if(GetCharacterMovement()->IsFalling()) LaunchCharacter(FVector(0,0,575),false,true);
         else Jump();
         Grace=JumpBuffer=0;
     }
-    else if(!Down(Binds[VM::JumpKey])) StopJumping();
-    float DX,DY;
-    PC->GetInputMouseDelta(DX,DY);
-    View(Dt,DX,DY);
+    else if(!Down(VM::JumpKey)) StopJumping();
+    // Supply stick rotation in degrees per second before the common ADS
+    // lens adjustment. Mouse sensitivity remains independent of the stick.
+    const float Rate=Dt*StickRate/FMath::Max(.01f,Sens);
+    View(Dt,DX+LookX*FMath::Abs(LookX)*Rate,DY+LookY*FMath::Abs(LookY)*Rate*.78f);
     AddMovementInput(GetActorForwardVector(),X);
     AddMovementInput(GetActorRightVector(),Y);
     FVector D=Eye->GetForwardVector();
@@ -432,13 +513,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         // Limit repeated reliable requests while waiting for the host's timer.
         ReloadRetry=.25f;
     };
-    if(Tap(Binds[VM::ReloadKey])) RequestReload();
+    if(Pressed(VM::ReloadKey)) RequestReload();
     if(State->Run.Countdown>0) return;
     if(!Hub)
     {
-        if(Tap(Binds[VM::MeleeKey])) Act(2,0,D);
-        if(Tap(Binds[VM::CastKey]) || (!Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
-        if(Tap(Binds[VM::SkillKey])) Act(4,0,D);
+        if(Pressed(VM::MeleeKey)) Act(2,0,D);
+        if(Pressed(VM::CastKey) || (Binds[VM::CastKey]==EKeys::Q && !Binds.Contains(EKeys::G) && Tap(EKeys::G))) Act(3,0,D);
+        if(Pressed(VM::SkillKey)) Act(4,0,D);
     }
     if(Fire && (HasAuthority()?FireTimer:LocalDelay)<=0 && Reload<=0 && Swing<=0)
     {

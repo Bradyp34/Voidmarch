@@ -135,6 +135,7 @@ int32 AVMPilot::PageTabs() const
     {
     case VM::Bench:return 3;
     case VM::Archive:return 5;
+    case VM::Keys:
     case VM::Roster:return 2;
     default:return 1;
     }
@@ -166,38 +167,4 @@ void AVMPilot::Buy(int32 Book,int32 Slot)
     if(Book==4 && !EquipFinish(Kit.Coat==Slot+1?0:Slot+1)) return;
     State->Save(false);
     Tell(Owned?TEXT("Equipment updated"):TEXT("Squad unlock acquired"),7);
-}
-FString AVMPilot::Button(int I) const
-{
-    if(!Binds.IsValidIndex(I)) return TEXT("?");
-    FKey Key=Binds[I];
-    if(Key==EKeys::LeftMouseButton) return TEXT("LMB");
-    if(Key==EKeys::RightMouseButton) return TEXT("RMB");
-    if(Key==EKeys::LeftShift) return TEXT("Shift");
-    if(Key==EKeys::SpaceBar) return TEXT("Space");
-    return Key.GetDisplayName().ToString();
-}
-void AVMPilot::SaveKeys()
-{
-    for(int I=0;I<Binds.Num();I++)
-        GConfig->SetString(TEXT("Voidmarch"),*FString::Printf(TEXT("Key%d"),I),*Binds[I].ToString(),GGameUserSettingsIni);
-    GConfig->Flush(false,GGameUserSettingsIni);
-}
-bool AVMPilot::ReadBind(APlayerController* PC)
-{
-    if(Rebinding<0) return false;
-    if(PC->WasInputKeyJustPressed(EKeys::Escape)){Rebinding=-1;return true;}
-    TArray<FKey> Keys;
-    EKeys::GetAllKeys(Keys);
-    for(const auto& K:Keys)
-    {
-        if(!K.IsValid() || K==EKeys::AnyKey || K.IsAxis1D() || K.IsAxis2D() || K.IsAxis3D() || K.IsGamepadKey() || K.IsTouch() || !PC->WasInputKeyJustPressed(K)) continue;
-        if(K==EKeys::P || K==EKeys::Enter || K==EKeys::I || K==EKeys::Escape)
-        {Tell(TEXT("Reserved for menus"),6);return true;}
-        int Existing=Binds.IndexOfByKey(K);
-        if(Existing!=-1) Swap(Binds[Existing],Binds[Rebinding]);
-        else Binds[Rebinding]=K;
-        Rebinding=-1; SaveKeys(); State->Sound(7,.35f); break;
-    }
-    return true;
 }

@@ -37,11 +37,19 @@ inline constexpr const TCHAR* Traits[]={
 inline constexpr const TCHAR* Augments[]={TEXT("Prospector   /   Start with 45 salvage"),TEXT("Combat rig   /   12% more damage"),TEXT("Bandolier   /   20% more rounds"),TEXT("Flux relay   /   25% stronger ordnance")};
 inline constexpr const TCHAR* Coats[]={TEXT("Factory"),TEXT("Solar brass"),TEXT("Ice glass"),TEXT("Orchid")};
 inline constexpr uint32 Paint[]={0,0xEAAA3F,0x74E7DD,0xAF86FF};
-enum EBind { Forward,Backward,Left,Right,JumpKey,SprintKey,CrouchKey,FireKey,AimKey,ReloadKey,UseKey,MeleeKey,CastKey,SkillKey,MapKey,BindCount };
-inline constexpr const TCHAR* BindLabels[]={TEXT("Forward"),TEXT("Back"),TEXT("Left"),TEXT("Right"),TEXT("Jump"),TEXT("Sprint"),TEXT("Crouch"),TEXT("Shoot"),TEXT("Aim"),TEXT("Reload"),TEXT("Interact"),TEXT("Melee"),TEXT("Ordnance"),TEXT("Tactical"),TEXT("Field map")};
+enum EBind { Forward,Backward,Left,Right,JumpKey,SprintKey,CrouchKey,FireKey,AimKey,ReloadKey,UseKey,MeleeKey,CastKey,SkillKey,MapKey,PackKey,BindCount };
+inline constexpr const TCHAR* BindLabels[]={TEXT("Forward"),TEXT("Back"),TEXT("Left"),TEXT("Right"),TEXT("Jump"),TEXT("Sprint"),TEXT("Crouch"),TEXT("Shoot"),TEXT("Aim"),TEXT("Reload"),TEXT("Interact"),TEXT("Melee"),TEXT("Ordnance"),TEXT("Tactical"),TEXT("Field map"),TEXT("Inventory")};
 inline TArray<FKey> Defaults()
 {
-    return {EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::LeftShift,EKeys::C,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::R,EKeys::E,EKeys::F,EKeys::Q,EKeys::V,EKeys::Tab};
+    return {EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::LeftShift,EKeys::C,EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::R,EKeys::E,EKeys::F,EKeys::Q,EKeys::V,EKeys::Tab,EKeys::I};
+}
+inline TArray<FKey> PadDefaults()
+{
+    // Movement uses the analog stick, leaving every face button assignable.
+    return {FKey(),FKey(),FKey(),FKey(),EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_LeftThumbstick,
+        EKeys::Gamepad_FaceButton_Right,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_LeftTrigger,
+        EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_RightThumbstick,
+        EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_Special_Left,EKeys::Gamepad_DPad_Up};
 }
 inline int32 Price(int32 Panel,int32 ID)
 {

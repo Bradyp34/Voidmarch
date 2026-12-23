@@ -26,6 +26,12 @@ void AVMHUD::DrawHUD()
     const bool BaseNow=R.Stage==Base;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     if(U<.05f) return;
+    const bool Playing=P->Screen==None && R.Stage<Lost;
+    const bool PadInput=P->PadActive;
+    const bool Contrast=P->HighContrast;
+    // Preserve authored menu hit boxes. In the field, scale coordinates and
+    // projection together so a ring always lines up with its actual target.
+    if(Playing) U*=P->HudScale;
     float W=Canvas->SizeX/U,H=Canvas->SizeY/U,X=W/2,Y=H/2;
     auto Color=[](uint32 C,float A=1){
         FLinearColor Out=FLinearColor::FromSRGBColor(FColor(uint8(C>>16),uint8(C>>8),uint8(C),255));
@@ -33,6 +39,7 @@ void AVMHUD::DrawHUD()
         return Out;
     };
     auto Rect=[&](float L,float T,float B,float D,uint32 C,float A=1){
+        if(Contrast && C==Ink && A>=.7f) {C=0;A=1;}
         DrawRect(Color(C,A),L*U,T*U,B*U,D*U);
     };
     auto Line=[&](float A,float B,float C,float D,uint32 Tint,float Thickness=2,float Opacity=1){
@@ -51,6 +58,8 @@ void AVMHUD::DrawHUD()
     };
     auto Label=[&](const FString& Text,float L,float T,float Size,uint32 C=Paper,float Align=0,float MaxWidth=0){
         if(Text.IsEmpty()) return;
+        if(!Playing && Size<=23) Size*=P->HudScale;
+        if(Contrast && (C==Muted || C==0x8695A4 || C==0x768999 || C==0xC9D9E5)) C=Paper;
         const auto Face=FCoreStyle::GetDefaultFontStyle(Size>=22?TEXT("Bold"):TEXT("Regular"),FMath::Max(7,FMath::RoundToInt(Size*U*.625f)));
         // The canvas still asks UFont for cache and blend mode when Slate
         // supplies a composite typeface. Keep the runtime UFont on the item.
@@ -61,7 +70,7 @@ void AVMHUD::DrawHUD()
         float A=Item.Width();
         if(MaxWidth>0 && A>MaxWidth*U){Item.Scale=FVector2D(MaxWidth*U/A); A=MaxWidth*U;}
         Item.Position=FVector2D(FMath::RoundToFloat(L*U-Align*A),FMath::RoundToFloat(T*U));
-        Item.EnableShadow(Color(0x020713,.7f),FVector2D(0,FMath::Max(1.f,U)));
+        Item.EnableShadow(Color(0x020713,Contrast?1.f:.7f),FVector2D(0,FMath::Max(1.f,U)));
         Canvas->DrawItem(Item);
     };
     auto Bar=[&](float A,float B,float Length,float Frac,uint32 C,float Depth=6){
@@ -104,12 +113,22 @@ void AVMHUD::DrawHUD()
         Label(FString::Printf(TEXT("%s    /    Room %d of 9    /    %d kills    /    %d salvage    /    %02d:%02d"),Worlds[R.World],R.Depth(),R.Kills,K.Money,R.Elapsed/60,R.Elapsed%60),X,Y+9,25,Paper,.5f);
         Label(FString::Printf(TEXT("%d unlock points available at the base"),R.Points),X,Y+48,22,Gold,.5f);
         Label(FString::Printf(TEXT("%d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f);
-        Label(P->HasAuthority()?TEXT("[ ENTER ]    Return to base       [ M ]    Main menu"):TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
+        if(!P->HasAuthority()) Label(TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
+        else for(int32 I=0;I<2;++I)
+        {
+            const float Center=X+(I?153:-153);
+            Rect(Center-145,Y+140,290,54,0x193C50);
+            const TCHAR* Caption=I?(PadInput?TEXT("[ Y ]    Main menu"):TEXT("[ M ]    Main menu")):
+                (PadInput?TEXT("[ A ]    Return to base"):TEXT("[ ENTER ]    Return to base"));
+            Label(Caption,Center,Y+152,21,Ice,.5f,272);
+        }
         return;
     }
     if(P->Screen==None)
     {
         const float Fade=P->Aim;
+        float DangerProgress=0;
+        const TCHAR* DangerName=nullptr;
         const bool Mission=R.Stage==Fight && R.Hold();
         auto Nodes=Mission?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
         if(Mission && R.World==2)
@@ -221,7 +240,6 @@ void AVMHUD::DrawHUD()
                 }
             if(!Flying && P->CueTime>0 && P->CueId>=0 && P->CueId<7)
                 TargetMark(P->CuePoint,P->CueId,0,0);
-            bool Threatened=false;
             int32 Inspected=INDEX_NONE;
             double AimScore=.97;
             const FVector Forward=P->Eye->GetForwardVector();
@@ -241,7 +259,11 @@ void AVMHUD::DrawHUD()
                         const FVector Across=Along.IsNearlyZero()?FVector::RightVector:FVector(-Along.Y,Along.X,0);
                         const FVector Center=Zone.Closest(P->GetActorLocation());
                         const bool Danger=FVector::Dist2D(P->GetActorLocation(),Center)<Zone.Radius;
-                        Threatened|=Danger;
+                        if(Danger && Progress>DangerProgress)
+                        {
+                            DangerProgress=Progress;
+                            DangerName=F.SkillName();
+                        }
                         const uint32 Tone=Danger || Progress>.77f ? Red : Gold;
                         // Two semicircles joined on both sides also cover
                         // long charge lanes and the three-way ground attack.
@@ -254,9 +276,9 @@ void AVMHUD::DrawHUD()
                             const bool On=Point(V+FVector(0,0,5),Q);
                             if(Valid && On && FVector2D::Distance(Q,Last)<610)
                             {
-                                const float Stroke=1.6f+Progress*2.1f;
+                                const float Stroke=(Contrast?3.f:1.6f)+Progress*2.1f;
                                 Line(Last.X,Last.Y,Q.X,Q.Y,Ink,Stroke+2.5f,.76f);
-                                Line(Last.X,Last.Y,Q.X,Q.Y,Tone,Stroke,.97f);
+                                Line(Last.X,Last.Y,Q.X,Q.Y,Contrast && Danger?Paper:Tone,Stroke,.97f);
                             }
                             if(On) Last=Q;
                             Valid=On;
@@ -316,16 +338,6 @@ void AVMHUD::DrawHUD()
                     Bar(Q.X-94,Q.Y-2,188,F.HP/F.MaxHP,Red,4);
                     if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
                 }
-            }
-            if(Threatened)
-            {
-                Rect(X-60,Y+96,120,32,Ink,.94f);
-                for(int Sgn:{-1,1})
-                {
-                    Line(X+42*Sgn,Y+106,X+50*Sgn,Y+112,Red,3);
-                    Line(X+42*Sgn,Y+118,X+50*Sgn,Y+112,Red,3);
-                }
-                Label(TEXT("EVADE"),X,Y+98,22,Paper,.5f);
             }
         }
         for(int I=0;I<S->Level.Stations.Num();I++)
@@ -452,7 +464,7 @@ void AVMHUD::DrawHUD()
             {
                 Rect(W-291,31,259,71,Ink,.79f);
                 Label(TEXT("Mission launch ahead"),W-47,38,21,Paper,1);
-                Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+TEXT("   Map     P   Menu"),W-47,71,16,Ice,1,228);
+                Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+(PadInput?TEXT("   Map     Menu   Pause"):TEXT("   Map     P   Menu")),W-47,71,16,Ice,1,228);
             }
             else
             {
@@ -460,7 +472,7 @@ void AVMHUD::DrawHUD()
                 if(!Mission) Label(Objective,37,115,20,Paper);
                 Rect(W-253,24,228,71,Ink,.78f);
                 Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),R.Elapsed/60,R.Elapsed%60,K.Money),W-36,34,21,Gold,1);
-                Label(P->Button(MapKey)+TEXT("    Map       I    Inventory      P    Menu"),W-36,66,16,Paper,1,205);
+                Label(P->Button(MapKey)+TEXT("  Map    ")+P->Button(PackKey)+(PadInput?TEXT("  Bag    Menu  Pause"):TEXT("  Bag    P  Menu")),W-36,66,16,Paper,1,205);
             }
             Rect(32,H-113,269,81,Ink,.83f);
             Rect(32,H-113,4,81,K.HP<40?Red:Mint);
@@ -479,9 +491,9 @@ void AVMHUD::DrawHUD()
                         FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Remaining));
                     Rect(32,Top,269,34,Ink,.83f);
                     Rect(32,Top,4,34,Tint);
-                    Rect(43,Top+5,27,22,Tint,Ready?.22f:.1f);
-                    Label(P->Button(Key),56,Top+6,16,Tint,.5,25);
-                    Label(VMAbility::Name(Id),80,Top+6,17,Ready?Paper:Muted,0,148);
+                    Rect(43,Top+5,45,22,Tint,Ready?.22f:.1f);
+                    Label(P->Button(Key),65,Top+6,16,Tint,.5,47);
+                    Label(VMAbility::Name(Id),95,Top+6,17,Ready?Paper:Muted,0,132);
                     Label(Status,290,Top+6,15,Ready?Tint:Paper,1,58);
                     if(!Ready) Bar(43,Top+30,247,1-Remaining/Seconds,Tint,2);
                 };
@@ -506,14 +518,14 @@ void AVMHUD::DrawHUD()
         {
             FString Prompt=BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Paths[R.Path(Focus-1)];
             Rect(X-153,Y+131,306,44,Ink,.9f);
-            Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt,X,Y+140,21,Ice,.5f);
+            Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+Prompt,X,Y+140,21,Ice,.5f,291);
         }
         if(BaseNow && Focus<0)
         {
             Rect(X-221,H-88,442,41,Ink,.79f);
             Label(P->Button(FireKey)+TEXT("   Practice fire      /      ")+P->Button(AimKey)+TEXT("   Aim      /      ")+P->Button(ReloadKey)+TEXT("   Reload"),X,H-78,18,Paper,.5,420);
         }
-        const bool Large=PC->IsInputKeyDown(P->Binds[MapKey]);
+        const bool Large=P->ActionHeld(PC,MapKey);
         if(Large || (!BaseNow && Fade<.45f))
         {
             const float CX=Large?X:W-136, CY=Large?Y+15:206;
@@ -602,7 +614,21 @@ void AVMHUD::DrawHUD()
                 Line(Q.X,Q.Y,D.X,D.Y,Tone,2.5f);
                 if(Large || A!=P) Label(Ops[A->Kit.Op].Name,Q.X,Q.Y+8,Large?16:12,Tone,.5f,Large?106:57);
             }
-            if(Large) Label(Mission?VMObjective::Instruction(S,P):BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill       Mint   Squad       Red   Hostile       Gold   Objective       Violet   Gear"),X,Y+267,17,Paper,.5);
+            if(Large) Label(Mission?VMObjective::Instruction(S,P):BaseNow?TEXT("Approach a station and press ")+P->Button(UseKey):TEXT("Chevrons   Uphill      Arrow   Squad      Shapes   Hostiles      Small squares   Gear"),X,Y+267,17,Paper,.5,792);
+        }
+        // Keep the warning in front of the expanded map as well as the sight.
+        // Progress is replicated as a fraction, never guessed in seconds.
+        if(DangerName)
+        {
+            const float Top=Large?Y-345:Y+83;
+            Rect(X-140,Top,280,43,Ink,.97f);
+            for(int Sign:{-1,1})
+            {
+                Line(X+115*Sign,Top+10,X+125*Sign,Top+18,Paper,3);
+                Line(X+115*Sign,Top+26,X+125*Sign,Top+18,Paper,3);
+            }
+            Label(FString(TEXT("EVADE   /   "))+FString(DangerName).ToUpper(),X,Top+5,21,Paper,.5f,212);
+            Bar(X-133,Top+35,266,DangerProgress,Contrast?Paper:Red,5);
         }
     }
     else if(P->Screen==Loot)
@@ -833,10 +859,10 @@ void AVMHUD::DrawHUD()
             TitleLine(TEXT("Relic    /    Passive effect"));
             InfoLine(0,Artifacts[Pick.Id].Benefit);
             InfoLine(1,TEXT("Keep your weapon and ordnance."));
-            InfoLine(2,TEXT("Open your inventory with I to review active relics."),Muted);
+            InfoLine(2,TEXT("Inventory   [ ")+P->Button(PackKey)+TEXT(" ]    Review active relics."),Muted);
         }
         Line(Left,Y+305,End,Y+305,Muted,1,.35f);
-        Label(TEXT("W / S    Browse       ENTER    Claim       1 - 3    Quick claim       P    Back"),Left,Y+331,19,Ice);
+        Label(PadInput?TEXT("D-pad    Browse       A    Claim       B    Back"):TEXT("W / S    Browse       ENTER    Claim       1 - 3    Quick claim       P    Back"),Left,Y+331,19,Ice);
         Label(TEXT("Click a reward to claim it"),End,Y+331,19,Muted,1);
         return;
     }
@@ -894,7 +920,6 @@ void AVMHUD::DrawHUD()
         if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
-        if(Page==Keys) Hint=P->Rebinding>=0?TEXT("Press a key or mouse button. Esc cancels."):TEXT("Select an action to assign a different input.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d points     /     %d extractions"),R.XP,R.Points,R.Victories);
         if(Page==Backpack)
@@ -911,7 +936,8 @@ void AVMHUD::DrawHUD()
             const float Span=595.f/Tabs;
             for(int I=0; I<Tabs; ++I)
             {
-                const TCHAR* Name=Page==Archive?Books[I]:Page==Bench?Slots[I]:Panels[I];
+                const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
+                    Page==Archive?Books[I]:Page==Bench?Slots[I]:Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
                 if(Section==I) Rect(L,185,Span-3,2,Ice);
@@ -1059,7 +1085,7 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Settings)
             {
-                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("Controls")};
+                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("Controls"),TEXT("HUD & text size"),TEXT("High contrast"),TEXT("Controller look speed")};
                 constexpr const TCHAR* Grades[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
                 Main=Options[I];
                 if(I==0) Detail=FString::Printf(TEXT("%.3f"),P->Sens);
@@ -1075,14 +1101,48 @@ void AVMHUD::DrawHUD()
                     const int Limit=UserSettings?FMath::RoundToInt(UserSettings->GetFrameRateLimit()):0;
                     Detail=Limit>0?N(Limit)+TEXT(" FPS"):FString(TEXT("Unlimited"));
                 }
-                if(I==6) Detail=TEXT("Keyboard & mouse");
+                if(I==6) Detail=TEXT("Keys, mouse & controller");
+                if(I==7) Detail=N(FMath::RoundToInt(100*P->HudScale))+TEXT("%");
+                if(I==8) Detail=P->HighContrast?TEXT("On"):TEXT("Off");
+                if(I==9) Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees / sec");
+                if(On && (I==7 || I==8 || I==3))
+                {
+                    Caption=TEXT("ACCESSIBILITY");
+                    Heading=Main;
+                    Line1=I==3?TEXT("Zero reduces camera and weapon sway."):I==7?TEXT("Adjust field HUD and menu text."):TEXT("Brighter text and thicker warnings.");
+                    Line2=I==3?TEXT("Recoil still changes your aim."):TEXT("EVADE names the incoming attack.");
+                    Line3=Detail;
+                }
             }
             if(Page==Keys)
             {
-                Main=I==BindCount?TEXT("Restore defaults"):BindLabels[I];
-                if(I<BindCount) Detail=P->Rebinding==I?FString(TEXT("Listening...")):P->Button(I);
-                else Detail=TEXT("All controls");
-                if(P->Rebinding==I || I==BindCount) Tint=Gold;
+                const int Action=P->BindAction(I);
+                Main=Action==BindCount?TEXT("Restore defaults"):BindLabels[Action];
+                if(Action<BindCount) Detail=P->Rebinding==Action?FString(TEXT("Listening...")):P->KeyLabel(Action,Section==1);
+                else Detail=Section?TEXT("Controller only"):TEXT("Keyboard & mouse only");
+                if(P->Rebinding==Action || Action==BindCount) Tint=Gold;
+                if(On)
+                {
+                    Caption=Section?TEXT("CONTROLLER    /    XBOX LABELS"):TEXT("KEYBOARD & MOUSE");
+                    Heading=Main;
+                    Line1=Section?TEXT("Left stick moves. Right stick looks."):TEXT("Select an action to reassign it.");
+                    Line2=TEXT("Delete or X clears the selected action.");
+                    Line3=TEXT("P, Esc and Menu always let you go back.");
+                    if(P->Rebinding>=0)
+                    {
+                        Heading=Section?TEXT("Press a controller button"):TEXT("Press a key or mouse button");
+                        Line1=FString(TEXT("Change   /   "))+BindLabels[P->Rebinding];
+                        Line2=TEXT("Delete clears this binding.");
+                        Line3=TEXT("P, Esc or Menu cancels.");
+                        if(P->SwapWith>=0)
+                        {
+                            Heading=TEXT("Swap bindings?");
+                            Line1=FString(BindLabels[P->Rebinding])+TEXT("   >   ")+P->KeyLabel(P->SwapWith,Section==1);
+                            Line2=FString(BindLabels[P->SwapWith])+TEXT("   >   ")+P->KeyLabel(P->Rebinding,Section==1);
+                            Line3=TEXT("Enter / A   Swap        Esc / B   Cancel");
+                        }
+                    }
+                }
             }
             if(Page==Backpack)
             {
@@ -1119,7 +1179,7 @@ void AVMHUD::DrawHUD()
             if(Equipped) Detail=TEXT("Equipped");
             const uint32 Light=Locked?0x768999:Equipped?Mint:Tint;
             Rect(48,Top,595,46,On?0x1C3E51:0x122536,On?.98f:.81f);
-            if(On) Rect(48,Top,4,46,Light);
+            if(On) Rect(48,Top,Contrast?8:4,46,Contrast?Paper:Light);
             if(Splash)
             {
                 if(On)
@@ -1251,10 +1311,11 @@ void AVMHUD::DrawHUD()
             if(R.CanResume) Label(TEXT("Starting a new run replaces your checkpoint."),51,662,17,Gold);
         }
         Line(48,H-93,644,H-93,Muted,1,.30f);
-        FString Footer=TEXT("W / S   Navigate       ENTER   Select");
-        if(Page==Records) Footer=TEXT("W / S   Review       ENTER   Close");
-        if(P->PageTabs()>1) Footer+=TEXT("       TAB   Next tab");
-        if(!Splash) Footer+=TEXT("       P   Back");
+        FString Footer=PadInput?TEXT("D-pad   Navigate       A   Select"):TEXT("W / S   Navigate       ENTER   Select");
+        if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
+        if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
+        if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
+        if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);
     }
     if(P->MessageTime>0 && !P->Notice.IsEmpty())
