@@ -1,0 +1,30 @@
+VOIDMARCH 0.2.0-rc.1    Windows x64    Pre-release
+
+Extract the whole ZIP into an empty folder. Keep Engine and Voidmarch together.
+Use Voidmarch.exe to start. If Windows reports a missing Visual C++ runtime,
+check the Microsoft publisher and install Engine\Extras\Redist\en-us\vc_redist.x64.exe.
+
+Use a separate test account for this candidate. Close the game before copying
+or restoring a profile. Back up the previous build and its entire Saved folder
+first, including SaveGames and Config. Keep a backup outside the new folder.
+
+SOLO
+Choose Play. Approach the gold globe, press E, choose Earth and confirm.
+Move with WASD, sprint with Shift, jump with Space and crouch with C.
+Use the mouse to look, left click to fire and right click to aim. R reloads.
+Hold Tab for the map. Use E to interact and I to inspect your build.
+Open the chest after a fight, choose a reward and gather at a gate.
+Use Continue at the globe to resume. Starting a new run replaces the checkpoint.
+
+TRUSTED LOCAL NETWORK
+Install the same build on each PC. The host starts Host LAN.cmd and remains
+in the lobby. Guests start Voidmarch.exe, select Join LAN on the title screen
+and enter the host's private IPv4 address. The game uses UDP port 7777.
+Use a trusted private network. Do not expose the host to the internet.
+Up to three guests may join before deployment. The host owns the checkpoint.
+Bring back the original squad to resume. Continuing with a smaller crew
+removes absent players from the expedition.
+
+RECOVERY
+If upgrading fails, close the game. Keep the failed profile separate. Restore
+a copy of your backup with its matching older build. Do not share player files.
