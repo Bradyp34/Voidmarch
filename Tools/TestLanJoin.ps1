@@ -38,7 +38,7 @@ function Read-LanLog([string]$Role){
     return $Text
 }
 try {
-    Start-LanPeer 'Host' '/Game/Maps/Relay?listen -port=7777 -seconds=30'
+    Start-LanPeer 'Host' '-VMHostLAN -seconds=30'
     $Limit=(Get-Date).AddSeconds(90)
     while(!($Network.GetActiveUdpListeners().Port -contains 7777)){
         if($Peers.Host.HasExited -or (Get-Date) -gt $Limit){throw "Host never listened. See $Run\Host.log"}

@@ -5,6 +5,8 @@
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
 #include "VMesh.h"
+#include "VMLanAddress.h"
+#include "Engine/GameInstance.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Camera/CameraComponent.h"
@@ -152,7 +154,27 @@ void AVMPilot::Tick(float Dt)
                 IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))->Set(Settings->GetFrameRateLimit(),ECVF_SetByCode);
             else if(!State->Test) Settings->SetFrameRateLimit(120.f);
         }
-        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !VM::NetCheck()) Menu(VM::Title);
+        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !VM::NetCheck())
+        {
+            // Shipping ignores the map argument. Start the listener explicitly
+            // from the loaded base, without enabling arbitrary map overrides.
+            static bool TriedLan=false;
+            const bool Host=!TriedLan && !State->Test && FParse::Param(FCommandLine::Get(),TEXT("VMHostLAN"));
+            FString Direct;
+            const bool Guest=!TriedLan && !State->Test && !Host && FParse::Value(FCommandLine::Get(),TEXT("VMJoinLAN="),Direct);
+            TriedLan|=Host || Guest;
+            if(!Host || !GetGameInstance() || !GetGameInstance()->EnableListenServer(true,7777))
+            {
+                Menu(VM::Title);
+                if(Host) Tell(TEXT("Could not host LAN on port 7777"),6);
+                if(Guest)
+                {
+                    Menu(VM::JoinLan);
+                    if(VM::ParseAddress(Lan,Direct)){Selected=4; Choose(4);}
+                    else Tell(TEXT("Enter a private LAN address"),6);
+                }
+            }
+        }
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
     const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*Kit.Coat));
