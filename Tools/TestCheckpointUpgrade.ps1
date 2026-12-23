@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$LegacyExe,
     [string]$GameExe="$PSScriptRoot\..\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe",
-    [switch]$PrepareOnly
+    [switch]$PrepareOnly,
+    [switch]$VersionOne
 )
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
@@ -45,10 +46,17 @@ if([IO.Path]::IsPathRooted($Fixture) -or $Fixture -match '\s'){
 }
 $null=Invoke-CheckpointGame $LegacyExe 'Legacy' "-Exec=""$Fixture"""
 $Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
-$Raw=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Source))
-if(!$Raw.StartsWith('GVAS') -or $Raw -notmatch 'Captain\x00' -or $Raw -notmatch 'Timers\x00' -or
-    $Raw -notmatch 'Field\x00' -or $Raw -match '(Path|Rank|Debriefs)\x00'){
+$Bytes=[IO.File]::ReadAllBytes($Source)
+$Raw=[Text.Encoding]::ASCII.GetString($Bytes)
+if($VersionOne){
+    if(!$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne 1 -or $Raw.Substring(16,4) -cne 'GVAS'){
+        throw "Expected a version 1 checkpoint from the pre-expedition build. See $Run\Legacy.log"
+    }
+}elseif(!$Raw.StartsWith('GVAS') -or $Raw -match '(Path|Rank|Debriefs)\x00'){
     throw "Expected an unversioned v0.1.0 checkpoint. See $Run\Legacy.log"
+}
+if($Raw -notmatch 'Captain\x00' -or $Raw -notmatch 'Timers\x00' -or $Raw -notmatch 'Field\x00'){
+    throw "Expected a complete host checkpoint. See $Run\Legacy.log"
 }
 "Legacy checkpoint generated at $Source"
 if($PrepareOnly){return}

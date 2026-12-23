@@ -547,6 +547,13 @@ void AVMState::Tick(float Dt)
     VMImpact::Tick(this,Dt);
 #if !UE_BUILD_SHIPPING
     if(Test && HasAuthority()) Verify(Dt);
+    static const bool ExpeditionCheck=FParse::Param(FCommandLine::Get(),TEXT("VMExpeditionCheck"));
+    if(ExpeditionCheck)
+    {
+        extern void VMExpeditionCheck(AVMState*);
+        VMExpeditionCheck(this);
+        return;
+    }
     static const bool DisconnectCheck=FParse::Param(FCommandLine::Get(),TEXT("VMDisconnectCheck"));
     if(DisconnectCheck)
     {
