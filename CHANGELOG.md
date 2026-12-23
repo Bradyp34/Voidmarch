@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Controller, dash and squad
+
+- [VOID-47](Verification/VOID-47.md) corrects controller pitch and adds saved options for inversion, sprint, crouch, aiming and double-tap dash. Holding the D-pad now repeats like the stick.
+- Double-tap controller crouch or use the dedicated dash binding to evade on the ground. The HUD shows the cooldown.
+- Inspect each player's current gear, ability choices and upgrades from the Squad page in the field menu.
+
 ### Development playtest · Armory and melee
 
 - [VOID-46](Verification/VOID-46.md) gives the Armory five equipped slots, a full-body preview and independent Active and Passive lists. Equipment choices include shared unlocks and each pilot's starting kit.

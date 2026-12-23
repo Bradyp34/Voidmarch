@@ -31,9 +31,20 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previous game and a copy of its entire Saved folder until upgrade and recovery have passed on the target PC. Development includes a planet tour and verification commands. Shipping omits those tools.
 
-Choose **Settings → Controls** for separate mouse and keyboard or controller layouts. Use the D-pad and A to navigate. Press Y to interact, LT to aim and RT to shoot. Use **Menu** for the field menu. [Controls and accessibility](Verification/VOID-31.md) covers remapping, resetting either device, HUD size and contrast.
+Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
+
+## Controller, dash and squad · VOID-47
+
+In **Settings → Gameplay**, switch Sprint, Crouch and Aim down sights independently between **Toggle** and **Hold**. The first two default to Toggle and aim defaults to Hold. Pushing the right stick up looks up. **Invert controller Y** reverses only the right stick. Hold the D-pad or left stick up or down to move through menu rows.
+
+- Click **LS** while moving forward to sprint. Click again, stop, crouch or aim to cancel. Hold **LT** to aim.
+- Tap **B** to crouch. Double-tap it within 0.28 seconds to dash and return to your previous stance. The shortcut follows your controller crouch binding. Turn it off in Gameplay if you prefer the dedicated dash button.
+- Press **D-pad Down** or **Left Alt** for a direct dash. Move to choose a direction or stand still to dash forward. Dash covers about 3.6 m in 0.18 s, requires ground contact and has a 2.4 s cooldown. Walls block it and you can still take damage.
+- Press **Menu** or **P**, then **Squad**. Select a player to see weapons, item rolls, abilities, upgrades, class path and relics. Your row appears first. Combat continues in multiplayer.
+
+[Screenshots and input tests](Verification/VOID-47.md)
 
 ## Armory and melee · VOID-46
 
@@ -163,7 +174,7 @@ On a new save, choose between the Pulse rifle and Spore needler at **Armory → 
 
 [Watch the same input sequence before and after the change](Verification/VOID-23.mp4) · [Measurements and playtest checklist](Verification/VOID-23.md)
 
-Hold **Shift + W**, then hold **right mouse** without letting go of Shift. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. A brief delay after firing keeps the gun up between shots.
+Hold **W**, tap **Shift**, then hold **right mouse**. Your operator comes out of sprint and brings the weapon to the eye. The center mark stays visible until the physical sight aligns. Keep aiming through a reload to return to the sight when the new magazine is ready. A brief delay after firing keeps the gun up between shots.
 
 The **Motion** setting reduces cosmetic sway, lean and landing movement. Recoil still affects the direction of fire. Aim sensitivity changes with the lens so a small correction near the reticle covers a similar screen distance at different zoom levels.
 
@@ -201,15 +212,16 @@ The host can return to the lobby from the pause menu. A checkpoint stores the st
 | Default | Action |
 | --- | --- |
 | Mouse and WASD | Look and move |
-| Hold Shift while moving forward | Sprint |
-| Space, hold C or left Ctrl | Jump, crouch |
+| Tap Shift while moving forward | Toggle sprint |
+| Space, tap C or left Ctrl | Jump, toggle crouch |
+| Left Alt | Dash |
 | Left mouse, hold right mouse | Shoot, aim down the actual sight |
 | R | Reload from unlimited reserve |
 | F, Q or G, V | Melee, ordnance, operator tactical |
 | E | Interact or swap gear. Hold near a downed ally to revive. |
 | I, hold Tab | Inspect class paths and relics, expand the map |
-| P or Escape | Pause or close a panel. Use P in the editor. |
-| W/S, arrows, wheel | Move through a list. Slight mouse movement keeps the current row selected. Click to choose immediately. |
+| P or Escape | Pause, inspect Squad or close a panel. Use P in the editor. |
+| W/S or arrows | Select a row. The wheel scrolls independently. |
 | Click, Enter, E or 1–9 | Choose a visible row |
 | Tab, left/right arrows or click a tab | Change equipment or unlock category |
 | Enter or M at debrief | Return to the base or main menu as host |
