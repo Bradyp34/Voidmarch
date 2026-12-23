@@ -102,6 +102,10 @@ struct FVMRun
     UPROPERTY() int32 PowerMask=135;
     UPROPERTY() int32 PerkMask=0;
     UPROPERTY() int32 CoatMask=1;
+    bool OwnsFinish(int32 I) const
+    {
+        return I==0 || (I>0 && I<int32(UE_ARRAY_COUNT(VM::Coats)) && (CoatMask&(1<<I))!=0);
+    }
     UPROPERTY() int32 LifetimeDamage=0;
     UPROPERTY() int32 LifetimeRevives=0;
     UPROPERTY() int32 SavedWorld=-1;
@@ -121,6 +125,9 @@ struct FVMRun
     UPROPERTY() int32 World=-1;
     UPROPERTY() int32 Leg=0;
     UPROPERTY() int32 Route=1;
+    // Two bits per departure leg. Zero means no decision was recorded.
+    UPROPERTY() int32 ChoiceBits=0;
+    FString Difficulty() const;
     UPROPERTY() int32 Serial=0;
     UPROPERTY() int32 Remaining=0;
     UPROPERTY() int32 Kills=0;
@@ -173,6 +180,25 @@ struct FVMDrop
     FString Label() const;
 };
 
+// Freeze display names at debrief so historical gear survives catalog changes.
+USTRUCT()
+struct FVMOutfit
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Suit;
+    UPROPERTY() FString Gear;
+    static FVMOutfit Capture(const FVMKit& K);
+};
+
+USTRUCT()
+struct FVMDebrief
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Summary;
+    UPROPERTY() FString Difficulty;
+    UPROPERTY() TArray<FVMOutfit> Loadouts;
+};
+
 UCLASS()
 class UVMProfile : public USaveGame
 {
@@ -185,7 +211,12 @@ public:
     UPROPERTY() TArray<FVMDrop> Field;
     UPROPERTY() TArray<FVector> Timers;
     UPROPERTY() FVMRun Account;
+    // Keep the old tag and type readable. Migrated rows retain the original summary.
     UPROPERTY() TArray<FString> History;
+    UPROPERTY() TArray<FVMDebrief> Debriefs;
+    UPROPERTY() TMap<FString,int32> Finishes;
+    void Migrate();
+    int32 FinishFor(const FString& Id) const;
 };
 
 // Ground disks and swept lines use the same geometry on the server and HUD.
@@ -301,7 +332,8 @@ public:
     TSharedPtr<VMArena::FVisual> ArenaView;
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
-    UPROPERTY(Replicated) TArray<FString> History;
+    UPROPERTY(Replicated) TArray<FVMDebrief> History;
+    void RecordDebrief(bool Win);
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
     FVMLevel Level;
@@ -402,6 +434,7 @@ public:
     UPROPERTY(Replicated) float Rush=0;
     FString Participant;
     UFUNCTION(Server,Reliable) void Identify(const FString& Id);
+    bool EquipFinish(int32 Id);
     TArray<FKey> Binds=VM::Defaults();
     int32 Rebinding=-1,FromPage=VM::None;
     bool AwaitRelease=false;

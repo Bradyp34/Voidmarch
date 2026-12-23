@@ -116,9 +116,10 @@ void AVMState::BeginPlay()
         if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
             Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
         if(!Profile) Profile=NewObject<UVMProfile>(this);
+        Profile->Migrate();
         Run=Profile->Account;
         if(VMObjective::Tour(this)) Run.Furthest=5;
-        History=Profile->History;
+        History=Profile->Debriefs;
         EnterBase();
     }
 }
@@ -133,7 +134,7 @@ void AVMState::Save(bool bSnapshot)
     if(!Profile) return;
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
-    Profile->History=History;
+    Profile->Debriefs=History;
     if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
         for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
 }
@@ -142,6 +143,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Cargo=INDEX_NONE;
     const int32 Offset[]={0,-1,1,2};
     if(P->IsLocallyControlled() && P->Participant.IsEmpty()) P->Participant=TEXT("Captain");
+    if(Run.Stage==VM::Base && Profile) P->Kit.Coat=Profile->FinishFor(P->Participant);
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->FaceStart();
@@ -173,15 +175,15 @@ void AVMState::EnterBase()
     Run.Remaining=Run.Kills=Run.Elapsed=0;
     Run.Serial++;
     Run.Route=1;
+    Run.ChoiceBits=0;
     Foes.Reset();
     Rebuild();
     int32 I=0;
     for(auto* P:Team())
     {
-        int32 Op=P->Kit.Op,Perk=P->Kit.Perk,Coat=P->Kit.Coat;
+        int32 Op=P->Kit.Op,Perk=P->Kit.Perk;
         P->Kit=FVMKit();
         P->Kit.Perk=Perk;
-        P->Kit.Coat=Coat;
         P->Kit.Op=Op;
         P->Kit.Gun=VM::Ops[Op].Gun;
         P->Kit.Blade=VM::Ops[Op].Blade;
@@ -352,8 +354,7 @@ void AVMState::Finish(bool Win)
         Run.Furthest=FMath::Max(Run.Furthest,Run.NextWorld);
         BankSector();
     }
-    History.Insert(FString::Printf(TEXT("%s    /    %s    /    %d kills    /    %02d:%02d"),VM::Worlds[Run.World],Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60),0);
-    if(History.Num()>7) History.SetNum(7);
+    RecordDebrief(Win);
     Save(false);
     Sound(Win?13:8);
 }
@@ -433,6 +434,12 @@ void AVMState::Tick(float Dt)
     VMAbility::Advance(this,Dt);
     VMImpact::Tick(this,Dt);
     if(Test && HasAuthority()) Verify(Dt);
+    if(bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMFinishCheck")))
+    {
+        extern void VMFinishCheck(AVMState*);
+        VMFinishCheck(this);
+        return;
+    }
     if(Planets)
     {
         extern void VMPlanetTest(AVMState*,float);

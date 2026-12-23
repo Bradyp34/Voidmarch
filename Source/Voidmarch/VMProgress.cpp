@@ -10,7 +10,11 @@ void AVMPilot::Identify_Implementation(const FString& Id)
     if(!Participant.IsEmpty() || Id.Len()!=32 || IsLocallyControlled()) return;
     FGuid Parsed;
     if(FGuid::ParseExact(Id,EGuidFormats::Digits,Parsed) && Parsed.IsValid())
+    {
         Participant=Parsed.ToString(EGuidFormats::Digits);
+        if(State && State->Profile) Kit.Coat=State->Profile->FinishFor(Participant);
+        ForceNetUpdate();
+    }
 }
 
 // The host owns the LAN save. Each guest supplies a persistent, local profile ID.
@@ -61,11 +65,17 @@ void AVMState::Resume()
     const auto& C=Profile->Checkpoint;
     if(C.World<0 || C.World>5 || C.Leg<1 || C.Leg>12) return;
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
+    Run.ChoiceBits=C.ChoiceBits;
     Run.Elapsed=C.Elapsed; RunClock=Run.Elapsed;
     bool Cleared=C.Stage==VM::Gate;
     auto Players=Team();
-    for(int I=0;I<Players.Num();I++)
-        Players[I]->Kit=IDs[I]<0?Profile->Inventory:Profile->Kits[IDs[I]];
+    auto RestoreKit=[&](AVMPilot* P,int32 Id)
+    {
+        P->Kit=Id<0?Profile->Inventory:Profile->Kits[Id];
+        // A base selection made after banking wins over the checkpoint.
+        P->Kit.Coat=Profile->FinishFor(P->Participant);
+    };
+    for(int I=0;I<Players.Num();I++) RestoreKit(Players[I],IDs[I]);
     // Place resets transient room state. Restore each participant by identity afterwards.
     SetRoom(C.Leg,C.Route,false);
     if(Cleared)
@@ -91,7 +101,7 @@ void AVMState::Resume()
     for(int I=0;I<Players.Num();I++)
     {
         auto* P=Players[I]; const int Id=IDs[I];
-        P->Kit=Id<0?Profile->Inventory:Profile->Kits[Id];
+        RestoreKit(P,Id);
         if(Profile->Timers.IsValidIndex(Id))
         {
             FVector T=Profile->Timers[Id]; P->Skill=T.X; P->Grenade=T.Y; P->Buff=T.Z;
@@ -108,6 +118,7 @@ void AVMState::BankSector()
     auto& Next=Profile->Checkpoint;
     Next.World=Run.World+1; Next.Leg=1; Next.Route=1; Next.Stage=VM::Fight;
     Next.Kills=0; Next.Elapsed=0;
+    Next.ChoiceBits=0;
     Profile->Field.Reset();
     for(auto& K:Profile->Kits)
     {
@@ -152,7 +163,7 @@ void AVMPilot::Buy(int32 Book,int32 Slot)
         if(Book==4) R.CoatMask|=1<<(1+Slot);
     }
     if(Book==3) Kit.Perk=Kit.Perk==Slot?-1:Slot;
-    if(Book==4) Kit.Coat=Kit.Coat==Slot+1?0:Slot+1;
+    if(Book==4 && !EquipFinish(Kit.Coat==Slot+1?0:Slot+1)) return;
     State->Save(false);
     Tell(Owned?TEXT("Equipment updated"):TEXT("Squad unlock acquired"),7);
 }
