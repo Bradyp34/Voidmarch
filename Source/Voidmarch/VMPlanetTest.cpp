@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
+#include "Engine/Engine.h"
 #include "VMArena.h"
 #include "VMObjective.h"
 
@@ -15,7 +16,7 @@ void VMPlanetTest(AVMState* S,float Dt)
     struct FProgress
     {
         TWeakObjectPtr<AVMState> State;
-        int32 World=0,Step=Blocked,Room=0,Layout=0;
+        int32 World=0,Step=Blocked,Room=0,Layout=0,LastSerial=INDEX_NONE;
         float Wait=0;
         bool Ready=false;
     };
@@ -31,6 +32,13 @@ void VMPlanetTest(AVMState* S,float Dt)
         return;
     }
     auto& R=S->Run;
+    // This replay can load dozens of arenas before UE's first timed
+    // collection. Retire discarded rooms on both peers between loads.
+    if(T.LastSerial!=R.Serial)
+    {
+        T.LastSerial=R.Serial;
+        GEngine->ForceGarbageCollection(true);
+    }
     auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("VM PLANET FAIL %s %s world=%d check=%s leg=%d stage=%d remaining=%d charge=%.2f"),
             Role,Why,T.World,Names[T.Step],R.Leg,R.Stage,R.Remaining,R.Charge);
@@ -74,7 +82,7 @@ void VMPlanetTest(AVMState* S,float Dt)
         // and ordinary gunplay. Keep each boss alive until both peers see its cast.
         R.Countdown=0;
         R.WaveBand=3;
-        S->WaveClock=0;
+        if(S->Pending>0) S->WaveClock=0;
         for(int32 I=0;I<S->Foes.Num();++I)
         {
             if(WaitingBoss && S->Foes[I].Boss) S->Foes[I].Arrival=1;
