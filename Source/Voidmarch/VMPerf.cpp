@@ -85,6 +85,7 @@ void VMPerf(AVMState* S)
         Resident=Mem.UsedPhysical; Peak=Mem.PeakUsedPhysical;
     }
     if(Step==12) S->Run.Countdown=0;
+    if(Step==100 && S->RoomMesh) ++Failures;
     if(Step>=100 && Step<250)
     {
         P->HeldTrigger=true;

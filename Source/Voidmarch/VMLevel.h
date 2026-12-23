@@ -46,4 +46,5 @@ struct FVMLevel
 
     // A null art sink runs exactly the same layout pass for previews and tests.
     void Generate(int32 Seed, int32 WorldIndex, FVMesh* Art);
+    void BuildArt(int32 Seed,int32 WorldIndex,FVMesh& Art) const;
 };

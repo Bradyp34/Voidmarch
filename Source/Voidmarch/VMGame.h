@@ -338,6 +338,7 @@ public:
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
     FVMLevel Level;
+    TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
     TArray<FVMPuppet> Puppets;
     TArray<FVMEffect> Effects;
