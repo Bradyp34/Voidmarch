@@ -138,7 +138,7 @@ Five of the fourteen operators are open initially. Six firearm designs enter the
 
 Chest spells and grenades can come from the full pool. Finding one lets you use it during this expedition. Permanent starting equipment still comes from the Archive.
 
-**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase adds nine salvage to future stat prices. Buying damage or fire rate adds another 18 to that same upgrade. Healing and cooldown resets keep their base prices. Teammates earn one salvage on another player's kill and seven on a boss. [Compare six campaign pairs](Verification/VOID-29.md).
+**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase adds 13 salvage to future stat prices. Buying damage or fire rate adds another 32 to that same upgrade. Healing and cooldown resets keep their base prices. Teammates earn one salvage on another player's kill and seven on a boss. [Encounter and weapon progression](Verification/VOID-38.md).
 
 The host can return to the lobby from the pause menu. A checkpoint stores the start of each area, then the cleared state when all living players have taken their rewards. Shop and ground purchases at the gate update that save. Quitting mid-fight restarts that room. A squad wipe removes Continue.
 
