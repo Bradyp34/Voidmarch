@@ -23,4 +23,12 @@ Run these from the project root with a current Development Editor build. Add `-P
 - The campaign verifier also compares each extracted record with its independent five-gate plan after checkpoint restores.
 - The loopback script starts a disposable listen server, joins a guest who equips Ice glass while the host wears Solar brass, then exits and restarts that guest with the same user directory. The returning process sends no equip request. Both processes check their local kit and the finish used to build the remote body. The guest acknowledges the restored selection before a forced wipe. Both peers must receive both final loadouts. Logs are in a fresh `Saved/Finishes` subfolder. The default loopback port is 17994 and can be changed with `-Port`.
 
-The save fixture uses current Unreal serialization with legacy fields populated. It does not include an archived binary from a prior build. The headless network check covers a listen server and one real guest on a single machine. It does not inspect rendered pixels or exercise a full four-person group.
+The headless network check covers a listen server and one real guest on a single machine. It does not inspect rendered pixels or exercise a full four-person group.
+
+## Upgrade from a packaged VOID-28 save
+
+With both Windows Development packages available, run `.\Tools\TestProfileUpgrade.ps1`. It expects the archived package in `Play/VOID-28/Voidmarch` and the candidate in `Play/Windows`. Override `-LegacyExe` or `-GameExe` with the corresponding inner `Voidmarch/Binaries/Win64/Voidmarch.exe` path if needed.
+
+The script creates fresh user directories and a unique save-directory suffix. The earlier executable receives three points through the Development console. It buys Ice glass through the Archive, deploys to Earth and loses the run to the opening enemies. Use `-PrepareOnly` to stop after checking the original summary in the old binary save.
+
+The candidate opens a copy, checks that the prior summary, remaining points and finish survived, attempts to equip locked Orchid, and deploys as Mender. After the second wipe, another process reads the mixed records back from disk. It must see Mender's new loadout and the original summary with no invented gear. All three logs and both slots remain under `Saved/ProfileUpgrade` for local inspection.
