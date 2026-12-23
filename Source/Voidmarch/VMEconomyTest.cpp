@@ -87,10 +87,10 @@ struct FDriver
         const auto Points=VMObjective::Nodes(S);
         for(const auto& N:Points)
         {
-            if(!N.Active || (R.World==2 && ((N.Id==2)!=(P->Cargo>=0)))) continue;
+            if(!N.Active || !VMObjective::Relevant(P,N)) continue;
             const FVector C=VMObjective::Center(R,N);
             const double Distance=FVector::Dist2D(N.Pos,Here);
-            if((R.World==1 || R.World==5) && S->Clear(Eye,C))
+            if((R.World==1 || R.World==5) && VMObjective::InRange(P,N) && S->Clear(Eye,C))
                 Shoot(P,C,Dt);
             else if(R.World==3 && Distance<174 && S->Clear(Eye,C))
             {

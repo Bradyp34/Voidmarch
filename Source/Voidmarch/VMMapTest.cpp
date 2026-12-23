@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "Misc/FileHelper.h"
 
@@ -135,12 +136,14 @@ static bool VMExportTerrain()
     FVMRun Run;
     Run.World=0;
     Run.Seed=483404;
+    Run.VisitVersion=1;
     FString Data;
     for(int I=0;I<12;++I)
     {
         FVMLevel L;
         Run.Leg=L.Leg=I+1;
         Run.Route=L.Route=Routes[I];
+        L.VisitPlan=VMVisit::Plan(Run);
         L.Generate(Run.Layout(),0,nullptr);
         Data+=FString::Printf(TEXT("map %d %d %d %d %d %d\n"),Run.Leg,int(L.Plan),Run.Route,Run.Layout(),int(L.Bounds.Max.X),int(L.Bounds.Max.Y));
         auto Emit=[&](const TCHAR* Kind,FVector A,FVector B)
@@ -179,11 +182,13 @@ bool VMMapTest()
     {
         FVMRun Run;
         Run.Seed=481537+N*1867;
+        Run.VisitVersion=1;
         Run.Leg=Original.Leg=Replay.Leg=Leg;
         Run.World=World;
         // Use legal route IDs, including mandatory boss and depot gates.
         Run.Route=Original.Route=Replay.Route=Leg==1?1:Leg%4==3?3:Leg%4==0?4:(N+Leg/4+Leg%4)%3;
         const int32 Seed=Run.Layout();
+        Original.VisitPlan=Replay.VisitPlan=VMVisit::Plan(Run);
         Original.Generate(Seed,World,nullptr);
         Replay.Generate(Seed,World,nullptr);
         const bool Same=Original.Start==Replay.Start && Original.Bounds==Replay.Bounds &&

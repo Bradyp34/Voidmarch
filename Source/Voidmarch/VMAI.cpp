@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMesh.h"
 #include "VMNav.h"
@@ -136,23 +137,33 @@ namespace VMNav
 
     FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll)
     {
-        Roll.Initialize(int32(uint32(Run.Layout()) ^ (uint32(Index)+1u)*0x86e19975u));
+        // Insert the optional escort after the opening pair. Offset the
+        // remaining slots so the original wave keeps every role and roll.
+        const auto Patrol=VMVisit::Patrol(Run);
+        const bool Contract=Patrol!=VMVisit::EPatrol::None && Index>=2;
+        const bool Escort=Contract && Index<2+VMVisit::Escorts;
+        const int32 Slot=Contract && !Escort?Index-VMVisit::Escorts:Index;
+        const uint32 Key=uint32(Slot)+(Escort?0x80000000u:0u);
+        Roll.Initialize(int32(uint32(Run.Layout()) ^ (Key+1u)*0x86e19975u));
         FVMFoe F;
         F.Boss=Boss;
         F.Variant=Roll.RandRange(0,17);
         const int32 Pick=Roll.RandRange(0,99);
         if (Boss)
         {
-            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(uint32(Run.Seed)+Run.Leg/4)%4];
+            const uint32 Start=Run.VisitVersion?VMVisit::Draw(Run,0x2613au):uint32(Run.Seed);
+            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(Start+Run.Leg/4)%4];
             F.Type=ID%3;
             F.Variant=ID/3+4*Roll.RandRange(0,3);
         }
         else if (Run.Leg==1 && Index<4)
         {
-            constexpr int32 Intro[]={0,2,1,2};
-            F.Type=Intro[Index];
+            // Each opening pair still has one shooter and one closer.
+            constexpr int32 Intro[][4]={{0,2,1,2},{2,0,2,1},{1,2,2,0},{2,1,0,2}};
+            F.Type=Intro[Run.VisitVersion?VMVisit::Draw(Run,0x77fa8bu)%4:0][Index];
         }
-        else if (CasterSlot(Run,Index)) F.Type=2;
+        else if(Escort) F.Type=Patrol==VMVisit::EPatrol::IronGuard?1:2;
+        else if (CasterSlot(Run,Slot)) F.Type=2;
         else F.Type=Pick<(Run.Route==0?76:Run.Route==2?45:62)?0:1;
 
         const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type];

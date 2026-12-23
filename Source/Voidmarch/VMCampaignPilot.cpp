@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
+#include "VMObjective.h"
 #include "GameFramework/PlayerController.h"
 
 namespace VMCampaignInput
@@ -88,8 +89,11 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt)
         const bool Hold=S->Run.Hold() && S->Run.Charge<1;
         if(Hold || (!Target && Nearest))
         {
-            const FVector Goal=Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
-            if(FVector::Dist2D(Here,Goal)>(Hold?240.:50.))
+            FVector Goal=Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
+            if(Hold)
+                for(const auto& N:VMObjective::Nodes(S))
+                    if(N.Active && !N.Complete){Goal=N.Pos;break;}
+            if(FVector::Dist2D(Here,Goal)>(Hold?140.:50.))
                 Move=(S->Waypoint(Here,Goal,55)-Here).GetSafeNormal2D();
         }
     }

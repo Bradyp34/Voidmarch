@@ -5,6 +5,11 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+REPEAT EXPEDITIONS
+A new Earth departure changes the opening terrain. Each planet mixes two objective types and two boss hazards. Check the next encounter before crossing a gate.
+After a recovery stop, look for +24 on a Medium or Hard gate. Iron guard adds four bulwarks. Spellguard adds four casters. Everyone earns the bonus on a clear. Other gates stay available.
+The Archive keeps the seed, time through each planet and damage taken by the crew. Old checkpoints keep their original encounters until the next fresh expedition.
+
 PLANET TOUR
 Use Planet tour.cmd to test any destination from room 2. Choose Play and use the same globe. You can try the objective and the first boss with your starting kit. This solo mode keeps its own settings and discards expedition progress on exit.
 

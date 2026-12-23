@@ -18,11 +18,17 @@ namespace VMObjective
         FString Label;
         uint32 Tint;
         int32 Id;
+        // Optional pilot boundary, independent of the weapon hit sphere.
+        float Halo=0;
     };
 
     TArray<FNode> Nodes(const AVMState* S);
     FVector Center(const FVMRun& R, const FNode& Node);
     FString Title(int32 World);
+    FString Title(const FVMRun& R);
+    int32 Steps(const FVMRun& R);
+    bool InRange(const AVMPilot* P,const FNode& Node);
+    bool Relevant(const AVMPilot* P,const FNode& Node,bool Escort=false);
     bool Tour(const AVMState* S);
     FString Instruction(const AVMState* S, const AVMPilot* P);
     void Strike(AVMPilot* P, const FNode& Target);

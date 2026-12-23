@@ -1,5 +1,6 @@
 #include "VMEconomy.h"
 #include "VMGame.h"
+#include "VMVisit.h"
 
 namespace
 {
@@ -33,7 +34,8 @@ int32 VMEconomy::ClearPay(const FVMRun& R)
 {
     if(R.Cache()) return 12;
     if(R.Boss()) return 37;
-    return 13+7*R.Route+(!Original() && R.Route==2?4:0);
+    const int32 Bonus=VMVisit::Patrol(R)==VMVisit::EPatrol::None?0:VMVisit::Bounty;
+    return 13+7*R.Route+(!Original() && R.Route==2?4:0)+Bonus;
 }
 
 void VMEconomy::Payout(AVMState* S,AVMPilot* Killer,bool Boss)

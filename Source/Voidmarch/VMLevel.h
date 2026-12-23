@@ -28,8 +28,9 @@ struct FVMGrade
 // World space, in cm. All gameplay anchors sit on the walk surface.
 struct FVMLevel
 {
-    // The room director supplies these two inputs before generation.
+    // Dock leaves plan selection to the original generator.
     int32 Leg=1, Route=1;
+    EVMPlan VisitPlan=EVMPlan::Dock;
     EVMPlan Plan=EVMPlan::Dock;
     TArray<FBox> Solids;
     TArray<FBox> Roofs;

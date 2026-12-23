@@ -15,6 +15,7 @@ namespace VMArena
     bool WarningVisible(const AVMState* S);
     float UntilHit(const FVMRun& R);
     const TCHAR* AttackTitle(int32 World);
+    const TCHAR* AttackTitle(const FVMRun& R);
     FString Hint(const AVMState* S,const AVMPilot* P);
     bool Test(AVMState* S,AVMPilot* P);
 }

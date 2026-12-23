@@ -36,6 +36,7 @@ static bool InBox(V P,const FBox& B,double Pad)
 // access widths, then fits individual pieces around the reserved spaces.
 static EVMPlan ChoosePlan(const FVMLevel& L,FRandomStream& R)
 {
+    if(L.VisitPlan!=EVMPlan::Dock) return L.VisitPlan;
     if(L.Leg%4==3) return R.FRand()<.5f?EVMPlan::Pit:EVMPlan::Colonnade;
     if(L.Leg%4==2 && L.Route!=0) return EVMPlan::Redoubt;
     if(L.Leg>0 && L.Leg%4==0) return EVMPlan::Depot;

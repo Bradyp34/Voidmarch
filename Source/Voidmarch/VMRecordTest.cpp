@@ -22,7 +22,7 @@ bool VMRecordTest(const UVMProfile* Profile)
     Legacy->Checkpoint.Leg=2;
     auto* Copy=Reload(Legacy);
     if(!Copy || Copy->Debriefs.Num()!=1 || Copy->Debriefs[0].Summary!=Old ||
-        !Copy->Debriefs[0].Loadouts.IsEmpty() || !Copy->Debriefs[0].Difficulty.IsEmpty() ||
+        !Copy->Debriefs[0].Loadouts.IsEmpty() || !Copy->Debriefs[0].Difficulty.IsEmpty() || Copy->Debriefs[0].ExpeditionSeconds!=-1 ||
         Copy->Checkpoint.Difficulty()!=TEXT("Unknown") || Copy->Account.CoatMask!=1 ||
         Copy->Inventory.Coat!=0 || Copy->FinishFor(TEXT("Captain"))!=0) return false;
     Copy->Account.CoatMask|=1<<2;
@@ -44,6 +44,9 @@ bool VMRecordTest(const UVMProfile* Profile)
     return Copy && !Copy->Account.CanResume && Copy->Account.OwnsFinish(2) &&
         !Copy->Account.OwnsFinish(3) && Copy->FinishFor(TEXT("Captain"))==2 &&
         Copy->Debriefs.Num()==7 && Copy->Debriefs.Last().Summary==Old &&
+        Copy->Debriefs[0].ExpeditionSeconds>=0 && Copy->Debriefs[0].Seed==Profile->Debriefs[0].Seed &&
+        Copy->Debriefs[0].ExpeditionSeconds==Profile->Debriefs[0].ExpeditionSeconds &&
+        Copy->Debriefs[0].CrewTaken==Profile->Debriefs[0].CrewTaken && Copy->Debriefs[5].FirstClear &&
         Copy->Debriefs[0].Loadouts.Num()==1 && Copy->Debriefs[0].Loadouts[0].Suit.Contains(TEXT("Ice glass")) &&
         Copy->Debriefs[5].Difficulty==Profile->Debriefs[5].Difficulty;
 }

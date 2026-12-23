@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "Components/CapsuleComponent.h"
@@ -49,6 +50,8 @@ static bool Select(const FWalkScene& Scene,FRun& Run)
         Candidate.World=Scene.Planet;
         Candidate.Seed=Run.BaseSeed+1867*Trial;
         FVMLevel L;
+        Candidate.VisitVersion=1;
+        L.VisitPlan=VMVisit::Plan(Candidate);
         L.Generate(Candidate.Layout(),Scene.Planet,nullptr);
         if(L.Plan!=Scene.Plan) continue;
         for(const FVMGrade& G:L.Grades)
@@ -140,6 +143,7 @@ bool VMTerrainTest(AVMState* State,AVMPilot* P,APlayerController* PC,int32 Step,
                 return false;
             }
             State->Run.World=Scene.Planet;
+            State->Run.VisitVersion=1;
             State->Run.Seed=Run.Seed;
             State->SetRoom(1,1,false);
             if(!VMNavTest(State)) return false;

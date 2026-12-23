@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
 #include "VMPressure.h"
+#include "VMVisit.h"
 #include "VMNav.h"
 #include "VMCheckpoint.h"
 #include "VMLanAddress.h"
@@ -23,6 +24,7 @@
 #include "Kismet/GameplayStatics.h"
 
 extern bool VMMapTest();
+extern bool VMVisitTest();
 extern void VMCampaignTest(AVMState* State,float Dt);
 extern bool VMImpactTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
 extern bool VMTerrainTest(AVMState*,AVMPilot*,APlayerController*,int32,bool&);
@@ -64,6 +66,7 @@ bool CheckPressure()
 {
     FVMRun R;
     R.Seed=483404;
+    R.VisitVersion=1;
     R.Route=1;
     float Health=0,Delay=10,BossScale=0;
     int Tier=0;
@@ -368,6 +371,7 @@ void AVMState::Verify(float Dt)
         if(Step==48)
         {
             Check(VMMapTest(),TEXT("seeded layout validation"));
+            Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
@@ -740,7 +744,11 @@ void AVMState::Verify(float Dt)
             RewardStep=GateStep=0;
             Run.Countdown=0;
             WaveClock=0;
-            if(Run.Hold()){StandAt(0); Run.Charge=FMath::Max(Run.Charge,.98f);}
+            if(Run.Hold() && !Run.Remaining)
+            {
+                VMObjective::DriveTest(this,P);
+                VMObjective::Step(this,.075f);
+            }
             for(int I=0;I<Foes.Num();I++)
             {
                 if(Foes[I].HP<=0) continue;
@@ -876,6 +884,20 @@ void AVMState::Verify(float Dt)
                     Check(P->Kit.Relics!=0 && P->Kit.Money==Old-Cost &&
                         !Drops.ContainsByPredicate([ID](const auto& D){return D.ID==ID;}),TEXT("buy one relic and remove its crate"));
                 }
+                return;
+            }
+            if(Snaps && (Run.Leg==4 || Run.Leg==8) && GateStep<=4 &&
+                (VMVisit::Patrol(Run,Run.Leg+1,1)!=VMVisit::EPatrol::None ||
+                 VMVisit::Patrol(Run,Run.Leg+1,2)!=VMVisit::EPatrol::None))
+            {
+                if(GateStep==1)
+                {
+                    const FVector Spot=Level.Stations[0]+FVector(-190,-262,92);
+                    P->SetActorLocation(Spot);
+                    PC->SetControlRotation((Level.Stations[2]+FVector(0,0,135)-P->Origin()).Rotation());
+                    P->HitMark=P->MessageTime=0;
+                }
+                if(GateStep==3) Photo(TEXT("42-Patrol"));
                 return;
             }
             if(Run.Leg==4)
