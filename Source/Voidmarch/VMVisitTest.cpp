@@ -52,6 +52,14 @@ bool VMVisitTest()
                 if(VMEconomy::ClearPay(R)!=(R.Route==1?44:55)) return false;
                 for(int J=2;J<6;++J)
                     if(VMNav::MakeFoe(R,J,0,false,Dice).Type!=(Iron?1:2)) return false;
+                auto Stock=R;
+                Stock.VisitVersion=0;
+                for(int J=0;J<11;++J)
+                {
+                    const auto Old=VMNav::MakeFoe(Stock,J,0,false,Dice);
+                    const auto New=VMNav::MakeFoe(R,J<2?J:J+4,0,false,Dice);
+                    if(Old.Type!=New.Type || Old.Variant!=New.Variant) return false;
+                }
                 ++Contracts;
                 Guards+=int(Iron);
             }

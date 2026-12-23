@@ -182,6 +182,13 @@ void AVMHUD::DrawHUD()
                 const uint32 Tint=Node.Tint;
                 if(Here)
                 {
+                    // A distant marker should never identify the dish a pilot
+                    // is about to shoot as a different, much farther target.
+                    if(Node.Halo>0 && Range>650 && Nodes.ContainsByPredicate([&](const auto& Near){
+                        FVector2D Face;
+                        return Near.Active && FVector::Dist2D(P->GetActorLocation(),Near.Pos)<650 &&
+                            Point(VMObjective::Center(R,Near),Face) && FMath::Abs(Face.X-Q.X)<185 && FMath::Abs(Face.Y-Q.Y)<200;
+                    })) continue;
                     if(Fade>.7f && FVector2D::Distance(Q,FVector2D(X,Y))<125) continue;
                     float B=float(Q.Y)-57;
                     // Clear the model itself when close enough to interact.
@@ -672,7 +679,12 @@ void AVMHUD::DrawHUD()
                 const uint32 Tint=Node.Active?Node.Tint:Muted;
                 Diamond(Q.X,Q.Y,Large?10:6,Tint);
                 if(Node.Active) Diamond(Q.X,Q.Y,Large?6:3,Tint);
-                if(Large) Label(Node.Label,Q.X,Q.Y-32,16,Tint,.5f,116);
+                if(Large)
+                {
+                    const bool Pair=R.World==2 && VMVisit::Alternate(R) && Node.Id<2;
+                    const float Side=Pair?(Node.Id?1.f:-1.f):0.f;
+                    Label(Node.Label,Q.X+Side*9,Q.Y-32,16,Tint,.5f-Side*.5f,116);
+                }
             }
             for(auto* A:S->Team())
             {

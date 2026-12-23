@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
 #include "VMPressure.h"
+#include "VMVisit.h"
 #include "VMNav.h"
 #include "VMCheckpoint.h"
 #include "VMLanAddress.h"
@@ -883,6 +884,14 @@ void AVMState::Verify(float Dt)
                     Check(P->Kit.Relics!=0 && P->Kit.Money==Old-Cost &&
                         !Drops.ContainsByPredicate([ID](const auto& D){return D.ID==ID;}),TEXT("buy one relic and remove its crate"));
                 }
+                return;
+            }
+            if(Snaps && (Run.Leg==4 || Run.Leg==8) && GateStep<=4 &&
+                (VMVisit::Patrol(Run,Run.Leg+1,1)!=VMVisit::EPatrol::None ||
+                 VMVisit::Patrol(Run,Run.Leg+1,2)!=VMVisit::EPatrol::None))
+            {
+                PC->SetControlRotation((Level.Stations[2]-P->Origin()).Rotation());
+                if(GateStep==3) Photo(TEXT("42-Patrol"));
                 return;
             }
             if(Run.Leg==4)
