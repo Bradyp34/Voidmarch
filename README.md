@@ -1,6 +1,6 @@
 # Voidmarch
 
-**A first-person roguelite for Windows · Unreal Engine 5.7.4 · v0.1.0 prototype**
+**A first-person roguelite for Windows · Unreal Engine 5.7.4 · 0.2.0-rc.1**
 
 Choose an operator at an orbital base, gear up and take a squad from Earth to the Outer Ruins. Each gate changes the fight ahead. Spend salvage on a reliable upgrade or gamble on a relic, then extract with the kit you earned. A squad wipe ends the expedition.
 
@@ -27,9 +27,17 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 **Current scope** · Solo and trusted LAN play with a host and up to three guests. Automated host and guest checks use the same PC. Four-machine play, long-run balance and online matchmaking remain open work.
 
+## Windows playtest
+
+The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previous game and a copy of its entire Saved folder until upgrade and recovery have passed on the target PC. Development includes a planet tour and verification commands. Shipping omits those tools.
+
+Choose **Settings → Controls** for separate mouse and keyboard or controller layouts. Use the D-pad and A to navigate. Press Y to interact, LT to aim and RT to shoot. Use **Menu** for the field menu. [Controls and accessibility](Verification/VOID-31.md) covers remapping, resetting either device, HUD size and contrast.
+
+At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
+
 ## Planet objectives and boss attacks · VOID-28
 
-For quick solo testing, open **Planet tour.cmd** in the extracted Windows build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
+For quick solo testing, open **Planet tour.cmd** in the extracted Development build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
 
 Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3, 6 and 9**, watch the countdown and your personal warning while aiming. **Safe** applies to the named attack only. Faster casts and shorter recovery windows start with the next attack after a health threshold.
 
@@ -130,7 +138,7 @@ Five of the fourteen operators are open initially. Six firearm designs enter the
 
 Chest spells and grenades can come from the full pool. Finding one lets you use it during this expedition. Permanent starting equipment still comes from the Archive.
 
-**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase at the fabricator raises all stat prices by 12 salvage. Healing and cooldown resets keep their base prices.
+**Salvage lasts for the expedition.** A field crate rolls one of twelve unique relic effects. Each stat purchase adds nine salvage to future stat prices. Buying damage or fire rate adds another 18 to that same upgrade. Healing and cooldown resets keep their base prices. Teammates earn one salvage on another player's kill and seven on a boss. [Compare six campaign pairs](Verification/VOID-29.md).
 
 The host can return to the lobby from the pause menu. A checkpoint stores the start of each area, then the cleared state when all living players have taken their rewards. Shop and ground purchases at the gate update that save. Quitting mid-fight restarts that room. A squad wipe removes Continue.
 
@@ -156,7 +164,9 @@ Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra pr
 
 ## Co-op
 
-After bundling, the host can run **Play/Windows/Host LAN.cmd** or **Host LAN.cmd** in the extracted ZIP. The script in the project root starts a host in editor game mode. For a packaged listen server, launch `Play\Windows\Voidmarch.exe /Game/Maps/Relay?listen`. On another PC with the same build, open the game console with the tilde key and enter `open HOST_ADDRESS` using the host's LAN address. Join in the lobby. The listen server supports a host and up to three guests. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
+Install the same build on each PC. On a trusted network, launch **Host LAN.cmd** from the extracted folder and wait in the base. Guests choose **Join LAN** from the title, type the host's private IPv4 address with periods or change each part with the D-pad, then choose **Connect**. The host uses UDP port 7777. The optional launch switches are `-VMHostLAN` and `-VMJoinLAN=192.168.1.46` with the host's actual private address. Keep the host off the public internet.
+
+Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
 
 The host keeps the run. Guests have a local profile ID in their game settings. Gather the original squad or a subset before selecting Continue. Resuming commits that smaller roster. A missing member can't return to that expedition. Changing computers or resetting a guest profile can prevent recognition. This is a trusted LAN design, with no platform identity, matchmaking or host migration.
 
