@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 
 // Two successive guest processes share a fresh local identity. Only the
 // first guest makes a selection. The second acknowledges a restored suit
@@ -74,3 +75,4 @@ void VMFinishCheck(AVMState* S)
     Step=Done;
     if(!Host) FPlatformMisc::RequestExitWithStatus(false,0);
 }
+#endif

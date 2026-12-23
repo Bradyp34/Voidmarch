@@ -214,7 +214,10 @@ void Advance(AVMState* S,float Dt)
 }
 void FlightCue(AVMState* S,const FVector& At,int32 Id,bool Bounce)
 {
-    if(S->GetNetMode()==NM_DedicatedServer || (S->Test && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityTest")))) return;
+    if(S->GetNetMode()==NM_DedicatedServer) return;
+#if !UE_BUILD_SHIPPING
+    if(S->Test && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityTest"))) return;
+#endif
     Sound(S,At,Id,1,Bounce?.35f:.49f);
     if(Bounce) Field(S,nullptr,Id,At,0,true);
 }
@@ -236,12 +239,16 @@ void AVMState::AbilityCast_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQu
 void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 Point,float Radius,int32 Room,FVector_NetQuantizeNormal Normal)
 {
     if(Room!=Run.Serial || Id<0 || Id>=VMAbility::Count) return;
+#if !UE_BUILD_SHIPPING
     ++AbilityEvents;
     AbilityMask|=1<<Id;
+#endif
     if(GetNetMode()==NM_DedicatedServer) return;
     if(Id<2)
     {
+#if !UE_BUILD_SHIPPING
         if(Test && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityTest"))) return;
+#endif
         if(!HasAuthority())
         {
             for(int32 I=0;I<Thrown.Num();++I)

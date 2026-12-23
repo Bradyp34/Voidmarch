@@ -36,6 +36,8 @@ void AVMPilot::Menu(int32 Id)
     }
     const int32 Previous=Screen;
     Screen=Id;
+    Lan.Digits=0;
+    Lan.Repeat=0;
     MenuPointer=FVMMenuPointer();
     First=0;
     Panel=0;
@@ -73,17 +75,32 @@ int32 AVMPilot::Count() const
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
         case VM::Pause:return 4;
-        case VM::Title:return 3;
+        case VM::Title:return 4;
+        case VM::JoinLan:return 6;
         default:return 1;
     }
 }
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::JoinLan)
+    {
+        Lan.Digits=0;
+        if(Slot<4) Selected=Slot+1;
+        else if(Slot==5) Menu(VM::Title);
+        else if(!Lan.Allowed()) Tell(TEXT("Enter a private LAN address"),6);
+        else if(auto* PC=Cast<APlayerController>(Controller))
+        {
+            Tell(FString(TEXT("Joining   "))+Lan.Address(),7);
+            PC->ClientTravel(Lan.Address(),TRAVEL_Absolute);
+        }
+        return;
+    }
     if(Screen==VM::Title || Screen==VM::Pause)
     {
         if(Slot==0) Menu(VM::None);
         else if(Slot==1) Menu(VM::Settings);
+        else if(Screen==VM::Title && Slot==2) Menu(VM::JoinLan);
         else if(Screen==VM::Pause && Slot==2)
         {
             if(State->Run.Stage==VM::Base) Menu(VM::Title);

@@ -5,6 +5,8 @@
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
 #include "VMesh.h"
+#include "VMLanAddress.h"
+#include "Engine/GameInstance.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Camera/CameraComponent.h"
@@ -152,7 +154,27 @@ void AVMPilot::Tick(float Dt)
                 IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))->Set(Settings->GetFrameRateLimit(),ECVF_SetByCode);
             else if(!State->Test) Settings->SetFrameRateLimit(120.f);
         }
-        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"))) Menu(VM::Title);
+        if(GetNetMode()==NM_Standalone && State->Run.Stage==VM::Base && !VM::NetCheck())
+        {
+            // Shipping ignores the map argument. Start the listener explicitly
+            // from the loaded base, without enabling arbitrary map overrides.
+            static bool TriedLan=false;
+            const bool Host=!TriedLan && !State->Test && FParse::Param(FCommandLine::Get(),TEXT("VMHostLAN"));
+            FString Direct;
+            const bool Guest=!TriedLan && !State->Test && !Host && FParse::Value(FCommandLine::Get(),TEXT("VMJoinLAN="),Direct);
+            TriedLan|=Host || Guest;
+            if(!Host || !GetGameInstance() || !GetGameInstance()->EnableListenServer(true,7777))
+            {
+                Menu(VM::Title);
+                if(Host) Tell(TEXT("Could not host LAN on port 7777"),6);
+                if(Guest)
+                {
+                    Menu(VM::JoinLan);
+                    if(VM::ParseAddress(Lan,Direct)){Selected=4; Choose(4);}
+                    else Tell(TEXT("Enter a private LAN address"),6);
+                }
+            }
+        }
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
     const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+8*Kit.Coat));
@@ -394,6 +416,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     {
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
         else if(Screen==VM::Settings) Menu(FromPage);
+        else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }
@@ -433,7 +456,38 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
-        for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
+        if(Screen==VM::JoinLan)
+        {
+            if(Step) Lan.Digits=0;
+            if(Selected<4)
+            {
+                const FKey Pad[]={EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,
+                    EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+                for(int I=0;I<=9;I++) if(Tap(I?Keys[I-1]:EKeys::Zero) || Tap(Pad[I]))
+                {
+                    PadActive=false;
+                    Lan.Type(Selected,I);
+                    return;
+                }
+                if(Tap(EKeys::Period) || Tap(EKeys::Decimal) || Tap(EKeys::Tab)){Choose(Selected);return;}
+                if(Tap(EKeys::BackSpace))
+                {
+                    Lan.Octets[Selected]/=10;
+                    Lan.Digits=FMath::Max(0,Lan.Digits-1);
+                    return;
+                }
+                const bool LeftHeld=PC->IsInputKeyDown(EKeys::Left) || (!WaitNeutral && PC->IsInputKeyDown(EKeys::Gamepad_DPad_Left));
+                const bool RightHeld=PC->IsInputKeyDown(EKeys::Right) || (!WaitNeutral && PC->IsInputKeyDown(EKeys::Gamepad_DPad_Right));
+                Lan.Repeat-=Dt;
+                if(Prev || NextTab || ((LeftHeld!=RightHeld) && Lan.Repeat<=0))
+                {
+                    Lan.Step(Selected,Prev || LeftHeld?-1:1);
+                    Lan.Repeat=Prev || NextTab?.34f:.055f;
+                    return;
+                }
+            }
+        }
+        else for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
         int32 VX=0,VY=0;
         float MX=0,MY=0;
         PC->GetViewportSize(VX,VY);
@@ -456,7 +510,14 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             if(Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
+                if(Screen==VM::JoinLan && Selected!=Row+First) Lan.Digits=0;
                 Selected=Row+First;
+                if(Clicked && Screen==VM::JoinLan && Selected<4)
+                {
+                    if(Next.X>421) Lan.Step(Selected,Next.X<537?-1:1);
+                    else Lan.Digits=0;
+                    return;
+                }
                 if(Clicked){Choose(Selected);return;}
             }
         }

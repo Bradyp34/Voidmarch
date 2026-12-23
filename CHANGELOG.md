@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 0.2.0-rc.1 · Windows playtest
+
+- [VOID-29](Verification/VOID-29.md) shares kill salvage, increases Hard clear pay and changes the costs of relics and repeated gun upgrades.
+- [VOID-30](Verification/VOID-30.md) adds finish previews, guest-specific selections, final loadouts and gate history. Existing summaries remain readable.
+- [VOID-31](Verification/VOID-31.md) adds controller navigation, independent bindings, conflict confirmation, device recovery, HUD size, contrast and named strike warnings.
+- [VOID-32](Verification/VOID-32.md) adds Join LAN to the title, a separate Shipping archive, checksum and an upgrade recovery rehearsal. Stable release awaits clean-PC testing.
+
 ### VOID-28 · Planet encounters
 
 - Replace the generic relay with six destination objectives across all routes. Add physical landmarks, map and screen cues, shared progress, timed retries and pilot-specific cargo guidance.

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMHandling.h"
 #include "VMWeaponPose.h"
 #include "Camera/CameraActor.h"
@@ -85,3 +86,4 @@ bool VMWeaponReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,flo
     return Frame!=Frames-1 || (P->Reload==0 && P->Kit.Ammo==P->Kit.MaxAmmo() && P->Weapon.ContactError()<.01 &&
         (!Observer || P->Body.ContactError()<.01f));
 }
+#endif // !UE_BUILD_SHIPPING

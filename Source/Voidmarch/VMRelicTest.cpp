@@ -1,4 +1,5 @@
 #include "VMRelic.h"
+#if !UE_BUILD_SHIPPING
 
 // Run after the verifier has aimed at the real second-room crate. Keep the
 // preview, actors and checkpoint isolated from the ordinary purchase next tick.
@@ -52,3 +53,4 @@ bool VMRelic::Test(AVMState* S,AVMPilot* P)
         int(Denied),int(Preview),int(Bought),int(Saved),int(Mystery && Restored));
     return Denied && Preview && Bought && Saved && Mystery && Restored;
 }
+#endif // !UE_BUILD_SHIPPING

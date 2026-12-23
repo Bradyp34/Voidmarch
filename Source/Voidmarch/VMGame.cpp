@@ -32,6 +32,7 @@ void RemoveLayer(TWeakObjectPtr<AActor>& LayerActor)
     LayerActor.Reset();
 }
 
+#if !UE_BUILD_SHIPPING
 // A stationary, off-axis shot during the loopback test distinguishes the real
 // guest camera ray from both world-forward and a horizontal actor-forward ray.
 const FRotator SquadAim(-14,12,0);
@@ -58,6 +59,7 @@ void CheckObserverShot(const AVMState* State,const AVMPilot* Guest)
     UE_LOG(LogTemp,Error,TEXT("VM VIEW FAIL host scoped=%d muzzle offset=%s effects=%d"),
         int32(Guest->Scoped),*Offset.ToString(),State->Effects.Num());
 }
+#endif
 }
 AVMMode::AVMMode()
 {
@@ -108,12 +110,14 @@ TArray<AVMPilot*> AVMState::Team() const
 void AVMState::BeginPlay()
 {
     Super::BeginPlay();
+#if !UE_BUILD_SHIPPING
     Test=FParse::Param(FCommandLine::Get(),TEXT("VMVerify"));
+#endif
     for(auto Name:{TEXT("Pulse"),TEXT("Split"),TEXT("Rail"),TEXT("Spore"),TEXT("Rift"),TEXT("Cinder"),TEXT("Click"),TEXT("Confirm"),TEXT("Alert"),TEXT("Hit"),TEXT("Break"),TEXT("Blast"),TEXT("Step"),TEXT("Rise"),TEXT("Rack"),TEXT("Snarl")})
         Audio.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/%s.%s"),Name,Name)));
     if(HasAuthority())
     {
-        if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
+        if(!Test && !VMObjective::Tour(this) && !VM::NetCheck() && UGameplayStatics::DoesSaveGameExist(TEXT("Voidmarch_1"),0))
             Profile=Cast<UVMProfile>(UGameplayStatics::LoadGameFromSlot(TEXT("Voidmarch_1"),0));
         if(!Profile) Profile=NewObject<UVMProfile>(this);
         Profile->Migrate();
@@ -135,7 +139,7 @@ void AVMState::Save(bool bSnapshot)
     if(bSnapshot) Snapshot();
     Profile->Account=Run;
     Profile->Debriefs=History;
-    if(!Test && !VMObjective::Tour(this) && !FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck")) && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
+    if(!Test && !VMObjective::Tour(this) && !VM::NetCheck() && !UGameplayStatics::SaveGameToSlot(Profile,TEXT("Voidmarch_1"),0))
         for(auto* P:Team()) P->Tell(TEXT("Save failed. Check available disk space."),6);
 }
 void AVMState::Place(AVMPilot* P,int32 Index)
@@ -210,7 +214,9 @@ void AVMState::Launch(int32 World,bool bResume)
         Run.CanResume=false;
         Run.World=FMath::Clamp(World,0,5);
         Run.Seed=FMath::RandRange(100000,999999);
+#if !UE_BUILD_SHIPPING
         FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
+#endif
         RunClock=0;
         Run.Kills=Run.Elapsed=0;
         for(auto* P:Team())
@@ -414,7 +420,8 @@ void AVMState::Tick(float Dt)
     Visuals(Dt);
     VMObjective::Render(this,Dt);
     VMArena::Visuals(this,Dt);
-    static const bool bSquadCheck=FParse::Param(FCommandLine::Get(),TEXT("VMNetCheck"));
+#if !UE_BUILD_SHIPPING
+    static const bool bSquadCheck=VM::NetCheck();
     static const bool Planets=bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTest"));
     if(bSquadCheck && !Planets && HasAuthority() && Run.Stage==VM::Fight && AmbientClock>0)
     {
@@ -424,6 +431,7 @@ void AVMState::Tick(float Dt)
             AmbientClock=0;
         }
     }
+#endif
     for(int32 I=Effects.Num()-1;I>=0;I--)
     {
         auto& E=Effects[I];
@@ -433,6 +441,7 @@ void AVMState::Tick(float Dt)
     }
     VMAbility::Advance(this,Dt);
     VMImpact::Tick(this,Dt);
+#if !UE_BUILD_SHIPPING
     if(Test && HasAuthority()) Verify(Dt);
     if(bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMFinishCheck")))
     {
@@ -589,6 +598,7 @@ void AVMState::Tick(float Dt)
             }
         }
     }
+#endif
 }
 void AVMState::FX_Implementation(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue)
 {

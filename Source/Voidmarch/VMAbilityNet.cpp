@@ -1,4 +1,5 @@
 #include "VMAbility.h"
+#if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "Camera/CameraComponent.h"
 
@@ -118,3 +119,4 @@ void VMAbility::NetReview(AVMState* State,float Dt)
         FPlatformMisc::RequestExitWithStatus(false,2);
     }
 }
+#endif // !UE_BUILD_SHIPPING

@@ -1,5 +1,7 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMControls.h"
+#include "VMLanAddress.h"
 #include "VMReward.h"
 #include "VMImpact.h"
 #include "VMArena.h"
@@ -263,6 +265,25 @@ void AVMState::Verify(float Dt)
     {
         P->Auto=false;
         if(Step==2) P->Binds=VM::Defaults();
+        if(Step==5)
+        {
+            P->Choose(2);
+            Check(P->Screen==VM::JoinLan && P->Count()==6,TEXT("title opens direct LAN join"));
+            auto& Addr=P->Lan;
+            Addr.Type(0,8);
+            Check(!Addr.Allowed(),TEXT("LAN selector refuses public addresses"));
+            Addr.Digits=0;
+            for(int D:{1,9,2}) Addr.Type(0,D);
+            Addr.Step(3,-2);
+            Check(Addr.Allowed() && Addr.Address()==TEXT("192.168.1.255"),TEXT("LAN selector bounds octets"));
+            Addr.Step(3,47);
+            FVMLan Direct;
+            Check(VM::ParseAddress(Direct,TEXT("127.0.0.1")) && !VM::ParseAddress(Direct,TEXT("127.0.0.1?x")) &&
+                !VM::ParseAddress(Direct,TEXT("192.168.2.256")) && !VM::ParseAddress(Direct,TEXT("8.8.8.8")) &&
+                Direct.Address()==TEXT("127.0.0.1"),TEXT("LAN launch accepts only numeric private addresses"));
+            Photo(TEXT("00-LAN"));
+        }
+        if(Step==7) P->Choose(5);
         if(Step==9)
         {
             Check(P->Screen==VM::Title,TEXT("opening title"));
@@ -925,3 +946,4 @@ void AVMState::Verify(float Dt)
         }
     }
 }
+#endif // !UE_BUILD_SHIPPING

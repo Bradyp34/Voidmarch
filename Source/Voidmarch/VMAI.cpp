@@ -528,6 +528,7 @@ void AVMState::SpawnFoe(bool Boss)
     Foes.Add(F);
     ++SpawnIndex;
     --Pending;
+#if !UE_BUILD_SHIPPING
     if (Test && !Pending)
     {
         int32 Casters=0;
@@ -540,6 +541,7 @@ void AVMState::SpawnFoe(bool Boss)
         UE_LOG(LogTemp,Display,TEXT("VM ROLES world=%d leg=%d route=%d total=%d casters=%d hp=%.0f"),
             Run.World,Run.Leg,Run.Route,Foes.Num(),Casters,Health);
     }
+#endif
     FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Light[F.Type],73*F.Size(),Boss?15:-1);
 }
 
@@ -658,11 +660,13 @@ void AVMState::Simulate(float Dt)
             const float Lead=Shoots(F.Pattern)?LaunchTime:F.Strikes()[0].At;
             const float Pace=Tempo/F.Duration;
             F.Attack+=Dt*(Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace);
+#if !UE_BUILD_SHIPPING
             if (Test && T==2 && Shoots(F.Pattern) && Last<LaunchTime && F.Attack>=LaunchTime)
             {
                 UE_LOG(LogTemp,Display,TEXT("VM CAST world=%d leg=%d foe=%d boss=%d pattern=%d"),
                     Run.World,Run.Leg,Index,int32(F.Boss),F.Pattern);
             }
+#endif
             if (F.Pattern==Rush || F.Pattern==Leap)
             {
                 const float U=FMath::SmoothStep(.39f,.74f,F.Attack);

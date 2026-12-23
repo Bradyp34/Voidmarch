@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMArena.h"
 #include "VMNav.h"
 #include "VMObjective.h"
@@ -124,3 +125,4 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     }
     return true;
 }
+#endif // !UE_BUILD_SHIPPING

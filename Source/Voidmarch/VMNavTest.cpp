@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
@@ -334,3 +335,4 @@ bool VMNavTest(AVMState* State)
     UE_LOG(LogTemp,Display,TEXT("VMNavTest rays passed, %d spawns reached start, %d required pathfinding"),L.Spawns.Num(),Routed);
     return true;
 }
+#endif // !UE_BUILD_SHIPPING

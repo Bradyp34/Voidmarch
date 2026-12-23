@@ -1,4 +1,5 @@
 #include "VMObjective.h"
+#if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "VMNav.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -132,3 +133,4 @@ bool Test(AVMState* S,AVMPilot* P)
     return Ok;
 }
 }
+#endif // !UE_BUILD_SHIPPING

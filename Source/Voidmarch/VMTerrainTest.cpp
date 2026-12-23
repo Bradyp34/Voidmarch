@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -221,3 +222,4 @@ bool VMTerrainTest(AVMState* State,AVMPilot* P,APlayerController* PC,int32 Step,
     }
     return true;
 }
+#endif // !UE_BUILD_SHIPPING

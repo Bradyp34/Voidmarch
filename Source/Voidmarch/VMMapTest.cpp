@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "Misc/FileHelper.h"
 
 namespace VMMapValidation
@@ -225,3 +226,4 @@ bool VMMapTest()
     return !Repeat && Covered>0 && Signatures.Num()>=Layouts-5 && Dimensions.Num()>=96 &&
         Plans.Num()==8 && MinCover>=6 && MaxCover>MinCover;
 }
+#endif // !UE_BUILD_SHIPPING

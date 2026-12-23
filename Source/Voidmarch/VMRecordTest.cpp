@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#if !UE_BUILD_SHIPPING
 #include "Kismet/GameplayStatics.h"
 
 bool VMRecordTest(const UVMProfile* Profile)
@@ -46,3 +47,4 @@ bool VMRecordTest(const UVMProfile* Profile)
         Copy->Debriefs[0].Loadouts.Num()==1 && Copy->Debriefs[0].Loadouts[0].Suit.Contains(TEXT("Ice glass")) &&
         Copy->Debriefs[5].Difficulty==Profile->Debriefs[5].Difficulty;
 }
+#endif
