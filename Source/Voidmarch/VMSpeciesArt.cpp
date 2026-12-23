@@ -411,8 +411,8 @@ void Uniform(FVMesh& M,int Op,FPalette C,double W)
     {
         Band(M,-19,15,18.5*W,12*W,1.52,C.Armor);
         Band(M,-19,-16,19*W,18.5*W,1.52,C.Trim);
-        Band(M,48,60,D*1.19,D*1.26,1.52,Op==4?C.Trim:Silk);
-        Band(M,59,61,D*1.27,D*1.32,1.52,C.Glow);
+        Band(M,44,50,D*1.14,D*1.09,1.53,Op==4?C.Trim:Silk);
+        Band(M,50,52,D*1.10,D*1.04,1.53,C.Glow);
     }
     else
     {
@@ -464,8 +464,8 @@ void Uniform(FVMesh& M,int Op,FPalette C,double W)
     else if(Op==2 || Op==12)
     {
         const uint32 Scarf=Op==2?C.Trim:0xE44853;
-        Band(M,49,56,17,19,1.31,Scarf);
-        Band(M,55,59,18,16,1.32,Scarf);
+        Band(M,46,51,16,17,1.31,Scarf);
+        Band(M,51,54,17,14,1.32,Scarf);
         Spur(M,{-9,-12,52},{-36,-25,17},{0,1,0},7.5,3,Scarf,Scarf);
         Spur(M,{-10,-10,51},{-46,-11,36},{0,0,1},6,2,Scarf,Scarf);
     }

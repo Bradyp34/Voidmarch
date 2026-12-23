@@ -14,7 +14,7 @@ PLANET TOUR
 Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell. This solo mode keeps separate settings and discards progress on exit. Choose Play, hold Tab to find Operators and Armory, then choose any planet at the globe. Start in room 2 for the objective and first boss.
 
 OPERATORS
-Use the roster to compare species, gear, tactical, passive and two paths. Select a pilot first, then customize the kit at the Armory. Normal expeditions start with five operators. The Archive unlocks nine more.
+Use the roster to compare species, gear, tactical, passive and two paths. Hold A or D or use the right stick to turn the model. Select a pilot first, then customize the kit at the Armory. Normal expeditions start with five operators. The Archive unlocks nine more.
 Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on Q, press V to refresh it and throw again. Aim Catalyst's V at a cluster to recover ordnance time. Overdrive boosts damage and firing speed. Guard prevents damage.
 The base allows harmless gunfire. Test your Q and V after the planet entry countdown.
 

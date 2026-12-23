@@ -269,7 +269,9 @@ struct FAccent
                 const double Wall=R>0?R*(.25+.68*Wave):Guard?128:102;
                 const V Base=Ray(A+(Guard?.39*U:0.))*Wall+Up(8);
                 const double Width=Wall*(Guard?.19:.11);
-                const double H=(Guard?179.:115.)*(.86+.14*Size)*Rise(T*4.1)*Fade;
+                // Keep a window in front of the caster for aiming through the field.
+                const double Window=Guard?1.-.62*Rise(((D|Forward)-.48)*2.):1.;
+                const double H=(Guard?156.:115.)*Window*(.86+.14*Size)*Rise(T*4.1)*Fade;
                 for(int S:{-1,1})
                 {
                     const V Wing=Base+Side*(Width*S);

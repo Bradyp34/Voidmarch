@@ -462,7 +462,7 @@ public:
     FVMBody Body;
     TWeakObjectPtr<USceneComponent> Stand;
     int32 StandId=-1;
-    float StandSize=1, InspectTime=0;
+    float StandSize=1, InspectTime=0, InspectYaw=0;
     bool WasHidden=false;
     void Showcase(float Dt);
     bool SawTitle=false;

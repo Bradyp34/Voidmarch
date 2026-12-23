@@ -144,7 +144,7 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
                 case 13: Check(Hit && P->Guard==3,TEXT("iron tide")); break;
                 default: Check(false,TEXT("unexpected tactical")); break;
                 }
-                P->Grenade=0;
+                if(Tactical) P->Grenade=0;
             }
 
             // Try the other action while its own cooldown is clear.

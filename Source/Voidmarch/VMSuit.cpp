@@ -23,6 +23,40 @@ using V=FVector;
 using R=FRotator;
 constexpr uint32 Carbon=0x162334, Steel=0x46566C;
 const FName FaceTag(TEXT("OperatorFace"));
+const FName StudioTag(TEXT("OperatorStudio"));
+
+// A quiet camera-facing backdrop keeps the silhouette readable at any
+// terminal and any time of day. Rings are in the menu's design coordinates.
+void Studio(FVMesh& M,int Op)
+{
+    constexpr uint32 Navy=0xFF091522;
+    M.Quad({2,-3200,2200},{2,3200,2200},{2,3200,-2200},{2,-3200,-2200},Navy);
+    auto Ring=[&](double Inside,double Outside,uint32 Tint,double Depth)
+    {
+        auto At=[&](double Radius,int I){
+            const double T=UE_TWO_PI*I/80;
+            return V(Depth,Radius*FMath::Sin(T),Radius*FMath::Cos(T));
+        };
+        for(int I=0;I<80;++I)
+        {
+            if(Inside==0) M.Tri(V(Depth,0,0),At(Outside,I),At(Outside,I+1),Tint);
+            else M.Quad(At(Inside,I),At(Outside,I),At(Outside,I+1),At(Inside,I+1),Tint);
+        }
+    };
+    auto Mix=[](uint32 A,uint32 B,double Alpha){
+        uint32 Shade=0xFF000000;
+        for(int Shift:{0,8,16})
+            Shade|=uint32(FMath::RoundToInt(FMath::Lerp(double((A>>Shift)&255),double((B>>Shift)&255),Alpha)))<<Shift;
+        return Shade;
+    };
+    const uint32 Light=VMSpecies::Palette[Op].Glow;
+    const uint32 Core=Mix(0xFF2C4564,Light,.19);
+    for(int J=0;J<64;++J)
+        Ring(J*6.,(J+1)*6.,Mix(Core,Navy,FMath::SmoothStep(0.,63.,double(J))),0.);
+    Ring(190,191.5,Mix(Navy,Light,.28),-1);
+    Ring(197,198,Mix(Navy,Light,.14),-1);
+}
+
 void AnimateFace(USceneComponent* Head,USceneComponent* Eyes,const FTransform& Rest,
                  int Op,double Time,float Motion)
 {
@@ -119,7 +153,7 @@ void AVMPilot::Showcase(float Dt)
             for(auto* Part:Parts) Part->DestroyComponent();
             Stand->DestroyComponent();
         }
-        Stand.Reset(); StandId=Key; InspectTime=0;
+        Stand.Reset(); StandId=Key; InspectTime=InspectYaw=0;
         if(Key==-1) return;
         auto* Root=NewObject<USceneComponent>(this);
         Root->SetupAttachment(Eye); Root->RegisterComponent();
@@ -150,8 +184,11 @@ void AVMPilot::Showcase(float Dt)
             auto* Face=Attach(Head);
             Face->ComponentTags.Add(FaceTag);
             Eyes.Attach(Face,false)->SetOnlyOwnerSee(true);
-            const V RifleAt(26,17,48);
-            const R Hold(-24,-47,-4);
+            FVMesh Background;
+            Studio(Background,Item);
+            Attach(Background)->ComponentTags.Add(StudioTag);
+            const V RifleAt(28,16,34);
+            const R Hold(-31,-53,-4);
             const FTransform GunPose(Hold,RifleAt);
             Attach(Gun,RifleAt,Hold);
             for(double Side:{-1.,1.})
@@ -216,22 +253,31 @@ void AVMPilot::Showcase(float Dt)
             LP->GetProjectionData(LP->ViewportClient->Viewport,Projection))
             Unit=44.*Scale/(VX*Projection.ProjectionMatrix.M[0][0]);
         const bool Loot=Screen==VM::Loot;
-        const double Span=Category==1?428.:Category==3?160.:Loot?195.:420.;
+        const double Span=Category==1?428.:Category==3?160.:Loot?195.:408.;
         const double Size=Unit*Span/StandSize;
         Stand->SetRelativeScale3D(V(Size));
         Stand->SetRelativeLocation(Loot?V(22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)):
-            V(22,Unit*347,Unit*160.5-Size*(StandSize*.5-94.)));
+            V(22,Unit*347,Unit*150-Size*(StandSize*.5-94.)));
         if(Category==0)
         {
             const double Azimuth=FMath::RadiansToDegrees(FMath::Atan2(Stand->GetRelativeLocation().Y,22.));
-            Stand->SetRelativeRotation(R(0,180+Azimuth-25+Wave*10,0));
+            Stand->SetRelativeRotation(R(0,180+Azimuth-25+Wave*10+(Loot?0:InspectYaw),0));
             for(USceneComponent* Part:Stand->GetAttachChildren())
+            {
                 if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
                 {
-                    const FTransform Rest(R(-12,13,0),V(1,0,67));
+                    const FTransform Rest(R(-19,8,0),V(7,0,71));
                     AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
-                    break;
                 }
+                else if(Part && Part->ComponentHasTag(StudioTag))
+                {
+                    Part->SetVisibility(!Loot);
+                    if(Loot) continue;
+                    const double U=Unit*2.5;
+                    const FTransform Stage(R::ZeroRotator,V(55,U*347,U*160.5),V(U));
+                    Part->SetRelativeTransform(Stage.GetRelativeTransform(Stand->GetRelativeTransform()));
+                }
+            }
             return;
         }
     }
@@ -241,7 +287,7 @@ void AVMPilot::Showcase(float Dt)
         Stand->SetRelativeScale3D(V(Half*Extent*FMath::Min(.5625,Ratio)/StandSize));
         Stand->SetRelativeLocation({22,Half*.50,Half*Ratio*(.37+.009*Wave)});
     }
-    Stand->SetRelativeRotation(R(8,-62+Wave*10,-6));
+    Stand->SetRelativeRotation(R(8,-62+Wave*10+(Screen==VM::Loot?0:InspectYaw),-6));
 }
 
 void FVMBody::Refresh(AVMPilot* Pilot)

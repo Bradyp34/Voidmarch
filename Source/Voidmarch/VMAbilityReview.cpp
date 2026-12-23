@@ -41,6 +41,11 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
     }
     const FVector Origin=P->GetActorLocation()-FVector(0,0,90);
     const bool Together=!Operators && Scene>=12;
+    if(Operators && !Frame)
+    {
+        S->Foes.SetNum(Id==14?4:1);
+        S->Run.Remaining=S->Foes.Num();
+    }
     auto& F=S->Foes[0];
     if(!Frame)
     {
@@ -62,6 +67,9 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         P->Kit.HP=P->Kit.MaxHP()-(Id==7 || Id==9?45:0);
         P->Skill=P->Grenade=P->Buff=P->Guard=P->CueTime=P->HitMark=0;
         F.Pos=Origin+FVector(610,0,0);
+        F.Burn=F.Slow=0;
+        F.ElementMarks=0;
+        F.RecoilTravel=FVector::ZeroVector;
         F.Freeze=100;
         F.HP=F.MaxHP=2000;
         F.Shield=F.MaxShield=Id==1?850:0;
@@ -72,7 +80,15 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         F.Attack=0;
         F.Arrival=1;
         F.Spent=0;
-        PC->SetControlRotation(FRotator(Id==0?-21.:Id>=8?-16.:-9.,0,0));
+        if(Operators && Id==14)
+        {
+            for(int I=1;I<4;++I)
+            {
+                S->Foes[I]=F;
+                S->Foes[I].Pos=Origin+FVector(620+70*I,I==1?-223:I==2?221:439,0);
+            }
+        }
+        PC->SetControlRotation(FRotator(Id==0?-21.:Operators?-6.:Id>=8?-16.:-9.,0,0));
         if(Together) for(int32 I=0;I<3;++I)
         {
             if(!Allies[I].IsValid())
@@ -96,6 +112,11 @@ bool VMAbilityReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         F.Attack=Frame<68?.06f+.009f*Frame:0;
         F.Source=Origin+FVector(610,0,0);
         F.Target=Origin;
+    }
+    if(Operators && Id>=8 && Frame>=9 && Frame<=25)
+    {
+        const double Aim=Id==12 || Id==15 || Id==14?-7.:-16.;
+        PC->SetControlRotation(FRotator(FMath::Lerp(-6.,Aim,FMath::SmoothStep(9.,25.,double(Frame))),0,0));
     }
     if(Operators && Frame==6)
     {

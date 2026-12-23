@@ -443,6 +443,12 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     if(Screen==VM::Backpack && Tap(EKeys::I)) {Menu(VM::None);return;}
     if(Screen!=VM::None)
     {
+        if(Screen==VM::Roster || Screen==VM::Bench || Screen==VM::Archive)
+        {
+            const int KeysHeld=int(PC->IsInputKeyDown(EKeys::D))-int(PC->IsInputKeyDown(EKeys::A));
+            const float StickTurn=FMath::Abs(LookX)>.18f?LookX:0.f;
+            InspectYaw=FRotator::NormalizeAxis(InspectYaw+125.f*FMath::Clamp(KeysHeld+StickTurn,-1.f,1.f)*Dt);
+        }
         int32 CountNow=Count();
         if(Screen==VM::Keys && (Tap(EKeys::Delete) || Tap(EKeys::Gamepad_FaceButton_Left)))
         {

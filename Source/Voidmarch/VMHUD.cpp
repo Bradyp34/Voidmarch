@@ -1646,6 +1646,12 @@ void AVMHUD::DrawHUD()
         if(P->SwapWith>=0) Footer=PadInput?TEXT("A   Swap       B   Cancel"):TEXT("Enter or click   Swap       Esc or RMB   Cancel");
         else if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);
+        if(P->Stand.IsValid() && (Page==Roster || Page==Bench || Page==Archive) && P->MessageTime<=0)
+        {
+            const float Mid=(W+694)*.5f;
+            Rect(Mid-122,H-72,244,35,Ink,.86f);
+            Label(PadInput?TEXT("Right stick    Rotate"):TEXT("A  /  D     Rotate"),Mid,H-65,17,Paper,.5f,220);
+        }
     }
     if(P->MessageTime>0 && !P->Notice.IsEmpty())
     {
