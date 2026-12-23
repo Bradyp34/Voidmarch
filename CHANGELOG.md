@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Route map, Surges and world art
+
+- [VOID-48](Verification/VOID-48.md) replaces side gates with a single chart. Compare real destination layouts, patrols, difficulty commitments, boss hazards, clear pay and personal cache offers. Fresh expeditions roll three different terrain plans at a fork.
+- [VOID-49](Verification/VOID-49.md) adds eight run powers in four evolving pairs, two account milestones, a new Archive tab and visible effects on activation. Trades preserve completed pairs.
+- [VOID-50](Verification/VOID-48.md) gives the six planets distinct terrain profiles, skylines, props and banners. Operators, enemies and weapons gain inked features. The bracer shows your path and rank.
+
 ### Development playtest · Controller, dash and squad
 
 - [VOID-47](Verification/VOID-47.md) corrects controller pitch and adds saved options for inversion, sprint, crouch, aiming and double-tap dash. Holding the D-pad now repeats like the stick.
