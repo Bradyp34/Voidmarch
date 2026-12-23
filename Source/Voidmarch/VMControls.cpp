@@ -51,10 +51,17 @@ void AVMPilot::LoadControls()
         IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(this,
             [this](EInputDeviceConnectionState Change,FPlatformUserId User,FInputDeviceId Device)
             {
+                // Windows XInput reports unplug using the unpaired platform
+                // user, after releasing buttons on the former owner's behalf.
+                if(Change==EInputDeviceConnectionState::Disconnected)
+                {
+                    PadChange=-1;
+                    return;
+                }
+                if(Change!=EInputDeviceConnectionState::Connected) return;
                 int32 Index=INDEX_NONE;
                 if(IPlatformInputDeviceMapper::Get().RemapUserAndDeviceToControllerId(User,Index,Device) && Index!=0) return;
-                if(Change==EInputDeviceConnectionState::Disconnected) PadChange=-1;
-                if(Change==EInputDeviceConnectionState::Connected) PadChange=1;
+                PadChange=1;
             });
     }
     FConfigFile Scratch;
