@@ -1242,33 +1242,28 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Roster && Section==1)
             {
-                const bool IsPerk=I<4;
-                const bool Hidden=IsPerk && VMArchive::Hidden(R,3,I);
-                Main=Hidden?TEXT("???"):IsPerk?VMGuide::Title(3,I):FString(Coats[I-4]);
+                const int Id=VMArmory::Extras(R)[I];
+                const bool IsPerk=Id<4;
+                Main=IsPerk?VMGuide::Title(3,Id):FString(Coats[Id-4]);
                 MainSpace=323;
-                Locked=IsPerk?!(R.PerkMask&(1<<I)):!R.OwnsFinish(I-4);
-                Equipped=IsPerk?K.Perk==I:K.Coat==I-4;
+                Equipped=IsPerk?K.Perk==Id:K.Coat==Id-4;
                 Detail=IsPerk?TEXT("Augment"):TEXT("Finish");
-                if(!IsPerk && I>4) Tint=Paint[I-4];
+                if(Id>4) Tint=Paint[Id-4];
                 if(On && !IsPerk)
                 {
-                    Caption=Locked?TEXT("PREVIEW    /    LOCKED"):Equipped?TEXT("SUIT    /    EQUIPPED"):TEXT("PREVIEW    /    OWNED");
+                    Caption=Equipped?TEXT("SUIT    /    EQUIPPED"):TEXT("PREVIEW    /    OWNED");
                     Heading=Main;
                     Line1=FString::Printf(TEXT("%s    /    Wearing %s"),Op.Name,Coats[K.Coat]);
-                    Line2=Locked?TEXT("Unlock at Archive > Finishes."):Equipped?TEXT("Your squad sees this finish."):TEXT("Select to equip this finish.");
-                    Line3=TEXT("Saved with your profile on this host.");
+                    Line2=Equipped?TEXT("Your squad sees this finish."):TEXT("Select to equip this finish.");
+                    Line3=TEXT("Find more finishes and augments in the Archive.");
                     Accent=Tint;
                 }
                 if(On && IsPerk)
                 {
                     Caption=TEXT("AUGMENT");
                     Heading=Main;
-                    if(Hidden) Line1=TEXT("Look for a clue in the Archive.");
-                    else
-                    {
-                        const auto Info=VMGuide::Describe(3,I);
-                        Line1=Info.A; Line2=Info.B; Line3=Info.C;
-                    }
+                    const auto Info=VMGuide::Describe(3,Id);
+                    Line1=Info.A; Line2=Info.B; Line3=Info.C;
                 }
             }
             if(Page==Bench)
@@ -1321,22 +1316,16 @@ void AVMHUD::DrawHUD()
                         (IsPassive?TEXT("Level 4 required"):TEXT("Mastery required")):
                         !P->HasAuthority()?TEXT("Host unlocks"):FString::Printf(TEXT("Unlock    /    %d points"),Cost);
                 }
-                if(On)
+                if(On && !AbilityPage)
                 {
                     Accent=Tint;
-                    Caption=FString(VMArmory::Slots[Part]).ToUpper()+(Equipped?TEXT("    /    EQUIPPED"):
-                        Owned?TEXT("    /    PREVIEW"):TEXT("    /    LOCKED"));
+                    Caption=FString(VMArmory::Slots[Part]).ToUpper()+(Equipped?TEXT("    /    EQUIPPED"):TEXT("    /    PREVIEW"));
                     Heading=Main;
                     if(IsSkill)
                     {
                         Line1=Effect;
                         Line2=IsPassive?TEXT("Always active"):FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
-                        if(!Owned) Line3=!Earned?(IsPassive?TEXT("Reach account level 4."):TEXT("Survive a Hard boss with this operator.")):
-                            !P->HasAuthority()?TEXT("The host buys abilities for the squad."):
-                            R.Points<Cost?FString::Printf(TEXT("Earn %d more points to unlock."),Cost-R.Points):
-                            TEXT("Select to unlock and equip for this operator.");
-                        else Line3=Overview?TEXT("Select this slot to compare abilities."):
-                            Equipped?TEXT("This ability is in your loadout."):TEXT("Select to equip. Switching is free.");
+                        Line3=TEXT("Select this slot to compare abilities.");
                     }
                     else
                     {
@@ -1742,6 +1731,29 @@ void AVMHUD::DrawHUD()
                 }
             }
         }
+        if(AbilityPage)
+        {
+            // The two cards already compare the candidates. Keep their partner
+            // in view so the player can see the effect they will retain.
+            const bool PartnerPassive=Section==VMArmory::Active;
+            Caption=FString(Op.Name).ToUpper()+(PartnerPassive?TEXT("    /    EQUIPPED PASSIVE"):TEXT("    /    EQUIPPED ACTIVE"));
+            if(PartnerPassive)
+            {
+                const FString Trait=K.Trait?VMTraits::Description(K.Op):Traits[K.Op];
+                Trait.Split(TEXT("/"),&Heading,&Line1);
+                Heading.TrimEndInline(); Line1.TrimStartInline();
+                Line2=TEXT("Always active");
+                Accent=0xAE9CFF;
+            }
+            else
+            {
+                Heading=K.Alt?VMTactics::Name(K.Op):Op.Skill;
+                Line1=K.Alt?VMTactics::Description(K.Op):Cards[K.Op].Action;
+                Line2=FString::Printf(TEXT("%s    /    19s cooldown"),*P->Button(SkillKey));
+                Accent=Ice;
+            }
+            Line3=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[K.Gun].Name,Blades[K.Blade],Powers[K.Power]);
+        }
         if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || HiddenPilot))
         {
             const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-323;
@@ -1754,7 +1766,8 @@ void AVMHUD::DrawHUD()
             Label(Line2,L+23,T+127,19,0xC9D9E5,0,Span-46);
             Label(Line3,L+23,T+155,18,Muted,0,Span-46);
             if(!Status.IsEmpty()) Label(Status,L+23,T+185,19,Gold,0,Span-46);
-            if(Page==Bench) SlotMark(Overview?Selected:Section,L+Span-48,T+44,Accent);
+            if(Page==Bench) SlotMark(Overview?Selected:AbilityPage?
+                (Section==VMArmory::Active?VMArmory::Passive:VMArmory::Active):Section,L+Span-48,T+44,Accent);
         }
         else if(!Heading.IsEmpty() && Page==Roster && Section==0)
         {

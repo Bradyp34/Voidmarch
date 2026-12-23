@@ -67,7 +67,7 @@ int32 AVMPilot::Count() const
 {
     switch(Screen)
     {
-        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):8;
+        case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
         case VM::Archive:return VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
@@ -103,6 +103,11 @@ bool Gathered(AVMPilot* Host,int32 Gate)
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::Roster && Panel==1)
+    {
+        Act(10+VM::Roster,100+VMArmory::Extras(State->Run)[Slot],Eye->GetForwardVector());
+        return;
+    }
     if(Screen==VM::Bench)
     {
         if(Panel==VMArmory::Overview){VMArmory::Open(*this,Slot);return;}

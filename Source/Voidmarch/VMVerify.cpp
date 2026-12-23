@@ -373,6 +373,11 @@ void AVMState::Verify(float Dt)
             else if(I<3)
             {
                 Press(Start+7,EKeys::Gamepad_RightShoulder);
+                if(I==2)
+                {
+                    Press(Start+9,EKeys::MouseScrollDown);
+                    if(Step==Start+12) Check(P->Selected==0 && P->First==1,TEXT("wheel pans Archive without moving selection"));
+                }
                 if(Step==Start+11) Check(P->Panel==1,TEXT("shoulder switches station tab"));
             }
             Press(Start+(I==1?15:13),B);
@@ -574,7 +579,12 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==1)
     {
-        if(Step==1){StandAt(0); P->Interact(); P->Selected=2;}
+        if(Step==1){StandAt(0); P->Interact(); P->Selected=8;}
+        if(Step==3)
+        {
+            Check(P->Stand.IsValid() && P->StandId==VMSuit::HiddenPilotKey,TEXT("secret operator uses anonymous mannequin"));
+            P->Selected=2;
+        }
         if(Step==4){Check(P->Screen==VM::Roster && P->Stand.IsValid(),TEXT("operator station and suit preview")); Photo(TEXT("01-Operators"));}
         if(Step==7)
         {
@@ -1132,13 +1142,21 @@ void AVMState::Verify(float Dt)
             P->Choose(0);
             Check(Run.HasUnlock(0,0) && Run.Points==Points-VM::Price(0,0),TEXT("operator unlock applies correct point cost"));
         }
+        if(Step==10){P->Panel=2;P->Selected=2;}
+        if(Step==11)
+        {
+            Check(P->Stand.IsValid() && P->StandId==VMSuit::HiddenItemKey,TEXT("secret weapon uses sealed case"));
+            P->Panel=0; P->Selected=0;
+        }
         if(Step==12) Photo(TEXT("09-Upgrades"));
         if(Step==13)
         {
             P->Panel=4; P->Choose(1);
             Check(P->Kit.Coat==2 && Run.OwnsFinish(2),TEXT("Archive unlock equips Ice glass"));
             P->Menu(VM::None); StandAt(0); P->Interact(); P->Panel=1;
-            P->Choose(4); P->Selected=6;
+            const auto Choices=VMArmory::Extras(Run);
+            P->Choose(Choices.Find(4)); P->Selected=Choices.Find(6);
+            Check(P->Selected>=0 && !Choices.Contains(7),TEXT("equippable finishes exclude locked Orchid"));
         }
         if(Step==17)
         {
@@ -1149,7 +1167,8 @@ void AVMState::Verify(float Dt)
         }
         if(Step==20)
         {
-            P->Choose(6); P->Choose(7);
+            P->Choose(P->Selected);
+            P->Act(10+VM::Roster,107,FVector::ForwardVector);
             Check(P->Kit.Coat==2 && !Run.OwnsFinish(3) && Profile->FinishFor(P->Participant)==2,
                 TEXT("equip owned finish and reject locked Orchid"));
         }

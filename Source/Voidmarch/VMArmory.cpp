@@ -9,6 +9,16 @@ namespace
 constexpr int Sizes[]={UE_ARRAY_COUNT(VM::Guns),UE_ARRAY_COUNT(VM::Blades),UE_ARRAY_COUNT(VM::Powers),2,2};
 }
 
+FExtras Extras(const FVMRun& R)
+{
+    FExtras Result;
+    for(int I=0;I<int(UE_ARRAY_COUNT(VM::Augments));++I)
+        if(R.PerkMask&(1<<I)) Result.Add(I);
+    for(int I=0;I<int(UE_ARRAY_COUNT(VM::Coats));++I)
+        if(R.OwnsFinish(I)) Result.Add(I+4);
+    return Result;
+}
+
 int Worn(const FVMKit& K,int Panel)
 {
     switch(Panel)
@@ -90,6 +100,10 @@ bool Test()
 {
     FVMRun R;
     FVMKit K;
+    if(Extras(R).Num()!=1 || Extras(R)[0]!=4) return false;
+    R.PerkMask=2; R.CoatMask=5;
+    const auto Extra=Extras(R);
+    if(Extra.Num()!=3 || Extra[0]!=1 || Extra[1]!=4 || Extra[2]!=6) return false;
     if(Count(R,K,Overview)!=5 || Count(R,K,Gun)!=2 || Item(R,K,Gun,1)!=3 ||
         Count(R,K,Ordnance)!=2 || Item(R,K,Ordnance,1)!=7 ||
         Count(R,K,Blade)!=2 || Item(R,K,Blade,2)!=INDEX_NONE) return false;

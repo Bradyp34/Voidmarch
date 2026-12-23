@@ -213,9 +213,11 @@ void AVMPilot::Showcase(float Dt)
     if(Screen==VM::Roster)
     {
         Item=Panel==0?Selected:Kit.Op; Category=0;
-        if(Panel==1 && Selected>=4) Finish=Selected-4;
-        if(Panel==1 && Selected>=0 && Selected<4 && VMArchive::Hidden(State->Run,3,Selected))
-            Category=UnknownGear;
+        if(Panel==1)
+        {
+            const auto Choices=VMArmory::Extras(State->Run);
+            if(Choices.IsValidIndex(Selected) && Choices[Selected]>=4) Finish=Choices[Selected]-4;
+        }
     }
     if(Screen==VM::Archive && Panel>=0 && Panel<int32(UE_ARRAY_COUNT(VM::ArchiveRows)) &&
         Selected>=0 && Selected<VM::ArchiveRows[Panel])
@@ -395,6 +397,9 @@ void AVMPilot::Showcase(float Dt)
             StandSize=FMath::Max(1.,2*Bounds.BoxExtent.GetMax());
             // A hammer needs more vertical clearance than a spear of the same length.
             if(LootBlade) StandSize=FMath::Max<double>(StandSize,5.*Bounds.BoxExtent.Z);
+            FVMesh Background;
+            Studio(Background,0xFF96C7ED);
+            Attach(Background)->ComponentTags.Add(StudioTag);
         }
         Lamp->SetRelativeLocation(V(.36,-.14,.39)*StandSize);
     }
@@ -403,10 +408,8 @@ void AVMPilot::Showcase(float Dt)
     int VX=0,VY=0;
     if(auto* PC=Cast<APlayerController>(Controller)) PC->GetViewportSize(VX,VY);
     if(!VX || !VY) return;
-    const double Ratio=double(VY)/VX;
     const double Half=22*FMath::Tan(FMath::DegreesToRadians(Eye->FieldOfView*.5));
     const double Wave=Shake>0?FMath::Sin(InspectTime*.89f):0.;
-    if(Screen==VM::Loot || Category==0 || Mystery)
     {
         // The camera can maintain either FOV axis. Convert a canvas unit to
         // a camera-local distance at the preview plane for the actual view.
@@ -419,54 +422,44 @@ void AVMPilot::Showcase(float Dt)
             LP->GetProjectionData(LP->ViewportClient->Viewport,Projection))
             Unit=44.*Scale/(VX*Projection.ProjectionMatrix.M[0][0]);
         const bool Loot=Screen==VM::Loot;
-        const double Span=Category==1?428.:LootBlade?398.:Category==3?160.:Loot?195.:408.;
+        const bool Gear=Category>=1 && Category<=3;
+        const double Span=Category==1?(Loot?428.:452.):LootBlade?398.:Category==3?(Loot?160.:225.):Loot?195.:408.;
         const double Size=Unit*Span/StandSize;
         Stand->SetRelativeScale3D(V(Size));
         Stand->SetRelativeLocation(Loot?V(22,Unit*VMCacheLayout::PreviewX,-Unit*(VMCacheLayout::PreviewY+2*Wave)):
-            V(22,Unit*347,Unit*150-Size*(StandSize*.5-94.)));
-        if(LootBlade)
-        {
-            Stand->SetRelativeRotation(R(4,-85+Wave*4,-5));
-            return;
-        }
-        if(Category==0 || Mystery)
+            V(22,Unit*347,Unit*150-(Gear?0.:Size*(StandSize*.5-94.))));
+        if(Gear)
+            Stand->SetRelativeRotation(LootBlade?R(4,-85+Wave*4,-5):R(8,-62+Wave*10+(Loot?0:InspectYaw),-6));
+        else
         {
             const double Azimuth=FMath::RadiansToDegrees(FMath::Atan2(Stand->GetRelativeLocation().Y,22.));
             Stand->SetRelativeRotation(R(0,180+Azimuth-25+Wave*10+(Loot?0:InspectYaw),0));
-            for(USceneComponent* Part:Stand->GetAttachChildren())
+        }
+        for(USceneComponent* Part:Stand->GetAttachChildren())
+        {
+            if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
             {
-                if(Part && Part->ComponentHasTag(FaceTag) && Part->GetNumChildrenComponents()>0)
-                {
-                    const FTransform Rest(R(-19,8,0),V(7,0,71));
-                    AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
-                }
-                else if(Part && Part->ComponentHasTag(MysteryTag))
-                {
-                    // Keep the glyph in front of the rotating geometry but
-                    // behind the HUD. Project it at the chest or case centre.
-                    const double U=Unit*12./22.;
-                    const FTransform Mark(R::ZeroRotator,V(12,U*347,U*(Category==UnknownPilot?210.:150.)),V(U));
-                    Part->SetRelativeTransform(Mark.GetRelativeTransform(Stand->GetRelativeTransform()));
-                }
-                else if(Part && Part->ComponentHasTag(StudioTag))
-                {
-                    Part->SetVisibility(!Loot);
-                    if(Loot) continue;
-                    const double U=Unit*2.5;
-                    const FTransform Stage(R::ZeroRotator,V(55,U*347,U*160.5),V(U));
-                    Part->SetRelativeTransform(Stage.GetRelativeTransform(Stand->GetRelativeTransform()));
-                }
+                const FTransform Rest(R(-19,8,0),V(7,0,71));
+                AnimateFace(Part,Part->GetChildComponent(0),Rest,Item,InspectTime,Shake);
             }
-            return;
+            else if(Part && Part->ComponentHasTag(MysteryTag))
+            {
+                // Keep the glyph in front of the rotating geometry but
+                // behind the HUD. Project it at the chest or case centre.
+                const double U=Unit*12./22.;
+                const FTransform Mark(R::ZeroRotator,V(12,U*347,U*(Category==UnknownPilot?210.:150.)),V(U));
+                Part->SetRelativeTransform(Mark.GetRelativeTransform(Stand->GetRelativeTransform()));
+            }
+            else if(Part && Part->ComponentHasTag(StudioTag))
+            {
+                Part->SetVisibility(!Loot);
+                if(Loot) continue;
+                const double U=Unit*2.5;
+                const FTransform Stage(R::ZeroRotator,V(55,U*347,U*160.5),V(U));
+                Part->SetRelativeTransform(Stage.GetRelativeTransform(Stand->GetRelativeTransform()));
+            }
         }
     }
-    else
-    {
-        const double Extent=Category==3?.46:.94;
-        Stand->SetRelativeScale3D(V(Half*Extent*FMath::Min(.5625,Ratio)/StandSize));
-        Stand->SetRelativeLocation({22,Half*.50,Half*Ratio*(.37+.009*Wave)});
-    }
-    Stand->SetRelativeRotation(R(8,-62+Wave*10+(Screen==VM::Loot?0:InspectYaw),-6));
 }
 
 void FVMBody::Refresh(AVMPilot* Pilot)

@@ -15,7 +15,8 @@ Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell.
 
 OPERATORS
 Use the roster to compare species, gear, tactical, passive and two paths. Hold A or D or use the right stick to turn the model. Select a pilot first, then customize the kit at the Armory. New profiles start with Vanguard and Mender. Buy Strider for 3 points or Pyre for 4 in the Archive, even before clearing Earth. Each 150 XP earns one account level and one point. Check the Archive for level, planet and secret challenges.
-At Operators > Abilities, switch your tactical and passive independently. Finish a Hard boss encounter standing to qualify for that operator's second tactical (5 points). At account level 4 you can buy a second passive for each operator (4 points each). The host buys for the squad. After purchase, switch for free. Planet tour opens both slots.
+At Armory, select Gun, Melee, Ordnance, Active or Passive. Highlight a gun to preview it in your operator's hands. Click an item to equip it. Use Loadout, right-click, Escape or controller B to back out. Available gear includes your operator's own starting kit. Browse locked gear at the Archive. Secret entries keep their names and models hidden until you acquire them.
+Finish a Hard boss encounter standing to qualify for that operator's second active ability (5 points). At account level 4 you can buy a second passive for each operator (4 points each). The host buys for the squad. After purchase, switch for free. Planet tour opens both slots.
 Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on Q, press V to refresh it and throw again. Aim Catalyst's V at a cluster to recover ordnance time. Overdrive boosts damage and firing speed. Guard prevents damage.
 The base allows harmless gunfire. Test your Q and V after the planet entry countdown.
 
@@ -45,7 +46,10 @@ I                  Equipped gear, relics and class paths
 Hold Tab           Map and seed
 P or Escape        Pause or close a panel
 
-In a menu, use click or W/S and Enter. Change tabs with Tab, arrows or click. Change key bindings under Settings.
+Use the mouse wheel to scroll lists while keeping the current selection. Click a row or use W/S and Enter to select it. Change tabs with Tab, arrows or click. Change key bindings under Settings.
+
+MELEE
+Press F once per swing. The Chainblade recovers quickly. Swing the Grav hammer into groups. Aim at the center of an enemy for full damage. The Armory shows damage, interval and reach for each weapon you can use.
 
 CLEARING A SECTOR
 Enemies appear after a five-second countdown. Pressure builds throughout each planet. The gate choice for an objective also sets the difficulty of its boss and the following depot raid. Expect more shooters, quicker attacks and tougher enemies on Hard. Damage and fire rate upgrades cost more each time you repeat them.

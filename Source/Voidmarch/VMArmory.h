@@ -14,6 +14,8 @@ namespace VMArmory
     int Count(const FVMRun& R,const FVMKit& K,int Panel);
     int Item(const FVMRun& R,const FVMKit& K,int Panel,int Row);
     int Worn(const FVMKit& K,int Panel);
+    using FExtras=TArray<int,TInlineAllocator<8>>;
+    FExtras Extras(const FVMRun& R);
     bool Available(const FVMRun& R,const FVMKit& K,int Panel,int Id);
     void Open(AVMPilot& P,int Slot);
     bool Back(AVMPilot& P);
