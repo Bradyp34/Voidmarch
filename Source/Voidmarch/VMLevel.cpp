@@ -1606,9 +1606,12 @@ void FVMLevel::Generate(int32 Seed,int32 WorldIndex,FVMesh* Art)
 {
     const int32 Biome=FMath::Clamp(WorldIndex,-1,5);
     VMRegion::Layout(*this,Seed,Biome<0);
-    if(Art)
-    {
-        VMRegion::FBuild Build{*Art,FRandomStream(Seed^0x7321a55b),VMRegion::Themes[Biome+1],Biome,float(Bounds.Max.X),float(Bounds.Max.Y)};
-        Build.Render(*this);
-    }
+    if(Art) BuildArt(Seed,Biome,*Art);
+}
+
+void FVMLevel::BuildArt(int32 Seed,int32 WorldIndex,FVMesh& Art) const
+{
+    const int32 Biome=FMath::Clamp(WorldIndex,-1,5);
+    VMRegion::FBuild Build{Art,FRandomStream(Seed^0x7321a55b),VMRegion::Themes[Biome+1],Biome,float(Bounds.Max.X),float(Bounds.Max.Y)};
+    Build.Render(*this);
 }

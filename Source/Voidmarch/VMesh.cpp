@@ -22,8 +22,18 @@ static FLinearColor SurfaceColor(uint32 C)
     return L;
 }
 
+void FVMesh::FlushBatch()
+{
+    if(!Batches || Vertices.IsEmpty()) return;
+    auto& Next=Batches->AddDefaulted_GetRef();
+    Next.Vertices=MoveTemp(Vertices);
+    Next.Normals=MoveTemp(Normals);
+    Next.Colors=MoveTemp(Colors);
+    Next.Indices=MoveTemp(Indices);
+}
 void FVMesh::Tri(FVector A,FVector B,FVector C,uint32 Color)
 {
+    if(Batches && Vertices.Num()>=24576) FlushBatch();
     FVector N = ((B-A)^(C-A)).GetSafeNormal();
     if (N.IsZero()) return;
     int32 I=Vertices.Num();
@@ -34,6 +44,7 @@ void FVMesh::Tri(FVector A,FVector B,FVector C,uint32 Color)
 }
 void FVMesh::Quad(FVector A,FVector B,FVector C,FVector D,uint32 Color)
 {
+    if(Batches && Vertices.Num()>=24576) FlushBatch();
     int32 I=Vertices.Num();
     FVector N=((B-A)^(D-A)).GetSafeNormal();
     Vertices.Append({A,B,C,D});

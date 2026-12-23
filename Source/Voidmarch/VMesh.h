@@ -15,7 +15,11 @@ struct FVMesh
     UProceduralMeshComponent* Attach(USceneComponent* Parent,bool bShadow=true) const;
     void Apply(UProceduralMeshComponent* Mesh) const;
     void Append(const FVMesh& Other,const FTransform& Transform=FTransform::Identity);
+    // Terrain faces are independent. Never split a primitive across uploads.
+    void BatchInto(TArray<FVMesh>& Parts) { Batches=&Parts; }
+    void FlushBatch();
 private:
+    TArray<FVMesh>* Batches=nullptr;
     TArray<FVector> Vertices,Normals;
     TArray<int32> Indices;
     TArray<FLinearColor> Colors;

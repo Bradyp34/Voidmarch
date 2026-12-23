@@ -16,6 +16,37 @@
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundWave.h"
 #include "EngineUtils.h"
+#include "Async/Async.h"
+
+// Only immutable CPU data crosses threads. Dropping this handle on a
+// transition discards the old result, even if its worker finishes later.
+struct FVMRoomMesh
+{
+    TFuture<TArray<FVMesh>> Job;
+    TArray<FVMesh> Parts;
+    explicit FVMRoomMesh(const FVMLevel& Level,int32 Seed,int32 World)
+    {
+        Job=Async(EAsyncExecution::ThreadPool,[Level,Seed,World]()
+        {
+            TArray<FVMesh> Result;
+            FVMesh Art;
+            Art.BatchInto(Result);
+            Level.BuildArt(Seed,World,Art);
+            Art.FlushBatch();
+            return Result;
+        });
+    }
+    bool Upload(AActor* Arena)
+    {
+        if(Job.IsValid())
+        {
+            if(!Job.IsReady()) return false;
+            Parts=Job.Consume();
+        }
+        if(!Parts.IsEmpty()) Parts.Pop(EAllowShrinking::No).Attach(Arena->GetRootComponent());
+        return Parts.IsEmpty();
+    }
+};
 
 namespace
 {
@@ -276,6 +307,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
 }
 void AVMState::Rebuild()
 {
+    RoomMesh.Reset();
     VMArena::Clear(this);
     VMObjective::Clear(this);
     for(auto& Shot:Thrown) RemoveLayer(Shot.Visual);
@@ -294,8 +326,14 @@ void AVMState::Rebuild()
     FVMesh Art;
     Level=FVMLevel();
     Level.Leg=Run.Leg; Level.Route=Run.Route;
-    Level.Generate(Run.Layout(),Run.World,&Art);
-    Art.Attach(Arena->GetRootComponent());
+    bool Stream=Run.World>=0 && FApp::CanEverRender();
+#if !UE_BUILD_SHIPPING
+    // Accelerated fixture drivers can skip the countdown in one frame.
+    if(Test && !FParse::Param(FCommandLine::Get(),TEXT("VMPerf"))) Stream=false;
+#endif
+    Level.Generate(Run.Layout(),Run.World,Stream?nullptr:&Art);
+    if(Stream) RoomMesh=MakeShared<FVMRoomMesh>(Level,Run.Layout(),Run.World);
+    else Art.Attach(Arena->GetRootComponent());
     // Character movement refers to the floor by network ID. Use the replicated
     // game state as the outer and derive component names from replicated data.
     TInlineComponentArray<UBoxComponent*> OldColliders(this);
@@ -370,6 +408,7 @@ void AVMState::Tick(float Dt)
     Super::Tick(Dt);
     if(Run.Serial<=0) return;
     if(Seen!=Run.Serial) Rebuild();
+    if(RoomMesh && Arena.IsValid() && RoomMesh->Upload(Arena.Get())) RoomMesh.Reset();
     FieldTick();
     if(Displayed!=Run.Stage)
     {

@@ -84,6 +84,14 @@ void AVMHUD::DrawHUD()
             Line(A+I*10*F,B-14*F,A,B+1*F,Paper,3*F);
         }
     };
+    if(S->RoomMesh && Playing && R.World>=0 && R.World<6 && R.Countdown>0)
+    {
+        Rect(0,0,W,H,Ink);
+        Mark(X,Y-62,1.15f);
+        Label(FString(Worlds[R.World]).ToUpper(),X,Y-17,32,Paper,.5f);
+        Label(FString::Printf(TEXT("Arriving   /   %02d"),R.Depth()),X,Y+36,19,Ice,.5f);
+        return;
+    }
     auto Point=[&](FVector V,FVector2D& Q){
         if(!PC->ProjectWorldLocationToScreen(V,Q,true)) return false;
         Q/=U;
