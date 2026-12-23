@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### VOID-28 · Planet encounters
+
+- Replace the generic relay with six destination objectives across all routes. Add physical landmarks, map and screen cues, shared progress, timed retries and pilot-specific cargo guidance.
+- Give each planet a three-phase arena attack at every mandatory boss. Warnings stay visible through the sights and indicate whether your current position is safe for that attack.
+- Verify mission placement, counters, checkpoint state, squad replication and extraction. [Playtest guide](Verification/VOID-28.md)
+
 ### VOID-37 · Luna playtest fixes
 
 - Keep wheel and keyboard selection steady through mouse drift. Give the main directional light priority over the fill light on every planet.
