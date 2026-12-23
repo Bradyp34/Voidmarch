@@ -26,6 +26,12 @@ Run the Windows game with a disposable user directory. Keep physical controls id
 
 Look for `VM CONTROLS COMPLETE errors=0` and a successful process exit. The script drives simulated controller, keyboard and mouse-button events through PlayerController. It positions the player at each station, injects a connection change during rebinding, checks the layout and settings through a separate `Saved/VMControlsVerify.ini`, opens the base map, deploys, aims, shoots, opens inventory, pauses, forces a debrief and returns to title. Screenshot requests use the `Controls-` prefix in `Saved/Review`. The geometry assertions cover minimum margins and debrief targets. They cannot assess visual legibility.
 
+## Windows results
+
+The packaged controller route passed 36 checks at each of 1280×720, 1280×960, 1920×1080, 3440×1440 and 3840×2160. [TestControllerDisplays](../Tools/TestControllerDisplays.ps1) checks the dimensions of all four PNGs per resolution. It captures the conflict, settings, base map and debrief with an isolated profile. Inspect the images in `Saved/Controls`. The scripted route checks 115% HUD size, high contrast, zero camera motion and mute.
+
+[TestControlsPersistence](../Tools/TestControlsPersistence.ps1) passed two separate launches using the same disposable user directory and the ordinary settings file. It checked seven options, unbinding and firing with reassigned mouse and controller inputs. The ammo trace was 32, 32, 31, 30, 29, 28. The original mouse trigger stopped firing after remapping. Both original triggers fired again after resetting the devices.
+
 ## Manual checks still required
 
 - Repeat at 1280×720, 1280×960, 1920×1080, 3440×1440 and 3840×2160. At 85%, 100% and 115%, check all six stations, title, reward, pause, settings, maps, records and debrief. Click each tab, first and last visible rows and both debrief actions. Check for clipping, stale highlights and overlap at maximum text size.

@@ -922,7 +922,8 @@ void AVMHUD::DrawHUD()
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
-        if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d points     /     %d extractions"),R.XP,R.Points,R.Victories);
+        if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
+            R.Points,R.Points==1?TEXT("point"):TEXT("points"),R.Victories,R.Victories==1?TEXT("extraction"):TEXT("extractions"));
         if(Page==Backpack)
         {
             const TCHAR* Note=VMRelic::Complete(K)?TEXT("Field crates now offer Vital shards"):TEXT("Effects last for this run");
@@ -1129,7 +1130,8 @@ void AVMHUD::DrawHUD()
             {
                 const int Action=P->BindAction(I);
                 Main=Action==BindCount?TEXT("Restore defaults"):BindLabels[Action];
-                if(Action<BindCount) Detail=P->Rebinding==Action?FString(TEXT("Listening...")):P->KeyLabel(Action,Section==1);
+                if(Action<BindCount) Detail=P->Rebinding==Action?
+                    FString(P->SwapWith>=0?TEXT("Confirm swap"):TEXT("Listening...")):P->KeyLabel(Action,Section==1);
                 else Detail=Section?TEXT("Controller only"):TEXT("Keyboard & mouse only");
                 if(P->Rebinding==Action || Action==BindCount) Tint=Gold;
                 if(On)
@@ -1338,7 +1340,8 @@ void AVMHUD::DrawHUD()
         if(Page==Records) Footer=PadInput?TEXT("D-pad   Review       A   Close"):TEXT("W / S   Review       ENTER   Close");
         if(P->PageTabs()>1) Footer+=PadInput?TEXT("       LB / RB   Tabs"):TEXT("       TAB   Next tab");
         if(!Splash) Footer+=PadInput?TEXT("       B   Back"):TEXT("       P / RMB   Back");
-        if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
+        if(P->SwapWith>=0) Footer=PadInput?TEXT("A   Swap       B   Cancel"):TEXT("Enter or click   Swap       Esc or RMB   Cancel");
+        else if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);
     }
     if(P->MessageTime>0 && !P->Notice.IsEmpty())
