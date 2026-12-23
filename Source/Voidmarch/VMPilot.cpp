@@ -1,8 +1,10 @@
 #include "VMGame.h"
+#include "VMArmory.h"
 #include "VMTactics.h"
 #include "VMCacheLayout.h"
 #include "VMControls.h"
 #include "VMHandling.h"
+#include "VMMelee.h"
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
 #include "VMesh.h"
@@ -268,7 +270,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+PitchKick),Control.Yaw,-Lean*.62f*Motion));
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
-        Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/.52f:0,Land,
+        Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/VMMelee::Stats[Kit.Blade].Interval:0,Land,
         ThrowPhase(),Shake,Kit.ReloadTime(),Stride,Kit.Alt?VMTactics::Visual(Kit.Op):Kit.Op,TacticalPhase());
 }
 void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
@@ -433,6 +435,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         Act(8,0,FVector::ForwardVector);
     if(Back)
     {
+        if(VMArmory::Back(*this)) return;
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
         else if(Screen==VM::Settings) Menu(FromPage);
         else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
@@ -452,8 +455,10 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             InspectYaw=FRotator::NormalizeAxis(InspectYaw+125.f*FMath::Clamp(KeysHeld+StickTurn,-1.f,1.f)*Dt);
         }
         int32 CountNow=Count();
+        if(CountNow<=0) return;
         if(Screen==VM::Keys && (Tap(EKeys::Delete) || Tap(EKeys::Gamepad_FaceButton_Left)))
         {
+            if(Selected<First || Selected>=First+9){First=FMath::Clamp(Selected-4,0,FMath::Max(0,CountNow-9));return;}
             ClearBinding(BindAction(Selected));
             return;
         }
@@ -468,11 +473,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         StickDirection=Direction;
         const bool Prev=Tap(EKeys::Left) || Tap(EKeys::Gamepad_DPad_Left) || Tap(EKeys::Gamepad_LeftShoulder);
         const bool NextTab=Tap(EKeys::Right) || Tap(EKeys::Gamepad_DPad_Right) || Tap(EKeys::Gamepad_RightShoulder);
-        const bool Lower=Tap(EKeys::S) || Tap(EKeys::Down) || Tap(EKeys::MouseScrollDown) || Tap(EKeys::Gamepad_DPad_Down);
-        const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up) || Tap(EKeys::MouseScrollUp) || Tap(EKeys::Gamepad_DPad_Up);
+        const bool Lower=Tap(EKeys::S) || Tap(EKeys::Down) || Tap(EKeys::Gamepad_DPad_Down);
+        const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up) || Tap(EKeys::Gamepad_DPad_Up);
+        const int32 Wheel=int32(Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::MouseScrollUp));
         int32 Step=Lower?1:Higher?-1:Stick;
         if(Screen==VM::Loot && (NextTab || Prev)) Step=Prev?-1:1;
-        if(Step){Selected=(Selected+Step+CountNow)%CountNow; State->Sound(6,.26f);}
+        FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
+        if(Step) State->Sound(6,.26f);
         const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab) || Prev || NextTab);
         if(ChangeTab)
         {
@@ -522,7 +529,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         {
             FVector2D Next(MX/Scale,MY/Scale);
             const bool Clicked=Tap(EKeys::LeftMouseButton);
-            const bool Pointing=MenuPointer.Hover(Next,Dt,Step!=0 || ChangeTab,Clicked);
+            const bool Pointing=MenuPointer.Hover(Next,Dt,Step!=0,Clicked,Wheel!=0);
+            if(Clicked && Screen==VM::Bench && VMArmory::BackHit(Next) && VMArmory::Back(*this)) return;
             if(PageTabs()>1 && Next.X>=48 && Next.X<643 && Next.Y>=149 && Next.Y<=186 && Clicked)
             {
                 Panel=FMath::Clamp(FMath::FloorToInt((Next.X-48)*PageTabs()/595.),0,PageTabs()-1);
@@ -532,6 +540,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             }
             const int32 Row=Screen==VM::Loot ?
                 VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
+                Screen==VM::Bench?VMArmory::Hit(Panel,Next):
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
             if(Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
@@ -547,9 +556,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 if(Clicked){Choose(Selected);return;}
             }
         }
-        else if(Step || ChangeTab) MenuPointer=FVMMenuPointer();
-        First=FMath::Clamp(First,FMath::Max(0,Selected-8),Selected);
-        if(ConfirmKey || Tap(EKeys::E)) Choose(Selected);
+        else if(Step || Wheel) MenuPointer=FVMMenuPointer();
+        if(ConfirmKey || Tap(EKeys::E))
+        {
+            // Don't spend points or rebind a control the player cannot see.
+            if(Selected<First || Selected>=First+9) First=FMath::Clamp(Selected-4,0,FMath::Max(0,CountNow-9));
+            else Choose(Selected);
+        }
         return;
     }
     if(Kit.HP<=0){View(Dt,0,0);return;}

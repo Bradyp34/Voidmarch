@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMArmory.h"
 #include "VMReward.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
@@ -43,7 +44,7 @@ void AVMPilot::Menu(int32 Id)
     Lan.Repeat=0;
     MenuPointer=FVMMenuPointer();
     First=0;
-    Panel=0;
+    Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
     if(Id==VM::Settings && Previous==VM::Keys) Selected=6;
@@ -66,8 +67,8 @@ int32 AVMPilot::Count() const
 {
     switch(Screen)
     {
-        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):Panel==1?8:4;
-        case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
+        case VM::Roster:return Panel==0?UE_ARRAY_COUNT(VM::Ops):8;
+        case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
         case VM::Archive:return VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
@@ -102,6 +103,16 @@ bool Gathered(AVMPilot* Host,int32 Gate)
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::Bench)
+    {
+        if(Panel==VMArmory::Overview){VMArmory::Open(*this,Slot);return;}
+        const int Id=VMArmory::Item(State->Run,Kit,Panel,Slot);
+        if(Id<0) return;
+        const bool Available=VMArmory::Available(State->Run,Kit,Panel,Id);
+        Act(10+VM::Bench,Panel*100+Id,Eye->GetForwardVector());
+        if(Available || (HasAuthority() && VMArmory::Available(State->Run,Kit,Panel,Id))) VMArmory::Back(*this);
+        return;
+    }
     if(Screen==VM::Departure)
     {
         if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Gate ||
@@ -401,10 +412,6 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             Show(VM::None);
             Tell(Op.Name,7);
         }
-        else if(Value>=200 && Value<=203)
-        {
-            VMArchive::Equip(*this,Value-200);
-        }
         else if(Value>=100 && Value<104)
         {
             const int32 I=Value-100;
@@ -423,26 +430,26 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     }
     if(Page==VM::Bench)
     {
-        const auto& Op=VM::Ops[Kit.Op];
-        if(Value<int32(UE_ARRAY_COUNT(VM::Guns)))
+        const int Part=Value/100,Id=Value%100;
+        if((Part==VMArmory::Active || Part==VMArmory::Passive) && Id<2)
         {
-            if(!R.GunAllowed(Value) && Op.Gun!=Value){Tell(TEXT("Unlock this gun in the Archive"),6);return;}
-            Kit.Gun=Value; Kit.Ammo=Kit.MaxAmmo();
+            VMArchive::Equip(*this,(Part==VMArmory::Passive?2:0)+Id);
+            return;
+        }
+        if(!VMArmory::Available(R,Kit,Part,Id))
+        {
+            Tell(TEXT("Unlock this equipment in the Archive"),6);
+            return;
+        }
+        if(Part==VMArmory::Gun)
+        {
+            Kit.Gun=Id; Kit.Ammo=Kit.MaxAmmo();
             FireTimer=Reload=0;
         }
-        else if(Value>=100 && Value<105)
-        {
-            const int32 I=Value-100;
-            if(!(R.BladeMask&(1<<I)) && Op.Blade!=I){Tell(TEXT("Unlock this weapon in the Archive"),6);return;}
-            Kit.Blade=I;
-        }
-        else if(Value>=200 && Value<200+int(UE_ARRAY_COUNT(VM::Powers)))
-        {
-            const int32 I=Value-200;
-            if(!(R.PowerMask&(1<<I)) && Op.Power!=I){Tell(TEXT("Unlock this ordnance in the Archive"),6);return;}
-            Kit.Power=I;
-        }
+        else if(Part==VMArmory::Blade) Kit.Blade=Id;
+        else if(Part==VMArmory::Ordnance) Kit.Power=Id;
         else return;
+        ForceNetUpdate();
         Tell(TEXT("Loadout updated"),7);
         return;
     }

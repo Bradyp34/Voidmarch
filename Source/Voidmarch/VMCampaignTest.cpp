@@ -451,7 +451,7 @@ struct FTest
             break;
         case EStep::Armory:
             if(!At(S,P,*PC,1,Dt)) break;
-            P.Interact(); P.Choose(0); P.Menu(VM::None);
+            P.Interact(); P.Choose(0); P.Choose(0); P.Menu(VM::None);
             if(P.Kit.Gun!=0 || P.Kit.Power!=7) return TEXT("equip starter pulse rifle");
             Next(EStep::Launch);
             break;

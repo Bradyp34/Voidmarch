@@ -1,7 +1,65 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
+#include "VMMelee.h"
 #include "VMWeaponPose.h"
 #include "Camera/CameraComponent.h"
+
+namespace VMMelee
+{
+static bool Test(AVMState* S,AVMPilot* P)
+{
+    TGuardValue<FVMLevel> Arena(S->Level,FVMLevel());
+    TGuardValue<TArray<FVMFoe>> Targets(S->Foes,{});
+    TGuardValue<FVMKit> Kit(P->Kit,FVMKit());
+    TGuardValue<float> Buff(P->Buff,0),Mark(P->HitMark,0),Shown(P->ShownDamage,0),Swing(P->Swing,0);
+    TGuardValue<bool> Critical(P->Crit,false);
+    // Compare against a full Pulse rifle magazine including reload, with
+    // half body and half weak hits. No gun prefix, critical or reload perks.
+    constexpr auto Rifle=VM::Guns[0];
+    constexpr float RifleDPS=Rifle.Clip*Rifle.Impact*1.42f/((Rifle.Clip-1)*Rifle.Period+Rifle.Load);
+    constexpr int Old[]={97,153,130,121,181};
+    int Passed=0;
+    for(int Index=0;Index<int(UE_ARRAY_COUNT(Stats));++Index)
+    {
+        const auto& B=Stats[Index];
+        const float DPS=B.Damage/B.Interval;
+        bool Ok=B.Damage>=Old[Index]*1.3f && DPS>.75f*RifleDPS && DPS<RifleDPS;
+        S->Level.Solids.Reset();
+        S->Foes.Reset();
+        auto& K=P->Kit;
+        K=FVMKit();
+        K.Blade=Index;
+        const FVector Center=P->Origin()+FVector(B.Reach,0,-38);
+        auto Add=[&](float Offset)
+        {
+            auto& F=S->Foes.AddDefaulted_GetRef();
+            F.Pos=Center+FVector(0,Offset,-42);
+            F.HP=F.MaxHP=2000;
+        };
+        Add(0); Add(B.Radius); Add(-100); Add(B.Radius+56);
+        S->Level.Solids.Emplace(Center+FVector(-40,-70,-95),Center+FVector(40,-60,95));
+        auto Hit=[&](int I,float Amount){return FMath::IsNearlyEqual(S->Foes[I].HP,2000.f-Amount,.01f);};
+        P->Swing=0;
+        P->UseSkill(2,FVector::ForwardVector);
+        P->UseSkill(2,FVector::ForwardVector);
+        Ok&=P->Swing==B.Interval && Hit(0,B.Damage) && Hit(1,.8f*B.Damage) && Hit(2,0) && Hit(3,0);
+        // Power and level multiply once. Increased radius reaches the final
+        // target while solid cover still protects the nearer one.
+        K.Damage=1.2f;
+        K.BladeRoll.Level=3;
+        K.BladeRoll.First=115;
+        K.BladeRoll.Second=225;
+        for(auto& F:S->Foes) F.HP=F.MaxHP;
+        P->Swing=0;
+        P->UseSkill(2,FVector::ForwardVector);
+        Ok&=Hit(0,B.Damage*1.2f*1.27f*1.15f) && Hit(2,0) && !Hit(3,0);
+        if(Ok) ++Passed;
+        else UE_LOG(LogTemp,Error,TEXT("VM MELEE FAIL blade=%d dps=%.1f"),Index,DPS);
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM MELEE blades=%d rifleDPS=%.1f center edge cover recovery rolled"),Passed,RifleDPS);
+    return Passed==int(UE_ARRAY_COUNT(Stats));
+}
+}
 
 // Called between the first gate opening and the camera matrix. Drive the
 // real authority timers without ticking enemy AI or advancing the world.
@@ -19,6 +77,7 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
     TGuardValue<float> Message(P->MessageTime,0),Throw(P->ThrowTime,0);
     TGuardValue<FString> Notice(P->Notice,FString());
     const int32 Effects=S->Effects.Num(),Thrown=S->Thrown.Num();
+    const bool Blades=VMMelee::Test(S,P);
     const FVMKit Original=P->Kit;
     const FVector Axis=P->Eye->GetForwardVector();
     constexpr float Dt=1.f/60.f;
@@ -87,7 +146,9 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
         P->Act(2,0,Axis);
         P->Act(1,0,Axis);
         Melee&=P->Swing>0 && P->Reload==0;
-        Advance(34,Dt);
+        Advance(FMath::FloorToInt(VMMelee::Stats[K.Blade].Interval/Dt)-1,Dt);
+        Melee&=P->Swing>0;
+        Advance(3,Dt);
         Melee&=P->Swing==0 && P->Reload==0 && P->ReloadGun==-1 && K.Ammo==1;
 
         P->Act(1,0,Axis);
@@ -182,6 +243,6 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
     P->Body.Update(P,Dt);
     UE_LOG(LogTemp,Display,TEXT("VM WEAPON families=%d samples=%d first_cm=%.6f observer_cm=%.6f"),
         Passed,Samples,FirstMax,ObserverMax);
-    return Passed==6 && Models==int32(UE_ARRAY_COUNT(VM::Guns));
+    return Blades && Passed==6 && Models==int32(UE_ARRAY_COUNT(VM::Guns));
 }
 #endif // !UE_BUILD_SHIPPING

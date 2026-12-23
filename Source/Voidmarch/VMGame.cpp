@@ -433,7 +433,7 @@ void AVMState::Grant()
         P->Kit.Credit(VMEconomy::ClearPay(Run));
         if((Run.Mastery&~PreviousMastery)&(1<<P->Kit.Op))
         {
-            P->Tell(TEXT("Mastery earned   /   New tactical at Operators"),13);
+            P->Tell(TEXT("Mastery earned   /   New active ability at Armory"),13);
             continue;
         }
         P->Tell(VMVisit::Patrol(Run)!=VMVisit::EPatrol::None?

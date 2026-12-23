@@ -146,10 +146,9 @@ int32 AVMPilot::PageTabs() const
 {
     switch(Screen)
     {
-    case VM::Bench:return 3;
     case VM::Archive:return 5;
     case VM::Keys:return 2;
-    case VM::Roster:return 3;
+    case VM::Roster:return 2;
     default:return 1;
     }
 }

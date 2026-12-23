@@ -1,12 +1,23 @@
 #include "VMGame.h"
 #include "VMArchive.h"
 #include "VMHandling.h"
+#include "VMMelee.h"
 #include "VMObjective.h"
 #include "VMEconomy.h"
 #include "VMNav.h"
 #include "VMTalents.h"
 #include "VMTraits.h"
 #include "Camera/CameraComponent.h"
+
+float VMMelee::Damage(const FVMKit& K)
+{
+    return Stats[K.Blade].Damage*K.Damage*K.BladeRoll.Strength();
+}
+
+float VMMelee::Radius(const FVMKit& K)
+{
+    return VMTalents::MeleeRadius(K,Stats[K.Blade].Radius)*K.BladeRoll.Radius();
+}
 
 void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
 {
@@ -117,6 +128,8 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
 {
     if(!HasAuthority()) return;
     if(!Quiet) FX(Point,Point,VM::Tints[Element],Radius,11);
+    // Reactive blasts and tactical sweeps have their own damage budgets.
+    const bool Blade=P && P->IsMelee && P->Swing>0 && !P->Proc;
     for(int32 I=0;I<Foes.Num();I++)
     {
         auto& F=Foes[I];
@@ -131,7 +144,8 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
             F.Slow=2.45f;
         }
         Roll.Affect(F);
-        DamageFoe(I,Damage*(1-.35f*FMath::Min(1.f,Dist/Radius)),Element,P);
+        const float Falloff=Blade?VMMelee::Contact(Dist,Radius):1-.35f*FMath::Min(1.f,Dist/Radius);
+        DamageFoe(I,Damage*Falloff,Element,P);
     }
 }
 void AVMPilot::Wound(float Damage)
@@ -284,16 +298,17 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     };
     if(Which==2 && Swing<=0)
     {
-        Swing=.52f;
+        const auto& Blade=VMMelee::Stats[Kit.Blade];
+        Swing=Blade.Interval;
         Reload=0;
-        constexpr float Damage[]={97,153,130,121,181};
-        constexpr float Size[]={163,244,169,178,154};
-        constexpr int32 E[]={VM::Kinetic,VM::Kinetic,VM::Shock,VM::Cold,VM::Void};
-        FVector Impact=Here+D*FMath::Min(Kit.Blade==2 || Kit.Blade==3?215.f:129.f,State->Trace(Here,D,240)-3)-FVector(0,0,38);
+        const float Reach=FMath::Clamp(State->Trace(Here,D,240)-3.f,0.f,Blade.Reach);
+        FVector Impact=Here+D*Reach-FVector(0,0,38);
+        // Keep the contact effect and damage origin above the floor
+        // when the player looks down at a short enemy.
+        Impact.Z=FMath::Max(Impact.Z,State->Level.Floor(Impact)+8.);
         TGuardValue<bool> Melee(IsMelee,true);
         VMObjective::Melee(this,D);
-        State->Burst(Impact,VMTalents::MeleeRadius(Kit,Size[Kit.Blade])*Kit.BladeRoll.Radius(),
-            Damage[Kit.Blade]*Kit.Damage*Kit.BladeRoll.Strength(),E[Kit.Blade],this,false,false,Kit.BladeRoll);
+        State->Burst(Impact,VMMelee::Radius(Kit),VMMelee::Damage(Kit),Blade.Element,this,false,false,Kit.BladeRoll);
     }
     if(Which==3 && Grenade<=0)
     {

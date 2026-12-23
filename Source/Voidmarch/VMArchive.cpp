@@ -22,6 +22,12 @@ constexpr FGate Secrets[]={
     {3,3,Heat,TEXT("Secret   /   Let fire finish a boss.")}
 };
 }
+bool Hidden(const FVMRun& R,int Book,int Slot)
+{
+    for(const auto& G:Secrets)
+        if(G.Book==Book && G.Slot==Slot) return !R.HasUnlock(Book,Slot);
+    return false;
+}
 FString Requirement(const FVMRun& R,int Book,int I)
 {
     if(R.HasUnlock(Book,I)) return {};
