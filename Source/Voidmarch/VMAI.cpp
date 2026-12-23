@@ -117,9 +117,6 @@ namespace VMNav
     };
     // The six habitats have different boss pools. The next boss in the
     // sector advances through the pool so a run never repeats a boss.
-    constexpr int32 BossPools[][4]={
-        {0,2,1,6}, {3,7,5,9}, {10,8,6,4}, {9,5,7,11}, {4,3,8,10}, {11,5,3,1}
-    };
 
     // Each group starts with one shooter and one closing threat, in
     // seeded order. Easy and Hard add three more slots, including one
@@ -154,8 +151,7 @@ namespace VMNav
         const int32 Pick=Roll.RandRange(0,99);
         if (Boss)
         {
-            const uint32 Start=Run.VisitVersion?VMVisit::Draw(Run,0x2613au):uint32(Run.Seed);
-            const int32 ID=BossPools[FMath::Clamp(Run.World,0,5)][(Start+Run.Leg/4)%4];
+            const int32 ID=VMVisit::BossIndex(Run);
             F.Type=ID%3;
             F.Variant=ID/3+4*Roll.RandRange(0,3);
         }

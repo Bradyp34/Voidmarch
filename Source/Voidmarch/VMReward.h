@@ -8,7 +8,7 @@ struct FVMKit;
 
 namespace VMReward
 {
-    enum class EKind : uint8 { Gun, Grenade, Spell, Upgrade, Artifact, Path, Melee };
+    enum class EKind : uint8 { Gun, Grenade, Spell, Upgrade, Artifact, Path, Melee, Surge };
 
     struct FCard
     {

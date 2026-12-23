@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMesh.h"
+#include "VMInk.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -12,8 +13,8 @@ using V = FVector;
 using R = FRotator;
 constexpr uint32 Carbon = 0x202936, Edge = 0x8699A8, Chalk = 0xE3E0D1, Steel = 0x48596B;
 constexpr uint32 Dark = 0x0B1220, Stripe = 0xFBAA45, White = 0xFFDBFAFF;
-constexpr uint32 Zenith[] = {0x08152f,0x376e9a,0x050620,0x8a4644,0x20385c,0x171634,0x281636};
-constexpr uint32 Horizon[] = {0x577ab2,0xffe6bb,0x5b5789,0xffba78,0xb6fafa,0x845173,0xd18597};
+constexpr uint32 Zenith[] = {0x08152f,0x116c96,0x090626,0x7c2640,0x0d2154,0x181132,0x251038};
+constexpr uint32 Horizon[] = {0x577ab2,0xffe69d,0x8062bf,0xff984b,0x61f4de,0xcd4650,0xf58a9c};
 constexpr uint32 Sunlight[] = {0xFFF3DE,0xFFF0DB,0xFEEDFF,0xFFDCB9,0xFFEDE2,0xFFE4D4,0xFFDFE4};
 
 FLinearColor Color(uint32 C)
@@ -45,6 +46,8 @@ void Vault(AActor* Parent,int I)
     TArray<FLinearColor> Colors;
     TArray<int32> Indices;
     const FLinearColor Top = Color(Zenith[I]), Rim = Color(Horizon[I]);
+    const V Light=V(-.735,.785,.59).GetSafeNormal();
+    const FLinearColor Glow=Color(Sunlight[I]);
     for(int J=0;J<=Rows;++J)
     {
         const double Pitch=UE_DOUBLE_PI*(double(J)/Rows-.5);
@@ -57,6 +60,22 @@ void Vault(AActor* Parent,int I)
             float Band=FMath::Exp(-float(FMath::Abs(D.Z))*(I==1||I==3?3.6f:6.7f));
             FLinearColor Shade=Top+(Rim-Top)*Band;
             Shade *= 1.f + .21f * float(D.Y-D.X);
+            if(I==1 || I==3)
+            {
+                float Separation=FMath::Max(0.f,1.f-float(D|Light));
+                Shade+=Glow*(.45f*FMath::Exp(-Separation*9.f)+1.1f*FMath::Exp(-Separation*65.f));
+            }
+            // Fold of the polar curtain. Both bands meet seamlessly at the
+            // longitude cut and fade before the zenith.
+            if(I==4 && D.Z>.05 && D.Z<.91)
+            {
+                const float Bend=.43f+.10f*FMath::Sin(Yaw*3)+.044f*FMath::Sin(Yaw*7+.3);
+                const float H=float(D.Z)-Bend;
+                const float Curtain=FMath::Exp(-FMath::Abs(H)*(H>0?11.f:49.f));
+                const float Ribbon=.65f+.35f*FMath::Sin(Yaw*15.0+.49);
+                Shade+=FLinearColor(.014f,.86f,.54f)*Curtain*Ribbon;
+                Shade+=FLinearColor(.22f,.038f,.48f)*FMath::Exp(-FMath::Abs(H-.12f)*20.f);
+            }
             Shade.A=1;
             Colors.Add(Shade);
             if(J==Rows) continue;
@@ -112,9 +131,9 @@ void AVMState::Light()
     Fill->RegisterComponent();
     auto* Mist=Part<UExponentialHeightFogComponent>(Parent);
     Mist->SetFogInscatteringColor(Color(Horizon[Id]));
-    Mist->SetStartDistance(4500);
+    Mist->SetStartDistance(Id==0?4500:3150);
     Mist->SetFogCutoffDistance(16700);
-    Mist->SetFogMaxOpacity(Id==1||Id==3?.22f:.14f);
+    Mist->SetFogMaxOpacity(Id==1||Id==3?.34f:Id==0?.14f:.22f);
     Mist->SetFogDensity(.029f);
     Mist->SetFogHeightFalloff(.094f);
     Mist->SetVolumetricFog(false);
@@ -342,8 +361,21 @@ void Portal(FVMesh& M,uint32 Tint,int Route)
         M.Tube({-19,S*124.,17},{-11,S*144.,131},6,4,Tint,6);
         M.Oval({0,S*144.,138},{19,21,26},Steel);
         M.Oval({-15,S*144.,138},{7,9,11},Tint);
+        if(Route==5)
+            for(int J=-1;J<=1;++J)
+                M.Tube(P+Z(J*21+9),P+V(0,S*23.,J*21.-6),3.4,3.4,J==1?White:Tint,6);
+    }
+    if(Route!=5)
+    {
+        M.Tube(P-Z(43),P-Z(8),4,4,White,6);
         for(int J=-1;J<=1;++J)
-            M.Tube(P+Z(J*21+9),P+V(0,S*23.,J*21.-6),3.4,3.4,J==1?White:Tint,6);
+        {
+            const V Node=P+V(0,37.*J,31.-13.*FMath::Abs(J));
+            const uint32 C=VM::PathColors[J+1]|0xFF000000u;
+            M.Tube(P-Z(8),Node,3.5,3.5,White,6);
+            M.Oval(Node,{13,13,13},C);
+            M.Oval(Node-V(8,0,0),{7,6,6},White);
+        }
     }
     FRandomStream Dust(3023+Route);
     for(int J=0;J<65;++J)
@@ -407,14 +439,16 @@ void AVMState::RefreshProps()
             Tint=VM::Mint|0xFF000000u;
             Terminal(Model,2,Tint);
         }
-        else if(Run.Stage==VM::Gate && I>=1 && I<=3)
+        else if(Run.Stage==VM::Gate && I==2)
         {
-            if((Run.Boss() || Run.Leg==12 || Run.Leg%4==2) && I!=2) continue;
-            const int Route=Run.Path(I-1);
-            Tint=VM::PathColors[Route]|0xFF000000u;
+            const int Route=Run.Path(1);
+            Tint=(Route==5?VM::Gold:VM::Ice)|0xFF000000u;
             Portal(Model,Tint,Route);
         }
         else continue;
+        // The smallest keycaps and indicator slots are only 1.5 cm thick.
+        // A fine line preserves those gaps while picking out the housing.
+        FVMInk::Finish(Model,.42);
         auto* Component=Model.Attach(Props->GetRootComponent());
         Component->SetRelativeLocationAndRotation(Point,Face);
         Spill(Props.Get(),Point+Face.RotateVector(V(-73,0,83)),Tint,Run.Stage==VM::Base?258.f:323.f);

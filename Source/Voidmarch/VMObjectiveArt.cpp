@@ -2,6 +2,7 @@
 #include "VMGame.h"
 #include "VMVisit.h"
 #include "VMesh.h"
+#include "VMInk.h"
 
 namespace VMObjective
 {
@@ -34,16 +35,29 @@ void Nursery(FVMesh& M,uint32 C,int Lit)
         M.Tube(Rim,Up(171),3,4,C,6);
         M.Tube(Knee,Radial((I+1)*60,68,96),2,2,C,5);
     }
-    M.Tube(Up(25),Up(132),7,2,0x40CD76,8);
-    for(int I=0;I<7;I++)
+    // The defence charge is visible in the plant itself. Grow from the
+    // same twenty discrete steps as the segmented ground indicator.
+    const double Growth=FMath::Clamp(Lit/20.,0.,1.);
+    const double Height=54+78*Growth;
+    M.Tube(Up(25),Up(Height),7,2,0x40CD76,8);
+    for(int I=0;I<2+int(Growth*5);I++)
     {
-        const V Base=Up(36+I*13);
-        const V Tip=Base+Radial(I*133,53-I*3,24);
+        const V Base=Up(32+I*13);
+        const V Tip=Base+Radial(I*133,32+21*Growth-I*3,24);
         const V Mid=(Base+Tip)*.5;
         M.Tube(Base,Mid,1,14-I,0x60CE71,5);
         M.Tube(Mid,Tip,14-I,0,I%2?C:0xBEF876,5);
         M.Tube(Base+Up(4),Tip+Up(1),2,1,C,4);
     }
+    const double Open=FMath::Clamp((Growth-.66)*3,0.,1.);
+    for(int I=0;I<7;++I)
+    {
+        const V Base=Up(Height-4),Fold=Base+Radial(I*360./7,9+12*Open,12);
+        const V Petal=Base+Radial(I*360./7,6+31*Open,29-9*Open);
+        M.Tube(Base,Fold,3,8,0xD52C32,4);
+        M.Tube(Fold,Petal,8,1,I%2?0xFF7832:0xFFB429,4);
+    }
+    if(Open>.65) M.Oval(Up(Height+17),V(11,11,9),0xFFFFD55A,FRotator::ZeroRotator,7,4);
 }
 
 void Dish(FVMesh& M,V Center,float Radius,uint32 C)
@@ -318,6 +332,9 @@ void Render(AVMState* S,float Dt)
                         }
                     break;
             }
+            // Only run when a model changes. The thin, moving compass and
+            // the ground marks are separate meshes with no reverse shell.
+            FVMInk::Finish(Model,.68);
             if(Part.Body.IsValid()) Model.Apply(Part.Body.Get());
             else Part.Body=Model.Attach(Root);
             const V From=R.World==4 && I>0?Markers[I-1].Pos:S->Level.Start;

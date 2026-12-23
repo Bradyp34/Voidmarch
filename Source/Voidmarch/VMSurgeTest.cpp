@@ -1,0 +1,180 @@
+#include "VMSurge.h"
+#if !UE_BUILD_SHIPPING
+#include "VMGame.h"
+#include "VMReward.h"
+#include "VMImpact.h"
+
+namespace VMSurge
+{
+namespace
+{
+bool DraftTest()
+{
+    using namespace VMReward;
+    FVMRun R;
+    R.Leg=1;
+    R.World=0;
+    FVMKit K;
+    if(!Valid(0) || !Valid(7) || Valid(-1) || Valid(15) || Valid(1<<Count)) return false;
+    for(int Id=0;Id<Count;++Id)
+    {
+        if(Partner(Partner(Id))!=Id || Requirement(R,Id).IsEmpty()!=(Id<4)) return false;
+        FVMKit Probe;
+        if(!Apply({EKind::Surge,Id},Probe) || Evolved(Probe,Id) || Apply({EKind::Surge,Id},Probe) ||
+            !Apply({EKind::Surge,Partner(Id)},Probe) || !Evolved(Probe,Id) || !Evolved(Probe,Partner(Id))) return false;
+    }
+    int Seen=0,Common=0,Rare=0,Exotic=0;
+    for(int Seed=1;Seed<=2048;++Seed)
+    {
+        R.Seed=Seed;
+        R.XP=0;
+        R.ClearMask=0;
+        int Id=Offer(R,K);
+        if(Id<0 || Id>=4 || !Forecast(R,K).Contains(Info(Id).Name)) return false;
+        R.XP=300;
+        if(Offer(R,K)>=Thorns) return false;
+        R.ClearMask=1;
+        Id=Offer(R,K);
+        if(Id<0 || Id>=Count) return false;
+        Seen|=1<<Id;
+        if(Id<4) ++Common;
+        else if(Id<6) ++Rare;
+        else ++Exotic;
+    }
+    if(Seen!=(1<<Count)-1 || Common<=Rare || Rare<=Exotic || !Exotic) return false;
+    R.XP=0;
+    R.ClearMask=0;
+    K.Surges=1;
+    if(Offer(R,K)!=INDEX_NONE || !Forecast(R,K).IsEmpty()) return false;
+    R.Leg=4;
+    if(Offer(R,K)==INDEX_NONE) return false;
+    R.Leg=12;
+    if(Offer(R,K)!=Sun) return false;
+    K.Surges=3;
+    if(Offer(R,K)!=INDEX_NONE) return false;
+    R.World=1; R.Leg=1;
+    if(Offer(R,K)<Edge) return false;
+    K.Surges=7;
+    if(Offer(R,K)!=INDEX_NONE || Apply({EKind::Surge,Wake},K)) return false;
+    // Late swaps always preserve the completed pair and a plain alternative.
+    R.World=2; R.XP=300; R.ClearMask=1;
+    for(int Mask=0;Mask<(1<<Count);++Mask)
+    {
+        if(FMath::CountBits(uint64(Mask))!=3) continue;
+        K.Surges=Mask;
+        for(R.Leg=1;R.Leg<=12;++R.Leg)
+        {
+            const int Id=Offer(R,K);
+            if(R.Leg!=4 && R.Leg!=8)
+            {
+                if(Id!=INDEX_NONE) return false;
+                continue;
+            }
+            if(Id<0) return false;
+            const auto Hand=Deal(R,K);
+            bool Keep=false,Swap=false;
+            for(const auto& C:Hand)
+            {
+                if(C.Kind!=EKind::Surge)
+                {
+                    Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade;
+                    continue;
+                }
+                const int Old=C.Mod-1;
+                auto After=K;
+                if(Old<0 || C.Id!=Id || !Apply(C,After) || !Owned(After,Id) || Owned(After,Old) ||
+                   !Owned(K,Old) || Evolved(K,Old) || Old==Partner(Id) || !Valid(After.Surges)) return false;
+                Swap=true;
+            }
+            if(!Keep || !Swap) return false;
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM SURGE draft=2048 common=%d rare=%d exotic=%d masks=56"),Common,Rare,Exotic);
+    return true;
+}
+}
+
+bool Test(AVMPilot& P)
+{
+    if(!P.State || !P.State->Test || P.GetNetMode()!=NM_Standalone || !DraftTest()) return false;
+    AVMState& S=*P.State;
+    TGuardValue<FVMKit> Kit(P.Kit,FVMKit());
+    TGuardValue<FVMRun> Run(S.Run,FVMRun());
+    TGuardValue<FVMLevel> Level(S.Level,FVMLevel());
+    TGuardValue<TArray<FVMFoe>> Foes(S.Foes,{});
+    TGuardValue<TSharedPtr<VMImpact::FPool>> Pool(S.ImpactPool,{});
+    TGuardValue<float> Volume(P.Volume,0),Mark(P.HitMark,0),Shown(P.ShownDamage,0),Guard(P.Guard,0);
+    TGuardValue<float> Buff(P.Buff,0),Skill(P.Skill,9),Grenade(P.Grenade,8);
+    TGuardValue<bool> Critical(P.Crit,false),Secondary(P.Proc,false);
+    TGuardValue<int32> Flash(P.SurgeFlash,INDEX_NONE),Room(P.SurgeRoom,INDEX_NONE);
+    TGuardValue<bool> Linked(P.SurgeLinked,false);
+    TGuardValue<double> Until(P.SurgeUntil,0);
+    const FVector Center(0,0,100);
+    constexpr float Life=5000;
+    auto Reset=[&](int Mask)
+    {
+        P.Kit.Surges=Mask;
+        S.Foes.Reset();
+        for(int I=0;I<6;++I)
+        {
+            auto& F=S.Foes.AddDefaulted_GetRef();
+            F.Pos=FVector(I*90,0,58);
+            F.HP=F.MaxHP=Life;
+        }
+    };
+    int Checks=0,Errors=0;
+    auto Check=[&](bool Good,const TCHAR* What)
+    {
+        ++Checks;
+        if(!Good){++Errors; UE_LOG(LogTemp,Error,TEXT("VM SURGE FAIL %s"),What);}
+    };
+    Reset(3);
+    Trigger(P,Sun,Center);
+    Check(!VMImpact::Active(&S) && S.Foes[0].HP==Life,TEXT("base immunity"));
+    S.Run.Stage=VM::Fight;
+    P.Proc=true;
+    Trigger(P,Sun,Center);
+    P.Proc=false;
+    Check(!VMImpact::Active(&S) && S.Foes[0].HP==Life,TEXT("recursion blocked"));
+    for(int I=0;I<2;++I) S.DamageFoe(0,10,VM::Kinetic,&P,true);
+    Check(S.Foes[1].HP==Life,TEXT("charge"));
+    S.DamageFoe(0,10,VM::Kinetic,&P,true);
+    Check(S.Foes[1].HP<Life && S.Foes[3].HP<Life && S.Foes[4].HP==Life && VMImpact::Active(&S)==3,TEXT("three arcs"));
+    Check(P.SurgeFlash==Spool && P.SurgeLinked && P.SurgeRoom==S.Run.Serial,TEXT("personal surge readout"));
+    Trigger(P,Sun,Center);
+    Check(S.Foes[0].Burn>0 && S.Foes[0].HP<Life-240,TEXT("linked opening round"));
+    Reset(1);
+    S.Level.Solids.Add(FBox(FVector(110,-50,0),FVector(120,50,500)));
+    Trigger(P,Spool,Center,0);
+    Check(S.Foes[1].HP<Life && S.Foes[2].HP==Life,TEXT("single arc"));
+    Reset(1);
+    S.Foes[1].HP=0;
+    Trigger(P,Spool,Center,0);
+    Check(S.Foes[2].HP==Life && S.Foes[5].HP==Life,TEXT("cover"));
+    S.Level.Solids.Reset();
+    Reset(1<<Wake);
+    Trigger(P,Wake,Center);
+    Check(S.Foes[1].Freeze>1 && S.Foes[4].Freeze==0,TEXT("dash radius"));
+    Reset((1<<Wake)|(1<<Edge));
+    S.Foes[5].Boss=true;
+    Trigger(P,Wake,Center);
+    Check(S.Foes[4].Freeze>1 && S.Foes[5].Freeze>0 && S.Foes[5].Freeze<.4f,TEXT("evolved dash and boss limit"));
+    Trigger(P,Edge,Center);
+    Check(S.Foes[2].HP<Life-180 && S.Foes[2].Slow>0,TEXT("frozen shatter"));
+    Reset((1<<Meteor)|(1<<Choir));
+    Trigger(P,Meteor,Center);
+    Check(P.Skill==5 && S.Foes[2].Burn>0 && S.Foes[3].Burn==0,TEXT("meteors"));
+    Trigger(P,Choir,Center);
+    Check(P.Grenade==4 && S.Foes[4].Freeze>0 && S.Foes[5].Freeze==0,TEXT("choir"));
+    Reset((1<<Thorns)|(1<<Blood));
+    P.Kit.HP=50;
+    Trigger(P,Thorns,Center);
+    Check(P.Kit.HP==56 && S.Foes[1].HP<Life && S.Foes[2].HP==Life,TEXT("thorn return"));
+    S.Foes[0].Shield=30;
+    S.DamageFoe(0,50,VM::Shock,&P);
+    Check(P.Kit.HP==61 && P.Guard==2 && S.Foes[3].HP<Life,TEXT("shield break"));
+    UE_LOG(LogTemp,Display,TEXT("VM SURGE powers=%d pairs=%d checks=%d errors=%d"),Count,Count/2,Checks,Errors);
+    return !Errors;
+}
+}
+#endif

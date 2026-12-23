@@ -4,6 +4,7 @@
 #include "VMAbility.h"
 #include "VMWeaponPose.h"
 #include "VMesh.h"
+#include "VMInk.h"
 #include "VMExtras.h"
 #include "VMSpeciesArt.h"
 
@@ -11,8 +12,8 @@ namespace VMArmory
 {
 using V = FVector;
 using R = FRotator;
-constexpr uint32 Black = 0x19202A, Rubber = 0x2C3441, Alloy = 0x495A69, Steel = 0x7E909C;
-constexpr uint32 White = 0xE1E0D4, Brass = 0xC68A45;
+constexpr uint32 Black = 0x19172A, Rubber = 0x34374E, Alloy = 0x455974, Steel = 0x89A8BC;
+constexpr uint32 White = 0xFFECCA, Brass = 0xE49737;
 
 // Chamfered hard-surface plate. Bevel strips and corner triangles have their own normals.
 void Plate(FVMesh& M, V C, V Size, uint32 Color, double Bevel = .18, R Rotation = R::ZeroRotator)
@@ -39,6 +40,23 @@ void Plate(FVMesh& M, V C, V Size, uint32 Color, double Bevel = .18, R Rotation 
         if (K == 1) M.Quad(X,Point(0,I,-J,K),Point(0,I,-J,-K),Point(0,I,J,-K),Color);
         if (I == 1) M.Quad(Y,Point(1,I,J,-K),Point(1,-I,J,-K),Point(1,-I,J,K),Color);
         if (J == 1) M.Quad(Z,Point(2,-I,J,K),Point(2,-I,-J,K),Point(2,I,-J,K),Color);
+    }
+    // Broken brush highlights across long enamel edges. Restrict chips to
+    // large surfaces so rails, optic parts and moving latches stay legible.
+    if(H.X>3.9 && H.Z>1.19 && H.Y>.78 && Color!=Black && !(Color>>24))
+    {
+        for(double S:{-1.,1.})
+        {
+            const V Start=C+Q.RotateVector({-H.X+B,S*(H.Y+.014),H.Z-B});
+            auto Mark=[&](double X,double Z){return Start+Q.RotateVector({X,0,-Z});};
+            auto Stroke=[&](V A,V D,V E,uint32 Shade){
+                if(S>0) M.Tri(A,D,E,Shade); else M.Tri(A,E,D,Shade);
+            };
+            Stroke(Start,Mark(H.X*1.15,0),Mark(.1,.19),0xACFFEAC4);
+            Stroke(Mark(H.X*.45,.2),Mark(H.X*.57,.11),Mark(H.X*.31,.91),0x15142A);
+            Stroke(Mark(H.X*.57,.11),Mark(H.X*.63,.13),Mark(H.X*.31,.96),0x6AB8D8E8);
+            Stroke(Mark(H.X*1.41,.05),Mark(H.X*1.63,.02),Mark(H.X*1.34,.34),0x69FADFA7);
+        }
     }
 }
 
@@ -229,6 +247,38 @@ void Chassis(FVMesh& M,FVMesh& Bolt,FVMesh& Cell,int Frame,uint32 Paint,uint32 T
     Plate(M,{8.2,SideLoad?.84:0.,-10},{16.8,SideLoad?6.18:7.79,8.11},Alloy,.73);
     Plate(M,{-2.32,0,-7.91},{17.32,7.3,4.29},Paint,.74);
     Plate(M,{11.14,.03,-6.96},{10.1,7.64,2.58},Paint,.43);
+    // Factory livery on the upper receiver, above the lateral mag well.
+    // Thin contrasting pinstripes carry the paint around the action.
+    for(double S:{-1.,1.})
+    {
+        const V A(11.1,S*3.87,-6.86);
+        M.Box(A,{9.22,.13,1.28},Black);
+        M.Box(A+V(.1,S*.076,.48),{9.05,.04,.12},Brass);
+        M.Box(A+V(1.82,S*.09,-.09),{4.22,.09,.45},Glow);
+        for(int I=0;I<3;++I)
+            M.Box(A+V(-3.59+I*1.24,S*.1,-.07),{.69,.12,1.14},I==1?Brass:Mark,R(-26,0,0));
+        if(!SideLoad)
+        {
+            // Broad enamel panel below the rail. Recessed black vents
+            // interrupt the side silhouette without covering the bolt.
+            Plate(M,{10.76,4.02*S,-10.11},{10.36,.53,4.48},Paint,.25);
+            Plate(M,{10.74,4.32*S,-10.1},{9.44,.29,3.62},Black,.13);
+            for(int J=0;J<3;++J)
+                Plate(M,{7.5+1.37*J,4.53*S,-10.11},{.73,.3,2.81},J==0?Mark:Alloy,.1,R(21,0,0));
+            Plate(M,{12.96,4.47*S,-10.03},{3.79,.34,2.47},Paint,.12);
+            for(double Arm:{-1.,1.})
+                M.Box({12.97+.71*Arm,4.68*S,-10.13},{1.87,.11,.45},Glow,R(37*Arm,0,0));
+            M.Box({11.,4.32*S,-12.17},{7.8,.25,.24},Brass);
+        }
+        if(Frame==0 || Frame==2 || Frame==5)
+        {
+            M.Box({2.85,S*2.5,-5.68},{24.41,.39,.21},Rubber);
+            M.Box({6.27,S*2.5,-5.55},{12.1,.21,.1},Mark);
+            M.Box({-7.47,S*2.5,-5.5},{2.43,.3,.15},Glow);
+            for(int J=0;J<3;++J)
+                M.Box({-4.73+J*1.15,S*2.5,-5.53},{.49,.39,.13},J==2?Brass:Steel,R(0,-27*S,0));
+        }
+    }
     if(Frame==0 || Frame==2 || Frame==5) Rail(M,-9.3,15.5,-5.54);
     else
     {
@@ -405,6 +455,12 @@ V ForeEnd(FVMesh& M, int Frame, uint32 Paint, uint32 Tint)
         for(int S : {-1,1})
         {
             Plate(M,{25.13,S*3.42,-9.15},{17.95,.31,3.77},Black,.12);
+            // Broken hazard band across the forward shroud.
+            for(int J=0;J<3;++J)
+                M.Box({17.21+1.41*J,S*2.17,-6.004},{.94,1.59,.14},
+                    J==0?Brass:Black,R(0,28*S,0));
+            M.Box({26.52,2.16*S,-6.008},{8.9,.22,.16},0x25253C);
+            M.Box({23.48,2.16*S,-5.92},{2.74,.18,.07},Glow);
             for(int I=0;I<7;++I)
                 Plate(M,{17.88+2.41*I,S*3.6,-9.15},{1.2,.4,3.75},Alloy,.19,R(-24,0,0));
             M.Box({25.3,S*3.64,-10.38},{17.5,.2,.18},Tint);
@@ -499,7 +555,7 @@ V ForeEnd(FVMesh& M, int Frame, uint32 Paint, uint32 Tint)
 
 void Glove(FVMesh& M, bool Left, uint32 Paint, int32 Op, FVMesh* Knuckles=nullptr)
 {
-    constexpr uint32 Hide = 0x393E48, Pads = 0x5E6872;
+    constexpr uint32 Hide = 0x4A3946, Pads = 0x708294;
     const auto& Species=VMSpecies::Palette[Op];
     const uint32 Glow=Species.Glow|0x9C000000u;
     if(Left)
@@ -510,11 +566,18 @@ void Glove(FVMesh& M, bool Left, uint32 Paint, int32 Op, FVMesh* Knuckles=nullpt
         Plate(M,{-1.91,-5.88,-1.48},{6.3,1.47,4.13},Paint,.56,R(13,0,6));
         Plate(M,{-1.98,-6.61,-1.49},{4.4,.51,1.19},Black,.24,R(13,0,6));
         Plate(M,{-2.35,-6.91,-1.57},{2.11,.14,.51},Glow,.07,R(13,0,6));
+        for(int K=0;K<5;++K)
+            M.Tube({-4.1+K,-6.58,-.51+.23*K},{-3.62+K,-6.58,-.39+.23*K},.073,.073,White,5);
         // Thumb braces the near side of the fore-end above the fingers.
         M.Oval({-2.9,-4.13,1.1},{3.86,1.71,1.74},Hide,R(40,0,0));
         M.Oval({.52,-4.41,3.34},{3.35,1.45,1.4},Species.Skin,R(11,0,0));
         Plate(M,{.68,-5.73,3.37},{2.91,.54,1.43},Species.Trim,.21,R(11,0,0));
         Plate(M,{.68,-6.02,3.37},{1.81,.09,.37},Glow,.04,R(11,0,0));
+        M.Tube({-1.64,-4.32,2.81},{-1.19,-4.35,2.92},1.56,1.53,Black,10);
+        M.Tube({-1.22,-4.35,2.92},{-1.03,-4.36,3.01},1.55,1.51,Brass,10);
+        Plate(M,{.63,-4.41,4.55},{2.7,1.62,.44},Paint,.18,R(11,0,0));
+        M.Tube({1.81,-4.36,4.59},{3.76,-4.36,4.08},.57,.18,White,6);
+        M.Tube({-.75,-4.71,4.69},{.78,-4.71,4.97},.1,.18,Species.Trim,5);
         FVMesh& F=Knuckles?*Knuckles:M;
         for(int I=0;I<4;++I)
         {
@@ -523,6 +586,9 @@ void Glove(FVMesh& M, bool Left, uint32 Paint, int32 Op, FVMesh* Knuckles=nullpt
             F.Oval({X,2.64,-3.48+Z},{1.12,2.53,1.3},Rubber,R(0,0,-31));
             F.Oval({X-.23,4,-1.24+Z},{1.1,1.12,2.13},Species.Skin,R(6,0,3));
             Plate(F,{X,4.92,-1.43+Z},{1.6,.42,1.41},I==0?Species.Trim:Paint,.19);
+            F.Tube({X,2.99,-2.06+Z},{X,4.73,-2.06+Z},1.15,1.01,Black,9);
+            F.Tube({X,3.16,-2.03+Z},{X,4.81,-2.03+Z},1.12,.88,Species.Trim,9);
+            Plate(F,{X,-2.44,-5.14},{1.64,2.21,.66},I==0?Paint:Pads,.3,R(0,-5,8));
         }
     }
     else
@@ -553,7 +619,44 @@ void SleeveMesh(FVMesh& M, uint32 Paint,int32 Op)
     Cuff(4.5,18.7,6.9,5.66,Alloy);
     Cuff(18.7,19.85,5.63,5.51,Trim);
     Cuff(19.85,21.2,5.5,5.26,Black);
-    for(int I=0;I<4;++I) Cuff(21.46+I*1.48,22.41+I*1.48,5.18f-.17f*I,5.08f-.17f*I,Black);
+    for(int I=0;I<4;++I) Cuff(21.46+I*1.48,22.41+I*1.48,5.18f-.17f*I,5.08f-.17f*I,I%2?Black:Rubber);
+    // A stamped field badge on the cuff, just inside the player's view.
+    const R Tilt(-6.4,0,0);
+    auto Stamp=[&](V Offset,V Size,uint32 Dye,double Angle=0.)
+    {
+        const R Rot=(Tilt.Quaternion()*R(0,Angle,0).Quaternion()).Rotator();
+        Plate(M,V(23.6,0,4.92)+Tilt.RotateVector(Offset),Size,Dye,.09,Rot);
+    };
+    Stamp({0,0,0},{6.46,5.57,.57},Black);
+    Stamp({0,0,.29},{5.84,4.97,.23},Paint);
+    Stamp({0,0,.43},{5.15,4.31,.17},0x231D35);
+    if(Op==1 || Op==10)
+    {
+        Stamp({0,0,.55},{3.4,.94,.19},Tint);
+        Stamp({0,0,.57},{.94,3.4,.19},Tint);
+    }
+    else if(Op==4 || Op==7 || Op==9 || Op==13)
+    {
+        Stamp({0,0,.55},{2.69,2.69,.17},Trim,45);
+        Stamp({0,0,.66},{1.51,1.51,.17},Tint,45);
+    }
+    else
+    {
+        for(int I=0;I<2;++I)
+            for(double S:{-1.,1.})
+                Stamp({-1.04+I*1.9,S*.76,.55},{.69,2.05,.17},I?Tint:Trim,36*S);
+    }
+    for(double S:{-1.,1.})
+    {
+        M.Tube({21,2.18*S,5.68},{21,2.18*S,5.88},.23,.21,Brass,7);
+        Plate(M,{23.31,3.96*S,2.6},{5.27,1.25,2.46},Trim,.24,R(-5.2,-5*S,29*S));
+        M.Tube({21.76,4.58*S,3.11},{21.76,4.95*S,3.46},.32,.31,Black,7);
+        M.Tube({21.76,4.96*S,3.47},{21.76,5.02*S,3.53},.19,.18,Brass,6);
+        M.Tube({22.66,4.64*S,2.84},{25.44,4.36*S,2.62},.18,.15,Black,5);
+        for(int I=0;I<4;++I)
+            M.Tube({21.3+I*1.24,S*(3.71-I*.13),3.74},{21.87+I*1.24,S*(3.67-I*.13),3.71},
+                .115,.104,White,5);
+    }
     Cuff(27,28.25,4.37,4.39,Trim);
     Cuff(28.25,28.67,4.39,4.39,Tint);
     Cuff(28.67,29.65,4.39,4.22,Black);
@@ -884,9 +987,17 @@ V Attachment(FVMesh& M, int Index, uint32 Tint)
     return End;
 }
 
+void RankPreview(FVMesh& M,uint32 Paint,int32 OperatorId,int32 Insignia)
+{
+    SleeveMesh(M,Paint,OperatorId);
+    VMSpecies::PathMarks(M,OperatorId,Insignia,true);
+    FVMInk::Finish(M,.092);
+}
+
 void GripModel(FVMesh& M,bool Left,uint32 Paint,int32 OperatorId)
 {
     Glove(M,Left,Paint,FMath::Clamp(OperatorId,0,int32(UE_ARRAY_COUNT(VMSpecies::Palette))-1));
+    FVMInk::Finish(M,.18);
 }
 
 V WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell,FVMesh* LooseBolt)
@@ -895,13 +1006,17 @@ V WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell,FVMesh* LooseBolt)
     const uint32 Tint=VM::Tints[Arm.Element]|0xff000000u;
     FVMesh Cell,Bolt,UnusedDot;
     Chassis(M,Bolt,Cell,Arm.Family,Enamel(Index),Tint);
-    Optic(M,UnusedDot,Arm.Family,Tint);
     Instrument(M,Bolt,Index,Tint);
+    const V End=Attachment(M,Index,Tint);
+    FVMInk::Finish(M,.13);
+    FVMInk::Finish(Cell,.14);
+    FVMInk::Finish(Bolt,.11);
+    Optic(M,UnusedDot,Arm.Family,Tint);
     if(LooseCell) *LooseCell=MoveTemp(Cell);
     else M.Append(Cell,SampleWeapon(Arm.Family,0).Cell);
     if(LooseBolt) *LooseBolt=MoveTemp(Bolt);
     else M.Append(Bolt);
-    return Attachment(M,Index,Tint);
+    return End;
 }
 
 void BladeModel(FVMesh& M,int32 Index)
@@ -971,6 +1086,7 @@ void BladeModel(FVMesh& M,int32 Index)
         M.Tube({37,0,-12},{43,0,4},2.1,.66,Tint,6);
         M.Tube({38,0,-2},{43,0,4},4.41,0,White,4);
     }
+    FVMInk::Finish(M,.14);
 }
 
 void PowerModel(FVMesh& M,int32 Index)
@@ -1118,6 +1234,7 @@ void PowerModel(FVMesh& M,int32 Index)
                 1.19,.04,Tint,4);
         }
     }
+    FVMInk::Finish(M,.11);
 }
 
 
@@ -1209,7 +1326,7 @@ void FVMGun::Ground(FVMesh& M,int32 Gun)
     VMArmory::WorldGun(M,Gun);
 }
 
-void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat, int32 OperatorId)
+void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat, int32 OperatorId, int32 Insignia)
 {
     using namespace VMArmory;
     for (FPart Part : {Cell,Fingers,LeftHand,LeftSleeve,RightSleeve,Flash,Echo,Dot,Bolt,Receiver,Tool,Payload,Bracer})
@@ -1226,14 +1343,20 @@ void FVMGun::Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power,
     BladeModel(BladeShape,Blade);
     AbilityModel(Spell,Power,false);
     Chassis(Body,Action,Mag,Frame,Paint,Tint);
-    Optic(Body,Reticle,Frame,Tint);
     Instrument(Body,Action,Gun,Tint);
     BarrelEnd = Attachment(Body,Gun,Tint);
     const int32 Op=FMath::Clamp(OperatorId,0,int32(UE_ARRAY_COUNT(VMSpecies::Palette))-1);
     const uint32 Armor=Coat>0?VM::Paint[Coat]:VMSpecies::Palette[Op].Armor;
     Glove(Body,false,Armor,Op);
     Glove(Grip,true,Armor,Op,&Knuckles);
-    SleeveMesh(Arm,Armor,Op);
+    RankPreview(Arm,Armor,Op,Insignia);
+    FVMInk::Finish(Body,.082);
+    FVMInk::Finish(Action,.068);
+    FVMInk::Finish(Mag,.105);
+    FVMInk::Finish(Grip,.091);
+    FVMInk::Finish(Knuckles,.078);
+    // Leave the physical aperture, sight probes and floating dot untouched.
+    Optic(Body,Reticle,Frame,Tint);
     Discharge(Burst,Wake,Frame,Tint);
     auto Attach = [](const FVMesh& Shape, USceneComponent* Parent)
     {

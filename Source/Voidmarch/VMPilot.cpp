@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMRouteMap.h"
+#include "VMSpeciesArt.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
 #include "VMCacheLayout.h"
@@ -194,11 +196,12 @@ void AVMPilot::Tick(float Dt)
     }
     if(!bFreeze) { CueTime=FMath::Max(0.f,CueTime-Dt); UpdateCues(); }
     static_assert(UE_ARRAY_COUNT(VM::Powers)<=16);
-    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+16*(Kit.Coat+8*Kit.Op)));
+    const int32 Insignia=VMSpecies::PathKey(Kit.Path,Kit.Rank);
+    const int32 VisualKey=Kit.Gun+32*(Kit.Blade+5*(ActivePower()+16*(Kit.Coat+8*(Kit.Op+16*Insignia))));
     if(Rendered!=VisualKey)
     {
         Rendered=VisualKey;
-        Weapon.Build(Eye,Kit.Gun,Kit.Blade,ActivePower(),Kit.Coat,Kit.Op);
+        Weapon.Build(Eye,Kit.Gun,Kit.Blade,ActivePower(),Kit.Coat,Kit.Op,Insignia);
     }
     MessageTime-=Dt;
     Harm=FMath::Max(0.f,Harm-Dt*2.5f);
@@ -479,7 +482,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up);
         const int32 Wheel=int32(Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::MouseScrollUp));
         int32 Step=Lower?1:Higher?-1:Stick;
-        if(Screen==VM::Loot && (NextTab || Prev)) Step=Prev?-1:1;
+        if((Screen==VM::Loot || Screen==VM::RouteMap) && (NextTab || Prev)) Step=Prev?-1:1;
         FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
         if(Step) State->Sound(6,.26f);
         const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab) || Prev || NextTab);
@@ -522,7 +525,12 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 }
             }
         }
-        else for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow){PadActive=false;Choose(I+First);return;}
+        else for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow)
+        {
+            PadActive=false;
+            if(Screen==VM::RouteMap) Selected=I; else Choose(I+First);
+            return;
+        }
         int32 VX=0,VY=0;
         float MX=0,MY=0;
         PC->GetViewportSize(VX,VY);
@@ -532,6 +540,18 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             FVector2D Next(MX/Scale,MY/Scale);
             const bool Clicked=Tap(EKeys::LeftMouseButton);
             const bool Pointing=MenuPointer.Hover(Next,Dt,Step!=0,Clicked,Wheel!=0);
+            if(Screen==VM::RouteMap && Clicked)
+            {
+                // A route stays pinned when the pointer crosses another card on its way to Travel.
+                const FVector2D Chart((MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405);
+                if(VMRouteMap::Travel(Chart)) Choose(Selected);
+                else if(const int Row=VMRouteMap::Hit(Chart,CountNow); Row!=INDEX_NONE)
+                {
+                    Selected=Row;
+                    State->Sound(6,.26f);
+                }
+                return;
+            }
             if(Clicked && Screen==VM::Bench && VMArmory::BackHit(Next) && VMArmory::Back(*this)) return;
             if(PageTabs()>1 && Next.X>=48 && Next.X<643 && Next.Y>=149 && Next.Y<=186 && Clicked)
             {
@@ -544,7 +564,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
                 Screen==VM::Bench?VMArmory::Hit(Panel,Next):
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
-            if(Pointing && Row>=0 && Row<9 && Row+First<Count())
+            if(Screen!=VM::RouteMap && Pointing && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
                 if(Screen==VM::JoinLan && Selected!=Row+First) Lan.Digits=0;

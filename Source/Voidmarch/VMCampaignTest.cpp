@@ -98,7 +98,7 @@ struct FTest
             return false;
         }
         if(Pushed && (P.Skill!=0 || P.Grenade!=0 || P.Buff!=0)) return false;
-        if(R.VisitVersion!=1 || R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
+        if(R.VisitVersion!=FVMRun::CurrentVisit || R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
             R.Charge!=Old.Charge || R.ObjectiveStep!=Old.ObjectiveStep || R.ObjectiveMask!=Old.ObjectiveMask ||
             !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
         for(int I=0;I<Drops.Num();++I)
@@ -249,7 +249,7 @@ struct FTest
         {
             const auto& C=Hand[I];
             if(C==Hand[(I+1)%3] || C!=Deal(S.Run,P.Kit)[I]) return TEXT("duplicate or unstable offer");
-            if(C.Kind==EKind::Upgrade || (C.Kind==EKind::Artifact && Keep<0)) Keep=I;
+            if(C.Kind==EKind::Upgrade || ((C.Kind==EKind::Artifact || C.Kind==EKind::Surge) && Keep<0)) Keep=I;
             if(C.Kind==EKind::Path)
             {
                 if(!Boss() || C.Tier!=P.Kit.Rank+1 || (P.Kit.Path>=0 && C.Id!=P.Kit.Path))
@@ -265,7 +265,7 @@ struct FTest
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];
         if(!Apply(C,Expected)) return TEXT("unusable card");
-        constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path"),TEXT("melee")};
+        constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path"),TEXT("melee"),TEXT("surge")};
         Reward=FString::Printf(TEXT("%s%d-mod%d-tier%d"),Kinds[int(C.Kind)],C.Id,C.Mod,C.Tier);
         Expected.Claimed=true;
         Expected.Ammo=Expected.MaxAmmo();
@@ -349,6 +349,16 @@ struct FTest
         const bool Push=Leg==12 && !Combat && World<5;
         const auto BeforeGate=P.Kit;
         P.Interact();
+        if(Leg<12)
+        {
+            const int Slot=Door<=2?Door:0;
+            if(P.Screen!=VM::RouteMap || P.Count()!=(Door<=2?3:1) || !P.RoutePreviews.IsValidIndex(Slot) ||
+                R.Stage!=VM::Gate || R.Leg!=Leg) return TEXT("route map or preview count");
+            const FVMLevel Expected=P.RoutePreviews[Slot];
+            P.Choose(Slot);
+            if(S.Level.Plan!=Expected.Plan || S.Level.Solids!=Expected.Solids || S.Level.Spawns!=Expected.Spawns ||
+                S.Level.Grades!=Expected.Grades || S.Level.Stations!=Expected.Stations) return TEXT("route forecast mismatch");
+        }
         if(Boss()) Points+=Leg==11?2:1;
         if(Leg==12)
         {
@@ -485,7 +495,7 @@ struct FTest
             if(R.Stage!=VM::Gate || (Depot() && !At(S,P,*PC,0,Dt))) break;
             return CheckGate(S,P);
         case EStep::Exit:
-            if(At(S,P,*PC,Exit(Leg)>2?2:Exit(Leg)+1,Dt)) return Leave(S,P);
+            if(At(S,P,*PC,2,Dt)) return Leave(S,P);
             break;
         case EStep::Done: break;
         }

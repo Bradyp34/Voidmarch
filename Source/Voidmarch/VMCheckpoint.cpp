@@ -1,5 +1,6 @@
 #include "VMCheckpoint.h"
 #include "VMGame.h"
+#include "VMSurge.h"
 #include "HAL/PlatformFile.h"
 #include "HAL/PlatformFileManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -37,7 +38,7 @@ bool ValidId(const FString& Id)
 bool ValidKit(const FVMKit& K)
 {
     auto Factor=[](float N){return N>0 && N<=1000;};
-    return K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
+    return VMSurge::Valid(K.Surges) && K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
         (K.Alt==0 || K.Alt==1) && (K.Trait==0 || K.Trait==1) &&
         K.GunRoll.Valid(VMGear::Firearm,K.Gun) && (!K.GunRoll.Level || K.GunRoll.Level==K.Tier) &&
         K.BladeRoll.Valid(VMGear::Melee,K.Blade) && K.PowerRoll.Valid(VMGear::Ordnance,K.Power) &&
@@ -64,8 +65,8 @@ bool Valid(const UVMProfile& P)
             R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
     };
     const auto& C=P.Checkpoint;
-    if(!Progress(A) || A.VisitVersion<0 || A.VisitVersion>1 ||
-        C.VisitVersion<0 || C.VisitVersion>1) return false;
+    if(!Progress(A) || A.VisitVersion<0 || A.VisitVersion>FVMRun::CurrentVisit ||
+        C.VisitVersion<0 || C.VisitVersion>FVMRun::CurrentVisit) return false;
     if(A.Furthest<0 || A.Furthest>=6 || A.NextWorld<0 || A.NextWorld>=6 ||
         A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
         A.Points<0 || A.Points>1000000000 || (A.GunMask&9)!=9 ||
@@ -359,6 +360,7 @@ bool Test()
     P->Kits[0].BladeRoll=FVMRoll::Make(RNG,VMGear::Melee,0,4);
     P->Kits[0].PowerRoll=FVMRoll::Make(RNG,VMGear::Ordnance,0,5);
     P->Kits[0].Trait=P->Kits[0].Alt=1;
+    P->Kits[0].Surges=3;
     A.Passives=A.Mastery=A.Tactics=1;
     auto Check=[&](int32 Points,bool Warning){
         auto* Copy=Slot.Load(Notice);
@@ -371,7 +373,7 @@ bool Test()
             Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5 &&
             Copy->Field[0].Roll==D.Roll && Copy->Kits[0].PowerRoll==P->Kits[0].PowerRoll &&
             Copy->Kits[0].BladeRoll==P->Kits[0].BladeRoll && Copy->Kits[0].Alt && Copy->Account.Tactics==1 &&
-            Copy->Kits[0].Trait && Copy->Account.Passives==1;
+            Copy->Kits[0].Trait && Copy->Kits[0].Surges==3 && Copy->Account.Passives==1;
     };
     if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
     A.Points=1;
@@ -394,7 +396,7 @@ bool Test()
     V2[4]=2;
     if(Decode(V2,Upgraded)!=EStatus::Good || Upgraded->Account.ClearMask!=1 ||
         Upgraded->Account.VisitVersion || Upgraded->Checkpoint.VisitVersion) return false;
-    A.VisitVersion=P->Checkpoint.VisitVersion=2;
+    A.VisitVersion=P->Checkpoint.VisitVersion=FVMRun::CurrentVisit+1;
     if(Valid(*P)) return false;
     A.VisitVersion=1; P->Checkpoint.VisitVersion=0;
     if(Valid(*P)) return false;
@@ -430,6 +432,9 @@ bool Test()
 
     // Reject logically invalid unwrapped saves and protect damaged-only
     // profiles against a fresh account's first automatic save.
+    P->Kits[0].Surges=1<<VMSurge::Count;
+    if(Slot.Save(P,Notice)) return false;
+    P->Kits[0].Surges=3;
     P->Kits[0].Gun=999;
     TArray<uint8> Legacy;
     if(Slot.Save(P,Notice) || !UGameplayStatics::SaveGameToMemory(P,Legacy) ||

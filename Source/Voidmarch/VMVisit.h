@@ -21,15 +21,35 @@ namespace VMVisit
     inline bool Alternate(const FVMRun& R) {return Mixed(R,0xd71a29u);}
     inline bool AlternateBoss(const FVMRun& R) {return Mixed(R,0x52b2f1u);}
 
+    inline int32 BossIndex(const FVMRun& R)
+    {
+        constexpr int32 Pools[][4]={
+            {0,2,1,6}, {3,7,5,9}, {10,8,6,4}, {9,5,7,11}, {4,3,8,10}, {11,5,3,1}
+        };
+        const uint32 Start=R.VisitVersion?Draw(R,0x2613au):uint32(R.Seed);
+        return Pools[FMath::Clamp(R.World,0,5)][(Start+R.Leg/4)%4];
+    }
+
     inline EVMPlan Plan(const FVMRun& R)
     {
         if(!R.VisitVersion || R.Leg<=0 || R.Cache()) return EVMPlan::Dock;
         if(R.Boss()) return Mixed(R,0x6af45bu)?EVMPlan::Pit:EVMPlan::Colonnade;
-        if(R.Hold() && R.Route!=0) return EVMPlan::Redoubt;
-        // A random start and an odd stride visit all four plans before a
-        // repeat. Easy missions use the spare plan after their assault.
+        if(R.Hold() && (R.Route==1 || (R.VisitVersion<2 && R.Route!=0))) return EVMPlan::Redoubt;
+        // Preserve the old schedule for checkpoints already in progress.
+        // New forks offer three different footprints. An objective skips
+        // the assault plan the crew just left, even after a difficulty change.
         const uint32 Roll=Draw(R,0xec322du);
-        const uint32 Index=R.Leg/4+int(R.Hold());
+        int32 Index=R.Leg/4+int(R.Hold());
+        if(R.VisitVersion>=2)
+        {
+            if(!R.Hold()) Index+=R.Route-1;
+            else
+            {
+                const int32 Previous=(R.ChoiceBits>>(2*(R.Leg-2)))&3;
+                if(Previous>0) Index+=Previous-2;
+                if(R.Route==2) ++Index;
+            }
+        }
         return EVMPlan(int(EVMPlan::Canyon)+((Roll+Index*((Roll&4)?3:1))&3));
     }
 

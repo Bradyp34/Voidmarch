@@ -1,4 +1,5 @@
 #include "VMReward.h"
+#include "VMSurge.h"
 #include "VMPressure.h"
 #include "VMGame.h"
 #include "VMTalents.h"
@@ -113,6 +114,15 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         Cards[N++]=Draw(Pool[Index]);
         Pool.RemoveAtSwap(Index);
     }
+    // The first cache keeps the gun and stat card. Later surges replace
+    // the flexible pick. Never displace either class path at a boss.
+    const int Surge=VMSurge::Offer(R,K);
+    if(Surge!=INDEX_NONE)
+    {
+        // A replacement must leave the ordinary no-swap card intact.
+        const int Old=VMSurge::Replacement(K,Surge);
+        Cards[R.Leg==1 || Old!=INDEX_NONE?2:0]={EKind::Surge,Surge,Old+1};
+    }
     for(int I=2;I>0;--I) Swap(Cards[I],Cards[Roll.RandRange(0,I)]);
     return Cards;
 }
@@ -126,6 +136,10 @@ FString Name(const FCard& C,const FVMKit& K)
     case EKind::Grenade:
     case EKind::Spell: return VM::Powers[C.Id];
     case EKind::Artifact: return VM::Artifacts[C.Id].Name;
+    case EKind::Surge:
+        return VMSurge::Owned(K,VMSurge::Partner(C.Id))?
+            FString::Printf(TEXT("%s  +  %s"),VMSurge::Info(C.Id).Name,VMSurge::Info(VMSurge::Partner(C.Id)).Name):
+            FString(VMSurge::Info(C.Id).Name);
     case EKind::Path: return VMTalents::Name(K.Op,C.Id);
     default: return Names[C.Id];
     }
@@ -140,6 +154,11 @@ FString Detail(const FCard& C,const FVMKit& K)
     case EKind::Grenade:
     case EKind::Spell: return C.Roll.Summary();
     case EKind::Artifact: return VM::Artifacts[C.Id].Benefit;
+    case EKind::Surge:
+    {
+        const auto& S=VMSurge::Info(C.Id);
+        return FString::Printf(TEXT("%s  /  %s"),S.Trigger,S.Effect);
+    }
     case EKind::Path: return VMTalents::Benefit(K.Op,C.Id,C.Tier);
     default: return FString::Printf(TEXT("+%d%s %s"),Value(C),C.Id==6?TEXT(""):TEXT("%"),Bonuses[C.Id]);
     }
@@ -168,6 +187,16 @@ bool Apply(const FCard& C,FVMKit& K)
         if(C.Id<0 || C.Id>=int(UE_ARRAY_COUNT(VM::Artifacts)) || K.Has(C.Id)) return false;
         K.Relics|=1<<C.Id;
         break;
+    case EKind::Surge:
+    {
+        if(C.Id<0 || C.Id>=VMSurge::Count || !VMSurge::Valid(K.Surges) || VMSurge::Owned(K,C.Id)) return false;
+        const int Old=VMSurge::Replacement(K,C.Id);
+        if(C.Mod!=Old+1) return false;
+        const int After=(K.Surges|(1<<C.Id))&~(Old<0?0:1<<Old);
+        if(!VMSurge::Valid(After)) return false;
+        K.Surges=After;
+        break;
+    }
     case EKind::Path:
         if(C.Id<0 || C.Id>1 || (K.Path>=0 && K.Path!=C.Id) || C.Tier!=K.Rank+1 || C.Tier>3) return false;
         K.Path=C.Id;

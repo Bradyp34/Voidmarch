@@ -37,7 +37,7 @@ struct FCheck
         for(int I=0;I<3;++I)
         {
             const auto Kind=Hand[I].Kind;
-            if(Gun?Kind==VMReward::EKind::Gun:Kind==VMReward::EKind::Upgrade || Kind==VMReward::EKind::Artifact)
+            if(Gun?Kind==VMReward::EKind::Gun:Kind==VMReward::EKind::Upgrade || Kind==VMReward::EKind::Artifact || Kind==VMReward::EKind::Surge)
                 return I;
         }
         return -1;

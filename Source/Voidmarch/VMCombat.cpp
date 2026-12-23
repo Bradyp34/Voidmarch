@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMSurge.h"
 #include "VMHandling.h"
 #include "VMMelee.h"
 #include "VMObjective.h"
@@ -104,7 +105,10 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
     if(!P || P->Proc) return;
+    const bool Broken=Shielded && F.Shield<=0;
     VMTraits::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
+    if(Critical && P->Kit.WeakHits%3==0) VMSurge::Trigger(*P,VMSurge::Spool,Core,I);
+    if(Broken) VMSurge::Trigger(*P,VMSurge::Blood,Core);
     TGuardValue<bool> Chain(P->Proc,true);
     VMTalents::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
     if(Detonate) Burst(Core,465,124,VM::Heat,P);
@@ -165,6 +169,7 @@ void AVMPilot::Wound(float Damage)
     Kit.HP=FMath::Max(0.f,Kit.HP-Damage);
     Guard=.35f;
     if(Damage>0 && Kit.HP>0) VMTraits::Injured(*this);
+    if(Damage>0 && Kit.HP>0) VMSurge::Trigger(*this,VMSurge::Thorns,Origin());
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
     if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
 }
@@ -189,6 +194,7 @@ void AVMPilot::Shoot(FVector D)
     const bool Practice=State->Run.Stage==VM::Base;
     if(!Practice) Kit.Shots++;
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
+    const bool OpeningRound=FirstShot && !Practice && VMSurge::Owned(Kit,VMSurge::Sun);
     Kit.Ammo--;
     const FVector Start=Origin();
     const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
@@ -284,6 +290,13 @@ void AVMPilot::Shoot(FVector D)
         if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true,Kit.GunRoll);
     }
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
+    // Only a single detonation per pull, even from pellet guns.
+    if(OpeningRound) for(const FVMContact& C:Contacts)
+        if(C.Foe || !C.Normal.IsNearlyZero())
+        {
+            VMSurge::Trigger(*this,VMSurge::Sun,C.End);
+            break;
+        }
 }
 void AVMPilot::UseSkill(int32 Which,FVector D)
 {
@@ -306,6 +319,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         // Keep the contact effect and damage origin above the floor
         // when the player looks down at a short enemy.
         Impact.Z=FMath::Max(Impact.Z,State->Level.Floor(Impact)+8.);
+        VMSurge::Trigger(*this,VMSurge::Edge,Impact);
         TGuardValue<bool> Melee(IsMelee,true);
         VMObjective::Melee(this,D);
         State->Burst(Impact,VMMelee::Radius(Kit),VMMelee::Damage(Kit),Blade.Element,this,false,false,Kit.BladeRoll);
@@ -322,6 +336,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         CastPower=I;
         Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge();
         VMTalents::Ordnance(*this);
+        VMSurge::Trigger(*this,VMSurge::Meteor,Here);
         if(I==7)
         {
             State->AbilityCast(this,Cue,Here,State->Run.Serial);
@@ -361,6 +376,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     if(Which==4 && Skill<=0)
     {
         CastTactical(D);
+        if(Skill>0) VMSurge::Trigger(*this,VMSurge::Choir,Here);
     }
 }
 

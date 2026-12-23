@@ -201,7 +201,11 @@ struct FSession
         {
             Gather(Host);
             Gather(Guest);
-            Host->Act(6,2,FVector::ForwardVector);
+            Host->Menu(VM::RouteMap);
+            if(Host->Count()!=1 || Host->RoutePreviews.Num()!=1) return Fail(TEXT("host depot chart"));
+            Guest->Act(6,2,FVector::ForwardVector);
+            if(R.Leg!=11 || R.Stage!=VM::Gate) return Fail(TEXT("guest advanced the chart"));
+            Host->Choose(0);
             if(R.Leg!=12 || R.Stage!=VM::Fight) return Fail(TEXT("missing final depot"));
             return ClearRoom(S,Host,Guest);
         }

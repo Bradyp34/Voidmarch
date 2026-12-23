@@ -64,6 +64,7 @@ struct FVMKit
     UPROPERTY() int32 Perk=-1;
     UPROPERTY() int32 Coat=0;
     UPROPERTY() int32 Relics=0;
+    UPROPERTY() int32 Surges=0;
     UPROPERTY() int32 Shots=0;
     UPROPERTY() int32 WeakHits=0;
     UPROPERTY() int32 DamageDone=0;
@@ -160,6 +161,7 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
+    static constexpr int32 CurrentVisit=2;
     UPROPERTY() int32 World=-1;
     UPROPERTY() int32 Leg=0;
     UPROPERTY() int32 Route=1;
@@ -196,6 +198,7 @@ struct FVMRun
     bool Boss() const {return Leg%4==3;}
     bool Hold() const {return Leg%4==2;}
     int32 Depth() const {return Leg-Leg/4;}
+    int32 ClearXP() const {return (Boss()?100:Cache()?22:35+12*Route)+World*4;}
     int32 Threat() const {return FMath::Min(8,Elapsed/240);}
     int32 Layout() const {return int32(uint32(Seed)^uint32(World+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
     int32 Path(int32 I) const {return Leg==12?5:Boss()?4:Leg%4==2?3:I;}
@@ -427,6 +430,7 @@ public:
     float Trace(FVector A,FVector D,float Range,FVector* OutNormal=nullptr) const;
     void Sound(int32 Id,float Volume=1,float Pitch=1);
     UFUNCTION(NetMulticast,Unreliable) void FX(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue);
+    UFUNCTION(NetMulticast,Unreliable) void SurgeFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Evolved);
     void Verify(float Dt);
 };
 
@@ -524,10 +528,16 @@ public:
     float CuePhase=0,ReloadRetry=0;
     void ReloadAudio();
     int32 First=0;
+    TArray<FVMLevel> RoutePreviews;
+    int32 MapSerial=INDEX_NONE;
     FVMMenuPointer MenuPointer;
     FVMLan Lan;
     float Sens=.10f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
+    // Local readout. No progress or gameplay logic depends on cosmetic FX.
+    int32 SurgeFlash=INDEX_NONE,SurgeRoom=INDEX_NONE;
+    double SurgeUntil=0;
+    bool SurgeLinked=false;
     bool Crit=false,Auto=false,WantsSprint=false,WantsScope=false,WasDown=false,BlockTrigger=false;
     float EyeHeightSmooth=68,Moving=0,Lean=0,LandingSpeed=0,LandingAge=1,SprintDelay=0;
     bool HeldTrigger=false;

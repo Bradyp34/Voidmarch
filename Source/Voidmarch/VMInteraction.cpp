@@ -3,6 +3,8 @@
 #include "VMArmory.h"
 #include "VMControls.h"
 #include "VMReward.h"
+#include "VMRouteMap.h"
+#include "VMSurge.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -48,6 +50,15 @@ void AVMPilot::Menu(int32 Id)
     Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
+    RoutePreviews.Reset();
+    MapSerial=INDEX_NONE;
+    if(Id==VM::RouteMap && State)
+    {
+        MapSerial=State->Run.Serial;
+        Selected=Count()==3?1:0;
+        for(int I=0;I<Count();++I)
+            VMRouteMap::Preview(VMRouteMap::Next(State->Run,I),RoutePreviews.AddDefaulted_GetRef());
+    }
     if(Id==VM::Settings && Previous==VM::Keys) Selected=VMControls::Bindings;
     if(Id==VM::Pause && Previous==VM::Squad) Selected=VM::InspectSquad;
     if(Id==VM::Pause && Previous==VM::Settings) Selected=VM::PauseSettings;
@@ -77,7 +88,8 @@ int32 AVMPilot::Count() const
     {
         case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
-        case VM::Archive:return VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::Archive:return Panel==5?int32(VMSurge::Count):VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
             return State && State->Run.World<5 && State->Run.World<State->Run.Furthest && !VMObjective::Tour(State)?2:1;
@@ -112,6 +124,14 @@ bool Gathered(AVMPilot* Host,int32 Gate)
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::Archive && Panel==5) return;
+    if(Screen==VM::RouteMap)
+    {
+        if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial || Kit.HP<=0) return;
+        if(!Near(2)){Menu(VM::None);return;}
+        Act(6,Count()==3?Slot+1:2,FVector::ForwardVector);
+        return;
+    }
     if(Screen==VM::Roster && Panel==1)
     {
         Act(10+VM::Roster,100+VMArmory::Extras(State->Run)[Slot],Eye->GetForwardVector());
@@ -277,7 +297,7 @@ int32 AVMPilot::Focus() const
     {
         if(!Near(I)) continue;
         if(R.Stage==VM::Reward && (I!=0 || Kit.Claimed)) continue;
-        if(R.Stage==VM::Gate && ((I==0 && !R.Cache()) || (I>0 && R.Path(I-1)>2 && I!=2))) continue;
+        if(R.Stage==VM::Gate && ((I==0 && !R.Cache()) || (I>0 && I!=2))) continue;
         if(R.Stage!=VM::Reward && R.Stage!=VM::Base && R.Stage!=VM::Gate) continue;
         FVector To=State->Level.Stations[I]+FVector(0,0,100)-Origin();
         float Dot=To.GetSafeNormal()|Eye->GetForwardVector();
@@ -301,6 +321,7 @@ void AVMPilot::Interact()
     if(State->Run.Stage==VM::Base) Menu(I+1);
     else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
     else if(I==0) Menu(VM::Shop);
+    else if(State->Run.Leg!=12) Menu(VM::RouteMap);
     else Act(6,I,FVector::ForwardVector);
 }
 void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir)
@@ -342,18 +363,23 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Action>=2) UseSkill(Action,D);
         return;
     }
-    if(Action==6 && R.Stage==VM::Gate && Value>=1 && Value<=3 && Near(Value))
+    if(Action==6 && R.Stage==VM::Gate && Value>=1 && Value<=3 && Near(2))
     {
         int32 Route=R.Path(Value-1);
         if(Route>2 && Value!=2) return;
-        if(Route==5 && !IsLocallyControlled()){Tell(TEXT("The host chooses whether to extract"),6);return;}
-        if(!Gathered(this,Value)) return;
+        if(!IsLocallyControlled())
+        {
+            Tell(Route==5?TEXT("The host chooses whether to extract"):TEXT("The host confirms the route"),6);
+            return;
+        }
+        if(!Gathered(this,2)) return;
         if(Route==5) Menu(VM::Departure);
         else
         {
-            if(R.Boss()) R.Points+=R.Leg==11?2:1;
-            if(Route<=2) R.ChoiceBits|=(Route+1)<<(2*R.Leg);
-            State->SetRoom(R.Leg+1,Route);
+            const auto Next=VMRouteMap::Next(R,Value-1);
+            R.Points=Next.Points;
+            R.ChoiceBits=Next.ChoiceBits;
+            State->SetRoom(Next.Leg,Next.Route);
         }
         return;
     }

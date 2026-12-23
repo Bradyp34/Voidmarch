@@ -300,7 +300,7 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
         Run.NextWorld=0;
         Run.World=World;
         Run.Seed=VMVisit::NewSeed(Run);
-        Run.VisitVersion=VMObjective::Tour(this)?0:1;
+        Run.VisitVersion=VMObjective::Tour(this)?0:FVMRun::CurrentVisit;
 #if !UE_BUILD_SHIPPING
         FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
 #endif
@@ -533,7 +533,7 @@ void AVMState::Tick(float Dt)
             else if(Run.Stage==VM::Reward && Claimed)
             {
                 Run.Stage=VM::Gate;
-                Run.Earn((Run.Boss()?100:Run.Cache()?22:35+12*Run.Route)+Run.World*4);
+                Run.Earn(Run.ClearXP());
                 Save(true);
             }
         }

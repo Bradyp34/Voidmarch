@@ -3,9 +3,41 @@
 #include "VMNav.h"
 #include "VMEconomy.h"
 #include "VMPressure.h"
+#include "VMRouteMap.h"
 
 namespace
 {
+bool CheckChart()
+{
+    FVMRun R;
+    R.Stage=VM::Gate;
+    R.VisitVersion=FVMRun::CurrentVisit;
+    R.Seed=481537;
+    int Cases=0;
+    for(R.World=0;R.World<6;++R.World)
+        for(R.Leg=1;R.Leg<=12;++R.Leg)
+        {
+            const int Choices=R.Leg==12?0:(R.Hold() || R.Boss())?1:3;
+            if(VMRouteMap::Count(R)!=Choices) return false;
+            TSet<EVMPlan> Footprints;
+            for(int I=0;I<Choices;++I)
+            {
+                const auto N=VMRouteMap::Next(R,I);
+                Footprints.Add(VMVisit::Plan(N));
+                if(N.Route!=R.Path(I) || N.Leg!=R.Leg+1 || N.Serial!=R.Serial+1 ||
+                    N.Stage!=VM::Fight || R.ChoiceBits ||
+                    (Choices==3 && VMPressure::Difficulty(N)!=I)) return false;
+                const FVector2D Spot(540,VMRouteMap::Center(I,Choices));
+                if(VMRouteMap::Hit(Spot,Choices)!=I || VMRouteMap::Travel(Spot)) return false;
+                ++Cases;
+            }
+            if(Footprints.Num()!=Choices) return false;
+        }
+    UE_LOG(LogTemp,Display,TEXT("VM ROUTE CHART previews=%d"),Cases);
+    return Cases==126 && VMRouteMap::Travel({1156,640}) &&
+        VMRouteMap::Hit({1156,640},3)==INDEX_NONE && VMRouteMap::Hit({544,290},3)==INDEX_NONE;
+}
+
 bool CheckGatePressure()
 {
     using namespace VMPressure;
@@ -60,7 +92,7 @@ bool CheckGatePressure()
 
 bool VMVisitTest()
 {
-    if(!CheckGatePressure()) return false;
+    if(!CheckGatePressure() || !CheckChart()) return false;
     constexpr int Seeds=256;
     TSet<int32> Openings,Orders;
     int Patrols=0,Guards=0,Relays=0,AltBosses=0;
