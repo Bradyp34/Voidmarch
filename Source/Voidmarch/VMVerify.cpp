@@ -104,7 +104,8 @@ void AVMState::Verify(float Dt)
     };
     auto LookAtDrop=[&](const FVMDrop& D){
         P->GetCharacterMovement()->StopMovementImmediately();
-        FVector Approach=D.Pos-FVector(45,0,0);
+        // Frame the hinges and floating reward together in the crate review.
+        FVector Approach=D.Pos-FVector(Snaps && D.Cost>0?141:45,0,0);
         Approach.Z=Level.Floor(Approach)+92;
         P->SetActorLocation(Approach);
         PC->SetControlRotation((D.Pos+FVector(0,0,52)-P->Origin()).Rotation());

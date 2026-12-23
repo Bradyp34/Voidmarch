@@ -64,7 +64,9 @@ The solo Earth opener now sends six enemies. Medium adds two and Hard adds five 
 
 ### Solo combat on Earth
 
-Both builds use the same two seeds, the same five Easy gate choices and the same automated Vanguard pilot. It waits for one real hit at the start, then aims at weak spots and chooses dodge directions using the attack warnings. It plays the full wave schedule without accelerated kills or extra protection. In the current build it keeps its gun and ordnance, takes Ramjet and buys fire rate and damage.
+Both builds use the same two seeds, the same five Easy gate choices and the same automated Mender pilot with the Railcaster and Mender glyph. It waits for one real hit at the start, then aims at weak spots and chooses dodge directions using the attack warnings. It plays the full wave schedule without accelerated kills or extra protection. In VOID-36 it keeps its gun and ordnance, takes Triage and buys fire rate and damage.
+
+The original report labeled the combat pilot as Vanguard and path 0 as Ramjet. VOID-37 corrected these labels against the test code. The recorded measurements are unchanged.
 
 | Seed | Build | Kills | Shots | Damage taken | Time | Result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |

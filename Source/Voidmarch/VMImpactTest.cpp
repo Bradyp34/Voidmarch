@@ -23,7 +23,9 @@ static bool Exercise(AVMState* S,AVMPilot* P)
             UE_LOG(LogTemp,Error,TEXT("VM IMPACT FAIL %s"),Name);
         }
     };
-    const FVector Floor=S->Level.Start+FVector(436,0,0);
+    // The fixture stands 496 cm straight ahead. A floor hit directly in
+    // front of it can leave a burn long after the surface blast retires.
+    const FVector Floor=S->Level.Start+FVector(0,436,0);
     const FVector Axis=(Floor-P->Origin()).GetSafeNormal();
     const FVector Foe=S->Puppets[0].Model.Core();
     const FVector ToBody=(Foe-P->Origin()).GetSafeNormal();
@@ -54,6 +56,19 @@ static bool Exercise(AVMState* S,AVMPilot* P)
             Check(VMImpact::Active(S)==1 && VMImpact::Quads(S)>0,TEXT("surface residue remains visible"));
             VMImpact::Tick(S,2);
             Check(!VMImpact::Active(S) && !VMImpact::Quads(S),TEXT("round retired"));
+            if(E==VM::Heat)
+            {
+                const FVector NearTarget=S->Level.Start+FVector(436,0,0);
+                Fire((NearTarget-P->Origin()).GetSafeNormal());
+                VMImpact::Tick(S,2);
+                auto& Target=S->Foes[0];
+                Check(!VMImpact::Active(S) && Target.Burn>0 && Target.ElementMarks==1 && VMImpact::Quads(S)>0,
+                    TEXT("incendiary splash leaves a visible burn after the blast ends"));
+                Target.Burn=0;
+                Target.ElementMarks=0;
+                VMImpact::Tick(S,.016f);
+                Check(!VMImpact::Quads(S),TEXT("splash burn retired"));
+            }
             S->Foes[0].Shield=9999;
             Fire(ToBody);
             VMImpact::Tick(S,.06f);

@@ -1,27 +1,27 @@
 Seed,Mode,Decisions,Planet,Stop,Layout,Entry,Exit,Enemies,Cards,Slot (1-3),Category,Choice,Tier or rank,Salvage gain,Spent,Balance,XP,Points,Combat room seconds
 483404,combat,EEEEE,Earth,1,-1111921181,Medium,Easy,6,3,1,upgrade,Heavy rounds,1,38,0,38,47,0,27
 483404,combat,EEEEE,Earth,2,795391255,Easy,Boss,5,3,3,upgrade,Barrel brace,1,28,0,66,82,0,21
-483404,combat,EEEEE,Earth,3,-261276677,Boss,Recovery,9,3,2,path,Ramjet,1,76,0,142,182,2,26
+483404,combat,EEEEE,Earth,3,-261276677,Boss,Recovery,9,3,2,path,Triage,1,76,0,142,182,2,26
 483404,combat,EEEEE,Earth,4,1316491625,Recovery,Easy,3,3,1,upgrade,Pulse drive,1,21,128,35,204,2,16
 483404,combat,EEEEE,Earth,5,839358278,Easy,Easy,6,3,3,upgrade,Deep magazine,1,31,0,66,239,2,23
 483404,combat,EEEEE,Earth,6,1038233603,Easy,Boss,7,3,2,upgrade,Vital mesh,1,34,0,100,274,2,26
-483404,combat,EEEEE,Earth,7,-470106921,Boss,Recovery,11,3,3,path,Ramjet,2,82,0,182,374,4,27
+483404,combat,EEEEE,Earth,7,-470106921,Boss,Recovery,11,3,3,path,Triage,2,82,0,182,374,4,27
 483404,combat,EEEEE,Earth,8,2112001117,Recovery,Easy,3,3,3,upgrade,Barrel brace,1,21,176,27,396,4,17
 483404,combat,EEEEE,Earth,9,10031730,Easy,Easy,8,3,3,upgrade,Speed loader,1,37,0,64,431,4,27
 483404,combat,EEEEE,Earth,10,209433391,Easy,Boss,9,3,1,artifact,Second heart,,40,0,104,466,5,26
-483404,combat,EEEEE,Earth,11,-848285245,Boss,Recovery,16,3,2,path,Ramjet,3,97,0,201,566,7,31
+483404,combat,EEEEE,Earth,11,-848285245,Boss,Recovery,16,3,2,path,Triage,3,97,0,201,566,7,31
 483404,combat,EEEEE,Earth,12,1802312513,Recovery,Extract,3,3,2,upgrade,Vital mesh,1,21,0,222,588,10,17
 734129,combat,EEEEE,Earth,1,-1112195554,Medium,Easy,6,3,3,upgrade,Pulse drive,1,38,0,38,47,0,27
 734129,combat,EEEEE,Earth,2,795141866,Easy,Boss,5,3,3,upgrade,Vital mesh,1,28,0,66,82,0,22
-734129,combat,EEEEE,Earth,3,-262051834,Boss,Recovery,9,3,2,path,Ramjet,1,76,0,142,182,2,24
+734129,combat,EEEEE,Earth,3,-262051834,Boss,Recovery,9,3,2,path,Triage,1,76,0,142,182,2,24
 734129,combat,EEEEE,Earth,4,1316242068,Recovery,Easy,3,3,3,upgrade,Heavy rounds,1,21,128,35,204,2,16
 734129,combat,EEEEE,Earth,5,839632059,Easy,Easy,6,3,1,upgrade,Deep magazine,1,31,0,66,239,2,23
 734129,combat,EEEEE,Earth,6,1039033342,Easy,Boss,7,3,2,upgrade,Speed loader,1,34,0,100,274,2,24
-734129,combat,EEEEE,Earth,7,-470356182,Boss,Recovery,11,3,3,path,Ramjet,2,82,0,182,374,4,29
+734129,combat,EEEEE,Earth,7,-470356182,Boss,Recovery,11,3,3,path,Triage,2,82,0,182,374,4,29
 734129,combat,EEEEE,Earth,8,2112800672,Recovery,Easy,3,3,1,upgrade,Vital mesh,1,21,176,27,396,4,18
 734129,combat,EEEEE,Earth,9,9781647,Easy,Easy,8,3,1,upgrade,Barrel brace,1,37,0,64,431,4,24
 734129,combat,EEEEE,Earth,10,209182930,Easy,Boss,9,3,1,upgrade,Heavy rounds,1,40,0,104,466,5,26
-734129,combat,EEEEE,Earth,11,-847486402,Boss,Recovery,16,3,1,path,Ramjet,3,97,0,201,566,7,30
+734129,combat,EEEEE,Earth,11,-847486402,Boss,Recovery,16,3,1,path,Triage,3,97,0,201,566,7,30
 734129,combat,EEEEE,Earth,12,1801537724,Recovery,Extract,3,3,3,upgrade,Speed loader,1,21,0,222,588,10,17
 483404,fast,EEEEE,Earth,1,-1111921181,Medium,Easy,6,3,2,grenade,Arc grenade,,38,0,38,47,0,
 483404,fast,EEEEE,Earth,2,795391255,Easy,Boss,5,3,3,artifact,Spare fuse,,28,0,66,82,0,
