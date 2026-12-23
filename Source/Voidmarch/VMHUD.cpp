@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMControls.h"
 #include "VMArena.h"
 #include "VMObjective.h"
 #include "VMVisit.h"
@@ -8,10 +9,12 @@
 #include "VMRejoin.h"
 #include "VMTalents.h"
 #include "VMSpeciesArt.h"
+#include "VMSquadView.h"
 #include "VMArchive.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
 #include "VMMelee.h"
+#include "VMDash.h"
 #include "VMPressure.h"
 #include "VMTactics.h"
 #include "VMTraits.h"
@@ -595,6 +598,35 @@ void AVMHUD::DrawHUD()
             Label(FString(Op.Name).ToUpper(),279,H-98,18,Paper,1);
             Bar(51,H-67,229,K.HP/K.MaxHP(),K.HP<40?Red:Mint,9);
             Bar(51,H-51,229,P->Energy,Ice,4);
+            if(K.HP>0)
+            {
+                const bool Shortcut=PadInput && P->Modes.DoubleTapDash && P->PadBinds[CrouchKey].IsValid();
+                const bool Bound=(PadInput?P->PadBinds:P->Binds)[DashKey].IsValid();
+                const bool Ready=P->CanDash() && (Shortcut || Bound);
+                const float Top=H-(BaseNow?153.f:227.f);
+                const uint32 Tint=Ready?Ice:Muted;
+                const FString Status=!Bound && !Shortcut?FString(TEXT("UNBOUND")):Ready?FString(TEXT("READY")):
+                    P->DashCooldown>0?FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,P->DashCooldown)):
+                    R.Countdown>0?FString(TEXT("WAIT")):FString(TEXT("IN AIR"));
+                FString DashKeys=Bound?P->Button(DashKey):FString();
+                if(Shortcut)
+                {
+                    if(Bound) DashKeys+=TEXT("  /  ");
+                    DashKeys+=P->Button(CrouchKey)+TEXT(" x2");
+                }
+                Rect(32,Top,269,34,Ink,.83f);
+                Rect(32,Top,4,34,Ice);
+                Rect(43,Top+5,45,22,Ice,Ready?.22f:.10f);
+                for(float Left:{57.f,65.f})
+                {
+                    Line(Left,Top+11,Left+5,Top+16,Tint);
+                    Line(Left+5,Top+16,Left,Top+21,Tint);
+                }
+                Label(TEXT("Dash"),95,Top+6,17,Ready?Paper:Muted);
+                Label(DashKeys,144,Top+7,15,Tint,0,87);
+                Label(Status,290,Top+6,15,Ready?Ice:Paper,1,DashKeys.IsEmpty()?81:56);
+                if(P->DashCooldown>0) Bar(43,Top+30,247,1-P->DashCooldown/VMDash::Cooldown,Ice,2);
+            }
             if(!BaseNow)
             {
                 auto AbilityRow=[&](float Top,int Id,int Key,float Remaining,float Seconds)
@@ -618,7 +650,7 @@ void AVMHUD::DrawHUD()
                 {
                     const TCHAR* Effect=P->Buff<=0?TEXT("GUARDED"):K.Op!=11?TEXT("OVERDRIVE"):
                         K.Arm().Family==5?TEXT("OVERDRIVE"):P->Scoped?TEXT("PIERCING"):TEXT("AIM TO PIERCE");
-                    Label(FString::Printf(TEXT("%s    %.1fs"),Effect,P->Buff>0?P->Buff:P->Guard),38,H-216,16,Gold);
+                    Label(FString::Printf(TEXT("%s    %.1fs"),Effect,P->Buff>0?P->Buff:P->Guard),38,H-253,16,Gold);
                 }
             }
             Rect(W-339,H-113,307,81,Ink,.83f);
@@ -1088,7 +1120,6 @@ void AVMHUD::DrawHUD()
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
             TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
-        if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
         if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
@@ -1107,6 +1138,7 @@ void AVMHUD::DrawHUD()
             for(int I=0; I<Tabs; ++I)
             {
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
+                    Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
                     Page==Archive?Books[I]:Panels[I];
                 const float L=48+Span*I;
                 Rect(L,149,Span-3,37,Section==I?0x183646:0x101F2F);
@@ -1168,6 +1200,110 @@ void AVMHUD::DrawHUD()
                 Diamond(L,T-1,6,C);
             }
         };
+        if(Page==VM::Squad)
+        {
+            const auto Crew=VMSquadView::Roster(*P);
+            if(Crew.IsEmpty()) return;
+            const int Pick=FMath::Clamp(Selected,0,Crew.Num()-1);
+            const auto& Pilot=*Crew[Pick];
+            const auto& Kit=Pilot.Kit;
+            const auto View=VMSquadView::Inspect(Kit,Cards[Kit.Op].Action);
+            auto Seat=[&](const AVMPilot& A){return FString::Printf(TEXT("P%d"),VMSquadView::Number(Crew,A));};
+            const uint32 Glow=VMSpecies::Palette[Kit.Op].Glow;
+            const bool Online=Crew.Num()>1 || !P->HasAuthority();
+            Label(TEXT("Squad"),46,80,51);
+            Label(FString::Printf(TEXT("%d / 4   PLAYERS"),Crew.Num()),643,44,17,Muted,1);
+            Label(BaseNow?TEXT("Orbital base"):Online?TEXT("Combat continues while you inspect the squad"):
+                TEXT("Expedition paused"),49,154,20,Online && !BaseNow?Gold:Muted,0,595);
+            for(int I=0;I<Crew.Num();++I)
+            {
+                const auto& Member=*Crew[I];
+                const auto& Load=Member.Kit;
+                const auto Tint=VMSpecies::Palette[Load.Op].Glow;
+                const float Top=209+I*52;
+                const bool On=I==Pick;
+                Rect(48,Top,595,46,On?0x1C3E51:0x122536,On?.98f:.81f);
+                if(On) Rect(48,Top,Contrast?8:4,46,Contrast?Paper:Tint);
+                Label(Seat(Member),77,Top+13,17,Tint,.5);
+                Label(Ops[Load.Op].Name,111,Top+10,22,On?Paper:0xC9D9E5,0,130);
+                if(Crew[I]==P) Label(TEXT("YOU"),252,Top+13,16,Ice,0,43);
+                Label(Load.Arm().Name,307,Top+12,18,On?Paper:Muted,0,172);
+                if(Load.HP>0)
+                {
+                    const float Ratio=Load.HP/Load.MaxHP();
+                    Label(FString::Printf(TEXT("%d / %.0f HP"),FMath::CeilToInt(Load.HP),Load.MaxHP()),
+                        624,Top+6,16,Paper,1,132);
+                    Bar(496,Top+32,128,Ratio,Ratio<.3f?Red:Mint,4);
+                }
+                else Label(TEXT("Downed"),624,Top+11,19,Red,1,128);
+            }
+
+            // Leave the squad rows at the shared 52-pixel click targets.
+            // Use the remaining space for the selected player's upgrades.
+            const float Up=268+42*Crew.Num();
+            Label(Seat(Pilot)+TEXT("    /    UPGRADES"),49,Up,17,Glow,0,300);
+            Label(FString::Printf(TEXT("+%d max HP"),Kit.Vitality),643,Up,17,Kit.Vitality?Mint:Muted,1,234);
+            constexpr const TCHAR* Stats[]={TEXT("Damage"),TEXT("Fire rate"),TEXT("Magazine"),
+                TEXT("Handling"),TEXT("Reload speed"),TEXT("Payload")};
+            static_assert(UE_ARRAY_COUNT(Stats)==UE_ARRAY_COUNT(View.Bonus));
+            for(int I=0;I<int(UE_ARRAY_COUNT(Stats));++I)
+            {
+                const float L=48+I%3*201,T=Up+35+I/3*46;
+                Rect(L,T,193,40,0x102335,.97f);
+                Label(Stats[I],L+11,T+9,17,Muted,0,107);
+                Label(FString::Printf(TEXT("+%d%%"),View.Bonus[I]),L+182,T+8,18,View.Bonus[I]?Mint:Muted,1,60);
+            }
+            Label(TEXT("AUGMENT"),49,Up+145,16,Muted,0,103);
+            Label(View.Augment,173,Up+142,20,Paper,0,467);
+            Label(TEXT("PATH"),49,Up+184,16,Muted,0,103);
+            Label(View.Path,173,Up+180,22,Kit.Path<0?Muted:Gold,0,467);
+            Label(View.PathEffect,173,Up+211,18,Paper,0,467);
+            if(P->MessageTime>0) Label(P->Notice,49,681,17,Gold,0,590);
+            Line(48,H-93,644,H-93,Muted,1,.30f);
+            Label(PadInput?TEXT("D-pad   Inspect player       B   Back"):
+                TEXT("W / S   Inspect player       ESC / RMB   Back"),51,H-65,18,Ice,0,588);
+
+            const float L=(W+694-650)*.5f,T=(H-746)*.5f;
+            Rect(L,T,650,746,Ink,.97f);
+            Rect(L,T,650,3,Glow);
+            Label(Seat(Pilot)+TEXT("    /    LOADOUT"),L+24,T+18,16,Glow);
+            Label(N(Kit.Money)+TEXT("  SALVAGE"),L+626,T+18,16,Gold,1,271);
+            Label(Ops[Kit.Op].Name,L+23,T+45,36,Paper,0,280);
+            Label(FString(Cards[Kit.Op].Species)+TEXT("    /    ")+Coats[Kit.Coat],L+626,T+60,18,Muted,1,308);
+            const uint32 Colors[]={Tints[Kit.Arm().Element],Tints[VMMelee::Stats[Kit.Blade].Element],
+                VMAbility::Color(VMAbility::PowerId(Kit.Power)),Ice,0xAE9CFF};
+            static_assert(UE_ARRAY_COUNT(Colors)==VMArmory::Overview);
+            for(int Part=0;Part<VMArmory::Overview;++Part)
+            {
+                const auto& Item=View.Slots[Part];
+                const float Top=T+105+Part*91;
+                Rect(L+16,Top,618,84,0x102335);
+                SlotMark(Part,L+51,Top+41,Colors[Part]);
+                Label(FString(VMArmory::Slots[Part]).ToUpper(),L+88,Top+15,16,Colors[Part],0,106);
+                Label(Item.Name,L+205,Top+10,23,Paper,0,302);
+                Label(Item.Detail,L+88,Top+47,18,0xC9D9E5,0,528);
+                if(Part==VMArmory::Gun)
+                    Label(FString::Printf(TEXT("%d / %d"),Kit.Ammo,Kit.MaxAmmo()),L+617,Top+14,17,Muted,1,99);
+                if(!BaseNow && Kit.HP>0 && (Part==VMArmory::Ordnance || Part==VMArmory::Active))
+                {
+                    const float Delay=Part==VMArmory::Active?Pilot.Skill:Pilot.Grenade;
+                    Label(Delay>0?N(FMath::CeilToInt(Delay))+TEXT("s"):FString(TEXT("Ready")),
+                        L+617,Top+14,17,Delay>0?Gold:Mint,1,99);
+                }
+            }
+            Label(TEXT("RELICS"),L+24,T+581,16,Glow);
+            Label(FString::Printf(TEXT("%d / %d"),VMRelic::Active(Kit),VMRelic::Count),L+626,T+581,17,Muted,1);
+            int Shown=0;
+            for(int I=0;I<VMRelic::Count;++I) if(Kit.Has(I))
+            {
+                const float Left=L+30+(Shown%4)*152,Top=T+625+(Shown/4)*34;
+                Diamond(Left,Top+11,5,Artifacts[I].Color);
+                Label(Artifacts[I].Name,Left+16,Top,18,Paper,0,124);
+                ++Shown;
+            }
+            if(!Shown) Label(TEXT("No relics equipped"),L+24,T+625,19,Muted);
+            return;
+        }
         FString Caption,Heading,Line1,Line2,Line3,Status;
         uint32 Accent=Ice;
         UGameUserSettings* UserSettings=Page==Settings?UGameUserSettings::GetGameUserSettings():nullptr;
@@ -1484,34 +1620,87 @@ void AVMHUD::DrawHUD()
                 Detail=N(K.Price(I))+TEXT(" salvage");
                 Tint=K.Money>=K.Price(I)?Gold:Muted;
             }
-            if(Page==Settings)
+            if(Page==Settings && !Section)
             {
-                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("Controls"),TEXT("HUD & text size"),TEXT("High contrast"),TEXT("Controller look speed")};
+                constexpr const TCHAR* Options[]={TEXT("Mouse sensitivity"),TEXT("Controller look speed"),TEXT("Invert controller Y"),
+                    TEXT("Sprint"),TEXT("Crouch"),TEXT("Aim down sights"),TEXT("Double-tap crouch to dash"),TEXT("Controls")};
+                static_assert(UE_ARRAY_COUNT(Options)==VMControls::GameplayRows);
+                Main=Options[I];
+                MainSpace=300;
+                auto Mode=[](bool Toggle){return Toggle?TEXT("Toggle"):TEXT("Hold");};
+                const auto& M=P->Modes;
+                switch(I)
+                {
+                    case VMControls::MouseRate: Detail=FString::Printf(TEXT("%.3f"),P->Sens); break;
+                    case VMControls::StickSpeed: Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees / sec"); break;
+                    case VMControls::Invert: Detail=M.InvertY?TEXT("On"):TEXT("Off"); break;
+                    case VMControls::SprintMode: Detail=Mode(M.SprintToggle); break;
+                    case VMControls::CrouchMode: Detail=Mode(M.CrouchToggle); break;
+                    case VMControls::AimMode: Detail=Mode(M.AimToggle); break;
+                    case VMControls::DoubleTap: Detail=M.DoubleTapDash?TEXT("On"):TEXT("Off"); break;
+                    case VMControls::Bindings: Detail=TEXT("Edit bindings"); break;
+                }
+                if(On)
+                {
+                    Caption=TEXT("GAMEPLAY    /    ")+Detail.ToUpper();
+                    Heading=Main;
+                    const int Action=I==VMControls::SprintMode?SprintKey:I==VMControls::CrouchMode?CrouchKey:AimKey;
+                    if(I==VMControls::Invert || I==VMControls::StickSpeed)
+                    {
+                        Line1=M.InvertY?TEXT("Push up to look down."):TEXT("Push up to look up.");
+                        Line2=TEXT("Applies only to the right stick.");
+                        Line3=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees per second");
+                    }
+                    else if(I==VMControls::MouseRate)
+                    {
+                        Line1=TEXT("Adjust mouse look speed.");
+                        Line2=TEXT("Aim down sights for finer control.");
+                        Line3=TEXT("Controller sensitivity stays the same.");
+                    }
+                    else if(I==VMControls::DoubleTap || I==VMControls::Bindings)
+                    {
+                        const bool Shortcut=M.DoubleTapDash && P->PadBinds[CrouchKey].IsValid();
+                        Heading=I==VMControls::Bindings?TEXT("Edit bindings"):TEXT("Dash shortcut");
+                        Line1=Shortcut?TEXT("Double-tap ")+P->KeyLabel(CrouchKey,true)+TEXT(" to dash."):FString(TEXT("Crouch shortcut inactive."));
+                        Line2=TEXT("Dash    /    ")+P->KeyLabel(DashKey,false)+TEXT("    /    ")+P->KeyLabel(DashKey,true);
+                        Line3=TEXT("Move to steer or stand still to dash ahead.");
+                    }
+                    else
+                    {
+                        Line1=Detail==TEXT("Toggle")?TEXT("Press once to start. Press again to stop."):TEXT("Release the button to stop.");
+                        Line2=I==VMControls::SprintMode?TEXT("Move forward to sprint."):I==VMControls::CrouchMode?
+                            TEXT("A single press crouches immediately."):TEXT("Raise the weapon to use its sights.");
+                        Line3=TEXT("Keyboard / pad    ")+P->KeyLabel(Action,false)+TEXT("   /   ")+P->KeyLabel(Action,true);
+                    }
+                }
+            }
+            if(Page==Settings && Section)
+            {
+                constexpr const TCHAR* Options[]={TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),
+                    TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("HUD & text size"),TEXT("High contrast")};
+                static_assert(UE_ARRAY_COUNT(Options)==VMControls::DisplayRows);
                 constexpr const TCHAR* Grades[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
                 Main=Options[I];
-                if(I==0) Detail=FString::Printf(TEXT("%.3f"),P->Sens);
-                if(I==1) Detail=N(FMath::RoundToInt(P->FOV))+TEXT(" degrees");
-                if(I==2 || I==3) Detail=N(FMath::RoundToInt(100*(I==2?P->Volume:P->Shake)))+TEXT("%");
-                if(I==4)
+                if(I==VMControls::FieldOfView) Detail=N(FMath::RoundToInt(P->FOV))+TEXT(" degrees");
+                if(I==VMControls::Sound || I==VMControls::Motion) Detail=N(FMath::RoundToInt(100*(I==VMControls::Sound?P->Volume:P->Shake)))+TEXT("%");
+                if(I==VMControls::Graphics)
                 {
                     const int Quality=UserSettings?UserSettings->GetOverallScalabilityLevel():-1;
                     Detail=Quality>=0 && Quality<5?Grades[Quality]:TEXT("Custom");
                 }
-                if(I==5)
+                if(I==VMControls::FrameCap)
                 {
                     const int Limit=UserSettings?FMath::RoundToInt(UserSettings->GetFrameRateLimit()):0;
                     Detail=Limit>0?N(Limit)+TEXT(" FPS"):FString(TEXT("Unlimited"));
                 }
-                if(I==6) Detail=TEXT("Keys, mouse & controller");
-                if(I==7) Detail=N(FMath::RoundToInt(100*P->HudScale))+TEXT("%");
-                if(I==8) Detail=P->HighContrast?TEXT("On"):TEXT("Off");
-                if(I==9) Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees / sec");
-                if(On && (I==7 || I==8 || I==3))
+                if(I==VMControls::HudSize) Detail=N(FMath::RoundToInt(100*P->HudScale))+TEXT("%");
+                if(I==VMControls::Contrast) Detail=P->HighContrast?TEXT("On"):TEXT("Off");
+                if(On && (I==VMControls::HudSize || I==VMControls::Contrast || I==VMControls::Motion))
                 {
                     Caption=TEXT("ACCESSIBILITY");
                     Heading=Main;
-                    Line1=I==3?TEXT("Zero reduces camera and weapon sway."):I==7?TEXT("Adjust field HUD and menu text."):TEXT("Brighter text and thicker warnings.");
-                    Line2=I==3?TEXT("Recoil still changes your aim."):TEXT("EVADE names the incoming attack.");
+                    Line1=I==VMControls::Motion?TEXT("Zero reduces camera and weapon sway."):I==VMControls::HudSize?TEXT("Adjust field HUD and menu text."):TEXT("Brighter text and thicker warnings.");
+                    Line2=I==VMControls::Motion?TEXT("Recoil still changes your aim."):TEXT("EVADE names the incoming attack.");
                     Line3=Detail;
                 }
             }
@@ -1571,10 +1760,13 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Pause)
             {
-                const TCHAR* Options[]={TEXT("Resume"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
+                const TCHAR* Options[]={TEXT("Resume"),TEXT("Squad"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
+                static_assert(UE_ARRAY_COUNT(Options)==VM::PauseRows);
                 Main=Options[I];
-                if(I==2 && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
-                if(I==3) Detail=TEXT("Exit to desktop");
+                if(I==VM::InspectSquad){Detail=TEXT("Loadouts & upgrades"); Tint=Ice;}
+                if(I==VM::PauseSettings) Detail=TEXT("Controls, display & sound");
+                if(I==VM::ReturnToBase && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
+                if(I==VM::QuitToDesktop) Detail=TEXT("Exit to desktop");
             }
             if(!Visible) continue;
             if(Locked && Page!=Backpack && Page!=Launch) Detail=TEXT("Locked    /    Archive");
@@ -1836,11 +2028,13 @@ void AVMHUD::DrawHUD()
         }
         if(Page==Pause)
         {
-            Label(TEXT("FIELD CONTROLS"),51,458,16,Ice);
-            constexpr int Order[]={FireKey,AimKey,ReloadKey,MeleeKey,CastKey,SkillKey,UseKey,MapKey,SprintKey};
-            for(int I=0;I<9;++I)
+            Label(TEXT("FIELD CONTROLS"),51,485,16,Ice);
+            if(PadInput && P->Modes.DoubleTapDash && P->PadBinds[CrouchKey].IsValid())
+                Label(TEXT("Double-tap ")+P->Button(CrouchKey)+TEXT(" to dash"),642,485,16,Ice,1,341);
+            constexpr int Order[]={FireKey,AimKey,ReloadKey,MeleeKey,CastKey,SkillKey,UseKey,MapKey,PackKey,SprintKey,CrouchKey,DashKey};
+            for(int I=0;I<int(UE_ARRAY_COUNT(Order));++I)
             {
-                const float L=51+I%3*201,T=501+I/3*33;
+                const float L=51+I%3*201,T=518+I/3*27;
                 Label(P->Button(Order[I]),L,T,17,Ice,0,70);
                 Label(BindLabels[Order[I]],L+76,T,17,Paper,0,112);
             }

@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMSquadView.h"
 #include "VMPressure.h"
 #include "VMVisit.h"
 #include "VMReward.h"
@@ -227,6 +228,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->GetCharacterMovement()->StopMovementImmediately();
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->FaceStart();
+    P->ResetDash();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     P->Reload=P->Swing=P->ThrowTime=P->TacticalTime=P->Revive=P->FireTimer=0;
     P->PendingSpell=INDEX_NONE;
@@ -598,6 +600,25 @@ void AVMState::Tick(float Dt)
     if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
     {
+        // Inspect the other player's replicated kit after rejoining at the gate.
+        if(!HasAuthority() && Run.Stage==VM::Gate && Run.Leg==3 && AmbientClock==0)
+        {
+            for(auto* Local:Team()) if(Local->IsLocallyControlled() && Local->LastRoom==Run.Serial)
+            {
+                const auto Crew=VMSquadView::Roster(*Local);
+                if(Crew.Num()!=2 || Crew[0]->Kit.Relics!=32 || Crew[1]->Kit.Relics!=17) continue;
+                Local->Menu(VM::Pause);
+                Local->Choose(VM::InspectSquad);
+                Local->Choose(1);
+                if(Local->Screen==VM::Squad && Local->Selected==1 && Crew[1]->Kit.Gun==1 && Crew[1]->Kit.Path==0 &&
+                    Crew[1]->Kit.Money==137 && Crew[0]->Kit.Gun==2 && VMSquadView::Test(*Local))
+                {
+                    UE_LOG(LogTemp,Display,TEXT("VM INSPECT PASS guest selected host with distinct gun, path and relics"));
+                }
+                else { UE_LOG(LogTemp,Error,TEXT("VM INSPECT FAIL wrong kit")); }
+                AmbientClock=5;
+            }
+        }
         // Have each peer pick a different branch through its own menu.
         // The host must observe both claims before banking the checkpoint.
         if(Run.Stage==VM::Reward && Run.Leg==3)
@@ -631,6 +652,15 @@ void AVMState::Tick(float Dt)
             AmbientClock-=Dt;
             if(AmbientClock<-2.8f)
             {
+                for(auto* Member:Team()) if(!Member->IsLocallyControlled())
+                {
+                    const double Offset=FVector::Dist2D(Member->GetActorLocation(),Level.Start);
+                    if(Member->DashCooldown>0 && Offset>225)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("VM DASH PASS host observed guest movement and cooldown offset=%.1f"),Offset);
+                    }
+                    else { UE_LOG(LogTemp,Error,TEXT("VM DASH FAIL guest offset=%.1f remaining=%.2f"),Offset,Member->DashCooldown); }
+                }
                 SetRoom(3,3,false);
                 Pending=Run.Remaining=0;
                 Run.Countdown=0;
@@ -733,6 +763,7 @@ void AVMState::Tick(float Dt)
                     else if(AmbientClock==3 && P->Grenade>0 && P->GetMovementBase()!=nullptr)
                     {
                         UE_LOG(LogTemp,Display,TEXT("VM SQUAD PASS client grounded, received wave and cooldown in layout %d"),Run.Layout());
+                        if(!P->TryDash(0,-1)) { UE_LOG(LogTemp,Error,TEXT("VM DASH FAIL guest could not initiate dash")); }
                         AmbientClock=4;
                     }
                 }

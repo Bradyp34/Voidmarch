@@ -27,6 +27,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |
+| VOID-47 · Controller, dash and squad | [Control settings and tests](Verification/VOID-47.md). Try the double tap under pressure, alternate aim modes and inspect another player's gear during a run. |
 | VOID-46 · Armory and melee | [Loadout screens and combat tests](Verification/VOID-46.md). Check scrolling, secret previews, Archive purchase decisions and melee against grouped enemies. |
 | VOID-45 · Hard routes and progression | [Playtest notes](Verification/VOID-45.md). Check depot raids, item comparisons, fresh-profile unlock pacing and both ability slots through Mars. |
 | VOID-44 · Operator identities | [Approved playtest](Verification/VOID-44.md) promoted to main and tagged `playtest/VOID-44`. |

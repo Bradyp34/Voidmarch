@@ -6,6 +6,8 @@
 #include "VMTraits.h"
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
+#include "VMDash.h"
+#include "VMSquadView.h"
 #include "VMPressure.h"
 #include "VMVisit.h"
 #include "VMNav.h"
@@ -294,7 +296,14 @@ void AVMState::Verify(float Dt)
         if(Step==20)
         {
             Check(P->Screen==VM::Settings && P->PadActive,TEXT("controller opens title settings"));
-            P->Selected=6;
+            Check(!P->Modes.InvertY && P->Modes.SprintToggle && P->Modes.CrouchToggle && !P->Modes.AimToggle && P->Modes.DoubleTapDash,
+                TEXT("normal pitch, toggle sprint and crouch, hold aim and double tap by default"));
+            P->Selected=VMControls::DoubleTap;
+            Photo(TEXT("47-Gameplay"));
+        }
+        if(Step==21)
+        {
+            P->Selected=VMControls::Bindings;
         }
         Press(22,A);
         Press(27,A);
@@ -323,14 +332,20 @@ void AVMState::Verify(float Dt)
                 TEXT("keyboard fallback unbinds and captures mouse"));
             P->Menu(VM::Settings);
             P->Volume=1;
-            for(int I:{2,3,7,8,9}) P->Choose(I);
-            P->Selected=8;
+            for(int I=VMControls::StickSpeed;I<=VMControls::DoubleTap;++I) P->Choose(I);
+            P->Panel=1;
+            for(int I:{VMControls::Sound,VMControls::Motion,VMControls::HudSize,VMControls::Contrast}) P->Choose(I);
+            P->Selected=VMControls::Contrast;
+            P->Modes=FVMInputModes();
             P->PadBinds=VM::PadDefaults();
             P->Binds=VM::Defaults();
             P->Volume=P->Shake=P->HudScale=1.f;
             P->HighContrast=false;
             P->StickRate=180;
             P->LoadControls();
+            Check(P->Modes.InvertY && !P->Modes.SprintToggle && !P->Modes.CrouchToggle && P->Modes.AimToggle && !P->Modes.DoubleTapDash,
+                TEXT("independent input preferences persist through reload"));
+            P->Modes=FVMInputModes();
             Check(P->PadBinds[VM::JumpKey]==B && !P->Binds[VM::Forward].IsValid() && P->Binds[VM::Backward]==EKeys::MiddleMouseButton &&
                 P->Volume==0 && P->Shake==0 && P->HighContrast && P->HudScale>1.14f && P->StickRate==225,
                 TEXT("isolated controls, mute, motion, contrast and scale round trip"));
@@ -400,9 +415,90 @@ void AVMState::Verify(float Dt)
         if(Step==299) Check(P->Screen==VM::Backpack,TEXT("controller opens inventory"));
         Press(301,B);
         Press(306,EKeys::Gamepad_Special_Right);
-        if(Step==310) Check(P->Screen==VM::Pause,TEXT("controller pauses"));
-        Press(312,B);
-        if(Step==317)
+        if(Step==310) Check(P->Screen==VM::Pause && !P->WantsScope,TEXT("controller pauses"));
+        Press(312,Down);
+        if(Step==315) Photo(TEXT("47-Pause"));
+        Press(317,A);
+        if(Step==321)
+        {
+            Check(P->Screen==VM::Squad && P->Selected==0 && P->Count()==1 && VMSquadView::Test(*P),
+                TEXT("pause opens local squad loadout"));
+            // Seed a disposable mid-run kit for a full menu preview.
+            Prior=P->Kit;
+            FRandomStream Rolls(47);
+            auto& K=P->Kit;
+            K.Perk=2; K.Mod=3; K.Tier=4; K.Path=1; K.Rank=2; K.Relics=0x953; K.Vitality=20;
+            K.Damage=1.24f; K.Cycle=1.16f; K.Mag=1.45f; K.Handling=1.2f; K.Loading=1.25f; K.Payload=1.5f;
+            K.GunRoll=FVMRoll::Make(Rolls,VMGear::Firearm,K.Gun,4);
+            K.BladeRoll=FVMRoll::Make(Rolls,VMGear::Melee,K.Blade,3);
+            K.PowerRoll=FVMRoll::Make(Rolls,VMGear::Ordnance,K.Power,2);
+        }
+        if(Step==326) Photo(TEXT("47-Squad"));
+        if(Step==329) P->Kit=Prior;
+        Press(330,B);
+        if(Step==334) Check(P->Screen==VM::Pause && P->Selected==VM::InspectSquad,TEXT("back returns to Squad row"));
+        Press(336,Down,35);
+        if(Step==375) Check(P->Selected==4 && !P->DashCooldown,TEXT("held D-pad down repeats without triggering dash"));
+        Press(376,EKeys::Gamepad_DPad_Up,35);
+        if(Step==415) Check(P->Selected==1,TEXT("held D-pad up repeats and stops on release"));
+        Press(417,B);
+        if(Step==422)
+        {
+            Check(P->Screen==VM::None && !P->bIsCrouched,TEXT("menu back button never toggles crouch"));
+            PC->SetControlRotation(FRotator::ZeroRotator);
+        }
+        // Inject at the PlayerController boundary, after SceneViewport negates physical up.
+        if((Step>=424 && Step<=429) || (Step>=438 && Step<=443))
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightY,IE_Axis,Step==429 || Step==443?0.f:-1.f,1));
+        if(Step==433)
+        {
+            Check(PC->GetControlRotation().GetNormalized().Pitch>1,TEXT("right stick up raises view by default"));
+            PC->SetControlRotation(FRotator::ZeroRotator);
+            P->Modes.InvertY=true;
+        }
+        if(Step==447)
+        {
+            Check(PC->GetControlRotation().GetNormalized().Pitch<-1,TEXT("inverted right stick lowers view"));
+            PC->SetControlRotation(FRotator::ZeroRotator);
+            P->Modes.InvertY=false;
+        }
+        Press(449,B);
+        if(Step==455) Check(P->bIsCrouched && P->DashCooldown==0,TEXT("single B crouches after release"));
+        Press(458,B);
+        if(Step==464)
+        {
+            Check(!P->bIsCrouched && P->DashCooldown>2,TEXT("double B dashes and restores standing"));
+            Photo(TEXT("47-Dash"));
+        }
+        Press(468,Down);
+        if(Step==475)
+        {
+            Check(P->DashCooldown>0 && P->DashCooldown<2.25f,TEXT("dash cannot restart on cooldown"));
+            P->Modes.AimToggle=true;
+        }
+        Press(477,EKeys::Gamepad_LeftTrigger);
+        if(Step==497) Check(P->WantsScope && P->Aim>.95f,TEXT("toggle aim persists through trigger release"));
+        Press(499,EKeys::Gamepad_LeftTrigger);
+        if(Step==504) Check(!P->WantsScope,TEXT("second trigger press lowers sights"));
+        Press(506,EKeys::W,27);
+        Press(509,EKeys::Gamepad_LeftThumbstick);
+        if(Step==517) Check(P->WantsSprint,TEXT("sprint remains on after thumbstick click"));
+        Press(520,EKeys::Gamepad_LeftThumbstick);
+        if(Step==527) Check(!P->WantsSprint,TEXT("second thumbstick click stops sprint"));
+        if(Step==537)
+        {
+            P->ResetDash();
+            P->Modes.CrouchToggle=false;
+        }
+        Press(539,B,7);
+        if(Step==544) Check(P->bIsCrouched,TEXT("hold crouch while B is down"));
+        if(Step==551) Check(!P->bIsCrouched && !P->DashCooldown,TEXT("release B stands in hold mode"));
+        Press(553,Down);
+        if(Step==558) Check(P->DashCooldown>2,TEXT("dedicated controller dash"));
+        if(Step==575) P->ResetDash();
+        Press(577,EKeys::LeftAlt);
+        if(Step==582) Check(P->DashCooldown>2,TEXT("dedicated keyboard dash"));
+        if(Step==598)
         {
             for(auto Size:{FIntPoint(1280,720),FIntPoint(1280,960),FIntPoint(1920,1080),FIntPoint(3440,1440),FIntPoint(3840,2160)})
             {
@@ -414,9 +510,9 @@ void AVMState::Verify(float Dt)
             }
             Finish(false);
         }
-        if(Step==322) Photo(TEXT("Controls-Debrief"));
-        Press(325,Y);
-        if(Step==332)
+        if(Step==603) Photo(TEXT("Controls-Debrief"));
+        Press(606,Y);
+        if(Step==613)
         {
             Check(Run.Stage==VM::Base && P->Screen==VM::Title,TEXT("controller returns from debrief"));
             UE_LOG(LogTemp,Display,TEXT("VM CONTROLS COMPLETE errors=%d"),Errors);
@@ -491,6 +587,10 @@ void AVMState::Verify(float Dt)
             Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
+            Check(FVMInputModes::Test(),TEXT("controller direction, repeat, toggles, hold and dash shortcut"));
+            Check(VMControls::CheckLegacyLayout(),TEXT("legacy layouts keep remaps when dash default is occupied"));
+            Check(VMSquadView::Test(*P),TEXT("squad shows correct rolls, abilities, path, augment and bonuses"));
+            Check(VMDash::Test(P),TEXT("directional dash, cooldown and collision"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
             Check(VMArena::Test(this,P),TEXT("planet boss hazards and safe counters across phases"));
             Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));

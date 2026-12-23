@@ -60,18 +60,25 @@ function Confirm-ControlsConfig([string]$Name,[hashtable]$Bindings){
         }
     }
     if($Values.HighContrast -notin @('True','1')){throw "High contrast missing in $Snapshot"}
+    foreach($Field in 'InvertControllerY','ToggleAim'){
+        if($Values[$Field] -notin @('True','1')){throw "Missing enabled $Field in $Snapshot"}
+    }
+    foreach($Field in 'ToggleSprint','ToggleCrouch','DoubleTapDash'){
+        if($Values[$Field] -notin @('False','0')){throw "Missing disabled $Field in $Snapshot"}
+    }
+    if($Values.Key16 -ne 'LeftAlt' -or $Values.PadKey16 -ne 'Gamepad_DPad_Down'){throw "Unexpected dash bindings in $Snapshot"}
     foreach($Field in $Bindings.Keys){
         if($Values[$Field] -ne $Bindings[$Field]){throw "Expected $Field=$($Bindings[$Field]) in $Snapshot"}
     }
 }
 
-# Cycle seven settings. Wrap to the last row for controller look speed,
-# then return to the first page. Reassign fire and clear one row per tab.
+# Change every gameplay switch and five presentation options. Return
+# to Gameplay, reassign fire and clear one binding per device.
 $null=Invoke-ControlsLaunch 'Change' ([ordered]@{
-    5='Two';8='One';11='Two';14='Three';17='Four';20='Eight';23='Nine'
-    26='Up';29='Enter';32='Down';35='Seven';38='Eight';41='MiddleMouseButton'
-    44='Down';47='Delete';50='Tab';53='Four';56='Gamepad_DPad_Left'
-    59='Gamepad_DPad_Down';62='Gamepad_FaceButton_Left'
+    5='Two';8='One';11='Two';14='Three';17='Four';20='Five';23='Six';26='Seven'
+    29='Tab';32='One';35='Two';38='Three';41='Six';44='Seven';47='Tab'
+    50='Eight';53='Eight';56='MiddleMouseButton';59='Down';62='Delete';65='Tab'
+    68='Four';71='Gamepad_DPad_Left';74='Gamepad_DPad_Down';77='Gamepad_FaceButton_Left'
 })
 Confirm-ControlsConfig 'Change' @{
     Key1='Unbound';Key7='MiddleMouseButton';PadKey5='Unbound';PadKey7='Gamepad_DPad_Left'
@@ -82,7 +89,7 @@ Confirm-ControlsConfig 'Change' @{
 # Saving defaults rewrites settings from memory, exposing any reload failure.
 $Result=Invoke-ControlsLaunch 'Restart' ([ordered]@{
     4='One';8='Ammo';10='LeftMouseButton';13='Ammo';15='MiddleMouseButton';19='Ammo'
-    23='Gamepad_DPad_Left';27='Ammo';29='P';32='Two';35='Seven';38='Up';41='Enter'
+    23='Gamepad_DPad_Left';27='Ammo';29='P';32='Three';35='Eight';38='Up';41='Enter'
     44='Tab';47='Up';50='Enter';53='P';56='P';59='P'
     63='LeftMouseButton';67='Ammo';71='Gamepad_RightTrigger';75='Ammo'
 })
