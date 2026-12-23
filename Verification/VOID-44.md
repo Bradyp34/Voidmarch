@@ -42,7 +42,8 @@ Unreal Engine 5.7.4 on one Windows PC. The packaged checks and captures used see
 
 | Check | Observed result |
 | --- | --- |
-| Baseline | 190 passes in the package. The extracted copy passed the same 190 checks with the mixer enabled and muted. |
+| Baseline | 190 passes each in the editor and package. The extracted copy passed the same 190 checks with the mixer enabled and muted. |
+| Campaign regression | Seed 483404 passed 216 rooms and 159 reloads across three accelerated six-planet routes. A separate automated Earth combat run cleared 12 rooms with 92 kills, 162 shots and 266 damage taken before extraction. |
 | Tactical and ordnance | 440 checks, 40 resolved casts, 1,760 pose samples and a maximum of 12 active markers. Both motion settings passed. This test starts at spell ID 2. The grenade checks use their own flight fixture and capture. |
 | Talents | 212 checks passed across the 28 operator paths. |
 | Handling | 24 weapon cycles, six reload families, 2,160 hand samples, 72 weak hits and 72 blocked shots. Worst contact error was below 0.001 cm on both rigs. |
@@ -66,8 +67,13 @@ Run from the project root after making a Development package.
 .\Tools\TestAbilities.ps1 -Packaged
 .\Tools\TestAbilities.ps1 -Squad
 .\Tools\TestFinishes.ps1 -Packaged
+.\Tools\TestSquad.ps1
+.\Tools\TestCampaign.ps1 -Packaged -Seed 483404
+.\Tools\TestCampaign.ps1 -Packaged -Combat -Seed 483404
 .\Tools\CaptureOperators.ps1
 .\Tools\CaptureOperators.ps1 -Combat
 ~~~
 
-The capture scripts check for fresh outputs in `Play/Windows/Voidmarch/Saved/Review` and `Abilities`. The squad check uses four independent processes on one computer. A separate PC playtest is still useful for judging effects under latency and the visibility of enemy warnings when several players cast together.
+The capture scripts check for fresh outputs in `Play/Windows/Voidmarch/Saved/Review` and `Abilities`. The four-player check uses independent processes on one computer. A separate PC playtest is still useful for judging effects under latency and the visibility of enemy warnings when several players cast together.
+
+The campaign harness stopped at its memory guard when run during compilation. Both campaign tests passed after the build finished, with the guard unchanged.
