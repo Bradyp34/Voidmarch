@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Development playtest · LAN lobbies
+
+- [VOID-58](Verification/VOID-58.md) replaces manual IPv4 entry with a public lobby list and an eight-digit private invite keypad. Hosts can change visibility from the title or the orbital base.
+
 ### Development playtest · Discoveries and builds
 
 - [VOID-54](Verification/VOID-54.md) conceals undiscovered powers, run items and augments. Five secret operators now unlock directly through challenges.
