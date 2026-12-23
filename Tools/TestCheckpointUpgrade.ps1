@@ -1,0 +1,64 @@
+# A reproducible legacy fixture from the previous Development executable.
+# The two processes use separate fresh folders. The new process runs under
+# -VMVerify so it cannot read or write the player's normal profile.
+param(
+    [Parameter(Mandatory)][string]$LegacyExe,
+    [string]$GameExe="$PSScriptRoot\..\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe",
+    [switch]$PrepareOnly
+)
+$ErrorActionPreference='Stop'
+$Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+$Token=[guid]::NewGuid().ToString('N')
+$Run="$Root\Saved\CheckpointUpgrade\$Token"
+if(Test-Path -LiteralPath $Run){throw "Unexpected existing working directory $Run"}
+
+function Invoke-CheckpointGame([string]$Exe,[string]$Name,[string]$Extra){
+    $Log="$Run\$Name.log"
+    $Dir="$Run\$Name"
+    [IO.Directory]::CreateDirectory($Dir) | Out-Null
+    $Flags="-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -VMSeed=481537 -benchmark -FPS=60 -seconds=4"
+    $ArgsLine="$Flags -UserDir=""$Dir"" -saveddirsuffix=$Token -abslog=""$Log"" $Extra"
+    $Peer=Start-Process -FilePath (Get-Item -LiteralPath $Exe).FullName -ArgumentList $ArgsLine -WindowStyle Hidden -PassThru
+    if(!$Peer.WaitForExit(120000)){$Peer.Kill(); throw "Timed out. See $Log"}
+    if($Peer.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Log) -or
+        (Select-String -LiteralPath $Log -Pattern 'Fatal error|Error:|Assertion failed|Unhandled Exception' -Quiet)){
+        throw "$Name failed with exit code $($Peer.ExitCode). See $Log"
+    }
+    Get-Content -LiteralPath $Log -Raw
+}
+
+# Start in Reward with the sole pilot's claim complete. The old server
+# advances to Gate on its own and snapshots the real participant, timers,
+# inventory and floor item. The synthetic host has no network identifier.
+$Commands=@(
+    'set VMState Run (Stage=2,Serial=2,Seed=481537,World=1,Furthest=1,Leg=5,Route=4,Kills=17)',
+    'set VMState Drops ((Pos=(X=215,Y=0,Z=0),ID=73,Gun=1,Mod=2,Tier=3,Ammo=5))',
+    'set VMPilot Kit (Op=1,Gun=2,Ammo=3,Relics=17,Money=137,HP=93,Claimed=True)',
+    'set VMPilot Skill 12','set VMPilot Grenade 8','set VMPilot Buff 4'
+)
+[IO.Directory]::CreateDirectory($Run) | Out-Null
+$Commands | Set-Content -Encoding ascii -LiteralPath "$Run\Fixture.txt"
+$Binaries=(Get-Item -LiteralPath $LegacyExe).Directory.Parent.FullName
+$Fixture=[IO.Path]::GetRelativePath($Binaries,"$Run\Fixture.txt")
+if([IO.Path]::IsPathRooted($Fixture) -or $Fixture -match '\s'){
+    throw 'Place the archived build under Play in a folder without spaces so Unreal can resolve its relative exec file.'
+}
+$null=Invoke-CheckpointGame $LegacyExe 'Legacy' "-Exec=""$Fixture"""
+$Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
+$Raw=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Source))
+if(!$Raw.StartsWith('GVAS') -or $Raw -notmatch 'Captain\x00' -or $Raw -notmatch 'Timers\x00' -or
+    $Raw -notmatch 'Field\x00' -or $Raw -match '(Path|Rank|Debriefs)\x00'){
+    throw "Expected an unversioned v0.1.0 checkpoint. See $Run\Legacy.log"
+}
+"Legacy checkpoint generated at $Source"
+if($PrepareOnly){return}
+
+$Target="$Run\Candidate\Saved_$Token\CheckpointTests\Legacy.gvas"
+[IO.Directory]::CreateDirectory((Split-Path -Parent $Target)) | Out-Null
+Copy-Item -LiteralPath $Source -Destination $Target
+$Result=Invoke-CheckpointGame $GameExe 'Candidate' '-VMVerify -VMCheckpointFixture'
+if($Result -notmatch 'VM CHECKPOINT LEGACY PASS'){throw "Checkpoint upgrade failed. See $Run\Candidate.log"}
+if((Get-FileHash -LiteralPath $Source).Hash -ne (Get-FileHash -LiteralPath $Target).Hash){
+    throw 'The legacy fixture changed during verification.'
+}
+"Verified the original gate, host, kit, timers and pickup. Logs in $Run"

@@ -1,0 +1,390 @@
+#include "VMCheckpoint.h"
+#include "VMGame.h"
+#include "HAL/PlatformFile.h"
+#include "HAL/PlatformFileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Crc.h"
+#if !UE_BUILD_SHIPPING
+#include "Misc/FileHelper.h"
+#endif
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
+
+namespace VMCheckpoint
+{
+namespace
+{
+// v0 = the original unwrapped GVAS. v1 keeps Unreal's tagged properties
+// inside a fixed little-endian envelope. Reject future schemas before UE
+// sees the payload, even when an older, readable backup is present.
+constexpr uint32 Magic=0x50434D56; // VMCP
+constexpr uint32 Version=1;
+constexpr int32 HeaderSize=16;
+constexpr int32 MaxBytes=4*1024*1024;
+
+bool ValidId(const FString& Id)
+{
+    if(Id==TEXT("Captain")) return true;
+    FGuid Value;
+    return FGuid::ParseExact(Id,EGuidFormats::Digits,Value) && Value.IsValid() &&
+        Value.ToString(EGuidFormats::Digits)==Id;
+}
+
+bool ValidKit(const FVMKit& K)
+{
+    auto Factor=[](float N){return N>0 && N<=1000;};
+    return K.Op>=0 && K.Op<int32(UE_ARRAY_COUNT(VM::Ops)) &&
+        K.Gun>=0 && K.Gun<int32(UE_ARRAY_COUNT(VM::Guns)) &&
+        K.Mod>=0 && K.Mod<int32(UE_ARRAY_COUNT(VM::Prefix)) &&
+        K.Blade>=0 && K.Blade<int32(UE_ARRAY_COUNT(VM::Blades)) &&
+        K.Power>=0 && K.Power<int32(UE_ARRAY_COUNT(VM::Powers)) &&
+        K.Coat>=0 && K.Coat<int32(UE_ARRAY_COUNT(VM::Coats)) &&
+        K.Perk>=-1 && K.Perk<int32(UE_ARRAY_COUNT(VM::Augments)) &&
+        K.Path>=-1 && K.Path<=1 && K.Rank>=0 && K.Rank<=3 &&
+        K.Ammo>=0 && K.Ammo<=100000 && K.Money>=0 && K.Money<=100000000 &&
+        K.Vitality>=0 && K.Vitality<=100000 && K.Tier>=0 && K.Tier<=1000 &&
+        K.HP>=0 && K.HP<=100000 && Factor(K.Damage) && Factor(K.Mag) &&
+        Factor(K.Handling) && Factor(K.Loading) && Factor(K.Cycle) && Factor(K.Payload);
+}
+
+bool Valid(const UVMProfile& P)
+{
+    const auto& A=P.Account;
+    if(A.Furthest<0 || A.Furthest>=6 || A.NextWorld<0 || A.NextWorld>=6 ||
+        A.Serial<0 || A.Serial>1000000000 || A.XP<0 || A.XP>1000000000 ||
+        A.Points<0 || A.Points>1000000000 || (A.GunMask&63)!=63 ||
+        (A.BladeMask&7)!=7 || (A.PowerMask&135)!=135 || (A.Unlocked&31)!=31 ||
+        P.Debriefs.Num()>7 || P.Crew.Num()>4 || P.Crew.Num()!=P.Kits.Num() ||
+        (!P.Timers.IsEmpty() && P.Timers.Num()!=P.Crew.Num()) || P.Field.Num()>256 ||
+        !ValidKit(P.Inventory)) return false;
+    for(const auto& D:P.Debriefs)
+        if(D.Loadouts.Num()>4 || D.Summary.Len()>512 || D.Difficulty.Len()>512) return false;
+    for(const auto& Pair:P.Finishes)
+        if(!ValidId(Pair.Key) || !A.OwnsFinish(Pair.Value)) return false;
+    for(int32 I=0;I<P.Crew.Num();++I)
+        if(!ValidId(P.Crew[I]) || P.Crew.IndexOfByKey(P.Crew[I])!=I || !ValidKit(P.Kits[I])) return false;
+    for(const auto& T:P.Timers)
+        if(T.ContainsNaN() || T.GetMin()<0 || T.GetMax()>3600) return false;
+    TSet<int32> Seen;
+    for(const auto& D:P.Field)
+    {
+        if(D.ID<=0 || D.ID>1000000000 || Seen.Contains(D.ID) || D.Pos.ContainsNaN() ||
+            D.Pos.GetAbsMax()>1000000 || D.Gun< -1 || D.Gun>=int32(UE_ARRAY_COUNT(VM::Guns)) ||
+            D.Mod<0 || D.Mod>=int32(UE_ARRAY_COUNT(VM::Prefix)) ||
+            D.Blade< -1 || D.Blade>=int32(UE_ARRAY_COUNT(VM::Blades)) ||
+            D.Power< -1 || D.Power>=int32(UE_ARRAY_COUNT(VM::Powers)) ||
+            D.Ammo<0 || D.Ammo>100000 || D.Tier<0 || D.Tier>1000 || D.Cost<0 ||
+            int(D.Gun>=0)+int(D.Blade>=0)+int(D.Power>=0)+int(D.Cost>0)!=1) return false;
+        Seen.Add(D.ID);
+    }
+    if(!A.CanResume) return true;
+    const auto& C=P.Checkpoint;
+    if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>12 || C.Route<0 || C.Route>4 ||
+        (C.Stage!=VM::Gate && C.Stage!=VM::Fight) || C.Kills<0 || C.Kills>1000000000 ||
+        C.Elapsed<0 || C.Elapsed>1000000000 || !FMath::IsFinite(C.Charge) ||
+        C.ObjectiveStep<0 || C.ObjectiveStep>32) return false;
+    // Early solo profiles used Inventory. Sector transfers intentionally
+    // carry no cooldowns and have a new destination in Account.
+    if(P.Crew.IsEmpty()) return A.SavedCount<=1 && A.SavedCount>=0;
+    return P.Crew.Contains(TEXT("Captain")) && A.SavedCount==P.Crew.Num() &&
+        A.SavedWorld==C.World && A.SavedLeg==C.Leg &&
+        (P.Timers.Num()==P.Crew.Num() || (C.Leg==1 && C.Stage==VM::Fight));
+}
+
+bool Encode(UVMProfile* Profile,TArray<uint8>& Bytes)
+{
+    TArray<uint8> Data;
+    if(!Valid(*Profile) || !UGameplayStatics::SaveGameToMemory(Profile,Data) ||
+        Data.IsEmpty() || Data.Num()>MaxBytes-HeaderSize) return false;
+    FMemoryWriter Writer(Bytes,true);
+    uint32 Tag=Magic,Schema=Version,Size=Data.Num(),Crc=FCrc::MemCrc32(Data.GetData(),Data.Num());
+    Writer << Tag << Schema << Size << Crc;
+    Writer.Serialize(Data.GetData(),Data.Num());
+    return !Writer.IsError();
+}
+
+enum class EStatus { Missing, Good, Damaged, Newer, Unreadable };
+
+EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
+{
+    if(Bytes.Num()<8) return EStatus::Damaged;
+    FMemoryReader Header(Bytes,true);
+    uint32 Tag=0,Schema=0,Size=0,Crc=0;
+    Header << Tag << Schema;
+    if(Tag==Magic)
+    {
+        if(Schema>Version) return EStatus::Newer;
+        if(Schema!=Version || Bytes.Num()<=HeaderSize) return EStatus::Damaged;
+        Header << Size << Crc;
+        if(Size!=uint32(Bytes.Num()-HeaderSize) || Crc!=FCrc::MemCrc32(Bytes.GetData()+HeaderSize,Size))
+            return EStatus::Damaged;
+        Bytes.RemoveAt(0,HeaderSize,EAllowShrinking::No);
+    }
+
+    // v0 has no checksum. Require a complete UE5 profile header and end
+    // tag, then check the archive itself. LoadGameFromMemory alone can
+    // return a partially initialized UObject after a read error.
+    constexpr ANSICHAR ClassName[]="/Script/Voidmarch.VMProfile";
+    constexpr uint8 EndTag[]={5,0,0,0,'N','o','n','e',0,0,0,0,0};
+    if(Bytes.Num()<64 || FMemory::Memcmp(Bytes.GetData(),"GVAS",4)!=0 ||
+        FMemory::Memcmp(Bytes.GetData()+Bytes.Num()-sizeof(EndTag),EndTag,sizeof(EndTag))!=0)
+        return EStatus::Damaged;
+    // Bound variable-length header fields before StripSaveGameHeader
+    // allocates the engine branch, optimized GUID table and class string.
+    // UE5 GVAS v3 has 26 fixed bytes before the branch length.
+    FMemoryReader Probe(Bytes,true);
+    Probe.Seek(4);
+    uint32 Format=0,Branch=0,Encoding=0,Count=0,NameSize=0;
+    Probe << Format;
+    if(Format>3) return EStatus::Newer;
+    Probe.Seek(26);
+    Probe << Branch;
+    if(Format!=3 || Branch>1024 || 38+Branch>uint32(Bytes.Num())) return EStatus::Damaged;
+    Probe.Seek(30+Branch);
+    Probe << Encoding << Count;
+    if(Encoding!=3 || Count>4096 || Probe.Tell()+20*Count+4+int64(sizeof(ClassName))>Bytes.Num())
+        return EStatus::Damaged;
+    Probe.Seek(Probe.Tell()+20*Count);
+    Probe << NameSize;
+    if(NameSize!=sizeof(ClassName) || FMemory::Memcmp(Bytes.GetData()+Probe.Tell(),ClassName,sizeof(ClassName))!=0)
+        return EStatus::Damaged;
+    FMemoryReader Reader=UGameplayStatics::StripSaveGameHeader(Bytes);
+    if(Reader.IsError() || Reader.Tell()!=Probe.Tell()+int64(sizeof(ClassName))) return EStatus::Damaged;
+    Reader.ArMaxSerializeSize=Bytes.Num();
+    auto* Candidate=NewObject<UVMProfile>();
+    FObjectAndNameAsStringProxyArchive Ar(Reader,false);
+    Candidate->Serialize(Ar);
+    if(Ar.IsError() || Reader.IsError() || Reader.Tell()!=Bytes.Num()) return EStatus::Damaged;
+    Candidate->Migrate();
+    if(!Valid(*Candidate)) return EStatus::Damaged;
+    Out=Candidate;
+    return EStatus::Good;
+}
+
+IPlatformFile& Files(){return FPlatformFileManager::Get().GetPlatformFile();}
+
+EStatus Read(const FString& Path,UVMProfile*& Out)
+{
+    Out=nullptr;
+    if(!Files().FileExists(*Path)) return EStatus::Missing;
+    TUniquePtr<IFileHandle> Stream(Files().OpenRead(*Path));
+    if(!Stream) return EStatus::Unreadable;
+    const int64 Length=Stream->Size();
+    if(Length<=0 || Length>MaxBytes) return EStatus::Damaged;
+    TArray<uint8> Bytes;
+    Bytes.SetNumUninitialized(int32(Length));
+    if(!Stream->Read(Bytes.GetData(),Length)) return EStatus::Unreadable;
+    return Decode(Bytes,Out);
+}
+
+bool WriteVerified(const FString& Path,const TArray<uint8>& Data)
+{
+    TUniquePtr<IFileHandle> Stream(Files().OpenWrite(*Path));
+    if(!Stream || !Stream->Write(Data.GetData(),Data.Num()) || !Stream->Flush(true)) return false;
+    Stream.Reset();
+    UVMProfile* Check=nullptr;
+    return Read(Path,Check)==EStatus::Good;
+}
+
+struct FSlot
+{
+    FString Main;
+    FString Backup;
+    FString Temp;
+
+    explicit FSlot(const FString& Path)
+        :Main(Path),Backup(Path+TEXT(".bak")),Temp(Path+TEXT(".tmp")) {}
+
+    UVMProfile* Inspect(FString& Notice,bool& Writable,bool& HasMain,bool& HasBackup) const
+    {
+        UVMProfile *Current=nullptr,*Previous=nullptr;
+        const auto A=Read(Main,Current),B=Read(Backup,Previous);
+        HasMain=Current!=nullptr;
+        HasBackup=Previous!=nullptr;
+        Writable=false;
+        Notice.Reset();
+        if(A==EStatus::Newer || B==EStatus::Newer)
+            Notice=Previous?TEXT("Newer save. Backup loaded read-only. Update the game."):
+                TEXT("Newer save detected. Update the game. Saving disabled.");
+        else if(A==EStatus::Unreadable || B==EStatus::Unreadable)
+            Notice=TEXT("Cannot read save files. Check access and restart. Saving disabled.");
+        else if(!Current && !Previous && (A!=EStatus::Missing || B!=EStatus::Missing))
+            Notice=TEXT("Save damaged. Restore a copy and restart. Saving disabled.");
+        else
+        {
+            Writable=true;
+            if(!Current && Previous)
+                Notice=A==EStatus::Damaged?TEXT("Save damaged. Recovered the previous checkpoint."):
+                    TEXT("Save interrupted. Recovered the previous checkpoint.");
+            else if(Files().FileExists(*Temp))
+                Notice=Current?TEXT("Save interrupted. Loaded the last completed save."):
+                    TEXT("First save interrupted. No completed checkpoint found.");
+        }
+        return Current?Current:Previous;
+    }
+
+    UVMProfile* Load(FString& Notice) const
+    {
+        bool Writable,HasMain,HasBackup;
+        return Inspect(Notice,Writable,HasMain,HasBackup);
+    }
+
+    bool Save(UVMProfile* Profile,FString& Notice) const
+    {
+        bool Writable,HasMain,HasBackup;
+        FString Reason;
+        Inspect(Reason,Writable,HasMain,HasBackup);
+        if(!Writable){ Notice=Reason; return false; }
+
+        TArray<uint8> Data;
+        if(!Encode(Profile,Data))
+        {
+            Notice=TEXT("Checkpoint failed validation. Previous save kept.");
+            return false;
+        }
+        Notice=TEXT("Save failed. Check disk space and folder access.");
+        if(!Files().CreateDirectoryTree(*FPaths::GetPath(Main)) || !WriteVerified(Temp,Data)) return false;
+
+        // Rename within the same directory. The verified primary remains
+        // intact while pruning a stale backup. From the first rename until
+        // promotion, Backup alone is authoritative. Never rotate damaged
+        // bytes over it, even on the first autosave after recovery.
+        if(HasMain)
+        {
+            if(Files().FileExists(*Backup) && !Files().DeleteFile(*Backup)) return false;
+            if(!Files().MoveFile(*Backup,*Main)) return false;
+        }
+        else if(HasBackup)
+        {
+            if(Files().FileExists(*Main))
+            {
+                const FString Rejected=Main+TEXT(".damaged-")+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+                if(!Files().MoveFile(*Rejected,*Main)) return false;
+            }
+        }
+        else if(!WriteVerified(Backup,Data)) return false; // Protect even the first save.
+        if(!Files().MoveFile(*Main,*Temp)) return false;
+        Notice.Reset();
+        return true;
+    }
+};
+
+FSlot GameSlot(){return FSlot(FPaths::ProjectSavedDir()/TEXT("SaveGames/Voidmarch_1.sav"));}
+}
+
+UVMProfile* Load(FString& Notice){return GameSlot().Load(Notice);}
+bool Save(UVMProfile* Profile,FString& Notice){return GameSlot().Save(Profile,Notice);}
+
+#if !UE_BUILD_SHIPPING
+bool Test()
+{
+    // No test writes to GameSlot, even when run without -UserDir.
+    const FString Dir=FPaths::ProjectSavedDir()/TEXT("CheckpointTests")/FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const FSlot Slot(Dir/TEXT("Test.sav"));
+    FString Notice;
+    if(Slot.Load(Notice) || !Notice.IsEmpty()) return false;
+    auto* P=NewObject<UVMProfile>();
+    auto& A=P->Account;
+    A.CanResume=true; A.SavedCount=2; A.SavedWorld=A.World=1;
+    A.Stage=VM::Gate; A.SavedLeg=A.Leg=5; A.Route=4; A.Seed=481537;
+    P->Checkpoint=A;
+    P->Crew={TEXT("00000000000000000000000000000001"),TEXT("Captain")};
+    P->Kits.SetNum(2);
+    P->Kits[0].Gun=2; P->Kits[0].Ammo=3; P->Kits[1].Money=137;
+    P->Timers={FVector(12,8,4),FVector(2,3,1)};
+    auto& D=P->Field.AddDefaulted_GetRef();
+    D.ID=73; D.Gun=1; D.Ammo=5;
+    auto Check=[&](int32 Points,bool Warning){
+        auto* Copy=Slot.Load(Notice);
+        return Copy && Notice.IsEmpty()!=Warning && Copy->Crew==P->Crew &&
+            Copy->Kits.Num()==2 && Copy->Kits[0].Gun==2 && Copy->Kits[0].Ammo==3 &&
+            Copy->Kits[1].Money==137 && Copy->Timers==P->Timers &&
+            Copy->Account.Points==Points && Copy->Checkpoint.World==1 &&
+            Copy->Checkpoint.Stage==VM::Gate && Copy->Checkpoint.Leg==5 &&
+            Copy->Field.Num()==1 && Copy->Field[0].ID==73 && Copy->Field[0].Ammo==5;
+    };
+    if(!Slot.Save(P,Notice) || !Check(0,false)) return false;
+    A.Points=1;
+    if(!Slot.Save(P,Notice) || !Check(1,false)) return false;
+    A.Points=2;
+    TArray<uint8> Data;
+    if(!Encode(P,Data)) return false;
+    auto Write=[](const FString& Path,const TArray<uint8>& Bytes){
+        return FFileHelper::SaveArrayToFile(Bytes,*Path);
+    };
+    auto Unchanged=[](const FString& Path,const TArray<uint8>& Bytes){
+        TArray<uint8> Actual;
+        return FFileHelper::LoadFileToArray(Actual,*Path) && Actual==Bytes;
+    };
+    // Cut power during staging, then between rotation and promotion.
+    TArray<uint8> Torn=Data;
+    Torn.SetNum(Data.Num()/2);
+    if(!Write(Slot.Temp,Torn) || !Check(1,true) || !Write(Slot.Temp,Data) ||
+        !Files().DeleteFile(*Slot.Backup) || !Files().MoveFile(*Slot.Backup,*Slot.Main) ||
+        !Check(1,true) || !Slot.Save(P,Notice) || !Check(2,false)) return false;
+    TArray<uint8> Good;
+    if(!FFileHelper::LoadFileToArray(Good,*Slot.Backup)) return false;
+    if(!Write(Slot.Main,Torn) || !Check(1,true)) return false;
+    auto Bad=Data;
+    Bad[Bad.Num()/2]^=1;
+    if(!Write(Slot.Main,Bad) || !Check(1,true)) return false;
+    auto Future=Data;
+    Future[4]=Version+1;
+    if(!Write(Slot.Main,Future) || !Check(1,true) || Slot.Save(P,Notice) ||
+        !Unchanged(Slot.Main,Future) || !Unchanged(Slot.Backup,Good)) return false;
+    if(!Write(Slot.Main,Torn) || !Slot.Save(P,Notice) || !Check(2,false) ||
+        !Unchanged(Slot.Backup,Good)) return false;
+
+    // Reject logically invalid unwrapped saves and protect damaged-only
+    // profiles against a fresh account's first automatic save.
+    P->Kits[0].Gun=999;
+    TArray<uint8> Legacy;
+    if(Slot.Save(P,Notice) || !UGameplayStatics::SaveGameToMemory(P,Legacy) ||
+        !Write(Slot.Main,Legacy) || !Check(1,true)) return false;
+    P->Kits[0].Gun=2;
+    if(!Write(Slot.Backup,Torn) || Slot.Load(Notice) || Notice.IsEmpty() ||
+        Slot.Save(P,Notice) || !Unchanged(Slot.Main,Legacy) || !Unchanged(Slot.Backup,Torn)) return false;
+    P->Crew[0]=P->Crew[1];
+    if(Valid(*P)) return false;
+    P->Crew.SetNum(1); P->Kits.SetNum(1); A.SavedCount=1;
+    if(Valid(*P)) return false; // orphan timer
+    P->Timers.Reset(); P->Checkpoint.Stage=VM::Fight; P->Checkpoint.Leg=A.SavedLeg=1;
+    if(!Valid(*P)) return false; // banked sector
+    P->Crew.Reset(); P->Kits.Reset(); A.SavedCount=0;
+    return Valid(*P); // pre-crew solo
+}
+
+bool TestLegacy(AVMState& S)
+{
+    const FSlot Fixture(FPaths::ProjectSavedDir()/TEXT("CheckpointTests/Legacy.gvas"));
+    FString Notice;
+    auto* P=Fixture.Load(Notice);
+    if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
+        P->Crew.Num()!=1 || P->Crew[0]!=TEXT("Captain") || P->Kits.Num()!=1 ||
+        P->Timers.Num()!=1 || !P->Timers[0].Equals(FVector(12,8,4),.05) ||
+        P->Field.Num()!=1 || P->Field[0].ID!=73 || P->Field[0].Gun!=1 ||
+        P->Field[0].Mod!=2 || P->Field[0].Tier!=3 || P->Field[0].Ammo!=5 ||
+        P->Checkpoint.Stage!=VM::Gate || P->Checkpoint.World!=1 || P->Checkpoint.Leg!=5 ||
+        P->Checkpoint.Route!=4 || P->Checkpoint.Seed!=481537 || P->Checkpoint.Kills!=17)
+        return false;
+    const FVMKit Kit=P->Kits[0];
+    if(Kit.Op!=1 || Kit.Gun!=2 || Kit.Ammo!=3 || Kit.HP!=93 || Kit.Money!=137 ||
+        Kit.Relics!=17 || !Kit.Claimed || Kit.Path!=-1 || Kit.Rank!=0) return false;
+    const FVector Timers=P->Timers[0];
+    auto Drop=P->Field[0];
+    S.Profile=P;
+    S.Run=P->Account;
+    S.EnterBase();
+    S.Launch(0,true);
+    const auto Crew=S.Team();
+    if(Crew.Num()!=1 || Crew[0]->Participant!=TEXT("Captain") || S.Run.World!=1 ||
+        S.Run.Leg!=5 || S.Run.Stage!=VM::Gate || S.Run.Kills!=17 || S.Pending!=0 ||
+        S.Run.Remaining!=0 || !S.Foes.IsEmpty() || S.Drops.Num()!=1) return false;
+    Drop.Pos=S.Drops[0].Pos; // legacy floors are reprojected
+    return FVMKit::StaticStruct()->CompareScriptStruct(&Kit,&Crew[0]->Kit,0) &&
+        FVector(Crew[0]->Skill,Crew[0]->Grenade,Crew[0]->Buff)==Timers &&
+        FVMDrop::StaticStruct()->CompareScriptStruct(&Drop,&S.Drops[0],0);
+}
+#endif
+}

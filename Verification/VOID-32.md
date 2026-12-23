@@ -37,7 +37,7 @@ Close both builds. Use a disposable previous-build test account with a known che
 .\Tools\TestShipping.ps1 -Archive '.\Downloads\Voidmarch-0.2.0-rc.1-Windows.zip' -PreviousSaved '.\QA\Old\Saved'
 ~~~
 
-The script reads `SaveGames\Voidmarch_1.sav` and `Config\Windows\GameUserSettings.ini`. It checks the save header, copies both files to unique test folders under `Saved/ShippingChecks` and verifies their hashes. It truncates only the **Failed** copy, detects the difference, restores **Recovery** from **Backup** and checks that both original files stayed unchanged. It prints the private run directory. Never distribute it.
+The script reads `SaveGames\Voidmarch_1.sav`, its `.bak` if present and `Config\Windows\GameUserSettings.ini`. It accepts legacy GVAS and version 1 VMCP headers, including an upgraded primary with a legacy backup. It copies the files to unique test folders under `Saved/ShippingChecks` and verifies their hashes. It truncates only the **Failed** primary, detects the difference, restores **Recovery** from **Backup** and checks that the source files stayed unchanged. It prints the private run directory. Never distribute it. The [checkpoint verifier](VOID-19.md) separately checks payload CRC and loading in the game.
 
 Use separate disposable Windows accounts, or launch each build manually with `-UserDir="<absolute path to branch>"`. Confirm where the clean run writes settings before continuing. If the override is ignored, isolate each branch with a separate test account. Keep both **Backup** and the original previous-build copy closed to the game.
 
