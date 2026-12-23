@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Weapon conversions
+
+- [VOID-62](Verification/VOID-62.md) adds a Conversions tab to the Fabricator. Pick one of two free patterns, keep your current one or restore Standard. Each pilot can choose independently. The next depot rotates the offers.
+- Bank shot adds a reflected aim guide, Fork shot draws paths to two nearby targets, and Aftershock marks a target for a second matching hit. These patterns follow the pilot across gun swaps and end with the expedition.
+- The host's Archive reveals each pattern on first combat use. The pause screen displays the squad's current choices.
+
 ### Development playtest · Earth power junction
 
 - [VOID-61](Verification/VOID-61.md) adds an optional side passage to the first Earth objective in new expeditions. The host can power a shield for the first boss or trigger repeated lightning strikes for a gear offer with two extra levels. The exit map previews the result. Earlier checkpoints keep their original layouts.

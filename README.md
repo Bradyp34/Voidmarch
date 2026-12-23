@@ -35,6 +35,10 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Weapon conversions · VOID-62
+
+Clear the first depot after Earth's opening boss. Open the Fabricator with **E / Y**, press **Tab / RB** twice and confirm with **Enter / A**. Try banking shots into weak points, splitting a round through a group or setting up delayed shocks. Each depot offers two patterns. Keep the current setup by closing the menu or restore Standard for free. [Illustrated guide and comparison runs](Verification/VOID-62.md)
+
 ## Earth power junction · VOID-61
 
 In room 2 of a new Earth run, follow the cables from the landing area to the turbine. The host can leave it alone, route power to a shelter, or call down a storm for a stronger gear offer. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)

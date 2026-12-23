@@ -87,6 +87,10 @@ Before you travel, check the gold lock duration. An assault locks one room. An o
 
 At a cleared depot, open the fabricator. Upgrades & services shows the effect of each purchase. Switch to Rotating stock for six offers. Each player gets one purchase per offer at that depot. Replaced equipment drops nearby. Damage and fire rate upgrades cost more each time you repeat them.
 
+GUN CONVERSIONS
+Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit either offer for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends. The next depot offers a different pair.
+Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
+
 In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. The personal warning stays visible while aiming. Safe means you are clear of that attack only.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
