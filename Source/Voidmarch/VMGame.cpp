@@ -22,6 +22,7 @@
 #include "Sound/SoundWave.h"
 #include "EngineUtils.h"
 #include "Async/Async.h"
+#include "Engine/NetConnection.h"
 
 // Only immutable CPU data crosses threads. Dropping this handle on a
 // transition discards the old result, even if its worker finishes later.
@@ -115,6 +116,26 @@ void AVMMode::PreLogin(const FString& Options,const FString& Address,const FUniq
 {
     Super::PreLogin(Options,Address,UniqueId,ErrorMessage);
     if(ErrorMessage.IsEmpty()) ErrorMessage=PreLoginCheck(Options);
+    auto* S=GetGameState<AVMState>();
+    if(ErrorMessage.IsEmpty() && (!S || !S->Lobby.Admit(Address,Options,false)))
+    {
+        const bool Private=S && S->Lobby.Mode==FVMLobby::Private;
+        if(Private) UE_LOG(LogTemp,Display,TEXT("VM LOBBY rejected private admission"));
+        ErrorMessage=Private?TEXT("Private lobby requires an invite"):TEXT("Lobby unavailable");
+    }
+}
+APlayerController* AVMMode::Login(UPlayer* NewPlayer,ENetRole InRemoteRole,const FString& Portal,
+    const FString& Options,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage)
+{
+    if(auto* Remote=Cast<UNetConnection>(NewPlayer))
+    {
+        auto* S=GetGameState<AVMState>();
+        ErrorMessage=PreLoginCheck(Options);
+        if(ErrorMessage.IsEmpty() && (!S || !S->Lobby.Admit(Remote->LowLevelGetRemoteAddress(),Options,true)))
+            ErrorMessage=TEXT("Lobby changed. Please rejoin.");
+        if(!ErrorMessage.IsEmpty()) return nullptr;
+    }
+    return Super::Login(NewPlayer,InRemoteRole,Portal,Options,UniqueId,ErrorMessage);
 }
 void AVMMode::RestartPlayer(AController* Player)
 {
@@ -173,6 +194,7 @@ TArray<AVMPilot*> AVMState::Team() const
 void AVMState::BeginPlay()
 {
     Super::BeginPlay();
+    Lobby.Begin(*this);
 #if !UE_BUILD_SHIPPING
     Test=FParse::Param(FCommandLine::Get(),TEXT("VMVerify"));
 #endif
@@ -200,6 +222,11 @@ void AVMState::BeginPlay()
         History=Profile->Debriefs;
         EnterBase();
     }
+}
+void AVMState::EndPlay(const EEndPlayReason::Type Reason)
+{
+    Lobby.Stop(*this);
+    Super::EndPlay(Reason);
 }
 void AVMState::Sound(int32 Id,float Volume,float Pitch)
 {
@@ -502,6 +529,7 @@ void AVMState::Finish(bool Win,bool Pushing)
 void AVMState::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if(HasAuthority()) Lobby.HostTick(*this);
     if(Run.Serial<=0) return;
     if(Seen!=Run.Serial) Rebuild();
     if(RoomMesh && Arena.IsValid() && RoomMesh->Upload(Arena.Get())) RoomMesh.Reset();

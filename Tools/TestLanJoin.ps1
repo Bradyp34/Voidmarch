@@ -1,4 +1,4 @@
-# VOID-32. Exercise the packaged Development Join LAN menu on loopback.
+# Exercise real title and controller input in the packaged lobby browser.
 # The guest never receives a server URL, map travel command or VMNetCheck.
 # Run on an isolated test machine. -multihome restricts the gameplay sockets.
 # Development builds can also start Unreal's independent TCP trace listener.
@@ -20,7 +20,7 @@ $Peers=@{}
 function Start-LanPeer([string]$Role,[string]$Arguments){
     $User="$Run\$Role"
     [IO.Directory]::CreateDirectory($User) | Out-Null
-    $Flags='-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -NoMessaging -NoUdpMessaging -multihome=127.0.0.1'
+    $Flags='-game -nullrhi -nosound -unattended -NoSplash -NoP4 -NoSteam -NoMessaging -NoUdpMessaging -multihome=127.0.0.1 -VMLobbyLoopback'
     $Flags+=" -UserDir=""$User"" -saveddirsuffix=$Token -abslog=""$Run\$Role.log"""
     $Peers[$Role]=Start-Process -FilePath $GameExe -ArgumentList "$Arguments $Flags" -WindowStyle Hidden -PassThru
 }
@@ -50,13 +50,12 @@ try {
         throw "Expected only our host on 127.0.0.1 UDP 7777. Guest stopped before launch. See $Run"
     }
 
-    # Title shortcut 3 opens Join LAN. Type all four octets, advance to
-    # Connect with Enter, then press controller A to initiate travel.
-    $Frame=6
-    $Commands=foreach($Key in 'Three','One','Two','Seven','Period','Zero','Period','Zero','Period','One','Enter','Gamepad_FaceButton_Bottom'){
+    # Title shortcut 3 opens Join game. Auto-focus the first public room
+    # after discovery, then use the gamepad confirm action.
+    $Commands=foreach($Key in 'Three','Gamepad_FaceButton_Bottom'){
+        $Frame=if($Key -eq 'Three'){6}else{85}
         ('defer '*$Frame)+"Input.+key $Key"
         ('defer '*($Frame+1))+"Input.-key $Key"
-        $Frame+=3
     }
     Start-LanPeer 'Guest' "-seconds=9 -ExecCmds=""$($Commands -join ',')"""
     $GuestText=Read-LanLog 'Guest'
@@ -76,7 +75,7 @@ try {
        !(Select-String -LiteralPath $Settings -Pattern '^GuestId=[0-9a-f]{32}$' -Quiet)){
         throw "Guest did not establish a local identity after travel. See $Run"
     }
-    "Join LAN passed. Guest entered 127.0.0.1, confirmed with controller A and joined the listen host. Logs in $Run"
+    "LAN input passed. Guest opened Join game, confirmed the discovered room with controller A and joined. Logs in $Run"
 } finally {
     foreach($Peer in $Peers.Values){if(!$Peer.HasExited){$Peer.Kill();$Peer.WaitForExit()}}
 }

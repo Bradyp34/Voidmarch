@@ -33,8 +33,12 @@ Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on
 The base allows harmless gunfire. Try a burst against the wall, then aim and repeat. Settings > ADS look sensitivity changes aim speed from 40% to 160% for mouse and controller. Crouching requires solid ground.
 
 LOCAL NETWORK
-The host opens Host LAN.cmd. Stay in the lobby while the other players join.
-Guests open Voidmarch.exe, choose Join LAN, enter the host's private IPv4 address and select Connect. Type a period between numbers or use the D-pad to change each part. Use matching builds on a trusted network.
+For a practice session on ONE PC, double-click Two-player test.cmd once. Two windows open with independent test profiles. Host in one and use Join game in the other. Alt+Tab switches windows. These sessions only see each other. Close both before testing with another computer.
+Use the same build on a trusted local network. Everyone opens Voidmarch.exe. Play starts offline by default. Host game lets you choose visibility. In the orbital base use P or Menu, then Lobby settings. Changes apply immediately.
+Public - Share the displayed lobby name. Guests choose Join game and select the matching name on the left. The list refreshes automatically. R refreshes it manually.
+Private - Use Copy code or read the eight digits to your guests. On Join game, guests type the digits, paste with Ctrl+V or use the keypad, then choose Join with code. New code expires the previous invitation. Connected players stay in the squad.
+Offline - Closes the lobby. With guests connected, select Offline a second time to confirm disconnection. To leave as a guest, open the field menu and choose Leave lobby.
+Stay in the orbital base while guests join. Lobbies have four seats including the host. Host LAN.cmd is an optional shortcut for a public lobby. Internet matchmaking is unavailable. If the list stays empty, check that both PCs can reach each other and your private network allows UDP discovery on 47837 and gameplay on 7777.
 The host controls deployment and saves. When someone is missing, Continue shows who will return. Cancel to wait without changing the checkpoint. Confirming the smaller team removes absent players from this run. A guest with a new profile needs their original ID to resume.
 If the host quits, guests return to the title. If a guest leaves mid-run, the others can keep playing. The next checkpoint records the remaining team.
 

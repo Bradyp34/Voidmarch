@@ -14,7 +14,7 @@
 #include "VMMenuPointer.h"
 #include "VMInputModes.h"
 #include "VMHandling.h"
-#include "VMLan.h"
+#include "VMLobby.h"
 #include "VMCreature.h"
 #include "VMGame.generated.h"
 
@@ -399,6 +399,7 @@ public:
     AVMMode();
     virtual FString PreLoginCheck(const FString& Options) const;
     virtual void PreLogin(const FString& Options,const FString& Address,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage) override;
+    virtual APlayerController* Login(UPlayer* NewPlayer,ENetRole InRemoteRole,const FString& Portal,const FString& Options,const FUniqueNetIdRepl& UniqueId,FString& ErrorMessage) override;
     virtual void RestartPlayer(AController* Player) override;
     virtual void Logout(AController* Exiting) override;
 private:
@@ -412,6 +413,8 @@ class AVMState : public AGameStateBase
 public:
     AVMState();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    FVMLobby Lobby;
     virtual void Tick(float Dt) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
@@ -583,7 +586,8 @@ public:
     TArray<FVMLevel> RoutePreviews;
     int32 MapSerial=INDEX_NONE;
     FVMMenuPointer MenuPointer;
-    FVMLan Lan;
+    FString Invite;
+    int32 LobbyOrigin=VM::Title;
     float Sens=.10f,ADSSens=1.f,Volume=.72f,FOV=95,Shake=1;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     // Local readout. No progress or gameplay logic depends on cosmetic FX.

@@ -7,6 +7,7 @@
 #include "VMRouteMap.h"
 #include "VMSurge.h"
 #include "VMBuild.h"
+#include "VMLobbyLayout.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -45,13 +46,12 @@ void AVMPilot::Menu(int32 Id)
     const int32 Previous=Screen;
     if(Previous==VM::ReviewCrew) ReviewedSlots.Reset();
     Screen=Id;
-    Lan.Digits=0;
-    Lan.Repeat=0;
     MenuPointer=FVMMenuPointer();
     First=0;
     Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
+    if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
     if(Id==VM::RouteMap && State)
@@ -105,8 +105,9 @@ int32 AVMPilot::Count() const
         case VM::Backpack:return Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
         case VM::Pause:return VM::PauseRows;
         case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
-        case VM::Title:return 4;
-        case VM::JoinLan:return 6;
+        case VM::Title:return 5;
+        case VM::JoinLan:return VMLobbyLayout::Room+(State?State->Lobby.Rooms.Num():0);
+        case VM::HostLobby:return State && State->Lobby.Mode==FVMLobby::Private?7:5;
         default:return 1;
     }
 }
@@ -174,17 +175,9 @@ void AVMPilot::Choose(int32 Slot)
         State->Resume(&ReviewedSlots);
         return;
     }
-    if(Screen==VM::JoinLan)
+    if(Screen==VM::JoinLan || Screen==VM::HostLobby)
     {
-        Lan.Digits=0;
-        if(Slot<4) Selected=Slot+1;
-        else if(Slot==5) Menu(VM::Title);
-        else if(!Lan.Allowed()) Tell(TEXT("Enter a private LAN address"),6);
-        else if(auto* PC=Cast<APlayerController>(Controller))
-        {
-            Tell(FString(TEXT("Joining   "))+Lan.Address(),7);
-            PC->ClientTravel(Lan.Address(),TRAVEL_Absolute);
-        }
+        State->Lobby.Choose(*this,Slot);
         return;
     }
     if(Screen==VM::Squad){Selected=Slot;return;}
@@ -194,13 +187,25 @@ void AVMPilot::Choose(int32 Slot)
         if(Slot==0) Menu(VM::None);
         else if(Paused && Slot==VM::InspectSquad) Menu(VM::Squad);
         else if(Slot==(Paused?int(VM::PauseSettings):1)) Menu(VM::Settings);
-        else if(Screen==VM::Title && Slot==2) Menu(VM::JoinLan);
+        else if(!Paused && Slot==2)
+        {
+            if(State->Lobby.Mode!=FVMLobby::Offline && State->Team().Num()>1)
+                Tell(TEXT("Your squad is here. Guests must leave before you join another game."),6);
+            else Menu(VM::JoinLan);
+        }
+        else if(Slot==(Paused?int(VM::LobbySettings):3))
+        {
+            if(!HasAuthority()) Tell(TEXT("Only the host can change lobby settings"),6);
+            else if(State->Run.Stage!=VM::Base) Tell(TEXT("Change lobby settings in the orbital base"),6);
+            else Menu(VM::HostLobby);
+        }
         else if(Paused && Slot==VM::ReturnToBase)
         {
-            if(State->Run.Stage==VM::Base) Menu(VM::Title);
+            if(!HasAuthority()) State->Lobby.Leave(*this);
+            else if(State->Run.Stage==VM::Base) Menu(VM::Title);
             else {Menu(VM::None); Act(90,0,FVector::ForwardVector);}
         }
-        else if(Slot==(Paused?int(VM::QuitToDesktop):3))
+        else if(Slot==(Paused?int(VM::QuitToDesktop):4))
             UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(Controller),EQuitPreference::Quit,false);
         return;
     }
