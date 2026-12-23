@@ -4,6 +4,12 @@
 
 namespace VMControls
 {
+enum EGameplay { MouseRate, StickSpeed, Invert, SprintMode, CrouchMode, AimMode, DoubleTap, Bindings, GameplayRows };
+enum EDisplay { FieldOfView, Sound, Motion, Graphics, FrameCap, HudSize, Contrast, DisplayRows };
+#if !UE_BUILD_SHIPPING
+bool CheckLegacyLayout();
+#endif
+
 inline const TMap<FKey,FString>& PadButtons()
 {
     static const TMap<FKey,FString> Buttons={

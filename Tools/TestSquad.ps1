@@ -19,17 +19,17 @@ if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad ch
 if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
-foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM CREW PASS','VM CACHE PASS host'){
+foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host'){
     if(!(Select-String -Path $ServerLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ServerLog"}
 }
-foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client','VM CACHE PASS guest'){
+foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client','VM CACHE PASS guest','VM INSPECT PASS guest'){
     if(!(Select-String -Path $ClientLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ClientLog"}
 }
 $Layouts=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD PASS .* layout (-?\d+)' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 if($Layouts.Count -ne 2 -or $Layouts[0] -ne $Layouts[1]){throw "Expected one matching layout per process. Inspect $ClientLog and $ServerLog"}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

@@ -28,8 +28,12 @@ static TArray<FKey> LoadLayout(const FConfigFile* Config,bool Pad)
         FString Value;
         if(!Config->GetString(TEXT("Voidmarch"),*Field(I,Pad),Value))
         {
-            // Inventory used to be a fixed shortcut outside the key table.
-            if(!Pad && I==VM::PackKey) continue;
+            // Keep the player's old layout if a newly added default is taken.
+            if(I==VM::DashKey || (!Pad && I==VM::PackKey))
+            {
+                if(Loaded.IndexOfByKey(Defaults[I])<I) Loaded[I]=FKey();
+                continue;
+            }
             return Defaults;
         }
         const FKey Key{FName(*Value)};
@@ -43,6 +47,26 @@ static TArray<FKey> LoadLayout(const FConfigFile* Config,bool Pad)
     }
     return Loaded;
 }
+
+#if !UE_BUILD_SHIPPING
+bool CheckLegacyLayout()
+{
+    for(bool Pad:{false,true})
+    {
+        FConfigFile Old;
+        auto Expected=Pad?VM::PadDefaults():VM::Defaults();
+        Swap(Expected[VM::CrouchKey],Expected[VM::JumpKey]);
+        for(int32 I=Pad?int32(VM::JumpKey):0;I<VM::DashKey;++I)
+            Old.SetString(TEXT("Voidmarch"),*Field(I,Pad),*Expected[I].ToString());
+        if(LoadLayout(&Old,Pad)!=Expected) return false;
+        Expected[VM::MeleeKey]=Expected[VM::DashKey];
+        Expected[VM::DashKey]=FKey();
+        Old.SetString(TEXT("Voidmarch"),*Field(VM::MeleeKey,Pad),*Expected[VM::MeleeKey].ToString());
+        if(LoadLayout(&Old,Pad)!=Expected) return false;
+    }
+    return true;
+}
+#endif
 }
 
 void AVMPilot::LoadControls()
@@ -89,6 +113,12 @@ void AVMPilot::LoadControls()
     Number(TEXT("HudScale"),HudScale,.85f,1.15f);
     Number(TEXT("StickRate"),StickRate,90,360);
     Config->GetBool(TEXT("Voidmarch"),TEXT("HighContrast"),HighContrast);
+    Modes=FVMInputModes();
+    Config->GetBool(TEXT("Voidmarch"),TEXT("InvertControllerY"),Modes.InvertY);
+    Config->GetBool(TEXT("Voidmarch"),TEXT("ToggleSprint"),Modes.SprintToggle);
+    Config->GetBool(TEXT("Voidmarch"),TEXT("ToggleCrouch"),Modes.CrouchToggle);
+    Config->GetBool(TEXT("Voidmarch"),TEXT("ToggleAim"),Modes.AimToggle);
+    Config->GetBool(TEXT("Voidmarch"),TEXT("DoubleTapDash"),Modes.DoubleTapDash);
 }
 
 void AVMPilot::SaveKeys()
@@ -114,6 +144,11 @@ void AVMPilot::SaveKeys()
     Config->SetFloat(TEXT("Voidmarch"),TEXT("HudScale"),HudScale);
     Config->SetFloat(TEXT("Voidmarch"),TEXT("StickRate"),StickRate);
     Config->SetBool(TEXT("Voidmarch"),TEXT("HighContrast"),HighContrast);
+    Config->SetBool(TEXT("Voidmarch"),TEXT("InvertControllerY"),Modes.InvertY);
+    Config->SetBool(TEXT("Voidmarch"),TEXT("ToggleSprint"),Modes.SprintToggle);
+    Config->SetBool(TEXT("Voidmarch"),TEXT("ToggleCrouch"),Modes.CrouchToggle);
+    Config->SetBool(TEXT("Voidmarch"),TEXT("ToggleAim"),Modes.AimToggle);
+    Config->SetBool(TEXT("Voidmarch"),TEXT("DoubleTapDash"),Modes.DoubleTapDash);
 #if !UE_BUILD_SHIPPING
     if(State->Test) {Scratch.Write(VMControls::TestFile(),false);return;}
 #endif
@@ -135,6 +170,7 @@ FString AVMPilot::KeyLabel(int32 I,bool Pad) const
     if(Key==EKeys::LeftMouseButton) return TEXT("LMB");
     if(Key==EKeys::RightMouseButton) return TEXT("RMB");
     if(Key==EKeys::LeftShift) return TEXT("Shift");
+    if(Key==EKeys::LeftAlt) return TEXT("L Alt");
     if(Key==EKeys::SpaceBar) return TEXT("Space");
     return Key.GetDisplayName().ToString();
 }

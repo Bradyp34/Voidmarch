@@ -207,7 +207,7 @@ struct FCheck
                 *Case,R.Leg,HostCash,PeerCash,Price);
             Done=true;
             Host->Menu(VM::Pause);
-            Host->Choose(3);
+            Host->Choose(VM::QuitToDesktop);
             return;
         }
         if(Guest.IsValid())

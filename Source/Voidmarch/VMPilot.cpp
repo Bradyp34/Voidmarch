@@ -70,6 +70,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,TacticalTime); DOREPLIFETIME(AVMPilot,CastPower);
     DOREPLIFETIME(AVMPilot,Buff); DOREPLIFETIME(AVMPilot,Guard);
     DOREPLIFETIME(AVMPilot,Energy); DOREPLIFETIME(AVMPilot,Revive);
+    DOREPLIFETIME_CONDITION(AVMPilot,DashCooldown,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,Swing); DOREPLIFETIME(AVMPilot,Sprinting);
     DOREPLIFETIME(AVMPilot,Scoped); DOREPLIFETIME(AVMPilot,Rush);
 }
@@ -80,6 +81,7 @@ void AVMPilot::BeginPlay()
 }
 void AVMPilot::FaceStart_Implementation()
 {
+    ResetDash();
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
     PitchKick=Recovery=Aim=Kick=LocalDelay=RunAlpha=Land=0;
@@ -115,6 +117,8 @@ void AVMPilot::Tick(float Dt)
     const bool bFreeze=IsLocallyControlled() && GetNetMode()==NM_Standalone && Screen!=VM::None;
     if(HasAuthority() && !IsLocallyControlled()) UpdateEyeHeight(Dt);
     if(HasAuthority() && !bFreeze) Drive(Dt);
+    if(!HasAuthority() && IsLocallyControlled()) DashCooldown=FMath::Max(0.f,DashCooldown-Dt);
+    if(DashCooldown>0 && (Kit.HP<=0 || State->Run.Stage>=VM::Lost)) CancelDash();
     if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);
@@ -325,6 +329,7 @@ void AVMPilot::ReloadAudio()
 void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
+    Dec(DashCooldown);
     Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
@@ -368,7 +373,9 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         StickDirection=0;
         StickRepeat=0;
         WaitNeutral=BlockTrigger=true;
+        Modes.Reset();
         PadActive=HeldTrigger=WantsScope=WantsSprint=false;
+        UnCrouch();
         JumpBuffer=0;
         StopJumping();
         Stance(false,false);
@@ -436,7 +443,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     if(Back)
     {
         if(VMArmory::Back(*this)) return;
-        if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
+        if(Screen==VM::Keys) Menu(VM::Settings);
+        else if(Screen==VM::Squad) Menu(VM::Pause);
         else if(Screen==VM::Settings) Menu(FromPage);
         else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
         else if(Screen==VM::ReviewCrew || Screen==VM::Restart) Menu(VM::Launch);
@@ -462,19 +470,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             ClearBinding(BindAction(Selected));
             return;
         }
-        const int32 Direction=MoveY<-.55f?1:MoveY>.55f?-1:0;
-        StickRepeat-=Dt;
-        int32 Stick=0;
-        if(Direction && (Direction!=StickDirection || StickRepeat<=0))
-        {
-            Stick=Direction;
-            StickRepeat=Direction==StickDirection?.13f:.38f;
-        }
-        StickDirection=Direction;
+        auto PadDirection=[&](FKey K){return !WaitNeutral && (PC->IsInputKeyDown(K) || Tap(K));};
+        const int32 Stick=FVMInputModes::MenuStep(MoveY,PadDirection(EKeys::Gamepad_DPad_Up),
+            PadDirection(EKeys::Gamepad_DPad_Down),Dt,StickDirection,StickRepeat);
         const bool Prev=Tap(EKeys::Left) || Tap(EKeys::Gamepad_DPad_Left) || Tap(EKeys::Gamepad_LeftShoulder);
         const bool NextTab=Tap(EKeys::Right) || Tap(EKeys::Gamepad_DPad_Right) || Tap(EKeys::Gamepad_RightShoulder);
-        const bool Lower=Tap(EKeys::S) || Tap(EKeys::Down) || Tap(EKeys::Gamepad_DPad_Down);
-        const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up) || Tap(EKeys::Gamepad_DPad_Up);
+        const bool Lower=Tap(EKeys::S) || Tap(EKeys::Down);
+        const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up);
         const int32 Wheel=int32(Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::MouseScrollUp));
         int32 Step=Lower?1:Higher?-1:Stick;
         if(Screen==VM::Loot && (NextTab || Prev)) Step=Prev?-1:1;
@@ -565,7 +567,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         }
         return;
     }
-    if(Kit.HP<=0){View(Dt,0,0);return;}
+    if(Kit.HP<=0){Modes.Reset(); View(Dt,0,0);return;}
     if(Pressed(VM::UseKey)){Interact(); if(LastRoom!=State->Run.Serial) return;}
     if(Screen) return;
     bool Hub=State->Run.Stage==VM::Base;
@@ -574,13 +576,20 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     float Y=FMath::Clamp(float(Down(VM::Right))-float(Down(VM::Left))+MoveX,-1.f,1.f);
     if(!Down(VM::FireKey)) BlockTrigger=false;
     bool Fire=!BlockTrigger && (Down(VM::FireKey)||Pressed(VM::FireKey));
-    const bool CrouchHeld=(Binds[VM::CrouchKey]==EKeys::C && !Binds.Contains(EKeys::LeftControl) && PC->IsInputKeyDown(EKeys::LeftControl))||Down(VM::CrouchKey);
-    const bool AimDown=Down(VM::AimKey);
+    const bool Ctrl=Binds[VM::CrouchKey]==EKeys::C && !Binds.Contains(EKeys::LeftControl);
+    const bool Shift=Binds[VM::SprintKey]==EKeys::LeftShift && !Binds.Contains(EKeys::RightShift);
+    if(Energy<=.002f) Modes.CancelSprint();
+    const auto Intent=Modes.Read(Dt,X,
+        {Down(VM::SprintKey) || (Shift && PC->IsInputKeyDown(EKeys::RightShift)),Pressed(VM::SprintKey) || (Shift && Tap(EKeys::RightShift))},
+        {Down(VM::CrouchKey) || (Ctrl && PC->IsInputKeyDown(EKeys::LeftControl)),Pressed(VM::CrouchKey) || (Ctrl && Tap(EKeys::LeftControl))},
+        {Down(VM::AimKey),Pressed(VM::AimKey)},Tap(PadBinds[VM::CrouchKey]));
+    const bool Dashed=(Intent.Dash || Pressed(VM::DashKey)) && TryDash(X,Y);
+    const bool CrouchHeld=Intent.Crouch;
+    const bool AimDown=Intent.Aim;
     const bool AimHeld=AimDown && !Casting() && Reload<=0 && Swing<=0;
     if(Fire) SprintDelay=.14f;
     if(!Fire || Reload>0 || Swing>0) HeldTrigger=false;
-    bool Fast=(Down(VM::SprintKey)||(Binds[VM::SprintKey]==EKeys::LeftShift && !Binds.Contains(EKeys::RightShift) && PC->IsInputKeyDown(EKeys::RightShift))) && X>.1f
-        && SprintDelay<=0 && !AimDown && !Casting() && !CrouchHeld && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
+    const bool Fast=Intent.Sprint && SprintDelay<=0 && !Casting() && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
     if(Fast!=WantsSprint || AimHeld!=WantsScope)
     {
         WantsSprint=Fast;
@@ -590,7 +599,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     Motion(Dt,Fast,AimHeld);
     if(CrouchHeld) Crouch(); else UnCrouch();
     if(GetCharacterMovement()->IsMovingOnGround()) Grace=.085f; else Grace-=Dt;
-    if(Pressed(VM::JumpKey)) JumpBuffer=.12f; else JumpBuffer-=Dt;
+    if(Dashed) JumpBuffer=0;
+    else if(Pressed(VM::JumpKey)) JumpBuffer=.12f; else JumpBuffer-=Dt;
     if(JumpBuffer>0 && Grace>0)
     {
         if(GetCharacterMovement()->IsFalling()) LaunchCharacter(FVector(0,0,575),false,true);
@@ -601,7 +611,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     // Supply stick rotation in degrees per second before the common ADS
     // lens adjustment. Mouse sensitivity remains independent of the stick.
     const float Rate=Dt*StickRate/FMath::Max(.01f,Sens);
-    View(Dt,DX+LookX*FMath::Abs(LookX)*Rate,DY+LookY*FMath::Abs(LookY)*Rate*.78f);
+    View(Dt,DX+LookX*FMath::Abs(LookX)*Rate,DY+Modes.Pitch(LookY)*FMath::Abs(LookY)*Rate*.78f);
     AddMovementInput(GetActorForwardVector(),X);
     AddMovementInput(GetActorRightVector(),Y);
     FVector D=Eye->GetForwardVector();

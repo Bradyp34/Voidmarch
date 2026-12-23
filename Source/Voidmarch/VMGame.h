@@ -12,6 +12,7 @@
 #include "VMLevel.h"
 #include "VMGun.h"
 #include "VMMenuPointer.h"
+#include "VMInputModes.h"
 #include "VMLan.h"
 #include "VMCreature.h"
 #include "VMGame.generated.h"
@@ -468,6 +469,13 @@ public:
     UPROPERTY(Replicated) float Buff=0;
     UPROPERTY(Replicated) float Guard=0;
     UPROPERTY(Replicated) float Energy=1;
+    UPROPERTY(Replicated) float DashCooldown=0;
+    bool TryDash(float Forward,float Right);
+    bool CanDash() const;
+    void CancelDash();
+    void ResetDash() { CancelDash(); DashCooldown=0; }
+    UFUNCTION(Server,Reliable) void RequestDash(uint16 Yaw,int32 Room);
+    UFUNCTION(Client,Reliable) void RejectDash(float Remaining,int32 Room);
     UPROPERTY(Replicated) float Revive=0;
     UPROPERTY(Replicated) float Swing=0;
     UPROPERTY(Replicated) bool Sprinting=false;
@@ -492,6 +500,7 @@ public:
     bool EquipFinish(int32 Id);
     TArray<FKey> Binds=VM::Defaults();
     TArray<FKey> PadBinds=VM::PadDefaults();
+    FVMInputModes Modes;
     bool PadActive=false,HighContrast=false,WaitNeutral=false;
     float HudScale=1.f,StickRate=180.f,StickRepeat=0.f;
     int32 StickDirection=0,PadChange=0;

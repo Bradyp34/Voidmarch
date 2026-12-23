@@ -30,11 +30,15 @@ SAVE COMPATIBILITY
 Keep a copy of the entire Saved folder before upgrading. This build reads earlier saves. Earlier builds cannot read the new format. If the game reports recovery or disabled saving, keep the primary and backup files together.
 
 CONTROLS
-Settings lets you remap keyboard, mouse and controller actions, adjust the HUD and enable high contrast. Delete or X clears the highlighted binding. Select Restore defaults to reset the current device.
-On controller use the sticks to move and look. Y interacts, RT fires, LT aims, X reloads, A jumps and B crouches. Press Menu to pause. Use the D-pad to navigate and A to choose.
+Settings > Gameplay lets you invert controller Y and choose Hold or Toggle separately for sprint, crouch and aiming. The right stick looks up when pushed up. Sprint and crouch toggle by default. Hold LT or right mouse to aim. Use Display & sound for HUD size and contrast.
+Choose Controls to remap actions. Delete or X clears a binding. Restore defaults resets bindings for the selected device.
+On controller use the sticks to move and look. Y interacts, RT fires, X reloads, A jumps. Click the left stick while moving forward to sprint. Tap B to crouch. Double-tap B or press D-pad Down to dash. The double tap follows your controller crouch binding. You can disable the shortcut in Gameplay. Hold D-pad up or down to scroll menus. A selects and B goes back.
+Dash in your movement direction, or forward when stationary. Dash requires ground contact and has a 2.4 second cooldown. You can still take damage.
+Press Menu or P, then choose Squad to inspect each player's loadout, abilities, relics and upgrades. Combat continues while teammates are connected.
 WASD and mouse     Move and look
-Shift              Sprint forward
-Space and C        Jump and crouch
+Shift              Toggle sprint while moving forward
+Space and C        Jump and toggle crouch
+Left Alt           Dash
 Left mouse         Fire
 Hold right mouse   Aim down sights
 R                  Reload

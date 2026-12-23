@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMArchive.h"
 #include "VMArmory.h"
+#include "VMControls.h"
 #include "VMReward.h"
 #include "VMObjective.h"
 #include "Camera/CameraComponent.h"
@@ -47,12 +48,15 @@ void AVMPilot::Menu(int32 Id)
     Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
-    if(Id==VM::Settings && Previous==VM::Keys) Selected=6;
+    if(Id==VM::Settings && Previous==VM::Keys) Selected=VMControls::Bindings;
+    if(Id==VM::Pause && Previous==VM::Squad) Selected=VM::InspectSquad;
+    if(Id==VM::Pause && Previous==VM::Settings) Selected=VM::PauseSettings;
     if(Id==VM::Launch && State)
     {
         const auto& R=State->Run;
         Selected=R.CanResume?6:0;
     }
+    Modes.Reset(Id==VM::None && Previous!=VM::None);
     if(Id!=VM::None)
     {
         if(State) State->Sound(6,.42f);
@@ -60,7 +64,11 @@ void AVMPilot::Menu(int32 Id)
         Grace=JumpBuffer=SprintDelay=0;
         StopJumping();
         if(Controller) Stance(false,false);
-        if(GetNetMode()==NM_Standalone) GetCharacterMovement()->StopMovementImmediately();
+        if(GetNetMode()==NM_Standalone)
+        {
+            CancelDash();
+            GetCharacterMovement()->StopMovementImmediately();
+        }
     }
 }
 int32 AVMPilot::Count() const
@@ -78,10 +86,11 @@ int32 AVMPilot::Count() const
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
         case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
-        case VM::Settings:return 10;
+        case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return UE_ARRAY_COUNT(VM::Artifacts);
-        case VM::Pause:return 4;
+        case VM::Pause:return VM::PauseRows;
+        case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
         case VM::Title:return 4;
         case VM::JoinLan:return 6;
         default:return 1;
@@ -156,17 +165,21 @@ void AVMPilot::Choose(int32 Slot)
         }
         return;
     }
+    if(Screen==VM::Squad){Selected=Slot;return;}
     if(Screen==VM::Title || Screen==VM::Pause)
     {
+        const bool Paused=Screen==VM::Pause;
         if(Slot==0) Menu(VM::None);
-        else if(Slot==1) Menu(VM::Settings);
+        else if(Paused && Slot==VM::InspectSquad) Menu(VM::Squad);
+        else if(Slot==(Paused?int(VM::PauseSettings):1)) Menu(VM::Settings);
         else if(Screen==VM::Title && Slot==2) Menu(VM::JoinLan);
-        else if(Screen==VM::Pause && Slot==2)
+        else if(Paused && Slot==VM::ReturnToBase)
         {
             if(State->Run.Stage==VM::Base) Menu(VM::Title);
             else {Menu(VM::None); Act(90,0,FVector::ForwardVector);}
         }
-        else UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(Controller),EQuitPreference::Quit,false);
+        else if(Slot==(Paused?int(VM::QuitToDesktop):3))
+            UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(Controller),EQuitPreference::Quit,false);
         return;
     }
     if(Screen==VM::Records){Menu(VM::None);return;}
@@ -190,12 +203,28 @@ void AVMPilot::Choose(int32 Slot)
     }
     if(Screen==VM::Settings)
     {
-        if(Slot==6){Menu(VM::Keys);return;}
-        if(Slot==4 || Slot==5)
+        if(!Panel)
+        {
+            switch(Slot)
+            {
+                case VMControls::MouseRate:Sens=Sens>=.195f?.035f:Sens+.015f;break;
+                case VMControls::StickSpeed:StickRate=StickRate>=360?90:StickRate+45;break;
+                case VMControls::Invert:Modes.InvertY=!Modes.InvertY;break;
+                case VMControls::SprintMode:Modes.SprintToggle=!Modes.SprintToggle;break;
+                case VMControls::CrouchMode:Modes.CrouchToggle=!Modes.CrouchToggle;break;
+                case VMControls::AimMode:Modes.AimToggle=!Modes.AimToggle;break;
+                case VMControls::DoubleTap:Modes.DoubleTapDash=!Modes.DoubleTapDash;break;
+                case VMControls::Bindings:Menu(VM::Keys);return;
+                default:return;
+            }
+            Modes.Reset();
+            SaveKeys();
+        }
+        else if(Slot==VMControls::Graphics || Slot==VMControls::FrameCap)
         {
             if(auto* Settings=UGameUserSettings::GetGameUserSettings())
             {
-                if(Slot==4)
+                if(Slot==VMControls::Graphics)
                 {
                     const int32 Quality=Settings->GetOverallScalabilityLevel();
                     Settings->SetOverallScalabilityLevel(Quality<0?2:(Quality+1)%4);
@@ -210,7 +239,7 @@ void AVMPilot::Choose(int32 Slot)
                 }
                 Settings->ApplyNonResolutionSettings();
                 Settings->SaveSettings();
-                if(Slot==5)
+                if(Slot==VMControls::FrameCap)
                 {
                     GConfig->SetBool(TEXT("Voidmarch"),TEXT("CustomRate"),true,GGameUserSettingsIni);
                     GConfig->Flush(false,GGameUserSettingsIni);
@@ -221,13 +250,11 @@ void AVMPilot::Choose(int32 Slot)
         }
         else
         {
-            if(Slot==0) Sens=Sens>=.195f?.035f:Sens+.015f;
-            if(Slot==1) FOV=FOV>=110?80:FOV+5;
-            if(Slot==2) Volume=Volume>.94f?0:FMath::Min(Volume+.1f,1.f);
-            if(Slot==3) Shake=Shake>.9f?0:Shake+.5f;
-            if(Slot==7) HudScale=HudScale>1.1f?.85f:HudScale+.15f;
-            if(Slot==8) HighContrast=!HighContrast;
-            if(Slot==9) StickRate=StickRate>=360?90:StickRate+45;
+            if(Slot==VMControls::FieldOfView) FOV=FOV>=110?80:FOV+5;
+            if(Slot==VMControls::Sound) Volume=Volume>.94f?0:FMath::Min(Volume+.1f,1.f);
+            if(Slot==VMControls::Motion) Shake=Shake>.9f?0:Shake+.5f;
+            if(Slot==VMControls::HudSize) HudScale=HudScale>1.1f?.85f:HudScale+.15f;
+            if(Slot==VMControls::Contrast) HighContrast=!HighContrast;
             SaveKeys();
         }
         State->Sound(7,.3f);
