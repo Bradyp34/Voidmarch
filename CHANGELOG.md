@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Development playtest · Squad progression and combat
+
+- [VOID-63](Verification/VOID-63.md) gives each pilot a personal Archive and shows the number of available choices on all five Armory rows. Previous purchases stay unlocked. Earn alternate abilities by completing two different objectives with each operator. Completed secret entries explain the feat.
+- Vote at the Earth power junction. A majority of connected players can activate Shelter or Overload. Leave with a split vote to keep the ordinary boss fight.
+- Sprint through reloads. Hip fire keeps the camera still and the reticle expands with spread. Aiming gives tighter groups with a gentle rise and recovery.
+- A red arc indicates danger. Special attacks retain ground markers. Enemy arrivals stay off the map and HUD until the encounter begins. The expanded map shows a drawn icon key and Earth junction wall growth follows the wall opening.
+- Echo vaults offer a timed burst and a three-step sequence. Later sectors and planets demand more hits or faster execution. Heat and poison finishes give the correct personal challenge credit.
+
 ### Development playtest · Weapon conversions
 
 - [VOID-62](Verification/VOID-62.md) adds a Conversions tab to the Fabricator. Pick one of two free patterns, keep your current one or restore Standard. Each pilot can choose independently. The next depot rotates the offers.
