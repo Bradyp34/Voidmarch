@@ -15,7 +15,7 @@ $Peers=@{}
 function Start-ShippingPeer([string]$Name,[string]$Mode){
     $User="$Run\$Name"
     $null=[IO.Directory]::CreateDirectory($User)
-    $Flags='-game -NoSplash -unattended -NoSteam -nosound -RenderOffscreen -windowed -ResX=960 -ResY=540 -multihome=127.0.0.1'
+    $Flags='-game -NoSplash -unattended -NoSteam -nosound -RenderOffscreen -windowed -ResX=960 -ResY=540 -multihome=127.0.0.1 -VMLobbyLoopback'
     $Params="$Flags $Mode -UserDir=""$User"" -saveddirsuffix=$Token"
     $Peers[$Name]=Start-Process -FilePath $Exe -ArgumentList $Params -WindowStyle Hidden -PassThru
 }

@@ -131,7 +131,7 @@ struct FCheck
             Local->Notice!=TEXT("Lost connection to the LAN host")) return Fail(TEXT("missing host loss notice or title"));
         Local->Choose(2);
         if(Local->Screen!=VM::JoinLan) return Fail(TEXT("join unavailable"));
-        Local->Choose(5);
+        Local->Choose(1);
         if(Local->Screen!=VM::Title) return Fail(TEXT("back unavailable"));
         Local->Choose(0);
         if(Local->Screen!=VM::None || PC->bShowMouseCursor) return Fail(TEXT("play unavailable"));

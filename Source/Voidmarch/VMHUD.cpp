@@ -17,6 +17,7 @@
 #include "VMArchive.h"
 #include "VMFinds.h"
 #include "VMRouteChart.h"
+#include "VMLobbyPanel.h"
 #include "VMEncounter.h"
 #include "VMBeast.h"
 #include "VMArmory.h"
@@ -851,6 +852,11 @@ void AVMHUD::DrawHUD()
             Bar(X-133,Top+35,266,DangerProgress,Contrast?Paper:Red,5);
         }
     }
+    else if(P->Screen==JoinLan || P->Screen==HostLobby)
+    {
+        VMLobbyPanel::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Mark);
+        return;
+    }
     else if(P->Screen==RouteMap)
     {
         VMRouteMap::Draw(*P,W,H,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
@@ -1158,7 +1164,7 @@ void AVMHUD::DrawHUD()
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
             TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
-            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory"),TEXT("Join LAN"),TEXT("Smaller squad")
+            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory"),TEXT("Join game"),TEXT("Smaller squad")
         };
         constexpr const TCHAR* Terrain[]={TEXT("Overgrown foothills"),TEXT("Lunar highlands"),TEXT("Basalt canyons"),TEXT("Glacial shelf"),TEXT("Orbital refinery"),TEXT("Lost citadel")};
         constexpr uint32 Orbits[]={0x65E8AC,0xD4E4EE,0xFF936A,0x86D6FF,0xFFD080,0xC699FF};
@@ -1218,7 +1224,6 @@ void AVMHUD::DrawHUD()
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
             TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
-        if(Page==JoinLan) Hint=TEXT("Enter the host's private IPv4 address.");
         if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
             R.Points,R.Points==1?TEXT("point"):TEXT("points"),R.Victories,R.Victories==1?TEXT("extraction"):TEXT("extractions"));
@@ -1433,19 +1438,10 @@ void AVMHUD::DrawHUD()
             float MainSpace=264;
             if(Splash)
             {
-                constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Join LAN"),TEXT("Quit")};
+                constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Join game"),TEXT("Host game"),TEXT("Quit")};
                 Main=Options[I];
-                Detail=I==0?TEXT("Enter orbital base"):I==1?TEXT("Video, sound & controls"):I==2?TEXT("Connect to a local host"):TEXT("Exit to desktop");
-            }
-            if(Page==JoinLan)
-            {
-                if(I<4) Main=FString::Printf(TEXT("Part %d       %d"),I+1,P->Lan.Octets[I]);
-                else Main=I==4?TEXT("Connect"):TEXT("Return to title");
-                if(I==4)
-                {
-                    Detail=P->Lan.Address();
-                    Tint=P->Lan.Allowed()?Mint:Gold;
-                }
+                Detail=I==0?TEXT("Enter orbital base"):I==1?TEXT("Video, sound & controls"):
+                    I==2?TEXT("Public lobbies & invites"):I==3?VMLobbyPanel::ModeName(S->Lobby.Mode):TEXT("Exit to desktop");
             }
             if(Page==Roster && Section==0)
             {
@@ -1987,12 +1983,19 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Pause)
             {
-                const TCHAR* Options[]={TEXT("Resume"),TEXT("Squad"),TEXT("Settings"),BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
+                const TCHAR* Options[]={TEXT("Resume"),TEXT("Squad"),TEXT("Settings"),TEXT("Lobby settings"),
+                    !P->HasAuthority()?TEXT("Leave lobby"):BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
                 static_assert(UE_ARRAY_COUNT(Options)==VM::PauseRows);
                 Main=Options[I];
                 if(I==VM::InspectSquad){Detail=TEXT("Loadouts & upgrades"); Tint=Ice;}
                 if(I==VM::PauseSettings) Detail=TEXT("Controls, display & sound");
-                if(I==VM::ReturnToBase && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
+                if(I==VM::LobbySettings)
+                {
+                    Detail=!P->HasAuthority()?TEXT("Host only"):!BaseNow?TEXT("In orbital base only"):VMLobbyPanel::ModeName(S->Lobby.Mode);
+                    if(!P->HasAuthority() || !BaseNow) Tint=Muted;
+                }
+                if(I==VM::ReturnToBase && !P->HasAuthority()) Detail=TEXT("Disconnect from host");
+                else if(I==VM::ReturnToBase && !BaseNow && R.CanResume) Detail=S->SaveNotice.IsEmpty()?TEXT("Checkpoint saved"):TEXT("Check save status");
                 if(I==VM::QuitToDesktop) Detail=TEXT("Exit to desktop");
             }
             if(!Visible) continue;
@@ -2023,11 +2026,6 @@ void AVMHUD::DrawHUD()
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-(Page==Backpack && Section?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+10,Splash?24:22,On?Paper:Locked?0x8695A4:0xC9D9E5,0,MainSpace);
-            if(Page==JoinLan && I<4)
-            {
-                Label(TEXT("-"),479,Top+8,24,On?Ice:Muted,.5f);
-                Label(TEXT("+"),590,Top+8,24,On?Ice:Muted,.5f);
-            }
             if(Page==Roster && Section==0 && !(I>=2 && VMArchive::Hidden(R,0,I-2)))
                 Label(Cards[I].Species,286,Top+13,17,On?Tint:Muted,0,157);
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
@@ -2097,7 +2095,7 @@ void AVMHUD::DrawHUD()
                 Replacing && HasCheckpoint?R.SavedWorld:R.Furthest;
             const float A=77;
             const float Span=103;
-            const float Mid=Splash?528:608;
+            const float Mid=Splash?548:608;
             Label(Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("OPEN THROUGH   /   %s"),Worlds[FMath::Clamp(R.Furthest,0,5)]),
                 643,Mid-55,16,Mint,1,314);
@@ -2288,19 +2286,19 @@ void AVMHUD::DrawHUD()
         }
         if(Page==Pause)
         {
-            Label(TEXT("FIELD CONTROLS"),51,485,16,Ice);
+            Label(TEXT("FIELD CONTROLS"),51,532,16,Ice);
             if(PadInput && P->Modes.DoubleTapDash && P->PadBinds[CrouchKey].IsValid())
-                Label(TEXT("Double-tap ")+P->Button(CrouchKey)+TEXT(" to dash"),642,485,16,Ice,1,341);
+                Label(TEXT("Double-tap ")+P->Button(CrouchKey)+TEXT(" to dash"),642,532,16,Ice,1,341);
             constexpr int Order[]={FireKey,AimKey,ReloadKey,MeleeKey,CastKey,SkillKey,UseKey,MapKey,PackKey,SprintKey,CrouchKey,DashKey};
             for(int I=0;I<int(UE_ARRAY_COUNT(Order));++I)
             {
-                const float L=51+I%3*201,T=518+I/3*27;
+                const float L=51+I%3*201,T=558+I/3*24;
                 Label(P->Button(Order[I]),L,T,17,Ice,0,70);
                 Label(BindLabels[Order[I]],L+76,T,17,Paper,0,112);
             }
             if(!Tour && !BaseNow && R.Stake>0)
-                Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,636,19,Gold,0,590);
-            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,636,19,Muted,0,590);
+                Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,660,19,Gold,0,590);
+            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
         }
         if(Page==ReviewCrew && S->Profile)
         {
@@ -2332,13 +2330,6 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,659,17,Gold,0,590);
             else if(!Tour)
                 Label(TEXT("Defeat a planet's final boss to secure the next world, even after a wipe."),51,659,17,Ice,0,590);
-        }
-        if(Page==JoinLan)
-        {
-            Label(PadInput?TEXT("Left / right changes a number. Press A for the next part."):
-                TEXT("Type each number and press period to advance."),50,565,19,Ice,0,590);
-            Label(TEXT("Use the same build on a trusted network."),50,608,18,Muted,0,590);
-            Label(TEXT("The host starts Host LAN.cmd and waits in the base."),50,639,18,Muted,0,590);
         }
         if((Splash || Page==Launch || Page==Pause || Departing || Replacing) && !S->SaveNotice.IsEmpty())
             Label(S->SaveNotice,49,691,17,Gold,0,591);

@@ -113,6 +113,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | Key | Outcome | How to check |
 | --- | --- | --- |
 | VOID-17 | Run a two- and four-PC LAN test with latency and packet loss | Compare two- and four-PC results under delay and loss. |
+| VOID-58 | Add public room discovery, private invites and offline hosting controls. | [Local multiplayer walkthrough and test evidence](Verification/VOID-58.md). Repeat on separate PCs during VOID-17. |
 | VOID-18 | Keep the run playable after guest departures | [Five departure cases and host quit](Verification/VOID-18.md) |
 | VOID-19 | Version checkpoints and preserve the last good save | [Old builds, corruption and interrupted writes](Verification/VOID-19.md) |
 | VOID-20 | Restore a returning squad after a full restart | [Seven sessions including cancellation and confirmed removal](Verification/VOID-20.md) |

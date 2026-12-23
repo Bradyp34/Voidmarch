@@ -14,6 +14,7 @@
 #include "VMNav.h"
 #include "VMCheckpoint.h"
 #include "VMLanAddress.h"
+#include "VMLobbyLayout.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
 #include "VMSurge.h"
@@ -729,22 +730,21 @@ void AVMState::Verify(float Dt)
         if(Step==5)
         {
             P->Choose(2);
-            Check(P->Screen==VM::JoinLan && P->Count()==6,TEXT("title opens direct LAN join"));
-            auto& Addr=P->Lan;
-            Addr.Type(0,8);
-            Check(!Addr.Allowed(),TEXT("LAN selector refuses public addresses"));
-            Addr.Digits=0;
-            for(int D:{1,9,2}) Addr.Type(0,D);
-            Addr.Step(3,-2);
-            Check(Addr.Allowed() && Addr.Address()==TEXT("192.168.1.255"),TEXT("LAN selector bounds octets"));
-            Addr.Step(3,47);
+            Check(P->Screen==VM::JoinLan && !Lobby.Mode && Lobby.Rooms.IsEmpty(),TEXT("offline title opens browser"));
+            P->Choose(VMLobbyLayout::Key0);
+            P->Choose(VMLobbyLayout::Key1);
+            Check(P->Invite==TEXT("01"),TEXT("invite keypad preserves leading zeros"));
+            P->Choose(VMLobbyLayout::Join);
+            Check(!Lobby.Status.IsEmpty() && !Lobby.Connecting,TEXT("partial invite cannot initiate travel"));
+            P->Choose(VMLobbyLayout::Clear);
+            Check(P->Invite.IsEmpty() && !Lobby.Admit(TEXT("127.0.0.1"),FString(),false),TEXT("offline refuses direct admission"));
             FVMLan Direct;
             Check(VM::ParseAddress(Direct,TEXT("127.0.0.1")) && !VM::ParseAddress(Direct,TEXT("127.0.0.1?x")) &&
                 !VM::ParseAddress(Direct,TEXT("192.168.2.256")) && !VM::ParseAddress(Direct,TEXT("8.8.8.8")) &&
                 Direct.Address()==TEXT("127.0.0.1"),TEXT("LAN launch accepts only numeric private addresses"));
             Photo(TEXT("00-LAN"));
         }
-        if(Step==7) P->Choose(5);
+        if(Step==7) P->Choose(VMLobbyLayout::Back);
         if(Step==9)
         {
             Check(P->Screen==VM::Title,TEXT("opening title"));

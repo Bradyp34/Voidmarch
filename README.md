@@ -265,7 +265,13 @@ Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra pr
 
 ## Co-op
 
-Install the same build on each PC. On a trusted network, launch **Host LAN.cmd** from the extracted folder and wait in the base. Guests choose **Join LAN** from the title, type the host's private IPv4 address with periods or change each part with the D-pad, then choose **Connect**. The host uses UDP port 7777. The optional launch switches are `-VMHostLAN` and `-VMJoinLAN=192.168.1.46` with the host's actual private address. Keep the host off the public internet.
+Install the same build on each PC on a trusted local network. Start **Voidmarch.exe**. **Play** starts offline by default. Choose **Host game** at the title or **P → Lobby settings** in the orbital base to change visibility. The optional **Host LAN.cmd** shortcut starts a public LAN game.
+
+- **Public** advertises a generated lobby name and player count. Guests open **Join game** and select the matching row. Refresh with **R** or wait for the next automatic scan.
+- **Private** displays an eight-digit code on the host's settings screen. Guests use **Join game → Private invite**, type or paste the code, or use the keypad. Select **Join with code**. **New code** invalidates the old invitation. Current guests stay connected.
+- **Offline** stops discovery and closes the game listener. With guests connected, select Offline again to confirm disconnection. Guests can select **Leave lobby** in the field menu.
+
+Stay in the orbital base for arrivals. The browser hides full and deployed rooms. Allow communication on the private LAN for discovery over UDP 47837 and play over UDP 7777 by default. The browser also supports a second process on the same PC. [Illustrated two-PC test and troubleshooting](Verification/VOID-58.md).
 
 Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
 
@@ -292,6 +298,7 @@ Open **Voidmarch.uproject** and press Play, or use **Play Voidmarch.cmd** for ed
 | VMSpeciesArt.cpp, VMSuit.cpp | Operator anatomy, armor, expressions and roster previews |
 | VMTactical.cpp, VMAbilityArt.cpp, VMAbilityPose.cpp | Tactical gameplay, spell geometry and hand animation |
 | VMHUD.cpp | Menus, minimap and attack indicators |
+| VMLobby.cpp, VMLobbyWire.cpp, VMLobbyPanel.h | LAN admission, discovery, invitations and browser controls |
 | VMVerify.cpp, VMNavTest.cpp, VMMapTest.cpp | Automated input, encounter and generation tests |
 | VMCampaignTest.cpp, VMCampaignPilot.cpp | Campaign progression checks and a separate solo combat pilot |
 
@@ -311,6 +318,7 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\TestVisits.ps1
 .\Tools\TestExpedition.ps1
 .\Tools\TestSquad.ps1
+.\Tools\TestLobbies.ps1 -Capture
 .\Tools\Bundle.ps1
 ~~~
 
