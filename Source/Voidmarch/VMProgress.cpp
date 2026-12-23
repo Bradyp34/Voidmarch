@@ -75,6 +75,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
     }
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
     Run.VisitVersion=C.VisitVersion;
+    Run.Junction=C.Junction;
     Run.ChoiceBits=C.ChoiceBits;
     Run.Pushes=C.Pushes; Run.Stake=C.Stake;
     Run.PriorKills=C.PriorKills; Run.PriorSeconds=C.PriorSeconds;

@@ -21,6 +21,9 @@ namespace VMReward
 
     // Same seed, current equipment and operator on the HUD and on the host.
     FHand Deal(const FVMRun& R,const FVMKit& K);
+    // The cache already has its hand. A forecast can resolve the same slot from the kit.
+    int ChargedSlot(const FVMRun& R,const FHand& Cards);
+    int ChargedSlot(const FVMRun& R,const FVMKit& K);
     FString Name(const FCard& C,const FVMKit& K);
     FString Detail(const FCard& C,const FVMKit& K);
     const TCHAR* PowerDescription(int32 Id);

@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMArchive.h"
 #include "VMEcho.h"
+#include "VMJunction.h"
 #include "VMArmory.h"
 #include "VMControls.h"
 #include "VMReward.h"
@@ -57,6 +58,11 @@ void AVMPilot::Menu(int32 Id)
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
+    if(Id==VM::Junction && State)
+    {
+        MapSerial=State->Run.Serial;
+        Selected=State->Run.Junction==VMJunction::Overload?1:0;
+    }
     if(Id==VM::RouteMap && State)
     {
         MapSerial=State->Run.Serial;
@@ -93,6 +99,7 @@ int32 AVMPilot::Count() const
     {
         case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
+        case VM::Junction:
         case VM::EchoVault:return 2;
         case VM::Archive:return Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
@@ -133,6 +140,13 @@ void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
     if(Screen==VM::Archive && Panel>=5) return;
+    if(Screen==VM::Junction)
+    {
+        if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial ||
+            !VMJunction::Near(*this) || State->Run.Junction){Menu(VM::None);return;}
+        Act(94,Slot+1,FVector::ForwardVector);
+        return;
+    }
     if(Screen==VM::EchoVault)
     {
         if(!Near(1) || !VMEcho::Site(State->Run) || Kit.EchoTrial>=0){Menu(VM::None);return;}
@@ -325,6 +339,11 @@ bool AVMPilot::Near(int32 I) const
 int32 AVMPilot::Focus() const
 {
     const auto& R=State->Run;
+    if(VMJunction::Near(*this))
+    {
+        const FVector To=VMJunction::Location(*State)+FVector(0,0,116)-Origin();
+        if(To.Size2D()<135 || (To.GetSafeNormal()|Eye->GetForwardVector())>.35f) return VMJunction::FocusId;
+    }
     int32 Best=-1;
     float Score=-1;
     for(int32 I=0;I<State->Level.Stations.Num();I++)
@@ -353,6 +372,7 @@ void AVMPilot::Interact()
         return;
     }
     if(State->Run.Stage==VM::Base) Menu(I+1);
+    else if(I==VMJunction::FocusId) Menu(VM::Junction);
     else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
     else if(I==0) Menu(VM::Shop);
     else if(I==1) Menu(VM::EchoVault);
@@ -374,6 +394,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     if(Action==91){VMBuild::Choose(*this,Value);return;}
     if(Action==92){VMEcho::Accept(*this,Value);return;}
     if(Action==93){VMEcho::Toggle(*this,Value);return;}
+    if(Action==94){VMJunction::Commit(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)
     {

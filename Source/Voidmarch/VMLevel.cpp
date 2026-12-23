@@ -442,6 +442,23 @@ static void Layout(FVMLevel& L,int32 Seed,int Biome)
     SpawnZones(L,R,First);
     for(V& P:L.Stations) P.Z=L.Floor(P);
     for(V& P:L.Spawns) P.Z=L.Floor(P);
+
+    // Cut a two-ended service lane behind one of the entry piers. Carve only
+    // after placing the rifts so taking the bypass preserves the same wave.
+    L.JunctionPoint=V::ZeroVector;
+    if(L.JunctionPath && Biome==0 && L.Leg==2)
+    {
+        const int Side=(uint32(Seed)&32)?1:-1;
+        FBox& Bank=L.Solids[Side>0?5:4];
+        const double Radius=Side>0?Bank.Min.Y:-Bank.Max.Y;
+        const double End=Bank.Max.X;
+        if(Side>0) Bank.Min.Y=1960;
+        else Bank.Max.Y=-1960;
+        const V A(End-295,Side*Radius,0),B(End,Side*(Radius+160),704);
+        L.Solids.Emplace(A.ComponentMin(B),A.ComponentMax(B));
+        L.JunctionPoint=V(-X+496,Side*1250,0);
+        L.JunctionPoint.Z=L.Floor(L.JunctionPoint);
+    }
 }
 
 struct FBuild
@@ -2112,7 +2129,7 @@ struct FBuild
     {
         if(L.Plan==EVMPlan::Pit || L.Plan==EVMPlan::Colonnade) return;
         const FBox& BankBox=L.Solids[4];
-        const double W=-BankBox.Max.Y;
+        const double W=FMath::Min(-BankBox.Max.Y,L.Solids[5].Min.Y);
         const double End=BankBox.Max.X-95;
         const V Anchor(End,0,0);
         auto Edge=[&](int Sign,double Offset)

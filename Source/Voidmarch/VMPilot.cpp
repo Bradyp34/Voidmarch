@@ -3,6 +3,7 @@
 #include "VMEchoPower.h"
 #include "VMRouteMap.h"
 #include "VMEchoLayout.h"
+#include "VMJunctionLayout.h"
 #include "VMSpeciesArt.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
@@ -481,7 +482,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         auto PadDirection=[&](FKey K){return !WaitNeutral && (PC->IsInputKeyDown(K) || Tap(K));};
-        const float Axis=Screen==VM::EchoVault && FMath::Abs(MoveX)>FMath::Abs(MoveY)?-MoveX:MoveY;
+        const bool Pair=Screen==VM::EchoVault || Screen==VM::Junction;
+        const float Axis=Pair && FMath::Abs(MoveX)>FMath::Abs(MoveY)?-MoveX:MoveY;
         const int32 Stick=FVMInputModes::MenuStep(Axis,PadDirection(EKeys::Gamepad_DPad_Up),
             PadDirection(EKeys::Gamepad_DPad_Down),Dt,StickDirection,StickRepeat);
         const bool Prev=Tap(EKeys::Left) || Tap(EKeys::Gamepad_DPad_Left) || Tap(EKeys::Gamepad_LeftShoulder);
@@ -490,9 +492,11 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         const bool Higher=Tap(EKeys::W) || Tap(EKeys::Up);
         const int32 Wheel=int32(Tap(EKeys::MouseScrollDown))-int32(Tap(EKeys::MouseScrollUp));
         int32 Step=Lower?1:Higher?-1:Stick;
-        if(Screen==VM::EchoVault)
+        if(Pair)
         {
-            if(Kit.EchoTrial<0)
+            const bool Locked=Screen==VM::Junction?State->Run.Junction!=0:Kit.EchoTrial>=0;
+            if(Screen==VM::Junction && Locked) Selected=State->Run.Junction-1;
+            if(!Locked)
             {
                 if(Prev || Tap(EKeys::A) || Tap(EKeys::One) || Step<0) Selected=0;
                 if(NextTab || Tap(EKeys::D) || Tap(EKeys::Two) || Step>0) Selected=1;
@@ -504,10 +508,11 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             const float Scale=FMath::Min(VX/1440.f,VY/810.f);
             if(Tap(EKeys::LeftMouseButton) && Scale>0 && PC->GetMousePosition(MX,MY))
             {
-                const int Hit=VMEchoLayout::Hit({(MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405});
+                const FVector2D At((MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405);
+                const int Hit=Screen==VM::Junction?VMJunctionLayout::Hit(At):VMEchoLayout::Hit(At);
                 if(Hit==2) Menu(VM::None);
                 else if(Hit==3) Choose(Selected);
-                else if(Hit>=0 && Kit.EchoTrial<0){Selected=Hit;State->Sound(6,.26f);}
+                else if(Hit>=0 && !Locked){Selected=Hit;State->Sound(6,.26f);}
             }
             return;
         }

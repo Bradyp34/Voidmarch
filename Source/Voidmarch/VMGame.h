@@ -196,7 +196,11 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
-    static constexpr int32 CurrentVisit=3;
+    static constexpr int32 CurrentVisit=4;
+    UPROPERTY() int32 Junction=0;
+    UPROPERTY() float GridTime=-1;
+    UPROPERTY() FVector GridPoint=FVector::ZeroVector;
+    UPROPERTY() int32 GridStrike=0;
     UPROPERTY() int32 World=-1;
     UPROPERTY() int32 Leg=0;
     UPROPERTY() int32 Route=1;
@@ -225,6 +229,10 @@ struct FVMRun
     UPROPERTY() FVector ArenaPoint=FVector::ZeroVector;
     void ResetEncounter()
     {
+        GridTime=-1;
+        GridPoint=FVector::ZeroVector;
+        GridStrike=0;
+        if(World!=0 || (Leg!=2 && Leg!=3)) Junction=0;
         Charge=ObjectiveTime=ArenaTime=0;
         ObjectiveStep=ObjectiveMask=ArenaCycle=ArenaPhase=0;
         ArenaPoint=FVector::ZeroVector;
@@ -461,6 +469,7 @@ public:
     void Flight(float Dt);
     int32 Seen=-1,Displayed=-1;
     TSharedPtr<struct FVMVaultView> VaultView;
+    TSharedPtr<struct FVMJunctionView> JunctionView;
     UFUNCTION(NetMulticast,Unreliable) void EchoFX(AVMPilot* OwnerPilot,int32 Id,FVector_NetQuantize10 At,int32 Serial);
     float RunClock=0,WaveClock=0,AmbientClock=0;
     int32 Pending=0,SpawnIndex=0;

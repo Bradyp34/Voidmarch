@@ -32,6 +32,8 @@ struct FVMLevel
     int32 Leg=1, Route=1;
     EVMPlan VisitPlan=EVMPlan::Dock;
     bool LongRoute=false;
+    bool JunctionPath=false;
+    FVector JunctionPoint=FVector::ZeroVector;
     EVMPlan Plan=EVMPlan::Dock;
     TArray<FBox> Solids;
     TArray<FBox> Roofs;

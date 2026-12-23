@@ -1,5 +1,8 @@
 # Fast runs cover three six-planet routes. -Combat runs one live Earth expedition.
-param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes)
+param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes,
+    [ValidateSet('Bypass','Shelter','Overload')][string]$Junction,[switch]$HoldShelter)
+if($HoldShelter -and $Junction -ne 'Shelter'){throw 'Use -HoldShelter with -Junction Shelter.'}
+if($Junction){$Combat=$true}
 if($Echoes){$Combat=$true}
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
@@ -16,6 +19,8 @@ $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms
 # Each invocation gets its own profile and log. Only publish a clean run.
 $Tag="$Build-$Mode-$Seed"
 if($Echoes){$Tag+='-echoes'}
+if($Junction){$Tag+="-$Junction"}
+if($HoldShelter){$Tag+='-hold'}
 $Directory="$Root\Saved\Campaign"
 $Run="$Directory\$Tag-$([guid]::NewGuid().ToString('N'))"
 $Log="$Run\Campaign.log"
@@ -26,6 +31,11 @@ try {
     $Flags="-game -unattended -NoSplash -NoP4 -nullrhi -nosound -UseFixedTimeStep -FPS=60 -VMVerify -VMCampaign -VMSeed=$Seed"
     if($Combat){$Flags+=' -VMCampaignCombat'}
     if($Echoes){$Flags+=' -VMEchoProbe'}
+    if($Junction){
+        $ChoiceId=@{Bypass=0;Shelter=1;Overload=2}[$Junction]
+        $Flags+=" -VMJunctionProbe=$ChoiceId"
+        if($HoldShelter){$Flags+=' -VMHoldShelter'}
+    }
     $Flags+=" -UserDir=""$Run\Profile"" -abslog=""$Log"""
     if($Packaged){
         $Game="$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe"
@@ -53,6 +63,11 @@ try {
         throw "Expected '$Summary' and $DeparturesExpected departures. Found $($Stops.Count) rooms and $($Departures.Count) departures."
     }
     if($Evidence -cnotcontains "VM CAMPAIGN RELOADS count=$Reloads"){throw "Expected $Reloads checkpoint reloads."}
+    if($Junction){
+        $Result=@($Evidence -clike "VM CAMPAIGN JUNCTION route=$ChoiceId *")
+        if($Result.Count -ne 1){throw 'Missing junction comparison.'}
+        $Result
+    }
     if($Echoes){
         $Trials=@($Evidence -clike 'VM CAMPAIGN TRIAL *')
         if($Trials.Count -ne 3){throw "Expected three resolved Echo trials."}

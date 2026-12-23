@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -31,8 +31,24 @@ if($Layouts.Count -ne 2 -or $Layouts[0] -ne $Layouts[1]){throw "Expected one mat
 $Trials=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM ECHO PASS .* distinct trials (\d+/\d+)' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 if($Trials.Count -ne 2 -or $Trials[0] -ne $Trials[1]){throw "Expected matching trial IDs on both peers. Inspect $ClientLog and $ServerLog"}
+$Arena=$null
+foreach($Route in 0..2){
+    $Expected=$null
+    foreach($Peer in 'host','guest'){
+        $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
+        $Pattern="VM JUNCTION PASS $Peer route=$Route (seed=-?\d+ layout=-?\d+ boss=\d+) slot=-?\d+ kind=-?\d+ item=-?\d+ level=\d+"
+        $Results=@(Select-String -LiteralPath $Log -Pattern $Pattern)
+        if($Results.Count -ne 1){throw "Expected one junction result for route $Route in $Log"}
+        $Hit=$Results[0].Matches[0]
+        $Signature=$Hit.Value.Substring($Hit.Groups[1].Index-$Hit.Index)
+        if($Expected -and $Expected -ne $Signature){throw "Host and guest disagree on junction route $Route. Inspect $ClientLog and $ServerLog"}
+        if($Arena -and $Arena -ne $Hit.Groups[1].Value){throw "Junction choices changed the seed or boss layout. Inspect $Log"}
+        $Expected=$Signature
+        $Arena=$Hit.Groups[1].Value
+    }
+}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report
