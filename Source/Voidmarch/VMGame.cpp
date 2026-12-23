@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMEcho.h"
+#include "VMEchoArt.h"
 #include "VMEncounter.h"
 #include "VMArchive.h"
 #include "VMSquadView.h"
@@ -99,6 +101,16 @@ void CheckObserverShot(const AVMState* State,const AVMPilot* Guest)
 }
 #endif
 }
+#if !UE_BUILD_SHIPPING
+void VMCheckObserverTrail(AVMState& State,const AVMPilot& Guest)
+{
+    if(!VM::NetCheck() || !State.HasAuthority() || State.Run.Stage!=VM::Fight ||
+        State.AmbientClock<=0 || Guest.IsLocallyControlled() || Guest.Kit.Shots!=1 ||
+        FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTest"))) return;
+    CheckObserverShot(&State,&Guest);
+    State.AmbientClock=0;
+}
+#endif
 AVMMode::AVMMode()
 {
     DefaultPawnClass=AVMPilot::StaticClass();
@@ -260,6 +272,11 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->DeploymentPoint=P->GetActorLocation();
     P->LastGrowth.Reset();
+    P->EchoTimers.Reset();
+    P->Kit.EchoProgress=0;
+    P->Kit.EchoUntil=0;
+    P->Kit.EchoSeconds=0;
+    if(!Run.Hold()) P->Kit.EchoTrial=INDEX_NONE;
     P->FaceStart();
     P->ResetDash();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -469,6 +486,7 @@ void AVMState::Grant()
         if(P->Kit.HP<=0) P->Kit.HP=35;
         P->Kit.Heal(P->Kit.Op==1 && !P->Kit.Trait?12:6);
         P->Kit.Credit(VMEconomy::ClearPay(Run));
+        if(VMEcho::Settle(*P)) continue;
         if((Run.Mastery&~PreviousMastery)&(1<<P->Kit.Op))
         {
             P->Tell(TEXT("Mastery earned   /   New active ability at Armory"),13);
@@ -541,6 +559,7 @@ void AVMState::Tick(float Dt)
         RefreshProps();
         Displayed=Run.Stage;
     }
+    VMEchoArt::Tick(*this,Dt);
     if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
     {
         bool Paused=false,Alive=false,Claimed=true,Discovered=false;
@@ -567,6 +586,14 @@ void AVMState::Tick(float Dt)
             Run.Elapsed=int32(RunClock);
             if(Run.Stage==VM::Fight)
             {
+                // Replicate whole seconds only, using the exact deadline even
+                // when the first action occurred late in the displayed second.
+                for(auto* P:T) if(P->Kit.EchoUntil>0)
+                {
+                    auto& K=P->Kit;
+                    K.EchoSeconds=FMath::Max(0,FMath::CeilToInt(K.EchoUntil-RunClock));
+                    if(!K.EchoSeconds){K.EchoProgress=0;K.EchoUntil=0;}
+                }
                 if(Run.Countdown>0) Run.Countdown=FMath::Max(0.f,Run.Countdown-FMath::Min(Dt,.1f));
                 else if(Run.WaveBand>0)
                 {
@@ -600,14 +627,6 @@ void AVMState::Tick(float Dt)
 #if !UE_BUILD_SHIPPING
     static const bool bSquadCheck=VM::NetCheck();
     static const bool Planets=bSquadCheck && FParse::Param(FCommandLine::Get(),TEXT("VMPlanetTest"));
-    if(bSquadCheck && !Planets && HasAuthority() && Run.Stage==VM::Fight && AmbientClock>0)
-    {
-        for(auto* P:Team()) if(!P->IsLocallyControlled() && P->Kit.Shots==1)
-        {
-            CheckObserverShot(this,P);
-            AmbientClock=0;
-        }
-    }
 #endif
     for(int32 I=Effects.Num()-1;I>=0;I--)
     {
@@ -650,6 +669,12 @@ void AVMState::Tick(float Dt)
     if(bSquadCheck && Four) { VMAbility::NetReview(this,Dt); return; }
     if(bSquadCheck)
     {
+        if(AmbientClock==5)
+        {
+            extern void VMEchoNetCheck(AVMState&);
+            VMEchoNetCheck(*this);
+            return;
+        }
         // Inspect the other player's replicated kit after rejoining at the gate.
         if(!HasAuthority() && Run.Stage==VM::Gate && Run.Leg==3 && AmbientClock==0)
         {
@@ -759,6 +784,8 @@ void AVMState::Tick(float Dt)
                 Guest->Kit.Ammo==3 && Guest->Kit.Mod==4 && Guest->Skill==12.f)
             {
                 UE_LOG(LogTemp,Display,TEXT("VM CREW PASS rejected newcomer, restored both kits by ID, removed absent profile"));
+                Guest->Scoped=false;
+                AmbientClock=5;
             }
             else { UE_LOG(LogTemp,Error,TEXT("VM CREW FAIL resume")); }
         }

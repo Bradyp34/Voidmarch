@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMArchive.h"
+#include "VMEcho.h"
 #include "VMArmory.h"
 #include "VMControls.h"
 #include "VMReward.h"
@@ -51,6 +52,8 @@ void AVMPilot::Menu(int32 Id)
     Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
+    if(Id==VM::EchoVault && State && Kit.EchoTrial>=0)
+        Selected=Kit.EchoTrial==VMEcho::Offer(State->Run,Kit,1)?1:0;
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
@@ -90,7 +93,8 @@ int32 AVMPilot::Count() const
     {
         case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
         case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
-        case VM::Archive:return Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
+        case VM::EchoVault:return 2;
+        case VM::Archive:return Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
         case VM::Launch:return 6+int(State && State->Run.CanResume);
         case VM::Departure:
@@ -102,7 +106,8 @@ int32 AVMPilot::Count() const
         case VM::Shop:return Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
-        case VM::Backpack:return Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
+        case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?FMath::Max(1,int(FMath::CountBits(uint64(Kit.EchoBank)))):
+            Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
         case VM::Pause:return VM::PauseRows;
         case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
         case VM::Title:return 5;
@@ -127,7 +132,13 @@ bool Gathered(AVMPilot* Host,int32 Gate)
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
-    if(Screen==VM::Archive && Panel==5) return;
+    if(Screen==VM::Archive && Panel>=5) return;
+    if(Screen==VM::EchoVault)
+    {
+        if(!Near(1) || !VMEcho::Site(State->Run) || Kit.EchoTrial>=0){Menu(VM::None);return;}
+        Act(92,VMEcho::Offer(State->Run,Kit,Slot),FVector::ForwardVector);
+        return;
+    }
     if(Screen==VM::RouteMap)
     {
         if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial || Kit.HP<=0) return;
@@ -212,6 +223,12 @@ void AVMPilot::Choose(int32 Slot)
     if(Screen==VM::Records){Menu(VM::None);return;}
     if(Screen==VM::Backpack)
     {
+        if(Panel==VMBuild::Tabs(Kit))
+        {
+            const int Id=VMEcho::Item(Kit,Slot);
+            if(Id!=INDEX_NONE) Act(93,Id+((Kit.Echoes&(1<<Id))?32:0),FVector::ForwardVector);
+            return;
+        }
         if(Panel)
         {
             const auto O=VMBuild::Option(State->Run,Kit,Panel,Slot);
@@ -314,7 +331,7 @@ int32 AVMPilot::Focus() const
     {
         if(!Near(I)) continue;
         if(R.Stage==VM::Reward && (I!=0 || Kit.Claimed)) continue;
-        if(R.Stage==VM::Gate && ((I==0 && !R.Cache()) || (I>0 && I!=2))) continue;
+        if(R.Stage==VM::Gate && I!=2 && !(I==0 && R.Cache()) && !(I==1 && VMEcho::Site(R))) continue;
         if(R.Stage!=VM::Reward && R.Stage!=VM::Base && R.Stage!=VM::Gate) continue;
         FVector To=State->Level.Stations[I]+FVector(0,0,100)-Origin();
         float Dot=To.GetSafeNormal()|Eye->GetForwardVector();
@@ -338,6 +355,7 @@ void AVMPilot::Interact()
     if(State->Run.Stage==VM::Base) Menu(I+1);
     else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
     else if(I==0) Menu(VM::Shop);
+    else if(I==1) Menu(VM::EchoVault);
     else if(State->Run.Leg!=12) Menu(VM::RouteMap);
     else Act(6,I,FVector::ForwardVector);
 }
@@ -354,6 +372,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     }
     if(Kit.HP<=0 || R.Stage>=VM::Lost) return;
     if(Action==91){VMBuild::Choose(*this,Value);return;}
+    if(Action==92){VMEcho::Accept(*this,Value);return;}
+    if(Action==93){VMEcho::Toggle(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)
     {

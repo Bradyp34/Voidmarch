@@ -27,7 +27,8 @@ if($Capture) {
     $Expected=@('48-Map','48-Boss','48-Sectors','48-Gate','49-Draft','49-Archive','49-Spool','49-Meteor',
         '50-Branch-A','50-Branch-B','50-Unequipped','50-Path',
         '51-Spawn','51-Approach','53-Upgrades','53-Stock','54-Finds','55-Tree','55-Exchange',
-        '55-Kit','55-Class','57-Lineup-0','57-Lineup-1','57-Lineup-2') + (0..5 | ForEach-Object {"50-Planet-$_"})
+        '55-Kit','55-Class','57-Lineup-0','57-Lineup-1','57-Lineup-2',
+        '59-Shrine','59-Vault','59-Trial','60-Echoes','60-Archive','60-Activation') + (0..5 | ForEach-Object {"50-Planet-$_"})
     foreach($Label in $Expected) {
         if(!(Test-Path -LiteralPath "$Review\$Label.png")){throw "Missing capture $Label in $Review"}
     }

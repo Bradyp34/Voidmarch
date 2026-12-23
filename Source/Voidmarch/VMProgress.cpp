@@ -147,8 +147,8 @@ int32 AVMPilot::PageTabs() const
 {
     switch(Screen)
     {
-    case VM::Archive:return 6;
-    case VM::Backpack:return VMBuild::Tabs(Kit);
+    case VM::Archive:return 7;
+    case VM::Backpack:return VMBuild::Tabs(Kit)+1;
     case VM::Settings:
     case VM::Keys:return 2;
     case VM::Shop:

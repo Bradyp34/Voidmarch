@@ -35,6 +35,14 @@ Choose **Settings → Gameplay → Controls** for separate controller and keyboa
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Echo vaults · VOID-59–60
+
+After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Complete the chosen action or six-second sequence in the next objective room and survive the encounter as a squad to earn the power. Retry the first action if the timer expires.
+
+Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. The host's Archive remembers what the squad earned. Extracting or wiping ends the build.
+
+[Vault walkthrough, builds to try and verification](Verification/VOID-59.md)
+
 ## Discoveries and builds · VOID-54–57
 
 **Open your bag with I after a clear.** Each cache grants one insight, or two after a boss. Once everyone has claimed a reward, spend insight in the tab for any equipped Surge or your class path. Each tree has 21 nodes in three branches. Start at the top of a column. Choose one side at each fork. The class tree lets you master your chosen specialization or learn the first rank of the other one.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Development playtest · Echo vaults
+
+- [VOID-59](Verification/VOID-59.md) adds an optional vault beside three exits on each planet. Every pilot chooses a trial independently. Meeting its goal and clearing the next room earns a power.
+- [VOID-60](Verification/VOID-59.md) adds 18 powers triggered by dashes, weak hits, melee hits, empty reloads, ordnance and active abilities. Swap three equipped powers at gates, inspect squad builds and track discoveries in the Archive.
+
 ### Development playtest · LAN lobbies
 
 - [VOID-58](Verification/VOID-58.md) replaces manual IPv4 entry with a public lobby list and an eight-digit private invite keypad. Hosts can change visibility from the title or the orbital base.

@@ -2,6 +2,7 @@
 #include "VMBuild.h"
 #include "VMArchive.h"
 #include "VMSurge.h"
+#include "VMEchoPower.h"
 #include "VMHandling.h"
 #include "VMMelee.h"
 #include "VMObjective.h"
@@ -142,12 +143,15 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
     if(!Quiet) FX(Point,Point,VM::Tints[Element],Radius,11);
     // Reactive blasts and tactical sweeps have their own damage budgets.
     const bool Blade=P && P->IsMelee && P->Swing>0 && !P->Proc;
+    int BladeContact=INDEX_NONE;
+    float Nearest=BIG_NUMBER;
     for(int32 I=0;I<Foes.Num();I++)
     {
         auto& F=Foes[I];
         FVector V=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
         float Dist=FVector::Dist(V,Point);
         if(F.HP<=0 || Dist>Radius+45*F.Size() || !Clear(Point,V)) continue;
+        if(Blade && Dist<Nearest){BladeContact=I;Nearest=Dist;}
         if(Pull && !F.Vaulting())
         {
             FVector Toward=FMath::Lerp(FVector(F.Pos),FVector(Point.X,Point.Y,0),.58);
@@ -159,6 +163,9 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
         const float Falloff=Blade?VMMelee::Contact(Dist,Radius):1-.35f*FMath::Min(1.f,Dist/Radius);
         DamageFoe(I,Damage*Falloff,Element,P);
     }
+    if(BladeContact!=INDEX_NONE)
+        VMEchoPower::Fire(*P,VMEchoPower::Melee,Point,BladeContact,
+            (Point-P->Origin()+FVector(0,0,38)).GetSafeNormal(UE_SMALL_NUMBER,P->GetActorForwardVector()));
 }
 void AVMPilot::Wound(float Damage)
 {
@@ -220,6 +227,7 @@ void AVMPilot::Shoot(FVector D)
         (Run.World==1 || Run.World==5);
     const auto Targets=Aimed?VMObjective::Nodes(State):TArray<VMObjective::FNode>();
     bool Triggered=false;
+    int WeakContact=INDEX_NONE;
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
         FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1 || Settled)?D:FMath::VRandCone(D,FMath::DegreesToRadians(Cone));
@@ -267,6 +275,7 @@ void AVMPilot::Shoot(FVector D)
                     C.Foe=C.Pierced=true;
                 }
                 Kit.GunRoll.Affect(F);
+                if(Weak<Wall && WeakContact==INDEX_NONE) WeakContact=I;
                 State->DamageFoe(I,Strength,Arm.Element,this,Weak<Wall);
             }
             else {Best=I; Limit=Hit; WeakHit=Weak<Wall;}
@@ -282,6 +291,7 @@ void AVMPilot::Shoot(FVector D)
         {
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
             Kit.GunRoll.Affect(State->Foes[Best]);
+            if(WeakHit && WeakContact==INDEX_NONE) WeakContact=Best;
             State->DamageFoe(Best,Strength*Range*(Arm.Family==5?.42f:1.f),Arm.Element,this,WeakHit);
         }
         const bool HitBody=Best!=INDEX_NONE;
@@ -300,6 +310,18 @@ void AVMPilot::Shoot(FVector D)
         if(Blast && !Practice) State->Burst(Point,Blast,Arm.Family==5?Strength:Strength*.58f,Arm.Element,this,false,true,Kit.GunRoll);
     }
     State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
+#if !UE_BUILD_SHIPPING
+    // Compare the tracer and the barrel in the same pose. The next pilot
+    // tick can already have moved the remote body away from the shot.
+    if(!IsLocallyControlled() && Kit.Shots==1)
+    {
+        extern void VMCheckObserverTrail(AVMState&,const AVMPilot&);
+        VMCheckObserverTrail(*State,*this);
+    }
+#endif
+    // A shotgun blast or piercing shot earns one action, including fatal hits.
+    if(WeakContact!=INDEX_NONE)
+        VMEchoPower::Fire(*this,VMEchoPower::Weak,State->Puppets[WeakContact].Model.WeakSpot(),WeakContact);
     if(LastRound && !Contacts.IsEmpty()) VMSurge::Trigger(*this,VMSurge::Vortex,Contacts[0].End);
     // Only a single detonation per pull, even from pellet guns.
     if(OpeningRound) for(const FVMContact& C:Contacts)
@@ -353,6 +375,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
             State->AbilityCast(this,Cue,Here,State->Run.Serial);
             Restore(56*Kit.PowerRoll.Strength());
             State->AbilityImpact(this,Cue,Here,0,State->Run.Serial,FVector::UpVector);
+            VMEchoPower::Fire(*this,VMEchoPower::Ordnance,Here);
             return;
         }
         float Range=State->Trace(Here,D,1850);
@@ -370,6 +393,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         }
         const FVector Point=Here+D*FMath::Max(0.f,Range-(Thrown?2.f:9.f));
         State->AbilityCast(this,Cue,Point,State->Run.Serial);
+        VMEchoPower::Fire(*this,VMEchoPower::Ordnance,Point);
         if(Thrown)
         {
             FVector Hand=Here+D*42-GetActorRightVector()*15-FVector(0,0,12);
@@ -389,6 +413,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         CastTactical(D);
         if(Skill>0)
         {
+            VMEchoPower::Fire(*this,VMEchoPower::Tactical,Here);
             VMBuild::Activate(*this,VMBuild::Class,Here);
             VMSurge::Trigger(*this,VMSurge::Choir,Here);
         }

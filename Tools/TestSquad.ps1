@@ -16,20 +16,23 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
-foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host'){
+foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
     if(!(Select-String -Path $ServerLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ServerLog"}
 }
-foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client','VM CACHE PASS guest','VM INSPECT PASS guest'){
+foreach($Marker in 'VM VIEW PASS guest','VM SQUAD PASS client','VM CACHE PASS guest','VM INSPECT PASS guest','VM ECHO PASS guest'){
     if(!(Select-String -Path $ClientLog -SimpleMatch $Marker -Quiet)){throw "Missing '$Marker' in $ClientLog"}
 }
 $Layouts=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM SQUAD PASS .* layout (-?\d+)' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 if($Layouts.Count -ne 2 -or $Layouts[0] -ne $Layouts[1]){throw "Expected one matching layout per process. Inspect $ClientLog and $ServerLog"}
+$Trials=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM ECHO PASS .* distinct trials (\d+/\d+)' |
+    ForEach-Object { $_.Matches[0].Groups[1].Value }
+if($Trials.Count -ne 2 -or $Trials[0] -ne $Trials[1]){throw "Expected matching trial IDs on both peers. Inspect $ClientLog and $ServerLog"}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

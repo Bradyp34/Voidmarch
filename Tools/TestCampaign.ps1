@@ -1,5 +1,6 @@
 # Fast runs cover three six-planet routes. -Combat runs one live Earth expedition.
-param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404)
+param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes)
+if($Echoes){$Combat=$true}
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Build=if($Packaged){'Package'}else{'Editor'}
@@ -14,6 +15,7 @@ $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms
 
 # Each invocation gets its own profile and log. Only publish a clean run.
 $Tag="$Build-$Mode-$Seed"
+if($Echoes){$Tag+='-echoes'}
 $Directory="$Root\Saved\Campaign"
 $Run="$Directory\$Tag-$([guid]::NewGuid().ToString('N'))"
 $Log="$Run\Campaign.log"
@@ -23,6 +25,7 @@ try {
     [IO.Directory]::CreateDirectory("$Run\Profile") | Out-Null
     $Flags="-game -unattended -NoSplash -NoP4 -nullrhi -nosound -UseFixedTimeStep -FPS=60 -VMVerify -VMCampaign -VMSeed=$Seed"
     if($Combat){$Flags+=' -VMCampaignCombat'}
+    if($Echoes){$Flags+=' -VMEchoProbe'}
     $Flags+=" -UserDir=""$Run\Profile"" -abslog=""$Log"""
     if($Packaged){
         $Game="$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe"
@@ -50,6 +53,12 @@ try {
         throw "Expected '$Summary' and $DeparturesExpected departures. Found $($Stops.Count) rooms and $($Departures.Count) departures."
     }
     if($Evidence -cnotcontains "VM CAMPAIGN RELOADS count=$Reloads"){throw "Expected $Reloads checkpoint reloads."}
+    if($Echoes){
+        $Trials=@($Evidence -clike 'VM CAMPAIGN TRIAL *')
+        if($Trials.Count -ne 3){throw "Expected three resolved Echo trials."}
+        $Trials
+        if($Seed -eq 483404 -and !($Evidence -clike 'VM CAMPAIGN ACTIVATED *')){throw "Expected a live Echo activation."}
+    }
     $Index=0
     foreach($Plan in $Plans.Split(',')){
         for($World=0;$World -lt $Worlds;$World++){
