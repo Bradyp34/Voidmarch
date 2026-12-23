@@ -329,7 +329,7 @@ public:
     void RollDrop(FVMFoe& F);
     bool MatchCrew(TArray<int32>& Indices) const;
     void Snapshot();
-    void Resume();
+    void Resume(const TArray<int32>* ApprovedSlots=nullptr);
     void BankSector();
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
@@ -439,6 +439,8 @@ public:
     bool FirstShot=false;
     UPROPERTY(Replicated) float Rush=0;
     FString Participant;
+    // Host only. The saved slots shown when opening the confirmation page.
+    TArray<int32> ReviewedSlots;
     UFUNCTION(Server,Reliable) void Identify(const FString& Id);
     bool EquipFinish(int32 Id);
     TArray<FKey> Binds=VM::Defaults();

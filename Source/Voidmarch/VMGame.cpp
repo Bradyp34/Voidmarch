@@ -260,6 +260,7 @@ void AVMState::EnterBase()
 void AVMState::Launch(int32 World,bool bResume)
 {
     if(Run.Stage!=VM::Base) return;
+    if(bResume){Resume();return;}
     TSet<FString> Known;
     for(auto* P:Team())
     {
@@ -270,8 +271,6 @@ void AVMState::Launch(int32 World,bool bResume)
         }
         Known.Add(P->Participant);
     }
-    if(bResume) Resume();
-    else
     {
         Run.CanResume=false;
         Run.World=FMath::Clamp(World,0,5);
@@ -607,7 +606,9 @@ void AVMState::Tick(float Dt)
             Guest->Participant=TEXT("newcomer");
             const bool Rejected=!MatchCrew(Slots);
             Guest->Participant=Original;
+            Host->SetActorLocation(Level.Stations[3]+FVector(-147,0,92));
             Launch(0,true);
+            if(Host->Screen==VM::ReviewCrew) Host->Choose(1);
             if(Rejected && Run.Stage==VM::Gate && Profile->Crew.Num()==2 && !Profile->Crew.Contains(TEXT("absent")) &&
                 Host->Kit.Path==0 && Host->Kit.Rank==1 && Guest->Kit.Path==1 && Guest->Kit.Rank==1 &&
                 Host->Kit.Relics==17 && Host->Kit.Gun==1 && Host->Kit.Money==137 &&

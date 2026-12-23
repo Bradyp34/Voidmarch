@@ -199,6 +199,14 @@ void AVMPilot::Tick(float Dt)
     SprintDelay=FMath::Max(0.f,SprintDelay-Dt);
     if(!Auto) ReadInput(Dt,PC); else View(Dt,0,0);
     Showcase(Dt);
+#if !UE_BUILD_SHIPPING
+    static const bool RejoinCheck=FParse::Param(FCommandLine::Get(),TEXT("VMRejoin"));
+    if(RejoinCheck)
+    {
+        extern void VMRejoinCheck(AVMPilot*);
+        VMRejoinCheck(this);
+    }
+#endif
 }
 void AVMPilot::UpdateEyeHeight(float Dt)
 {
@@ -426,6 +434,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         if(Screen==VM::Keys) { Menu(VM::Settings); Selected=6; }
         else if(Screen==VM::Settings) Menu(FromPage);
         else if(Screen==VM::JoinLan) {Menu(VM::Title); Selected=2;}
+        else if(Screen==VM::ReviewCrew) Menu(VM::Launch);
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }
