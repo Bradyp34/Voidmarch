@@ -25,6 +25,7 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
         ++Errors;
         UE_LOG(LogTemp,Error,TEXT("VM ABILITY FAIL id=%d motion=%.1f %s"),Id,P->Shake,Label);
     };
+    Check(VMAbility::ValidateAccents(),TEXT("all ability meshes animate within vertex budget"));
     auto TickPose=[&](float Dt)
     {
         P->Drive(Dt);
@@ -66,9 +67,9 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
             K=FVMKit(); K.Op=Op; K.Gun=VM::Ops[Op].Gun; K.Blade=VM::Ops[Op].Blade;
             K.Power=Tactical?7:Id; K.HP=20; K.Ammo=1;
             P->Energy=.25f;
-            P->Skill=P->Grenade=P->Buff=P->Guard=P->Reload=0;
+            P->Skill=P->Grenade=P->Buff=P->Guard=P->Reload=P->Rush=0;
             P->WantsScope=P->WantsSprint=false;
-            P->Weapon.Build(P->Eye,K.Gun,K.Blade,K.Power,K.Coat);
+            P->Weapon.Build(P->Eye,K.Gun,K.Blade,K.Power,K.Coat,Op);
             TickPose(.016f);
             const FVector Eye=P->Origin();
             // Put the farther target first. A wall between the targets must
@@ -81,6 +82,13 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
                 F.HP=F.MaxHP=1000;
                 F.Shield=F.MaxShield=5000;
             }
+            if(Op==6)
+            {
+                FVMFoe Link=S->Foes[1];
+                Link.Pos=Eye+FVector(200,128,-47);
+                S->Foes.Add(Link);
+            }
+            if(Op==2 || Op==4) P->Grenade=9;
             S->Level.Solids.Reset();
             S->Level.Solids.Add(FBox(Eye+FVector(420,-200,-240),Eye+FVector(425,200,240)));
             const int32 Before=S->AbilityEvents;
@@ -110,12 +118,33 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
             else
             {
                 Check(S->AbilityEvents==Before+1,TEXT("immediate support or tactical impact"));
-                if(Id==7 || Op==1 || Op==10)
-                    Check(K.HP==(Id==7?76.f:96.f),TEXT("restoration"));
-                else if(Op==5 || Op==13) Check(P->Guard==6,TEXT("team guard"));
-                else if(Op==2 || Op==9 || Op==11)
-                    Check(K.Ammo==K.MaxAmmo() && P->Energy==1 && P->Buff==7,TEXT("boost and refill"));
-                else Check(P->Buff==4 && K.DamageDone>0,TEXT("elemental pulse"));
+                const auto& Target=S->Foes[1];
+                const bool Hit=Target.Shield<5000;
+                if(Id==7) Check(K.HP==76,TEXT("support restoration"));
+                else switch(Op)
+                {
+                case 0: Check(Hit && Target.RecoilTravel.X>0 && Target.Freeze>0,TEXT("breach stagger")); break;
+                case 1: Check(K.HP==96 && !Hit,TEXT("restore pulse")); break;
+                case 2: Check(K.Ammo==K.MaxAmmo() && P->Energy==1 && !P->Grenade && P->Buff==7,TEXT("quick cycle")); break;
+                case 3: Check(Hit && Target.Burn>0 && P->Buff==5,TEXT("ignition rush")); break;
+                case 4: Check(Hit && P->Grenade==7.5f && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("aimed rift and refund")); break;
+                case 5: Check(!Hit && P->Guard==6,TEXT("shield field")); break;
+                case 6: Check(Hit && S->Foes[2].Shield<Target.Shield,TEXT("chain damage decays with each hop")); break;
+                case 7: Check(Hit && Target.Slow==2.8f && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("aimed ice storm")); break;
+                case 8: Check(Hit && P->Guard==1.8f && Target.Pos.X<Eye.X+320,TEXT("pull and guard")); break;
+                case 9: Check(Hit && P->Buff==4 && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("surge strike")); break;
+                case 10: Check(Hit && Target.Burn>0 && K.HP==64,TEXT("toxic healing field")); break;
+                case 11:
+                    Check(!P->FocusedShot() && P->Buff==8 && K.Ammo==K.MaxAmmo(),TEXT("focus refill"));
+                    P->Scoped=true;
+                    Check(P->FocusedShot(),TEXT("scoped focus"));
+                    P->Scoped=false;
+                    break;
+                case 12: Check(Hit && Target.Freeze==2.25f,TEXT("freeze pulse")); break;
+                case 13: Check(Hit && P->Guard==3,TEXT("iron tide")); break;
+                default: Check(false,TEXT("unexpected tactical")); break;
+                }
+                if(Tactical) P->Grenade=0;
             }
 
             // Try the other action while its own cooldown is clear.

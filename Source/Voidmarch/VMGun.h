@@ -12,7 +12,7 @@ namespace VMArmory
     void BladeModel(FVMesh& M,int32 Index);
     void PowerModel(FVMesh& M,int32 Index);
     FVector WorldGun(FVMesh& M,int32 Index,FVMesh* LooseCell=nullptr,FVMesh* LooseBolt=nullptr);
-    void GripModel(FVMesh& M,bool Left,uint32 Paint);
+    void GripModel(FVMesh& M,bool Left,uint32 Paint,int32 OperatorId=INDEX_NONE);
     // Reconcile a local animation clock against replicated action samples.
     float AnimateProgress(float Phase,float& Clock,float Dt,float Duration);
 }
@@ -23,7 +23,7 @@ class FVMGun
 {
 public:
     static void Ground(FVMesh& M,int32 Gun);
-    void Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat=0);
+    void Build(USceneComponent* Camera, int32 Gun, int32 Blade, int32 Power, int32 Coat=0, int32 OperatorId=0);
     void Animate(float Dt, float Aim, float Move01, float StrafeSigned, float Sprint01,
                  float LookYaw, float LookPitch, float Kick01, float Reload01,
                  float Melee01, float LandSigned, float Cast01=0, float MotionScale=1,
@@ -36,7 +36,7 @@ public:
 
 private:
     using FPart = TWeakObjectPtr<UProceduralMeshComponent>;
-    FPart Receiver, Cell, LeftHand, LeftSleeve, RightSleeve, Flash, Dot, Bolt, Tool, Payload, Bracer;
+    FPart Receiver, Cell, LeftHand, Fingers, LeftSleeve, RightSleeve, Flash, Echo, Dot, Bolt, Tool, Payload, Bracer;
     FVector BarrelEnd = FVector::ZeroVector;
     FTransform Support=FTransform::Identity;
     bool HoldingCell=false;

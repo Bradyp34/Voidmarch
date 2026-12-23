@@ -182,7 +182,15 @@ void AVMState::BeginPlay()
         if(!Profile) Profile=NewObject<UVMProfile>(this);
         if(!SaveNotice.IsEmpty()) UE_LOG(LogTemp,Warning,TEXT("VM SAVE %s"),*SaveNotice);
         Run=Profile->Account;
-        if(VMObjective::Tour(this)) Run.Furthest=5;
+        if(VMObjective::Tour(this))
+        {
+            // Temporary access in the isolated practice profile only.
+            Run.Furthest=5;
+            Run.Unlocked=(1<<UE_ARRAY_COUNT(VM::Ops))-1;
+            Run.GunMask=(1<<UE_ARRAY_COUNT(VM::Guns))-1;
+            Run.BladeMask=(1<<UE_ARRAY_COUNT(VM::Blades))-1;
+            Run.PowerMask=(1<<UE_ARRAY_COUNT(VM::Powers))-1;
+        }
         History=Profile->Debriefs;
         EnterBase();
     }

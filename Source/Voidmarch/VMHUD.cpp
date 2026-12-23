@@ -7,6 +7,7 @@
 #include "VMReward.h"
 #include "VMRejoin.h"
 #include "VMTalents.h"
+#include "VMSpeciesArt.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
 #include "Styling/CoreStyle.h"
@@ -14,6 +15,29 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/GameUserSettings.h"
+
+namespace
+{
+struct FOperatorCard { const TCHAR* Species; const TCHAR* Action; };
+constexpr FOperatorCard Cards[]={
+    {TEXT("Rhino"),TEXT("Blast enemies back and interrupt attacks. Bosses hold their ground.")},
+    {TEXT("Axolotl"),TEXT("Restore 76 HP to the squad and revive downed allies with 3s of guard.")},
+    {TEXT("Jackal"),TEXT("Refill ammo, stamina and ordnance. Gain overdrive for 7s.")},
+    {TEXT("Fire drake"),TEXT("Ignite nearby enemies, refill stamina and gain overdrive for 5s.")},
+    {TEXT("Cephalopod"),TEXT("Aim a rift. Each enemy hit cuts 1.5s off ordnance cooldown, up to 6s.")},
+    {TEXT("Tortoise"),TEXT("Protect every standing squad member from damage for 6s.")},
+    {TEXT("Automaton"),TEXT("Arc lightning through up to four targets. Each jump loses power.")},
+    {TEXT("Snowy owl"),TEXT("Aim an ice storm that damages and slows targets for 2.8s.")},
+    {TEXT("Bat"),TEXT("Drag nearby enemies into reach and gain 1.8s of guard.")},
+    {TEXT("Mantis"),TEXT("Strike ahead with a shock melee attack and gain 4s of overdrive.")},
+    {TEXT("Grove spirit"),TEXT("Heal the standing squad for 44 HP. Poison nearby enemies.")},
+    {TEXT("Falcon"),TEXT("Refill your magazine. For 8s, aimed shots pierce. Excludes launchers.")},
+    {TEXT("Arctic hare"),TEXT("Freeze nearby enemies for 2.25s. Bosses thaw faster.")},
+    {TEXT("Stone golem"),TEXT("Crush nearby enemies with a shockwave and guard the squad for 3s.")}
+};
+static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VM::Ops));
+static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VMSpecies::Palette));
+}
 
 void AVMHUD::DrawHUD()
 {
@@ -574,7 +598,12 @@ void AVMHUD::DrawHUD()
                 };
                 AbilityRow(H-190,K.Power,CastKey,P->Grenade,P->CastPower==7?18.f:9.f);
                 AbilityRow(H-153,VMAbility::TacticalBase+K.Op,SkillKey,P->Skill,19);
-                if(P->Buff>0 || P->Guard>1.6f) Label(P->Buff>0?TEXT("OVERDRIVE"):TEXT("GUARDED"),38,H-216,16,Gold);
+                if(P->Buff>0 || P->Guard>1.6f)
+                {
+                    const TCHAR* Effect=P->Buff<=0?TEXT("GUARDED"):K.Op!=11?TEXT("OVERDRIVE"):
+                        K.Arm().Family==5?TEXT("OVERDRIVE"):P->Scoped?TEXT("PIERCING"):TEXT("AIM TO PIERCE");
+                    Label(FString::Printf(TEXT("%s    %.1fs"),Effect,P->Buff>0?P->Buff:P->Guard),38,H-216,16,Gold);
+                }
             }
             Rect(W-339,H-113,307,81,Ink,.83f);
             Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
@@ -981,7 +1010,8 @@ void AVMHUD::DrawHUD()
 
         // Preserve the live scene on the right. The title treatment fades
         // into the orbital view. Terminals use a straight edge and a rail.
-        Rect(0,0,W,H,0x010711,Splash?.12f:.38f);
+        const bool ViewingPilot=Page==Roster || (Page==Archive && (Section==0 || Section==4));
+        Rect(0,0,W,H,0x010711,Splash || ViewingPilot?.12f:.38f);
         Rect(0,0,Splash?507:694,H,Ink,Splash?.97f:.96f);
         if(Splash)
         {
@@ -1081,16 +1111,19 @@ void AVMHUD::DrawHUD()
             {
                 const auto& Candidate=Ops[I];
                 Main=Candidate.Name;
+                MainSpace=164;
+                Tint=VMSpecies::Palette[I].Glow;
                 Locked=(R.Unlocked&(1<<I))==0;
                 Equipped=I==K.Op;
-                Detail=FString::Printf(TEXT("%.0f HP    /    %s"),Candidate.HP,Candidate.Skill);
+                Detail=FString::Printf(TEXT("%.0f HP"),Candidate.HP);
                 if(On)
                 {
-                    Caption=Locked?TEXT("LOCKED    /    ARCHIVE"):TEXT("OPERATOR TRAIT");
+                    Accent=Tint;
+                    Caption=FString(Cards[I].Species).ToUpper();
                     Heading=Candidate.Name;
                     Line1=Traits[I];
-                    Line2=FString::Printf(TEXT("%s    /    %s"),Guns[Candidate.Gun].Name,Blades[Candidate.Blade]);
-                    Line3=FString::Printf(TEXT("%s    /    %s"),Powers[Candidate.Power],Candidate.Skill);
+                    Line2=FString::Printf(TEXT("%s    /    %s    /    %s"),Guns[Candidate.Gun].Name,Blades[Candidate.Blade],Powers[Candidate.Power]);
+                    Line3=FString::Printf(TEXT("%s    /    %s"),VMTalents::Name(I,0),VMTalents::Name(I,1));
                 }
             }
             if(Page==Roster && Section==1)
@@ -1369,13 +1402,16 @@ void AVMHUD::DrawHUD()
             else if(Equipped || (Page==Backpack && !Locked) || (Page==Launch && I<6 && !Locked))
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-Start+1),77,Top+13,17,On?Light:Muted,.5);
-            Label(Main,111,Top+10,Splash?24:22,Locked?0x8695A4:On?Paper:0xC9D9E5,0,MainSpace);
+            Label(Main,111,Top+10,Splash?24:22,On?Paper:Locked?0x8695A4:0xC9D9E5,0,MainSpace);
             if(Page==JoinLan && I<4)
             {
                 Label(TEXT("-"),479,Top+8,24,On?Ice:Muted,.5f);
                 Label(TEXT("+"),590,Top+8,24,On?Ice:Muted,.5f);
             }
-            Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,495-MainSpace);
+            if(Page==Roster && Section==0)
+                Label(Cards[I].Species,286,Top+13,17,On?Tint:Muted,0,157);
+            Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
+                Page==Roster && Section==0?172:495-MainSpace);
         }
         if(Rows>9)
         {
@@ -1453,7 +1489,7 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
-            else Label(Tour?TEXT("Choose any planet at Mission launch. Campaign saves are off."):
+            else Label(Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Start on Earth. After each planet, extract or push deeper."),49,614,19,Paper,0,578);
         }
         if(Page==Backpack)
@@ -1484,21 +1520,40 @@ void AVMHUD::DrawHUD()
                 }
             }
         }
-        if(!Heading.IsEmpty() && W>=1170)
+        if(!Heading.IsEmpty() && Page==Roster && Section==0)
         {
-            const bool RosterPaths=Page==Roster && Section==0;
+            const auto& Candidate=Ops[Selected];
+            const float Span=FMath::Min(650.f,W-752),L=(W+694-Span)*.5f,T=H-321;
+            Rect(L,T,Span,222,Ink,.96f);
+            Rect(L,T,Span,3,Accent);
+            Label(Heading,L+23,T+12,32,Paper,0,218);
+            Label(Caption,L+254,T+24,16,Accent,0,166);
+            Label(FString::Printf(TEXT("%.0f HP    /    %.0f%% speed"),Candidate.HP,100*Candidate.Speed),
+                L+Span-23,T+23,17,Muted,1,192);
+            Line(L+23,T+58,L+Span-23,T+58,Muted,1,.32f);
+            Label(Candidate.Skill,L+23,T+65,22,Accent,0,Span-196);
+            Label(TEXT("TACTICAL    /    19s"),L+Span-23,T+70,15,Muted,1,152);
+            Label(Cards[Selected].Action,L+23,T+95,18,Paper,0,Span-46);
+            auto Spec=[&](const TCHAR* Key,const FString& Value,float YPos,uint32 Tone){
+                Label(Key,L+23,T+YPos+2,15,Muted,0,92);
+                Label(Value,L+128,T+YPos,17,Tone,0,Span-150);
+            };
+            Spec(TEXT("PASSIVE"),Line1,129,Paper);
+            Spec(TEXT("GEAR"),Line2,157,Paper);
+            Spec(TEXT("PATHS"),Line3,185,Gold);
+        }
+        else if(!Heading.IsEmpty() && W>=1170)
+        {
             const float L=W-477;
             const float T=H-321;
-            Rect(L,T,428,RosterPaths?225:202,Ink,.94f);
-            Rect(L,T,4,RosterPaths?225:202,Accent);
+            Rect(L,T,428,202,Ink,.94f);
+            Rect(L,T,4,202,Accent);
             Label(Caption,L+23,T+17,16,Accent,0,380);
             Label(Heading,L+22,T+45,31,Paper,0,380);
             Line(L+23,T+91,L+405,T+91,Muted,1,.32f);
             Label(Line1,L+23,T+104,18,Paper,0,378);
             Label(Line2,L+23,T+134,18,Paper,0,378);
             Label(Line3,L+23,T+164,18,Muted,0,378);
-            if(RosterPaths)
-                Label(FString::Printf(TEXT("Paths     %s   /   %s"),VMTalents::Name(Selected,0),VMTalents::Name(Selected,1)),L+23,T+194,18,Gold,0,378);
         }
         if(Page==Records)
         {
@@ -1591,6 +1646,12 @@ void AVMHUD::DrawHUD()
         if(P->SwapWith>=0) Footer=PadInput?TEXT("A   Swap       B   Cancel"):TEXT("Enter or click   Swap       Esc or RMB   Cancel");
         else if(P->Rebinding>=0) Footer=TEXT("Listening    /    P, Esc or Menu cancels");
         Label(Footer,51,H-65,18,Ice,0,588);
+        if(P->Stand.IsValid() && (Page==Roster || Page==Bench || Page==Archive) && P->MessageTime<=0)
+        {
+            const float Mid=(W+694)*.5f;
+            Rect(Mid-122,H-72,244,35,Ink,.86f);
+            Label(PadInput?TEXT("Right stick    Rotate"):TEXT("A  /  D     Rotate"),Mid,H-65,17,Paper,.5f,220);
+        }
     }
     if(P->MessageTime>0 && !P->Notice.IsEmpty())
     {

@@ -166,6 +166,25 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMOperatorReview")))
+    {
+        // Show locked pilots through the same preview as an actual fresh profile.
+        if(Step<12) return;
+        constexpr int Count=UE_ARRAY_COUNT(VM::Ops);
+        const int Slot=(Step-12)/24;
+        if(Slot>=Count)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM ROSTER COMPLETE operators=%d"),Count);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,0);
+            return;
+        }
+        if(Step==12) P->Menu(VM::Roster);
+        P->Selected=Slot;
+        P->First=FMath::Clamp(Slot-4,0,Count-9);
+        if((Step-12)%24==20) Photo(FString::Printf(TEXT("Operator-%02d"),Slot));
+        return;
+    }
     auto Key=[&](FKey K,bool Down){
         P->Auto=false;
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(K,Down?IE_Pressed:IE_Released,Down?1.f:0.f));
@@ -379,6 +398,24 @@ void AVMState::Verify(float Dt)
             Check(VMObjective::Test(this,P),TEXT("planet mission safeguards, placement and recovery"));
             if(VMObjective::Tour(this))
             {
+                StandAt(VM::Roster-1);
+                for(int I=0;I<int(UE_ARRAY_COUNT(VM::Ops));++I)
+                {
+                    P->Act(10+VM::Roster,I,FVector::ForwardVector);
+                    Check(P->Kit.Op==I && P->Kit.Gun==VM::Ops[I].Gun && P->Kit.Power==VM::Ops[I].Power,
+                        TEXT("planet tour operator and starting kit"));
+                }
+                StandAt(VM::Bench-1);
+                for(int I=0;I<int(UE_ARRAY_COUNT(VM::Guns));++I)
+                {
+                    P->Act(10+VM::Bench,I,FVector::ForwardVector);
+                    Check(P->Kit.Gun==I,TEXT("planet tour weapon"));
+                }
+                for(int I=0;I<int(UE_ARRAY_COUNT(VM::Powers));++I)
+                {
+                    P->Act(10+VM::Bench,200+I,FVector::ForwardVector);
+                    Check(P->Kit.Power==I,TEXT("planet tour ordnance"));
+                }
                 for(int World=0;World<6;++World)
                 {
                     StandAt(VM::Launch-1);
@@ -536,7 +573,7 @@ void AVMState::Verify(float Dt)
     if(Stage==4 && FParse::Param(FCommandLine::Get(),TEXT("VMAbilityReview")))
     {
         if(!VMAbilityReview(this,P,PC,Step)) ++Errors;
-        if(Step==1401)
+        if(Step==(FParse::Param(FCommandLine::Get(),TEXT("VMOperatorCasts"))?1601:1401))
         {
             UE_LOG(LogTemp,Display,TEXT("VM REEL COMPLETE errors=%d"),Errors);
             Test=false;

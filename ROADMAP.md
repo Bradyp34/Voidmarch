@@ -27,7 +27,8 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |
-| VOID-43 · Ascension | After the first Outer Ruins victory, prototype opt-in modifiers with visible tier rewards. Tune after the base route playtest. |
+| VOID-44 · Operator identities | [Species, tactics, gear and effects](Verification/VOID-44.md). Compare silhouettes and combat readability in Planet tour before adding endgame systems. |
+| VOID-43 · Ascension | On hold for the operator playtest. After the first Outer Ruins victory, prototype opt-in modifiers with visible tier rewards. |
 
 **In playtest · [VOID-38 difficulty](Verification/VOID-38.md) and [VOID-20 returning squads](Verification/VOID-20.md)**
 
@@ -77,7 +78,7 @@ The Windows Development build now covers frame profiling, terrain uploads, save 
 ## Implemented in this build
 
 - **Movement and aim.** Accelerated movement, sprint stamina, air control, buffered jumps, crouch and landing smoothing, configurable motion, recoil and return. The physical rear and front optic points line up with the camera at full aim. Weapon geometry moves with both hand positions. Other players have a separate body and weapon rig.
-- **Starting choices.** Fourteen operators, each with stats, a passive, tactical and default equipment. Five start unlocked. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Operators share several ability behaviors.
+- **Starting choices.** Fourteen operators, each with a species, stats, passive, tactical and default equipment. Five start unlocked in the campaign. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Planet tour allows immediate practice with every operator and weapon.
 - **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The last stop offers extraction or travel with the current kit. The Outer Ruins end with extraction. A new expedition resets gear, upgrades and salvage.
 - **Generation.** Eight plan types include two boss configurations, a redoubt, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
 - **Planet objectives.** The pre-boss rooms on every path use the destination's objective. Each boss adds a regional attack that escalates as it loses health. The crew shares mission progress and each pilot gets a personal danger cue.

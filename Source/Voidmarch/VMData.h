@@ -51,7 +51,7 @@ inline constexpr FOperator Ops[]={
  {TEXT("Pyre"),TEXT("Heat sink"),TEXT("Ignition rush"),1,0,2,125,1.05f},
  {TEXT("Catalyst"),TEXT("Rift core"),TEXT("Rift sync"),4,4,5,110,1.06f},
  {TEXT("Aegis"),TEXT("Reactive plating"),TEXT("Shield field"),2,1,7,162,.96f},
- {TEXT("Sentinel"),TEXT("Hard shell"),TEXT("Shockwave"),23,2,1,150,.99f},
+ {TEXT("Sentinel"),TEXT("Hard shell"),TEXT("Chain surge"),23,2,1,150,.99f},
  {TEXT("Rime"),TEXT("Insulated"),TEXT("Ice storm"),7,2,1,119,1.08f},
  {TEXT("Vesper"),TEXT("Null cloak"),TEXT("Void pull"),4,4,5,112,1.13f},
  {TEXT("Vector"),TEXT("Synchronized"),TEXT("Surge"),6,2,5,110,1.16f},

@@ -352,7 +352,7 @@ bool Test(AVMState* S,AVMPilot* P)
         case EPath::SharedRoots:
             F.HP=1; HitTarget(); Check(K.HP,33+R); break;
         case EPath::SporeRing:
-            F.Pos=Eye-FVector(0,0,42); CastTactical(); Check(F.HP,500-40*R); break;
+            F.Pos=Eye-FVector(0,0,42); CastTactical(); Check(F.HP,410-40*R); break;
         case EPath::Standoff:
             F.Pos=Eye+Axis*1400; HitTarget(); Check(F.HP,400-9*R); break;
         case EPath::Rangefinder:

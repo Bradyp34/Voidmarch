@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Operator identities
+
+- [VOID-44](Verification/VOID-44.md) gives all 14 operators distinct species, animated faces, first-person gauntlets, tactical gestures and gameplay effects. The roster shows their tactics, passives, gear and paths.
+- Added weapon-specific moving parts, six firing cycles, staged muzzle flashes, grenade flight trails and animated effects for all 22 casts.
+- Planet tour opens every operator and armory choice without changing campaign saves. No changes to the map pool or expedition route.
+
 ### Development playtest · Expeditions
 
 - [VOID-42](Verification/VOID-42.md) rotates opening terrain and enemy lineups, mixes two objectives and two boss hazards per planet and introduces optional patrols worth 24 extra salvage per pilot. Enemy health rises more sharply toward the end of an expedition.

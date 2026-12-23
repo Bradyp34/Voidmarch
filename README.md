@@ -35,6 +35,18 @@ Choose **Settings → Controls** for separate mouse and keyboard or controller l
 
 At **Operators → Augments & finishes**, preview a suit and equip it after the host unlocks it. The host remembers separate choices for each returning guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
+## Operators and combat art · VOID-44
+
+To try all 14 operators, start **Planet tour.cmd** and choose **Play**. Hold **Tab** to find **Operators**. Turn the model with **A / D** or the right stick. Compare the preview, signature tactical, passive and two paths. Select a pilot, then change gear at **Armory**. All 24 guns, five melee weapons and eight ordnance choices are available in this practice profile. Regular expeditions still begin with five pilots.
+
+Try **Strider** first. Fire a few rounds, throw Arc with **Q**, then use **V** to restore your magazine, stamina and ordnance. After the hand returns to the gun, throw Arc again. Switch to **Catalyst** and land a rift on a group to shorten your next ordnance cooldown. With **Vanguard**, wait for a charge and interrupt it before contact. Bosses resist the shove.
+
+Each pilot has a species silhouette, armor, gloves, facial movement and casting gesture. All 24 guns have moving parts, with timing and muzzle effects grouped by mechanism. The two grenades have separate casings, throws, trails and bursts. Reduced motion keeps a steady pose and a readable effect at the impact point.
+
+[Watch the 48-second comparison](Verification/VOID-44-Operators.mp4) · [All tactical effects and playtest evidence](Verification/VOID-44.md)
+
+![Fourteen operator models in the roster](Verification/VOID-44-Roster.jpg)
+
 ## Repeat expeditions · VOID-42
 
 Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
@@ -206,6 +218,8 @@ Open **Voidmarch.uproject** and press Play, or use **Play Voidmarch.cmd** for ed
 | VMPilot.cpp, VMGun.cpp, VMSuit.cpp | Locomotion, first-person rig, preview and teammate models |
 | VMCombat.cpp, VMFlight.cpp, VMLoot.cpp | Camera traces, elemental effects, equipment, pickups and tracers |
 | VMAI.cpp, VMCreature.cpp | Behavior, attacks, meshes and procedural animations |
+| VMSpeciesArt.cpp, VMSuit.cpp | Operator anatomy, armor, expressions and roster previews |
+| VMTactical.cpp, VMAbilityArt.cpp, VMAbilityPose.cpp | Tactical gameplay, spell geometry and hand animation |
 | VMHUD.cpp | Menus, minimap and attack indicators |
 | VMVerify.cpp, VMNavTest.cpp, VMMapTest.cpp | Automated input, encounter and generation tests |
 | VMCampaignTest.cpp, VMCampaignPilot.cpp | Campaign progression checks and a separate solo combat pilot |

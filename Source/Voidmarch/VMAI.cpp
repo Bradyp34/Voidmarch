@@ -584,6 +584,17 @@ void AVMState::Simulate(float Dt)
         F.Pos=Project(F.Pos,Level,Clearance);
         F.Wait=FMath::Max(0.f,F.Wait-Dt);
         F.Arrival=FMath::Min(1.f,F.Arrival+Dt/1.12f);
+        if(!F.RecoilTravel.IsNearlyZero(2.))
+        {
+            const FVector Push=F.RecoilTravel*(1.-FMath::Exp(-12.*Dt));
+            if(Walkable(Level,F.Pos,F.Pos+Push,Clearance))
+            {
+                F.Pos=Advance(Level,F.Pos,Push,Clearance);
+                F.RecoilTravel-=Push;
+            }
+            else F.RecoilTravel=FVector::ZeroVector;
+            F.PathTime=0;
+        }
         if(F.Freeze>0){F.Freeze-=Dt;continue;}
         F.Slow=FMath::Max(0.f,F.Slow-Dt);
         if (F.Slow<=0) F.ElementMarks&=~12;
