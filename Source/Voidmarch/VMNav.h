@@ -9,6 +9,7 @@ struct FVMFoe;
 namespace VMNav
 {
     FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll);
+    float SpawnDelay(const FVMRun& Run,int32 Spawned,int32 Allies);
 
     // Movement tracks the continuous ramp surface. Sight and weapons instead
     // use AVMState::Clear and Trace, which intersect the floor and ceilings.

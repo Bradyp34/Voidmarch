@@ -133,7 +133,7 @@ struct FTest
             return TEXT("missing entry checkpoint");
         EntryTime=R.Elapsed;
         Enemies=Medium[Leg];
-        if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240);
+        if(!Depot()) Enemies+=World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
         if(Choice[Leg-1]>=0) Enemies+=Path()==2?3:Path()==0?-2:0;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
@@ -279,21 +279,21 @@ struct FTest
             {
                 for(int Slot:{3,4})
                 {
-                    const int Cost=58+9*Expected.Purchases+18*(Slot==3?Expected.CycleBuys:Expected.DamageBuys);
+                    const int Cost=76+13*Expected.Purchases+32*(Slot==3?Expected.CycleBuys:Expected.DamageBuys);
                     if(Credits-Spent<Cost) break;
                     ++Expected.Purchases;
                     P.Choose(Slot);
-                    if(Slot==3) {Expected.Cycle+=.12f; ++Expected.CycleBuys;}
-                    else {Expected.Damage+=.14f; ++Expected.DamageBuys;}
+                    if(Slot==3) {Expected.Cycle+=.07f; ++Expected.CycleBuys;}
+                    else {Expected.Damage+=.08f; ++Expected.DamageBuys;}
                     Spent+=Cost;
                 }
             }
-            else if(!Combat && Credits>=46+9*Expected.Purchases)
+            else if(!Combat && Credits>=46+13*Expected.Purchases)
             {
                 P.Choose(0);
-                Expected.Mag+=.2f;
+                Expected.Mag+=.15f;
                 Expected.Ammo=Expected.MaxAmmo();
-                Spent=46+9*Expected.Purchases;
+                Spent=46+13*Expected.Purchases;
                 ++Expected.Purchases;
             }
             P.Menu(VM::None);

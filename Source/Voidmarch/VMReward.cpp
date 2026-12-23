@@ -1,4 +1,5 @@
 #include "VMReward.h"
+#include "VMPressure.h"
 #include "VMGame.h"
 #include "VMTalents.h"
 
@@ -14,7 +15,7 @@ constexpr const TCHAR* Bonuses[]={
     TEXT("magazine size"),TEXT("weapon stability"),TEXT("reload speed"),TEXT("fire rate"),
     TEXT("weapon damage"),TEXT("ordnance power"),TEXT("maximum HP")
 };
-constexpr int Amount[]={16,20,15,8,9,18,10};
+constexpr int Amount[]={12,15,12,4,5,18,10};
 constexpr const TCHAR* PowerText[]={
     TEXT("Bank off walls. Explode on contact or fuse."),
     TEXT("Throw a shock charge that bursts on impact."),
@@ -49,7 +50,7 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
                 if(I!=K.Gun && R.GunAllowed(I)) List.Add(I);
             // The six starting weapons are unlocked even on a fresh account.
             const int Gun=List.IsEmpty()?(K.Gun+1)%6:List[Roll.RandRange(0,List.Num()-1)];
-            return {Kind,Gun,Roll.RandRange(1,5),Tier+R.World+R.Depth()/4+int(R.Boss())};
+            return {Kind,Gun,Roll.RandRange(1,5),VMPressure::GunTier(R)};
         }
         if(Kind==EKind::Spell || Kind==EKind::Grenade)
         {

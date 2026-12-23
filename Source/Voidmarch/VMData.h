@@ -60,8 +60,8 @@ inline constexpr FOperator Ops[]={
  {TEXT("Relay"),TEXT("Momentum"),TEXT("Freeze pulse"),8,3,3,105,1.22f},
  {TEXT("Bastion"),TEXT("Heavy rig"),TEXT("Iron tide"),18,1,5,176,.91f}
 };
-inline constexpr const TCHAR* Upgrades[]={TEXT("Magazine   +20%"),TEXT("Handling   +20%"),TEXT("Reload speed   +18%"),TEXT("Cycle speed   +12%"),TEXT("Damage   +14%"),TEXT("Payload   +25%"),TEXT("Heal   +60 HP"),TEXT("Reset cooldowns")};
-inline constexpr int32 Prices[]={46,46,48,58,58,56,35,30};
+inline constexpr const TCHAR* Upgrades[]={TEXT("Magazine   +15%"),TEXT("Handling   +15%"),TEXT("Reload speed   +14%"),TEXT("Cycle speed   +7%"),TEXT("Damage   +8%"),TEXT("Payload   +25%"),TEXT("Heal   +60 HP"),TEXT("Reset cooldowns")};
+inline constexpr int32 Prices[]={46,46,48,76,76,56,35,30};
 inline constexpr const TCHAR* Bosses[]={TEXT("Brood Matriarch"),TEXT("Apex Bulwark"),TEXT("Spore Sovereign"),TEXT("Phase Stalker"),TEXT("Iron Harvester"),TEXT("Null Oracle"),TEXT("Venom Maw"),TEXT("Storm Bastion"),TEXT("Solar Warder"),TEXT("Frostglass Prowler"),TEXT("Quake Regent"),TEXT("Rift Choir")};
 inline constexpr const TCHAR* Families[]={TEXT("Pulse"),TEXT("Scatter"),TEXT("Piercing"),TEXT("Needles"),TEXT("Beam"),TEXT("Explosive")};
 }

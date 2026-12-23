@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMPressure.h"
 #include "VMReward.h"
 #include "VMImpact.h"
 #include "VMObjective.h"
@@ -245,6 +246,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     // Recovery stays brief. More dangerous gates field a larger pack
     // and a boss gets reinforcements even on the first planet.
     Pending=Run.Cache()?3+Allies:4+2*Run.Depth()/3+Run.World+Run.Threat()+Allies*3+
+        VMPressure::Progress(Run)/5+
         (Run.Boss()?(Leg==11?6:3):Route==2?5:Route==0?0:2);
     Run.Remaining=Pending;
     WaveClock=.04f;
@@ -327,8 +329,7 @@ FVMOffer AVMState::Offer(int32 Slot) const
     for(int I=0;I<int32(UE_ARRAY_COUNT(VM::Guns));I++) if(Run.GunAllowed(I)) List.Add(I);
     for(int I=0;I<List.Num();I++) List.Swap(I,R.RandRange(I,List.Num()-1));
     int32 ID=List[Slot%List.Num()];
-    int32 Rare=Run.Boss()?2:Run.Route==2?1:0;
-    return {ID,1+(ID+Run.Leg)%5,1+Rare+Run.Depth()/4+(ID%3==1)+Run.World};
+    return {ID,1+(ID+Run.Leg)%5,VMPressure::GunTier(Run)};
 }
 void AVMState::Grant()
 {
