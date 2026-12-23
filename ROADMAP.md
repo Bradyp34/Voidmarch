@@ -110,6 +110,7 @@ The [terrain suite](Verification/VOID-27.md) checks 10,080 generated layouts and
 | VOID-28 | Give each planet a distinct objective and boss arena mechanic | [Verify objectives, warnings, restore and extraction solo and in a squad](Verification/VOID-28.md). |
 | VOID-29 | Balance salvage, relic combinations and unlock pacing over full runs | [Compare six matched pairs and per-world ledgers](Verification/VOID-29.md). |
 | VOID-30 | Show earned finishes and richer expedition history in the base | [Check preview, guest rejoin and migrated records](Verification/VOID-30.md). |
+| VOID-38 | Escalate enemies and bosses as the expedition advances and slow gun upgrades | [Compare combat rooms, boss health, rewards and arrival timing](Verification/VOID-38.md). |
 
 ### VOID-5 · Distribution and extensibility
 
