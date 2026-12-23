@@ -4,6 +4,7 @@
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
 #include "VMReward.h"
+#include "VMRejoin.h"
 #include "VMTalents.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
@@ -889,7 +890,7 @@ void AVMHUD::DrawHUD()
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
             TEXT("Records"),TEXT("Settings"),TEXT("Reward cache"),TEXT("Field menu"),TEXT("Fabricator"),
-            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory"),TEXT("Join LAN")
+            TEXT("VOIDMARCH"),TEXT("Controls"),TEXT("Inventory"),TEXT("Join LAN"),TEXT("Smaller squad")
         };
         constexpr const TCHAR* Terrain[]={TEXT("Overgrown foothills"),TEXT("Lunar highlands"),TEXT("Basalt canyons"),TEXT("Glacial shelf"),TEXT("Orbital refinery"),TEXT("Lost citadel")};
         constexpr uint32 Orbits[]={0x65E8AC,0xD4E4EE,0xFF936A,0x86D6FF,0xFFD080,0xC699FF};
@@ -929,7 +930,13 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("SQUAD     %d / 4"),S->Team().Num()),643,44,17,Muted,1);
             if(Page>=0 && Page<int(UE_ARRAY_COUNT(Titles))) Label(Titles[Page],46,80,51);
         }
+        VMRejoin::FReview Review;
+        const bool HostReview=P->HasAuthority() && (Page==ReviewCrew || (Page==Launch && Selected==6));
+        if(HostReview) Review=VMRejoin::Review(*S);
+        const bool Changed=Page==ReviewCrew && (!Review.Problem.IsEmpty() || Review.Slots!=P->ReviewedSlots);
         FString Hint;
+        if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
+            FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
         if(Page==Launch) Hint=VMObjective::Tour(S)?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):TEXT("Extract to unlock the next planet.");
         if(Page==Shop) Hint=TEXT("Buying an upgrade increases the price of the next one.");
         if(Page==Settings) Hint=TEXT("Select a setting to cycle through its values.");
@@ -1079,6 +1086,12 @@ void AVMHUD::DrawHUD()
                     }
                 }
             }
+            if(Page==ReviewCrew)
+            {
+                Main=I==0?TEXT("Cancel"):Changed?TEXT("Review changes"):TEXT("Continue without them");
+                Detail=I==0?TEXT("Keep all profiles"):Changed?TEXT("Back to launch"):TEXT("Remove missing profiles");
+                Tint=I==0?Mint:Gold;
+            }
             if(Page==Launch)
             {
                 if(I==6)
@@ -1095,9 +1108,15 @@ void AVMHUD::DrawHUD()
                 {
                     Caption=I==6?TEXT("CHECKPOINT"):Locked?TEXT("UNEXPLORED"):TEXT("NEW EXPEDITION");
                     Heading=Main;
-                    Line1=I==6?TEXT("Return with members of the saved squad."):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
+                    Line1=I==6?FString::Printf(TEXT("Saved squad    /    %d"),FMath::Max(1,R.SavedCount)):Locked?FString::Printf(TEXT("Extract from %s to unlock."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("Objective    /    %s"),*VMObjective::Title(I));
-                    Line3=I==6?TEXT("Resumes the saved squad loadout."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
+                    Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I));
+                    if(I==6 && HostReview && (!Review.Problem.IsEmpty() || Review.Smaller))
+                    {
+                        Caption=Review.Smaller?TEXT("REVIEW REQUIRED"):TEXT("CANNOT CONTINUE");
+                        Line3=Review.Smaller?TEXT("Check who is missing before continuing."):TEXT("The saved squad is unchanged.");
+                        Tint=Gold;
+                    }
                     Accent=Tint;
                 }
             }
@@ -1336,7 +1355,28 @@ void AVMHUD::DrawHUD()
             }
             Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,636,19,Muted,0,590);
         }
-        if(Page==Launch)
+        if(Page==ReviewCrew && S->Profile)
+        {
+            Label(TEXT("SAVED LOADOUTS"),51,348,17,Ice);
+            for(int32 I=0;I<S->Profile->Kits.Num() && I<4;++I)
+            {
+                const auto& Saved=S->Profile->Kits[I];
+                const float Top=389+42*I;
+                const bool Here=Review.Slots.Contains(I);
+                Label(FString::Printf(TEXT("%s    /    %s"),Ops[Saved.Op].Name,Saved.Arm().Name),51,Top,20,Paper,0,420);
+                Label(Changed?TEXT("Check again"):Here?TEXT("Returning"):TEXT("Missing"),639,Top,18,Here && !Changed?Mint:Gold,1);
+            }
+            Label(TEXT("A reset profile or new PC can change a guest's ID."),51,579,19,Muted,0,590);
+            Label(TEXT("Cancel to wait for the original profiles."),51,617,19,Paper,0,590);
+            Label(TEXT("Missing players cannot rejoin this expedition if you continue."),51,655,19,Gold,0,590);
+        }
+        if(Page==Launch && HostReview && (!Review.Problem.IsEmpty() || Review.Smaller))
+        {
+            Label(Review.Smaller?FString::Printf(TEXT("%d of %d saved profiles are here."),Review.Slots.Num(),R.SavedCount):
+                Review.Problem,51,605,20,Gold,0,590);
+            Label(Review.Smaller?FString(TEXT("Select Continue to review missing players.")):Review.Advice,51,647,19,Paper,0,590);
+        }
+        else if(Page==Launch)
         {
             Label(FString::Printf(TEXT("%s     /     %s     /     %s"),Op.Name,K.Arm().Name,Powers[K.Power]),51,619,20,Paper,0,590);
             if(R.CanResume) Label(TEXT("Starting a new run replaces your checkpoint."),51,662,17,Gold);

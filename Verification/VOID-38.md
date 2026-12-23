@@ -22,4 +22,23 @@ Damage and cycle purchases now give 8% and 7%, down from 14% and 12%. Buying dam
 
 ## Verification
 
+### Windows Development results · 22 December 2026
+
+Compare the solo Hard shop pilot on seed 483404 at 30 simulation steps per second with the After rows from [VOID-29](VOID-29.csv). Both policies use the same operator, weapon, power, class path and relic masks at each extraction. The baseline comes from the earlier build. Toggling the old price switch alone cannot recreate the earlier combat rules.
+
+| Destination | Kills before → now | Damage taken before → now | Damage multiplier before → now | Fire rate multiplier before → now |
+| --- | ---: | ---: | ---: | ---: |
+| Earth | 114 → 118 | 82 → 195 | 1.51 → 1.29 | 1.44 → 1.18 |
+| Luna | 123 → 143 | 62 → 290 | 1.88 → 1.42 | 1.80 → 1.38 |
+| Mars | 132 → 168 | 37 → 210 | 2.42 → 1.72 | 2.12 → 1.55 |
+| Europa | 141 → 193 | 0 → 86 | 2.78 → 1.92 | 2.56 → 1.72 |
+| Asteroid Belt | 149 → 218 | 0 → 43 | 3.14 → 2.12 | 2.92 → 1.98 |
+| Outer Ruins | 158 → 244 | 0 → 0 | 3.68 → 2.34 | 3.24 → 2.15 |
+
+The pilot went from 817 to 1,084 kills and from 181 to 824 total damage taken. It still finished without a down and took no damage in the Outer Ruins. The pilot can aim and evade precisely. Check human survival, particularly with a fully developed build. To reproduce the current run, use `Tools/TestEconomy.ps1 -Crew Solo -Route Hard -Strategy Shop -Seed 483404 -FPS 30` in a staged checkout and read the After rows.
+
+The combined build also passed 216 accelerated rooms and 159 checkpoint reloads on three routes. In live Earth combat on seed 483404 the automated player extracted after 91 kills, 158 shots and 201 damage taken. All six weapon families and 72 handling cases passed. The separate pressure audit on seed 481537 measured 4,835 solo HP for the first Earth boss and 24,396 for the final Outer Ruins boss after variant rolls.
+
+### Repeat the checks
+
 Use `Tools/Verify.ps1 -Packaged` and inspect the 54 `VM PRESSURE` rows. The check builds actual solo and four-player enemies, exercises progression across all destinations, checks boss floors, price calculations and the bounded late-game spawn interval. Run `Tools/TestCampaign.ps1 -Packaged` for all gate plans and add `-Combat` for a live Earth attempt. The accelerated route validates progression and rewards. Only the live attempt exercises combat difficulty. Human playtests should record time to kill, boss casts seen, build and deaths for each route.

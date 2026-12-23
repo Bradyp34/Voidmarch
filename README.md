@@ -168,7 +168,11 @@ Install the same build on each PC. On a trusted network, launch **Host LAN.cmd**
 
 Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
 
-The host keeps the run. Guests have a local profile ID in their game settings. Gather the original squad or a subset before selecting Continue. Resuming commits that smaller roster. A missing member can't return to that expedition. Changing computers or resetting a guest profile can prevent recognition. This is a trusted LAN design, with no platform identity, matchmaking or host migration.
+The host keeps the run. Guests have a local profile ID in their game settings. Gather the squad and select **Continue**. If anyone is missing, review the operators and weapons marked **Returning** or **Missing**. **Cancel** lets you wait with the checkpoint intact. Confirming a smaller squad permanently removes absent players from this expedition. Changing computers or resetting a guest profile can prevent recognition. [Restart and roster checks](Verification/VOID-20.md)
+
+If a guest leaves mid-run, the remaining team can finish a chest, revive or gate. The next checkpoint records the remaining team. If the host quits, guests return to the title with a connection notice. Sessions use trusted LAN connections without host migration. [Disconnect tests](Verification/VOID-18.md)
+
+**Keep a copy of the entire Saved folder before upgrading.** The game reads previous saves. Older builds cannot read a checkpoint after this build rewrites it. The host keeps the last validated copy as a backup. If the game reports a newer format or an unreadable save, keep both files and see [checkpoint recovery](Verification/VOID-19.md).
 
 ## Working in Unreal
 

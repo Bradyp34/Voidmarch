@@ -35,6 +35,7 @@ void AVMPilot::Menu(int32 Id)
         }
     }
     const int32 Previous=Screen;
+    if(Previous==VM::ReviewCrew) ReviewedSlots.Reset();
     Screen=Id;
     Lan.Digits=0;
     Lan.Repeat=0;
@@ -68,6 +69,7 @@ int32 AVMPilot::Count() const
         case VM::Bench:return Panel==0?UE_ARRAY_COUNT(VM::Guns):Panel==1?5:8;
         case VM::Archive:return ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::Launch:return 6+int(State && State->Run.CanResume);
+        case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
         case VM::Shop:return UE_ARRAY_COUNT(VM::Prices);
@@ -83,6 +85,14 @@ int32 AVMPilot::Count() const
 void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
+    if(Screen==VM::ReviewCrew)
+    {
+        if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Base) return;
+        if(Slot==0){Menu(VM::Launch);return;}
+        if(!Near(3)){Tell(TEXT("Move closer to Mission launch"),6);return;}
+        State->Resume(&ReviewedSlots);
+        return;
+    }
     if(Screen==VM::JoinLan)
     {
         Lan.Digits=0;

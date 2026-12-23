@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Combat pressure and returning squads
+
+- [Enemy health and spawn rates](Verification/VOID-38.md) rise throughout the campaign. Boss health scales more sharply. Guns gain tiers more slowly, and stacking damage or fire rate costs more salvage.
+- [Frame measurements](Verification/VOID-21.md) informed [terrain generation and upload changes](Verification/VOID-22.md) that reduce room-entry delays. Forced collections during loot can still hitch.
+- [Host checkpoints](Verification/VOID-19.md) validate staged saves and recover from a backup. Keep a copy before upgrading. Earlier builds cannot read the new format.
+- [Guest departures](Verification/VOID-18.md) free pending rewards, revives and gates. [Continue](Verification/VOID-20.md) asks the host to review a smaller squad before committing it. Separate-PC testing remains open.
+
 ### 0.2.0-rc.1 · Windows playtest
 
 - [VOID-29](Verification/VOID-29.md) shares kill salvage, increases Hard clear pay and changes the costs of relics and repeated gun upgrades.

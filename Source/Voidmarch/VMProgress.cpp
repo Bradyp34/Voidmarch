@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMNav.h"
+#include "VMRejoin.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/GameViewportClient.h"
@@ -17,26 +18,12 @@ void AVMPilot::Identify_Implementation(const FString& Id)
     }
 }
 
-// The host owns the LAN save. Each guest supplies a persistent, local profile ID.
-// Returning with a subset is permitted. The next snapshot prunes absent members.
 bool AVMState::MatchCrew(TArray<int32>& Indices) const
 {
-    Indices.Reset();
-    if(!Profile || !Run.CanResume) return false;
-    const auto Players=Team();
-    if(Profile->Crew.IsEmpty()) // original solo save
-    {
-        if(Players.Num()!=1 || !Players[0]->IsLocallyControlled()) return false;
-        Indices.Add(-1);
-        return true;
-    }
-    for(auto* P:Players)
-    {
-        int32 I=Profile->Crew.IndexOfByKey(P->Participant);
-        if(I<0 || !Profile->Kits.IsValidIndex(I) || Indices.Contains(I)) return false;
-        Indices.Add(I);
-    }
-    return !Indices.IsEmpty();
+    auto Review=VMRejoin::Review(*this);
+    if(!Review.Problem.IsEmpty()){Indices.Reset();return false;}
+    Indices=MoveTemp(Review.Slots);
+    return true;
 }
 void AVMState::Snapshot()
 {
@@ -54,21 +41,40 @@ void AVMState::Snapshot()
     Profile->Field=Drops;
     Profile->Checkpoint=Run;
 }
-void AVMState::Resume()
+void AVMState::Resume(const TArray<int32>* ApprovedSlots)
 {
-    TArray<int32> IDs;
-    if(!MatchCrew(IDs))
+    if(!HasAuthority() || Run.Stage!=VM::Base || !Profile) return;
+    const auto Players=Team();
+    auto Review=VMRejoin::Review(*this);
+    auto& IDs=Review.Slots;
+    if(!Review.Problem.IsEmpty() || (ApprovedSlots && (!Review.Smaller || IDs!=*ApprovedSlots)))
     {
-        for(auto* P:Team()) P->Tell(TEXT("Resume requires the original squad or a subset"),6);
+        for(auto* P:Players)
+        {
+            if(ApprovedSlots && P->IsLocallyControlled()) P->Menu(VM::Launch);
+            P->Tell(Review.Problem.IsEmpty()?FString(TEXT("Squad changed. Review it again.")):Review.Problem,6);
+        }
         return;
     }
-    const auto& C=Profile->Checkpoint;
+    const auto C=Profile->Checkpoint;
     if(C.World<0 || C.World>5 || C.Leg<1 || C.Leg>12) return;
+    if(Review.Smaller)
+    {
+        if(!ApprovedSlots)
+        {
+            for(auto* P:Players) if(P->IsLocallyControlled())
+            {
+                P->Menu(VM::ReviewCrew);
+                P->ReviewedSlots=IDs;
+            }
+            return;
+        }
+        if(!VMRejoin::Commit(*this,IDs)) return;
+    }
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
     Run.ChoiceBits=C.ChoiceBits;
     Run.Elapsed=C.Elapsed; RunClock=Run.Elapsed;
     bool Cleared=C.Stage==VM::Gate;
-    auto Players=Team();
     auto RestoreKit=[&](AVMPilot* P,int32 Id)
     {
         P->Kit=Id<0?Profile->Inventory:Profile->Kits[Id];
@@ -108,7 +114,7 @@ void AVMState::Resume()
         }
         if(Cleared) P->SetActorLocation(Level.Stations[0]+FVector(-178,(I-1)*88,93));
     }
-    Save(true);
+    if(!Review.Smaller) Save(true);
     ForceNetUpdate();
 }
 void AVMState::BankSector()
