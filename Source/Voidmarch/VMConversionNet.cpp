@@ -28,7 +28,7 @@ void VMConversion::NetCheck(AVMState& S)
     const FVector Forward=FVector::ForwardVector;
     auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("VM CONVERSION FAIL %s %s phase=%d leg=%d modes=%d/%d mask=%d"),
-            Peer,Why,int(T.Phase),R.Leg,Captain->Kit.Conversion,Guest->Kit.Conversion,R.SeenConversions);
+            Peer,Why,int(T.Phase),R.Leg,Captain->Kit.Conversion,Guest->Kit.Conversion,Guest->Progress().SeenConversions);
         T.Phase=Done;
     };
     auto Move=[&](int Station){
@@ -119,7 +119,7 @@ void VMConversion::NetCheck(AVMState& S)
         {
             if(!Guest->Scoped) return;
             if(Captain->Kit.Conversion!=T.CaptainMode || Guest->Kit.Conversion!=T.GuestMode ||
-                R.SeenConversions) return Fail(TEXT("personal selections or early discovery"));
+                Guest->Progress().SeenConversions) return Fail(TEXT("personal selections or early discovery"));
             Move(2);
             Captain->Act(6,2,Forward);
             if(R.Leg!=5 || !S.Profile || S.Profile->Checkpoint.Leg!=5) return Fail(TEXT("departure"));
@@ -137,7 +137,7 @@ void VMConversion::NetCheck(AVMState& S)
         }
         if(!Host)
         {
-            if(R.SeenConversions || Guest->Kit.Shots!=T.Shots) return Fail(TEXT("discovered before firing"));
+            if(Guest->Progress().SeenConversions || Guest->Kit.Shots!=T.Shots) return Fail(TEXT("discovered before firing"));
             Guest->Act(0,0,Guest->GetControlRotation().Vector());
             Guest->Stance(false,true);
         }
@@ -145,15 +145,15 @@ void VMConversion::NetCheck(AVMState& S)
         T.Phase=Shot;
     }
     const int Mask=1<<T.GuestMode;
-    if(Guest->Kit.Shots!=T.Shots+1 || R.SeenConversions!=Mask)
+    if(Guest->Kit.Shots!=T.Shots+1 || Guest->Progress().SeenConversions!=Mask)
     {
         if(Host) Fail(TEXT("guest shot or archive"));
         return;
     }
-    if(Host && S.Profile->Account.SeenConversions!=Mask) return Fail(TEXT("unsaved discovery"));
+    if(Host && (S.Profile->Account.SeenConversions || R.SeenConversions)) return Fail(TEXT("guest discovery leaked to host"));
     if(S.Lobby.Mode!=T.Visibility) return Fail(TEXT("lobby visibility changed"));
     UE_LOG(LogTemp,Display,TEXT("VM CONVERSION PASS %s modes=%d/%d shots=%d mask=%d"),
-        Peer,T.CaptainMode,T.GuestMode,Guest->Kit.Shots,R.SeenConversions);
+        Peer,T.CaptainMode,T.GuestMode,Guest->Kit.Shots,Guest->Progress().SeenConversions);
     T.Phase=Done;
 }
 #endif

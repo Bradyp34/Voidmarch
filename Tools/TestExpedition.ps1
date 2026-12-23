@@ -45,7 +45,11 @@ function Invoke-ExpeditionSession([string]$Phase,[int]$Decisions,[int]$Pushes){
                 throw "Failed $Role. Inspect $Log"
             }
             $Slot="$Run\$Role\Saved_$Token\SaveGames\Voidmarch_1.sav"
-            if((Test-Path -LiteralPath $Slot) -ne ($Role -eq 'host')){throw "Unexpected save ownership in $Run"}
+            if($Role -eq 'host' -and !(Test-Path -LiteralPath $Slot)){throw "Missing host checkpoint in $Run"}
+            if($Role -ne 'host' -and (Test-Path -LiteralPath $Slot) -and
+                !(Select-String -LiteralPath $Log -SimpleMatch 'VM PERSONAL PASS guest archive without host checkpoint' -Quiet)){
+                throw "Guest save not verified as personal in $Run"
+            }
             (Select-String -LiteralPath $Log -Pattern 'VM EXPEDITION (PASS|PUSH)').Line
         }
         if(@(Select-String -LiteralPath "$Run\$Phase-host.log" -SimpleMatch 'VM EXPEDITION PUSH').Count -ne $Pushes -or

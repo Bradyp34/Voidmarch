@@ -36,7 +36,8 @@ struct FVMInputModes
         TapTime=0;
     }
 
-    FIntent Read(float Dt,float Forward,FButton Sprint,FButton Crouch,FButton Aim,bool PadCrouchPressed,bool Grounded=true)
+    FIntent Read(float Dt,float Forward,FButton Sprint,FButton Crouch,FButton Aim,bool PadCrouchPressed,
+        bool Grounded=true,bool Reloading=false)
     {
         // A press in midair must not prime the next double tap or queue a
         // crouch on landing. Consume a held button until release.
@@ -77,7 +78,9 @@ struct FVMInputModes
             if(AimToggle) Aiming=false;
             if(CrouchToggle) Low=false;
         }
-        const bool Scoped=AimToggle?Aiming:Aim.Down && !BlockAim;
+        // A held trigger can ready the sight for the new magazine without
+        // suppressing a sprint while the weapon is still being reloaded.
+        const bool Scoped=!Reloading && (AimToggle?Aiming:Aim.Down && !BlockAim);
         const bool Crouched=CrouchToggle?Low:Crouch.Down && !BlockCrouch;
         const bool Fast=SprintToggle?Running:Sprint.Down && !BlockSprint;
         if(Forward<=.1f || Scoped) CancelSprint();
@@ -106,6 +109,12 @@ struct FVMInputModes
         constexpr FButton Press{true,true}, Held{true,false};
         for(bool Toggle:{true,false})
         {
+            FVMInputModes Reload;
+            Reload.SprintToggle=Toggle;
+            const auto Start=Reload.Read(.01f,1,Press,{},Held,false,true,true);
+            const auto During=Reload.Read(.01f,1,Toggle?FButton{}:Held,{},Held,false,true,true);
+            const auto Finish=Reload.Read(.01f,1,Held,{},Held,false,true,false);
+            if(!Start.Sprint || !During.Sprint || During.Aim || Finish.Sprint || !Finish.Aim) return false;
             FVMInputModes Runner;
             Runner.CrouchToggle=Toggle;
             if(!Runner.Read(.01f,1,{},Press,{},true).Crouch) return false;

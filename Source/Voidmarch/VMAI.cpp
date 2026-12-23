@@ -1,5 +1,4 @@
 #include "VMGame.h"
-#include "VMArchive.h"
 #include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMEncounter.h"
@@ -328,6 +327,45 @@ namespace VMNav
         const float Loft=F.Pattern==Lance || F.Pattern==Sting?0:F.Pattern==Star || F.Pattern==Furnace ||
             F.Pattern==Garden ? 260 : 69;
         return FMath::Lerp(LaunchPoint(F),Shot.B+FVector(0,0,14),U)+FVector(0,0,4*Loft*U*(1-U));
+    }
+
+    bool GroundCue(const FVMFoe& F)
+    {
+        // Save the ground for attacks whose shape matters to the dodge.
+        // Everyday attacks use animation, visible bolts and the HUD arc.
+        switch(F.Pattern)
+        {
+        case Rail: case Stampede: return true;
+        case Quake: case Trail: case Star: case Gravity: case Leap: case Rush: return F.Boss;
+        default: return false;
+        }
+    }
+
+    bool Threatens(const AVMState& State,const FVMFoe& F,const FVMStrike& Zone,FVector Player)
+    {
+        const bool Projectile=Shoots(F.Pattern);
+        if(Projectile)
+        {
+            // A bolt can be intercepted before its marked landing point.
+            // Sample the actual arc above the nearest point in plan view.
+            const float Start=FMath::Max(LaunchTime,F.Attack);
+            const FVector Current=Orb(F,Zone,Start);
+            const FVector Path=Zone.B-Current;
+            const double U=FMath::Clamp(FVector::DotProduct(Player-Current,FVector(Path.X,Path.Y,0))/
+                                        FMath::Max(1.,Path.SizeSquared2D()),0.,1.);
+            const FVector At=Orb(F,Zone,FMath::Lerp(Start,Zone.At,float(U)));
+            if(FVector::DistSquared2D(Player,At)<42*42 && FMath::Abs(Player.Z-At.Z)<89 &&
+               State.Clear(Current,Player)) return true;
+            const FVector Impact=Zone.B+FVector(0,0,14);
+            const double Height=Player.Z-Impact.Z;
+            return FVector::DistSquared2D(Player,Impact)<=Zone.Radius*Zone.Radius &&
+                   Height>=-120 && Height<=190+45*(F.Size()-1) && State.Clear(Impact,Player);
+        }
+        if(FVector::DistSquared2D(Player,Zone.Closest(Player))>Zone.Radius*Zone.Radius) return false;
+        const double Height=Player.Z-(F.Vaulting() || F.Perch!=INDEX_NONE?Zone.B.Z:State.Level.Floor(Player));
+        if(Height< -120 || Height>190+45*(F.Size()-1)) return false;
+        if(F.Pattern==Bite && FVector::Dist2D(Player,F.Pos)>F.Range()*1.35f) return false;
+        return State.Clear(F.Pos+FVector(0,0,Heights[F.Type]*F.Size()),Player);
     }
 
     // Each portal is built in its summon's local dimensions and frozen
@@ -772,10 +810,8 @@ void AVMState::Simulate(float Dt)
             F.Burn=FMath::Max(0.f,F.Burn-Dt);
             const bool Burning=(F.ElementMarks&3)==1;
             if (Previous>FMath::CeilToInt(4*F.Burn))
-                DamageFoe(Index,3.f,VM::Kinetic,F.Instigator.Get());
+                DamageFoe(Index,3.f,Burning?VM::Heat:VM::Toxic,F.Instigator.Get(),false,true);
             if (F.Burn<=0) F.ElementMarks&=~3;
-            if (Burning && F.Boss && F.HP<=0 && F.Instigator.IsValid())
-                VMArchive::OnKill(*F.Instigator.Get(),true,VM::Heat,false);
             if (F.HP<=0) continue;
         }
 
@@ -958,9 +994,11 @@ void AVMState::Simulate(float Dt)
                 }
                 if(!Resolve) continue;
                 F.Spent|=(1<<J);
-                const bool LineAttack=Zone.A!=Zone.B;
-                if(LineAttack) FX(Zone.A+FVector(0,0,14),Impact,Tint,0,-1);
-                FX(Impact,Impact,Tint,Zone.Radius,T==0 || J>0 ? -1 : 11);
+                // The radius passed to FX creates an additional floor ring.
+                // Keep ordinary impacts as sparks and leave damage unchanged.
+                const bool Highlight=GroundCue(F);
+                if(Highlight && Zone.A!=Zone.B) FX(Zone.A+FVector(0,0,14),Impact,Tint,0,-1);
+                FX(Impact,Impact,Tint,Highlight?Zone.Radius:0.f,T==0 || J>0 ? -1 : 11);
                 for (AVMPilot* P : Party)
                 {
                     if (P->Kit.HP<=0) continue;

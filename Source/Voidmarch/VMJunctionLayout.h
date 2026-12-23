@@ -12,8 +12,7 @@ struct FArea
     }
 };
 
-// Use the same coordinates as the drawings. Selecting a destination never
-// commits the squad until the host activates the separate confirmation.
+// Highlighting a card previews it. Only the separate confirmation casts a vote.
 inline constexpr FArea Cards[]={{52,156,652,521},{736,156,652,521}};
 inline constexpr FArea Back={52,706,208,62};
 inline constexpr FArea Accept={985,706,403,62};

@@ -67,6 +67,13 @@ struct FVMKit
     static constexpr int32 MaxTrim=60;
     float TacticalCooldown() const {return 19.f-TacticalTrim*.1f;}
     UPROPERTY() int32 Downs=0;
+    // Challenge counters belong to this pilot on this planet, including resumes.
+    UPROPERTY() int32 BladeKills=0;
+    UPROPERTY() int32 AirCritKills=0;
+    UPROPERTY() int32 PrecisionKills=0;
+    UPROPERTY() int32 HeatKills=0;
+    UPROPERTY() int32 SkillFeats=0;
+    UPROPERTY() int32 TraitFeats=0;
     void Credit(int32 Amount){Money+=Amount; Earned+=Amount;}
     UPROPERTY() int32 Perk=-1;
     UPROPERTY() int32 Coat=0;
@@ -172,6 +179,9 @@ struct FVMRun
     UPROPERTY() int32 SeenConversions=0;
     UPROPERTY() bool ChallengeRoster=false;
     UPROPERTY() int32 Mastery=0;
+    UPROPERTY() int32 TraitMastery=0;
+    UPROPERTY() int32 LegacySecrets=0;
+    UPROPERTY() bool PersonalChallenges=false;
     UPROPERTY() int32 Tactics=0;
     UPROPERTY() int32 Passives=0;
     int32 Level() const {return XP/150+1;}
@@ -496,7 +506,7 @@ public:
     void Visuals(float Dt);
     void SpawnFoe(bool Boss);
     void Grant();
-    void DamageFoe(int32 Index,float Amount,int32 Element,AVMPilot* P,bool Critical=false);
+    void DamageFoe(int32 Index,float Amount,int32 SourceElement,AVMPilot* P,bool Critical=false,bool Periodic=false);
     void Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull=false,bool Quiet=false,const FVMRoll& Roll=FVMRoll());
     FVMOffer Offer(int32 Slot) const;
     FVector Waypoint(FVector From,FVector End,float Clearance=53.f) const;
@@ -533,6 +543,9 @@ public:
     };
     TArray<FAftershock,TInlineAllocator<8>> Aftershocks;
     UPROPERTY(Replicated) int32 Cargo=INDEX_NONE;
+    // Pending votes belong to this pilot in this room only. The final
+    // majority choice is saved on the run, never an individual vote.
+    UPROPERTY(Replicated) int32 JunctionBallot=0;
     UPROPERTY(Replicated) float Reload=0;
     UPROPERTY(Replicated) float Grenade=0;
     // The support hand is busy only for the throw. The ability cooldown can
@@ -589,9 +602,21 @@ public:
     bool FirstShot=false;
     UPROPERTY(Replicated) float Rush=0;
     FString Participant;
+    // Guests bring their local Archive. The expedition itself stays on the host.
+    FVMRun Personal;
+    UPROPERTY() TObjectPtr<UVMProfile> LocalArchive;
+    int32 PersonalCoat=0;
+    float FeatTime=0;
+    FVMRun& Progress();
+    const FVMRun& Progress() const;
+    FVMRun ViewRun() const;
+    int32 SelectedCoat() const;
+    void JoinWithArchive();
+    void SyncArchive();
+    UFUNCTION(Client,Reliable) void ReceiveArchive(const FVMRun& Access,int32 Coat);
     // Host only. The saved slots shown when opening the confirmation page.
     TArray<int32> ReviewedSlots;
-    UFUNCTION(Server,Reliable) void Identify(const FString& Id);
+    UFUNCTION(Server,Reliable) void Identify(const FString& Id,const FVMRun& Access,int32 Coat);
     bool EquipFinish(int32 Id);
     TArray<FKey> Binds=VM::Defaults();
     TArray<FKey> PadBinds=VM::PadDefaults();
@@ -615,6 +640,8 @@ public:
     int32 Rendered=-1,Screen=VM::None,Selected=0,Panel=0,LastRoom=-1,LastStage=-1;
     float Aim=0,RunAlpha=0,Land=0,Kick=0,Stride=0;
     VMHandling::FRecoil Recoil;
+    VMHandling::FSpread HipSpread;
+    float ConeDegrees(bool Aimed) const;
     void RecoilShot();
     float FireTimer=0,LocalDelay=0,JumpBuffer=0,Grace=0;
     int32 ReloadGun=-1,NextCue=0;

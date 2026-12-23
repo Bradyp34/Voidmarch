@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMTalents.h"
 #include "VMTactics.h"
 
@@ -271,6 +272,7 @@ void AVMPilot::CastTactical(FVector AimDirection)
         if(Op==9) Point=AimPoint(*State,Here,AimDirection,370);
     }
 
+    VMArchive::OnCast(*this);
     Skill=Kit.TacticalCooldown();
     TacticalTime=.65f;
     Reload=0;

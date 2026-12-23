@@ -71,7 +71,7 @@ void Open(AVMPilot& P,int Slot)
     P.Panel=Slot;
     P.Selected=0;
     for(int Row=0;Row<P.Count();++Row)
-        if(Item(P.State->Run,P.Kit,Slot,Row)==Worn(P.Kit,Slot)){P.Selected=Row;break;}
+        if(Item(P.Progress(),P.Kit,Slot,Row)==Worn(P.Kit,Slot)){P.Selected=Row;break;}
     P.First=FMath::Clamp(P.Selected-4,0,FMath::Max(0,P.Count()-9));
     P.MenuPointer=FVMMenuPointer();
     P.State->Sound(6,.28f);

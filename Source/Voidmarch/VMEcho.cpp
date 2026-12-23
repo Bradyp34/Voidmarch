@@ -7,14 +7,20 @@ namespace VMEcho
 namespace
 {
 constexpr int All=(1<<VMEchoPower::Count)-1;
-constexpr float Window=6.f;
 bool IsId(int Id){return Id>=0 && Id<VMEchoPower::Count;}
 bool Full(const FVMKit& K){return FMath::CountBits(uint64(K.Echoes))>=3;}
 
 struct FTrial
 {
-    int First,Second,Target;
-    bool Combo() const {return Second!=INDEX_NONE;}
+    int First,Strike,Last,Hits,Seconds;
+    bool Combo() const {return Last!=INDEX_NONE;}
+    int Target() const {return int(First!=Strike)+Hits+int(Combo());}
+    int Next(int Progress) const
+    {
+        if(!Progress) return First;
+        if(Combo() && Progress==Target()-1) return Last;
+        return Strike;
+    }
 };
 
 // Keep the same contract when the route changes and the next objective loads.
@@ -22,39 +28,40 @@ FTrial Trial(const FVMRun& R,int Id)
 {
     const int Group=Id/3;
     const int Sector=FMath::Clamp((R.Leg-1)/4,0,2);
-    const uint32 Roll=VMVisit::Draw(R,0x321c1u+Sector);
-    if((Group&1)==int(Roll&1))
-    {
-        constexpr int Actions[]={3,4,3,1,1,1};
-        return {Group,INDEX_NONE,Actions[Group]};
-    }
-    // End on an action that doesn't depend on a lengthy cooldown.
-    int End=VMVisit::Draw(R,0x554132u+Id+Sector*31)%3;
-    if(End==Group) End=(End+1+(Roll>>1)%2)%3;
-    return {Group,End,2};
+    const int Rank=Sector+int(R.World>=2)+int(R.World>=4);
+    const bool Chain=(Group&1)!=int(VMVisit::Draw(R,0x321c1u+Sector)&1);
+    using namespace VMEchoPower;
+    // A dash or a cooldown alone can never win a trial. Every trial needs
+    // confirmed primary hits. Long cooldowns only appear as the opener.
+    if(!Chain && Group==Weak) return {Weak,Weak,INDEX_NONE,8+Rank,11+Rank};
+    if(!Chain && Group==Melee) return {Melee,Melee,INDEX_NONE,4+Rank,8+Rank};
+    const bool Close=Group==Weak || (Group!=Melee && (VMVisit::Draw(R,0x554132u+Id+Sector*31)&1));
+    const int Strike=Close?Melee:Weak;
+    if(!Chain) return {Group,Strike,INDEX_NONE,(Close?3:5)+Rank,8+Rank};
+    const int Last=Group==Dash?(Close?Weak:Melee):Dash;
+    return {Group,Strike,Last,(Close?2:3)+Rank,7+Rank};
 }
 
 bool Advance(FVMKit& K,const FTrial& T,int Action,float Clock)
 {
-    if(K.EchoProgress>=T.Target) return false;
-    if(T.Combo())
+    if(K.EchoProgress>=T.Target()) return false;
+    if(K.EchoProgress && Clock>=K.EchoUntil)
     {
-        if(Clock>=K.EchoUntil) K.EchoProgress=K.EchoSeconds=0;
-        if(Action==T.First)
-        {
-            K.EchoProgress=1;
-            K.EchoUntil=Clock+Window;
-            K.EchoSeconds=int(Window);
-        }
-        else if(K.EchoProgress && Action==T.Second)
-        {
-            K.EchoProgress=2;
-            K.EchoUntil=0;
-            K.EchoSeconds=0;
-        }
+        K.EchoProgress=K.EchoSeconds=0;
+        K.EchoUntil=0;
     }
-    else if(Action==T.First) ++K.EchoProgress;
-    return K.EchoProgress==T.Target;
+    if(Action!=T.Next(K.EchoProgress)) return false;
+    // Extra actions never extend the deadline. A new attempt is allowed
+    // in the same room once the original window expires.
+    if(!K.EchoProgress)
+    {
+        K.EchoUntil=Clock+T.Seconds;
+        K.EchoSeconds=T.Seconds;
+    }
+    if(++K.EchoProgress!=T.Target()) return false;
+    K.EchoSeconds=0;
+    K.EchoUntil=0;
+    return true;
 }
 
 enum class EResult { Missed, Repeat, Equipped, Stored };
@@ -86,7 +93,7 @@ bool Site(const FVMRun& R)
 int Offer(const FVMRun& R,const FVMKit& K,int Slot)
 {
     if(!Site(R) || Slot<0 || Slot>1) return INDEX_NONE;
-    // Two permutations of three. Pair one action trial with one combo at each
+    // Two permutations of three. Pair one burst trial with one chain at each
     // gate and deal every trigger once on each planet, independent of loot RNG.
     const uint32 Salt=0x9c4895u+uint32(K.Op)*0x94d049bbu;
     const int Sector=(R.Leg-1)/4;
@@ -106,32 +113,39 @@ int Offer(const FVMRun& R,const FVMKit& K,int Slot)
     return Group*3+Start;
 }
 
+namespace
+{
+const TCHAR* ActionName(int Group)
+{
+    constexpr const TCHAR* Names[]={TEXT("Dash"),TEXT("Weak hit"),TEXT("Melee hit"),
+        TEXT("Reload from empty"),TEXT("Ordnance"),TEXT("Active ability")};
+    return Names[Group];
+}
+}
+
 FString Task(const FVMRun& R,int Id)
 {
     if(!IsId(Id)) return {};
-    constexpr const TCHAR* Single[]={TEXT("Dash 3 times"),TEXT("Land 4 weak hits"),TEXT("Land 3 melee hits"),
-        TEXT("Reload from empty"),TEXT("Use ordnance"),TEXT("Use your active ability")};
-    constexpr const TCHAR* First[]={TEXT("Dash"),TEXT("Land a weak hit"),TEXT("Hit with melee"),
-        TEXT("Reload from empty"),TEXT("Use ordnance"),TEXT("Use your active")};
-    constexpr const TCHAR* End[]={TEXT("dash"),TEXT("land a weak hit"),TEXT("hit with melee")};
     const auto T=Trial(R,Id);
-    if(!T.Combo()) return Single[T.First];
-    return FString::Printf(TEXT("%s, then %s within 6s"),First[T.First],End[T.Second]);
+    FString Steps;
+    if(T.First!=T.Strike) Steps=FString(ActionName(T.First))+TEXT(" > ");
+    Steps+=FString::Printf(TEXT("%d %s"),T.Hits,T.Strike==VMEchoPower::Weak?TEXT("weak hits"):TEXT("melee hits"));
+    if(T.Combo()) Steps+=FString(TEXT(" > "))+ActionName(T.Last);
+    return FString::Printf(TEXT("%s   /   %ds"),*Steps,T.Seconds);
 }
 
 FString Tracker(const FVMRun& R,const FVMKit& K)
 {
     if(!IsId(K.EchoTrial)) return {};
     const auto T=Trial(R,K.EchoTrial);
-    if(K.EchoProgress>=T.Target) return TEXT("Trial met   /   Clear the room to claim");
-    if(T.Combo() && K.EchoProgress && K.EchoSeconds>0)
-    {
-        constexpr const TCHAR* End[]={TEXT("Dash"),TEXT("Land a weak hit"),TEXT("Hit with melee")};
-        return FString::Printf(TEXT("%s   /   %ds left"),End[T.Second],K.EchoSeconds);
-    }
-    const FString Goal=Task(R,K.EchoTrial);
-    if(T.Combo() || T.Target==1) return Goal;
-    return FString::Printf(TEXT("%s   /   %d of %d"),*Goal,K.EchoProgress,T.Target);
+    if(K.EchoProgress>=T.Target()) return TEXT("Trial met   /   Clear the room to claim");
+    if(!K.EchoProgress) return Task(R,K.EchoTrial);
+    if(T.Combo() && K.EchoProgress==T.Target()-1)
+        return FString::Printf(TEXT("Finish with  %s   /   %ds left"),ActionName(T.Last),K.EchoSeconds);
+    FString Status=FString::Printf(TEXT("%s  %d/%d"),T.Strike==VMEchoPower::Weak?TEXT("Weak hits"):TEXT("Melee hits"),
+        K.EchoProgress-int(T.First!=T.Strike),T.Hits);
+    if(T.Combo()) Status+=FString(TEXT(" > "))+ActionName(T.Last);
+    return FString::Printf(TEXT("%s   /   %ds left"),*Status,K.EchoSeconds);
 }
 
 void Accept(AVMPilot& P,int Id)
@@ -171,7 +185,7 @@ bool Settle(AVMPilot& P)
     if(!P.State || !P.HasAuthority() || !IsId(Id)) return false;
     const auto& R=P.State->Run;
     if(R.Stage!=VM::Reward || !R.Hold()) return false;
-    const auto Result=Resolve(K,K.EchoProgress>=Trial(R,Id).Target);
+    const auto Result=Resolve(K,K.EchoProgress>=Trial(R,Id).Target());
     const TCHAR* Status=Result==EResult::Missed?TEXT("Trial missed"):
         Result==EResult::Repeat?TEXT("+2 Insight"):Result==EResult::Equipped?TEXT("Echo equipped"):TEXT("Echo stored in Inventory");
     P.Tell(FString::Printf(TEXT("%s   /   %s"),Status,VMEchoPower::Info(Id).Name),Result==EResult::Missed?6:13);
@@ -238,13 +252,21 @@ bool Test(AVMPilot& P)
                 R.Stage=VM::Fight; ++R.Leg; R.Route=2;
                 if(Site(R) || Offer(R,K,0)!=INDEX_NONE || Task(R,Id)!=Goal) return false;
                 const auto T=Trial(R,Id);
-                if(T.Combo())
+                if(T.Hits<2 || T.Target()<4 || T.Seconds<7 || T.First!=Id/3 ||
+                    (T.Strike!=VMEchoPower::Weak && T.Strike!=VMEchoPower::Melee)) return false;
+                if(T.Combo() && (T.First==T.Last || T.Strike==T.Last || T.First==T.Strike)) return false;
+                const int Wrong=(T.First+1)%6;
+                if(Advance(K,T,Wrong,0) || K.EchoProgress || Advance(K,T,T.First,1) ||
+                    K.EchoSeconds!=T.Seconds || Advance(K,T,T.First,2) || K.EchoUntil!=1.f+T.Seconds ||
+                    Advance(K,T,Wrong,1.f+T.Seconds) || K.EchoProgress || K.EchoSeconds || K.EchoUntil) return false;
+                for(int I=0;I<T.Target();++I)
                 {
-                    if(T.First==T.Second || Advance(K,T,T.Second,0) || Advance(K,T,T.First,1) ||
-                        Advance(K,T,T.Second,7.01f) || K.EchoProgress || Advance(K,T,T.First,8) ||
-                        K.EchoSeconds!=6 || !Advance(K,T,T.Second,13.99f) || K.EchoSeconds || Advance(K,T,T.Second,15)) return false;
+                    const int Action=I==0?T.First:(T.Combo() && I==T.Target()-1)?T.Last:T.Strike;
+                    const float Clock=20.f+(T.Seconds-.01f)*I/(T.Target()-1);
+                    if(Advance(K,T,Action,Clock)!=(I==T.Target()-1) || K.EchoProgress!=I+1) return false;
+                    if(Tracker(R,K).IsEmpty()) return false;
                 }
-                else for(int I=1;I<=T.Target;++I) if(Advance(K,T,T.First,I)!=(I==T.Target)) return false;
+                if(K.EchoSeconds || K.EchoUntil || Advance(K,T,T.First,50)) return false;
                 const int Before=K.Insights;
                 const bool Repeat=(K.EchoBank&(1<<Id))!=0;
                 const auto Expected=Repeat?EResult::Repeat:Full(K)?EResult::Stored:EResult::Equipped;

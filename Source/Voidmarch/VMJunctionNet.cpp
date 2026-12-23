@@ -8,7 +8,7 @@
 // Wait for those acknowledgements before replacing a room, even in bypass.
 void VMJunction::NetCheck(AVMState& S)
 {
-    enum EStep { Echo,Prepare,Relay,Committed,Fight,Done,Failed };
+    enum EStep { Echo,Prepare,Relay,Ballots,Committed,Fight,Done,Failed };
     struct FProgress
     {
         TWeakObjectPtr<AVMState> State;
@@ -70,37 +70,65 @@ void VMJunction::NetCheck(AVMState& S)
         if(!Host)
         {
             Guest->Menu(VM::Junction);
-            Guest->Choose(1);
-            if(Guest->Screen!=VM::None) return Fail(TEXT("guest commit menu"));
-            // In range, live and sending the opposite choice to the host.
-            Guest->Act(94,T.Route==Overload?Shelter:Overload,FVector::ForwardVector);
+            Guest->Choose(T.Route==Shelter?0:1);
+            if(Guest->Screen!=VM::None) return Fail(TEXT("guest vote menu"));
+            const int Circuit=T.Route==Shelter?Shelter:Overload;
+            Guest->Act(94,R.Serial*4+Circuit,FVector::ForwardVector);
+            Guest->Act(94,(R.Serial-1)*4+(Circuit==Shelter?Overload:Shelter),FVector::ForwardVector);
+            Guest->Act(94,R.Serial*4+3,FVector::ForwardVector);
             Guest->Stance(false,true);
         }
         else
         {
             if(!Guest->Scoped) return;
-            if(R.Junction!=Bypass || !Near(*Local)) return Fail(TEXT("guest changed route or host unreachable"));
+            if(R.Junction!=Bypass || !Near(*Local) || Choice(*Local)!=Bypass ||
+                Choice(*Guest)!=(T.Route==Shelter?Shelter:Overload)) return Fail(TEXT("guest vote, replay or stale ballot"));
             Local->Menu(VM::Junction);
-            if(T.Route==Bypass) Local->Menu(VM::None);
-            else Local->Choose(T.Route-1);
-            if(R.Junction!=T.Route || Local->Screen!=VM::None) return Fail(TEXT("host choice"));
+            Local->Choose(0);
+            if(R.Junction!=(T.Route==Shelter?Shelter:Bypass) || Local->Screen!=VM::None)
+                return Fail(TEXT("shelter majority or split"));
+        }
+        T.Phase=Ballots;
+        return;
+    }
+    if(T.Phase==Ballots)
+    {
+        const auto Votes=CountVotes(S);
+        if(!Host)
+        {
+            if(Votes.Shield+Votes.Storm!=2 || (T.Route==Shelter && !R.Junction)) return;
+            if(Votes.Result()!=R.Junction || Votes.Needed()!=2 || Votes.Shield!=(T.Route==Shelter?2:1))
+                return Fail(TEXT("guest tally"));
+            Guest->Stance(false,false);
+        }
+        else
+        {
+            if(Guest->Scoped) return;
+            if(Votes.Shield+Votes.Storm!=2 || Votes.Result()!=R.Junction) return Fail(TEXT("host tally"));
+            if(T.Route==Overload)
+            {
+                Local->Menu(VM::Junction);
+                if(Local->Selected!=0) return Fail(TEXT("existing vote not selected"));
+                Local->Choose(1);
+            }
+            if(R.Junction!=T.Route) return Fail(TEXT("changing vote did not settle majority"));
         }
         T.Phase=Committed;
         return;
     }
     if(T.Phase==Committed)
     {
+        const auto Votes=CountVotes(S);
+        if(Votes.Result()!=T.Route || R.Junction!=T.Route || (Host && !Guest->Scoped)) return;
+        UE_LOG(LogTemp,Display,TEXT("VM JUNCTION VOTE %s route=%d shelter=%d overload=%d needed=%d"),
+            Peer,T.Route,Votes.Shield,Votes.Storm,Votes.Needed());
         if(!Host)
         {
-            if(T.Route!=Bypass)
-            {
-                if(R.Junction!=T.Route) return;
-                Guest->Stance(false,false);
-            }
+            if(T.Route!=Bypass) Guest->Act(94,R.Serial*4+(T.Route==Shelter?Overload:Shelter),FVector::ForwardVector);
+            Guest->Stance(false,true);
         }
         else
         {
-            if(T.Route!=Bypass && Guest->Scoped) return;
             // Isolate one real boss, advancing only its portal animation.
             S.SetRoom(3,3,true);
             R.WaveBand=3;
@@ -117,6 +145,7 @@ void VMJunction::NetCheck(AVMState& S)
         return;
     }
     if(T.Phase!=Fight || R.Leg!=3 || R.Stage!=VM::Fight || S.Foes.Num()!=1 || (Host && !Guest->Scoped)) return;
+    if(Choice(*Local) || Choice(*Other)) return Fail(TEXT("pending ballot leaked into boss fight"));
     if(!S.Foes[0].Boss || R.Junction!=T.Route || Boss(R)!=(T.Route!=Bypass))
         return Fail(TEXT("boss route"));
     if(T.Route==Bypass && R.GridTime>=0) return Fail(TEXT("bypass activated a hazard"));

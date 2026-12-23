@@ -6,6 +6,14 @@
 bool VMJunction::Test(AVMState& S,AVMPilot& P)
 {
     if(!S.Test || P.GetNetMode()!=NM_Standalone) return false;
+    for(int Members=1;Members<=4;++Members)
+        for(int A=0;A<=Members;++A)
+            for(int B=0;B<=Members-A;++B)
+            {
+                const FVotes Votes{Members,A,B};
+                if((Votes.Result()==Shelter)!=(A>Members-A) ||
+                   (Votes.Result()==Overload)!=(B>Members-B)) return false;
+            }
     TGuardValue<FVMKit> Kit(P.Kit,FVMKit());
     TGuardValue<FVMRun> Run(S.Run,FVMRun());
     TGuardValue<FVMLevel> Level(S.Level,FVMLevel());

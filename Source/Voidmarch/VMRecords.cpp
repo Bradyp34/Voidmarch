@@ -31,7 +31,7 @@ int32 UVMProfile::FinishFor(const FString& Id) const
 bool AVMPilot::EquipFinish(int32 Id)
 {
     if(!HasAuthority() || !State || !State->Profile || State->Run.Stage!=VM::Base) return false;
-    if(!State->Run.OwnsFinish(Id)){Tell(TEXT("Unlock this finish in the Archive"),6);return false;}
+    if(!Progress().OwnsFinish(Id)){Tell(TEXT("Unlock this finish in the Archive"),6);return false;}
     if(Participant.IsEmpty()){Tell(TEXT("Waiting for your squad profile"),6);return false;}
     for(auto* P:State->Team()) if(P!=this && P->Participant==Participant)
     {
@@ -39,7 +39,8 @@ bool AVMPilot::EquipFinish(int32 Id)
         return false;
     }
     Kit.Coat=Id;
-    State->Profile->Finishes.Add(Participant,Id);
+    if(IsLocallyControlled()) State->Profile->Finishes.Add(Participant,Id);
+    else PersonalCoat=Id;
     ForceNetUpdate();
     return true;
 }

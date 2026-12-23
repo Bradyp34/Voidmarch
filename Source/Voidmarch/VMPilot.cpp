@@ -75,6 +75,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,PrimeTime);
     DOREPLIFETIME(AVMPilot,PrimeWeak);
     DOREPLIFETIME(AVMPilot,Cargo);
+    DOREPLIFETIME(AVMPilot,JunctionBallot);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
     DOREPLIFETIME(AVMPilot,TacticalTime); DOREPLIFETIME(AVMPilot,CastPower);
@@ -95,6 +96,7 @@ void AVMPilot::FaceStart_Implementation()
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
     Recoil={};
+    HipSpread={};
     Aim=Kick=LocalDelay=RunAlpha=Land=0;
     Moving=Lean=Stride=LandingSpeed=SprintDelay=JumpBuffer=Grace=0;
     EyeHeightSmooth=bIsCrouched?40.f:68.f;
@@ -126,6 +128,7 @@ void AVMPilot::Tick(float Dt)
     if(!IsLocallyControlled()) Body.Update(this,Dt);
     Dt=FMath::Min(Dt,.08f);
     const bool bFreeze=IsLocallyControlled() && GetNetMode()==NM_Standalone && Screen!=VM::None;
+    if(!bFreeze && (HasAuthority() || IsLocallyControlled())) HipSpread.Advance(Dt);
     if(HasAuthority() && !IsLocallyControlled()) UpdateEyeHeight(Dt);
     if(HasAuthority() && !bFreeze) Drive(Dt);
     if(!HasAuthority() && IsLocallyControlled()) DashCooldown=FMath::Max(0.f,DashCooldown-Dt);
@@ -144,7 +147,7 @@ void AVMPilot::Tick(float Dt)
             GConfig->SetString(TEXT("Voidmarch"),TEXT("GuestId"),*Participant,GGameUserSettingsIni);
             GConfig->Flush(false,GGameUserSettingsIni);
         }
-        Identify(Participant);
+        JoinWithArchive();
     }
     if(LastRoom!=State->Seen || LastStage!=State->Run.Stage)
     {
@@ -226,6 +229,13 @@ void AVMPilot::UpdateEyeHeight(float Dt)
 void AVMPilot::RecoilShot()
 {
     Kick=1;
+    if(!WantsScope)
+    {
+        // Shoot records the actual round on the host. Only a remote player
+        // predicts this locally, without waiting for a replication update.
+        if(!HasAuthority()) HipSpread.Fire(Kit.Gun,State->Run.Serial);
+        return;
+    }
     const auto& Arm=Kit.Arm();
     Recoil.Fire(Kit.Gun,Arm.Family,Arm.Recoil,VMHandling::Blend(Aim),Kit.Stability(),bIsCrouched);
 }
@@ -246,19 +256,19 @@ void AVMPilot::View(float Dt,float DX,float DY)
     const float Speed=GetVelocity().Size2D();
     const float Walk=bGround?FMath::Min(1.f,Speed/600.f):0.f;
     Moving=Ease(Moving,Walk,18.f);
-    const bool Running=WantsSprint && !Casting() && !bAds && !bIsCrouched && bGround && Kit.HP>0 && Swing<=0 && Reload<=0;
+    const bool Running=WantsSprint && !Casting() && !bAds && !bIsCrouched && bGround && Kit.HP>0 && Swing<=0;
     RunAlpha=Ease(RunAlpha,Running?Walk:0.f,Running?13.f:24.f);
     // Derive landing compression and the smaller rebound from the impact time.
     LandingAge=FMath::Min(1.f,LandingAge+Dt);
     Land=LandingSpeed*1.94f*FMath::Exp(-14.f*LandingAge)*FMath::Sin(28.f*LandingAge);
-    if(Recoil.Gun!=INDEX_NONE && Recoil.Gun!=Kit.Gun) Recoil={};
+    if(Aim<=0 || (Recoil.Gun!=INDEX_NONE && Recoil.Gun!=Kit.Gun)) Recoil={};
     else Recoil.Advance(Dt);
     Kick=Ease(Kick,0,18);
     const float HipFOV=FMath::Clamp(FOV,80.f,110.f);
     const float Lens=FMath::Lerp(HipFOV,Sight.TargetFOV,Blend);
     const float Factor=VMHandling::LookScale(HipFOV,Lens)*FMath::Lerp(1.f,ADSSens,Blend);
     float YawDelta=DX*Sens*Factor,PitchDelta=DY*Sens*Factor;
-    Recoil.Counter(YawDelta,PitchDelta);
+    if(Aim>=1) Recoil.Counter(YawDelta,PitchDelta);
     auto Control=Controller->GetControlRotation().GetNormalized();
     Control.Yaw+=YawDelta;
     Control.Pitch=FMath::Clamp(Control.Pitch+PitchDelta,-86.,86.);
@@ -275,7 +285,7 @@ void AVMPilot::View(float Dt,float DX,float DY)
     UpdateEyeHeight(Dt);
     const float Lift=(.12f*Moving*FMath::Sin(2*Stride)-Land*.85f)*Motion;
     Eye->SetRelativeLocation(FVector(0,0,EyeHeightSmooth+Lift));
-    Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+Recoil.Pitch),Control.Yaw+Recoil.Yaw,-Lean*.62f*Motion));
+    Eye->SetWorldRotation(FRotator(FMath::Min(89.,Control.Pitch+Recoil.Pitch*Blend),Control.Yaw+Recoil.Yaw*Blend,-Lean*.62f*Motion));
     Eye->SetFieldOfView(Lens+RunAlpha*4.f*Motion);
     Weapon.Animate(Dt,Blend,Moving,Lean,RunAlpha,YawDelta/Dt,PitchDelta/Dt,Kick,
         Reload>0?1-Reload/Kit.ReloadTime():0,Swing>0?1-Swing/VMMelee::Stats[Kit.Blade].Interval:0,Land,
@@ -627,14 +637,15 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     const auto Intent=Modes.Read(Dt,X,
         {Down(VM::SprintKey) || (Shift && PC->IsInputKeyDown(EKeys::RightShift)),Pressed(VM::SprintKey) || (Shift && Tap(EKeys::RightShift))},
         {Down(VM::CrouchKey) || (Ctrl && PC->IsInputKeyDown(EKeys::LeftControl)),Pressed(VM::CrouchKey) || (Ctrl && Tap(EKeys::LeftControl))},
-        {Down(VM::AimKey),Pressed(VM::AimKey)},Tap(PadBinds[VM::CrouchKey]),GetCharacterMovement()->IsMovingOnGround());
+        {Down(VM::AimKey),Pressed(VM::AimKey)},Tap(PadBinds[VM::CrouchKey]),GetCharacterMovement()->IsMovingOnGround(),Reload>0);
     const bool Dashed=(Intent.Dash || Pressed(VM::DashKey)) && TryDash(X,Y);
     const bool CrouchHeld=Intent.Crouch;
     const bool AimDown=Intent.Aim;
     const bool AimHeld=AimDown && !Casting() && Reload<=0 && Swing<=0;
-    if(Fire) SprintDelay=.14f;
+    if(Reload>0) SprintDelay=0;
+    else if(Fire) SprintDelay=.14f;
     if(!Fire || Reload>0 || Swing>0) HeldTrigger=false;
-    const bool Fast=Intent.Sprint && SprintDelay<=0 && !Casting() && !bIsCrouched && Reload<=0 && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
+    const bool Fast=Intent.Sprint && SprintDelay<=0 && !Casting() && !bIsCrouched && Swing<=0 && Energy>(WantsSprint?.002f:.22f);
     if(Fast!=WantsSprint || AimHeld!=WantsScope)
     {
         WantsSprint=Fast;

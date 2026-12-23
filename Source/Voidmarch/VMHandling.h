@@ -22,6 +22,29 @@ namespace VMHandling
 
     inline float Blend(float Aim) {return Aim*Aim*(3.f-2.f*Aim);}
 
+    // Accumulate once per trigger. The server advances this for ballistics,
+    // and a guest advances its own copy for a responsive local sight.
+    struct FSpread
+    {
+        int32 Gun=INDEX_NONE,Room=INDEX_NONE;
+        float Bloom=0;
+
+        void Advance(float Dt)
+        {
+            Bloom=FMath::Max(0.f,Bloom-2.f*Dt);
+        }
+        float Read(int32 Id,int32 Serial) const
+        {
+            return Gun==Id && Room==Serial?Bloom:0.f;
+        }
+        void Fire(int32 Id,int32 Serial)
+        {
+            Bloom=FMath::Min(1.f,Read(Id,Serial)+.37f);
+            Gun=Id;
+            Room=Serial;
+        }
+    };
+
     struct FRecoil
     {
         float Pitch=0,Yaw=0,Lift=0,Drift=0,Active=0;
@@ -29,18 +52,19 @@ namespace VMHandling
 
         void Fire(int32 Id,int32 Family,float Force,float AimBlend,float Stability,bool Crouched)
         {
+            if(AimBlend<=0) return;
             if(Id!=Gun) *this={};
             Gun=Id;
             // Pulse, splitbarrel, rail, needler, beam, cinder. Predictable
             // lateral pulls let a player learn a burst and steer against it.
-            constexpr float Gain[]={3.05f,1.98f,1.82f,3.13f,2.65f,2.f};
+            constexpr float Gain[]={.55f,.235f,.24f,.5f,.68f,.22f};
             static_assert(UE_ARRAY_COUNT(Gain)==UE_ARRAY_COUNT(Sights));
             constexpr float Pattern[]={.12f,.22f,.28f,.07f,-.23f,-.36f,-.21f,.05f,.29f,.18f,-.28f,-.18f};
-            const float Rise=Force*Gain[Family]*(1.f-.37f*AimBlend)*(Crouched?.82f:1.f)/
+            const float Rise=Force*Gain[Family]*AimBlend*(Crouched?.82f:1.f)/
                              FMath::Sqrt(FMath::Max(1.f,Stability));
-            Lift=FMath::Min(11.f,Lift+Rise);
-            const float Side=(Id%2?-1.f:1.f)*(Family==2?.45f:1.f);
-            Drift=FMath::Clamp(Drift+Rise*Pattern[Index]*Side,-3.f,3.f);
+            Lift=FMath::Min(.88f,Lift+Rise);
+            const float Side=(Id%2?-1.f:1.f)*(Family==2?.23f:.5f);
+            Drift=FMath::Clamp(Drift+Rise*Pattern[Index]*Side,-.12f,.12f);
             Index=(Index+1)%UE_ARRAY_COUNT(Pattern);
             Active=.13f;
         }
@@ -53,7 +77,9 @@ namespace VMHandling
             auto Step=[&](float Delta,float Decay)
             {
                 if(Delta<=0) return;
-                constexpr float Rise=52.f;
+                // A single shot peaks about 115 ms after firing. Even the
+                // heaviest launcher stays under 0.36 degrees on a tap.
+                constexpr float Rise=14.f;
                 const float A=FMath::Exp(-Rise*Delta),B=FMath::Exp(-Decay*Delta);
                 const float K=Rise/(Rise-Decay)*(B-A);
                 Pitch=Pitch*A+Lift*K;
@@ -64,8 +90,8 @@ namespace VMHandling
             const float Burst=FMath::Min(Active,Dt);
             Active-=Burst;
             if(Active<=0) Index=0;
-            Step(Burst,2.35f);
-            Step(Dt-Burst,8.f);
+            Step(Burst,5.f);
+            Step(Dt-Burst,9.f);
             if(Active<=0 && Pitch+Lift+FMath::Abs(Yaw)+FMath::Abs(Drift)<.0001f) *this={};
         }
 

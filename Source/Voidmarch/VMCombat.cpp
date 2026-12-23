@@ -24,9 +24,11 @@ float VMMelee::Radius(const FVMKit& K)
     return VMTalents::MeleeRadius(K,Stats[K.Blade].Radius)*K.BladeRoll.Radius();
 }
 
-void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Critical)
+void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bool Critical,bool Periodic)
 {
     if(!Foes.IsValidIndex(I) || Foes[I].HP<=0 || Run.Stage!=VM::Fight) return;
+    // Keep the original element for kill credit. Ticks deal neutral damage so they cannot refresh themselves.
+    const int32 Element=Periodic?VM::Kinetic:SourceElement;
     FVMFoe& F=Foes[I];
     const bool Shielded=F.Shield>0;
     const int32 BaseTrait=P && !P->Kit.Trait?P->Kit.Op:INDEX_NONE;
@@ -85,7 +87,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 Element,AVMPilot* P,bool Cri
         {
             auto& K=P->Kit;
             K.Frags++;
-            VMArchive::OnKill(*P,F.Boss,Element,Critical);
+            VMArchive::OnKill(*P,F.Boss,SourceElement,Critical);
             if(!F.Reinforcement) VMEconomy::Payout(this,P,F.Boss);
             if(K.HP>0)
             {
@@ -192,6 +194,23 @@ void AVMPilot::Wound(float Damage)
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
     if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
 }
+float AVMPilot::ConeDegrees(bool Aimed) const
+{
+    const auto& Arm=Kit.Arm();
+    // Single projectiles follow the optic. Pellets retain their own pattern.
+    float Cone=Arm.Lanes==1?0.f:.72f*Arm.Spread;
+    if(!Aimed)
+    {
+        const float Speed=FMath::Min(1.f,float(GetVelocity().Size2D())/750.f);
+        const float Rest=Arm.Lanes==1?FMath::Max(.24f,.46f*Arm.Spread):.88f*Arm.Spread;
+        const float Heat=HipSpread.Read(Kit.Gun,State->Run.Serial);
+        Cone=Rest+(.36f+.18f*Rest)*Speed+(1.15f+.17f*Rest)*Heat;
+        if(bIsCrouched) Cone*=.9f;
+    }
+    if(Kit.Op==11 && !Kit.Trait) Cone*=Aimed && FocusedShot()?.35f:.72f;
+    return Cone/Kit.Stability();
+}
+
 void AVMPilot::Shoot(FVector D)
 {
     if(FireTimer>(IsLocallyControlled()?0.f:.03f) || Reload>0 || Swing>0 || Kit.Ammo<=0) return;
@@ -208,10 +227,8 @@ void AVMPilot::Shoot(FVector D)
     const FVector Start=Origin();
     const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
     const float Strength=Arm.Impact*Kit.Strength();
-    float Cone=Arm.Spread/Kit.Stability();
-    if(Scoped) Cone*=Arm.Lanes==1?0.f:.72f;
-    else Cone*=1.f+float(GetVelocity().Size2D())*.00072f;
-    if(Kit.Op==11 && !Kit.Trait) Cone*=FocusedShot()?.35f:.72f;
+    const float Cone=FMath::DegreesToRadians(ConeDegrees(Scoped));
+    if(!Scoped) HipSpread.Fire(Kit.Gun,State->Run.Serial);
     TArray<FVMContact> Contacts;
     Contacts.Reserve(Arm.Lanes>1?3:1);
     const auto& Run=State->Run;
@@ -223,7 +240,7 @@ void AVMPilot::Shoot(FVector D)
     VMConversion::FShot Shot;
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
-        FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1 || Settled)?D:FMath::VRandCone(D,FMath::DegreesToRadians(Cone));
+        FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1)?D:FMath::VRandCone(D,Cone);
         FVector Normal=FVector::ZeroVector;
         float Wall=State->Trace(Start,Ray,10000,&Normal);
         const VMObjective::FNode* Target=nullptr;

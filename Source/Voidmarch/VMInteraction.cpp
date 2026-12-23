@@ -63,7 +63,8 @@ void AVMPilot::Menu(int32 Id)
     if(Id==VM::Junction && State)
     {
         MapSerial=State->Run.Serial;
-        Selected=State->Run.Junction==VMJunction::Overload?1:0;
+        const int Circuit=State->Run.Junction?State->Run.Junction:VMJunction::Choice(*this);
+        Selected=Circuit==VMJunction::Overload?1:0;
     }
     if(Id==VM::RouteMap && State)
     {
@@ -99,8 +100,8 @@ int32 AVMPilot::Count() const
 {
     switch(Screen)
     {
-        case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(State->Run).Num():0;
-        case VM::Bench:return State?VMArmory::Count(State->Run,Kit,Panel):0;
+        case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(Progress()).Num():0;
+        case VM::Bench:return State?VMArmory::Count(Progress(),Kit,Panel):0;
         case VM::Junction:
         case VM::EchoVault:return 2;
         case VM::Archive:return Panel==7?3:Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
@@ -150,9 +151,10 @@ void AVMPilot::Choose(int32 Slot)
     }
     if(Screen==VM::Junction)
     {
-        if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial ||
+        if(!IsLocallyControlled() || MapSerial!=State->Run.Serial ||
             !VMJunction::Near(*this) || State->Run.Junction){Menu(VM::None);return;}
-        Act(94,Slot+1,FVector::ForwardVector);
+        Act(94,MapSerial*4+Slot+1,FVector::ForwardVector);
+        Menu(VM::None);
         return;
     }
     if(Screen==VM::EchoVault)
@@ -170,17 +172,17 @@ void AVMPilot::Choose(int32 Slot)
     }
     if(Screen==VM::Roster && Panel==1)
     {
-        Act(10+VM::Roster,100+VMArmory::Extras(State->Run)[Slot],Eye->GetForwardVector());
+        Act(10+VM::Roster,100+VMArmory::Extras(Progress())[Slot],Eye->GetForwardVector());
         return;
     }
     if(Screen==VM::Bench)
     {
         if(Panel==VMArmory::Overview){VMArmory::Open(*this,Slot);return;}
-        const int Id=VMArmory::Item(State->Run,Kit,Panel,Slot);
+        const int Id=VMArmory::Item(Progress(),Kit,Panel,Slot);
         if(Id<0) return;
-        const bool Available=VMArmory::Available(State->Run,Kit,Panel,Id);
+        const bool Available=VMArmory::Available(Progress(),Kit,Panel,Id);
         Act(10+VM::Bench,Panel*100+Id,Eye->GetForwardVector());
-        if(Available || (HasAuthority() && VMArmory::Available(State->Run,Kit,Panel,Id))) VMArmory::Back(*this);
+        if(Available || (HasAuthority() && VMArmory::Available(Progress(),Kit,Panel,Id))) VMArmory::Back(*this);
         return;
     }
     if(Screen==VM::Departure)
@@ -445,6 +447,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         else
         {
             const auto Next=VMRouteMap::Next(R,Value-1);
+            for(auto* Member:State->Team()) if(!Member->IsLocallyControlled())
+                Member->Progress().Points+=Next.Points-R.Points;
             R.Points=Next.Points;
             R.ChoiceBits=Next.ChoiceBits;
             State->SetRoom(Next.Leg,Next.Route);
@@ -458,7 +462,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Value>=3) return;
         // Resolve only the chosen slot on the host. No item or stat supplied
         // by the client is trusted. Preserve the exact equipment being traded.
-        const auto Hand=VMReward::Deal(R,Kit);
+        const auto Hand=VMReward::Deal(ViewRun(),Kit);
         const auto Card=Hand[Value];
         auto Chosen=Kit;
         if(!VMReward::Apply(Card,Chosen)) return;
@@ -473,7 +477,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         const FString Label=VMReward::Name(Card,Kit);
         int SeenSurge=INDEX_NONE;
         for(const auto& Offer:Hand) if(Offer.Kind==VMReward::EKind::Surge) SeenSurge=Offer.Id;
-        VMBuild::Earn(R,Chosen,SeenSurge);
+        VMBuild::Earn(ViewRun(),Chosen,SeenSurge);
         Kit=Chosen;
         Kit.Ammo=Kit.MaxAmmo();
         Kit.Claimed=true;
@@ -525,11 +529,12 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         State->Launch(Value,Value==6);
         return;
     }
+    if(Participant.IsEmpty()) return;
     if(Page==VM::Roster)
     {
         if(Value<int32(UE_ARRAY_COUNT(VM::Ops)))
         {
-            if((R.Unlocked&(1<<Value))==0){Tell(TEXT("Unlock this operator in the Archive"),6);return;}
+            if((Progress().Unlocked&(1<<Value))==0){Tell(TEXT("Unlock this operator in the Archive"),6);return;}
             const auto& Op=VM::Ops[Value];
             if(Kit.Op!=Value) Kit.Trait=Kit.Alt=0;
             Kit.Op=Value; Kit.Gun=Op.Gun; Kit.Power=Op.Power; Kit.Blade=Op.Blade; Kit.HP=Op.HP;
@@ -541,7 +546,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         else if(Value>=100 && Value<104)
         {
             const int32 I=Value-100;
-            if(!(R.PerkMask&(1<<I))){Tell(TEXT("Unlock this augment in the Archive"),6);return;}
+            if(!(Progress().PerkMask&(1<<I))){Tell(TEXT("Unlock this augment in the Archive"),6);return;}
             Kit.Perk=Kit.Perk==I?-1:I;
             Tell(Kit.Perk<0?TEXT("Augment removed"):TEXT("Augment equipped"),7);
         }
@@ -562,7 +567,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             VMArchive::Equip(*this,(Part==VMArmory::Passive?2:0)+Id);
             return;
         }
-        if(!VMArmory::Available(R,Kit,Part,Id))
+        if(!VMArmory::Available(Progress(),Kit,Part,Id))
         {
             Tell(TEXT("Unlock this equipment in the Archive"),6);
             return;

@@ -17,6 +17,7 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     TGuardValue<FString> Notice(P->Notice,{});
     TGuardValue<TArray<FBox>> Solids(S->Level.Solids,{});
     TGuardValue<float> Delay(P->Grenade,5);
+    TGuardValue<float> CastWindow(P->FeatTime,0.f);
     auto& R=S->Run;
     int Checks=0,Errors=0;
     auto Check=[&](bool Pass,const TCHAR* What){
@@ -37,21 +38,51 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     Check(VMArchive::Hidden(R,0,4) && VMArchive::Hidden(R,0,10) &&
         VMArchive::Hidden(R,0,11),TEXT("anonymous roster before challenges"));
     {
+        TGuardValue<TArray<FVMFoe>> Enemies(S->Foes,{});
+        TGuardValue<int32> Pending(S->Pending,0);
+        TGuardValue<FVMRun> TickRun(S->Run,R);
+        TGuardValue<FVMKit> TickKit(P->Kit,FVMKit());
+        TGuardValue<float> Window(P->FeatTime,6.f);
+        R.Remaining=2;
+        auto Finish=[&](int32 Mark,bool Boss){
+            auto& F=S->Foes.AddDefaulted_GetRef();
+            F.HP=F.MaxHP=1;
+            F.Shield=0;
+            F.Reinforcement=true;
+            F.Boss=Boss;
+            F.Instigator=P;
+            F.ElementMarks=Mark;
+            F.Burn=.02f;
+            S->Simulate(.03f);
+            return F.HP<=0 && F.Burn<=0;
+        };
+        Check(Finish(1,true) && P->Kit.HeatKills==1 && P->Kit.SkillFeats==1 && P->Kit.Frags==1,
+            TEXT("burning boss gives exactly one kill and one active credit"));
+        P->Kit.Op=1;
+        Check(Finish(2,false) && P->Kit.TraitFeats==1 && P->Kit.HeatKills==1 && P->Kit.Frags==2,
+            TEXT("poison death counts toward Mender without renewing the effect"));
+    }
+    {
         TGuardValue<bool> IsBlade(P->IsMelee,true);
         VMArchive::OnKill(*P,false,VM::Kinetic,false);
-        Check(R.HasUnlock(0,4) && !R.HasUnlock(0,6),TEXT("first melee kill reveals one operator"));
+        Check(!R.HasUnlock(0,4),TEXT("single melee kill is insufficient"));
+        for(int I=1;I<9;++I) VMArchive::OnKill(*P,false,VM::Kinetic,false);
+        Check(R.HasUnlock(0,4) && !R.HasUnlock(0,6) && !VMArchive::Proof(R,0,4).IsEmpty(),TEXT("blade challenge with receipt"));
         VMArchive::OnKill(*P,true,VM::Kinetic,false);
     }
     {
         auto& Mode=P->GetCharacterMovement()->MovementMode;
         TGuardValue<TEnumAsByte<EMovementMode>> Falling(Mode,MOVE_Falling);
-        VMArchive::OnKill(*P,false,VM::Kinetic,true);
+        for(int I=0;I<4;++I) VMArchive::OnKill(*P,false,VM::Kinetic,true);
         Check(R.HasUnlock(0,10) && !R.HasUnlock(0,9),TEXT("midair kill and missing boss weak spot"));
     }
+    R.Route=2;
+    for(int I=4;I<11;++I) VMArchive::OnKill(*P,false,VM::Kinetic,true);
     VMArchive::OnKill(*P,true,VM::Kinetic,true);
     P->Buy(0,6);
     Check(R.HasUnlock(0,6) && R.HasUnlock(0,9) && !R.Points && R.Level()==1 && !R.ClearMask,
         TEXT("automatic challenge grants without purchases, levels or planet gates"));
+    P->Kit.Frags=40;
     R.Leg=11; R.World=2; R.Route=3; R.VisitVersion=1;
     R.ChoiceBits=1<<18;
     VMArchive::OnClear(*S);
@@ -100,8 +131,15 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
         Check(Old.HasUnlock(0,6) && Old.HasUnlock(0,9) && Old.HasUnlock(0,11) &&
             !Old.HasUnlock(0,4) && !Old.HasUnlock(0,10),TEXT("honor completed legacy operator challenges"));
     }
-    R.World=0; R.Mastery=0; R.XP=12000; R.ClearMask=63; R.Points=100;
+    R.World=0; R.Mastery=R.TraitMastery=0; R.XP=12000; R.ClearMask=63; R.Points=100;
+    P->Kit.SkillFeats=P->Kit.TraitFeats=0;
     R.Stage=VM::Fight; R.Leg=3; R.Route=3; R.VisitVersion=1;
+    R.ChoiceBits=3<<2;
+    VMArchive::OnClear(*S);
+    Check(!R.Mastery && !R.TraitMastery,TEXT("boss survival alone grants neither slot"));
+    VMArchive::OnCast(*P);
+    for(int I=0;I<10;++I) VMArchive::OnKill(*P,false,VM::Kinetic,false);
+    P->FeatTime=0;
     R.ChoiceBits=1<<2;
     VMArchive::OnClear(*S);
     Check(!R.Mastery,TEXT("easy boss cannot earn mastery"));
@@ -114,10 +152,21 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     VMArchive::Equip(*P,1);
     Check(P->Kit.Alt==1 && R.Tactics==1 && R.Points==Balance-VMArchive::TacticalCost,TEXT("purchase once and switch freely"));
     Balance=R.Points;
-    R.XP=449;
+    R.XP=12000;
     VMArchive::Equip(*P,3);
-    Check(!P->Kit.Trait && R.Points==Balance,TEXT("passive level lock"));
-    R.XP=450;
+    Check(!P->Kit.Trait && R.Points==Balance,TEXT("level and funds cannot bypass passive challenge"));
+    R.Leg=11; R.Stage=VM::Fight;
+    {
+        TGuardValue<bool> IsBlade(P->IsMelee,true);
+        for(int I=0;I<12;++I) VMArchive::OnKill(*P,false,VM::Kinetic,false);
+    }
+    P->Kit.Downs=1;
+    VMArchive::OnClear(*S);
+    Check(!R.TraitMastery,TEXT("downed pilot must retry passive"));
+    P->Kit.Downs=0;
+    VMArchive::OnClear(*S);
+    R.Stage=VM::Base;
+    Check(R.TraitMastery==1 && R.Mastery==1,TEXT("Vanguard proof belongs to Vanguard alone"));
     VMArchive::Equip(*P,3); VMArchive::Equip(*P,2); VMArchive::Equip(*P,3);
     Check(P->Kit.Alt && P->Kit.Trait && R.Passives==1 && R.Points==Balance-VMArchive::PassiveCost,TEXT("independent slots"));
     R.Stage=VM::Fight;
