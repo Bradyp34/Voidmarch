@@ -19,14 +19,28 @@ $Previous = (Get-Item -LiteralPath $PreviousSaved).FullName
 $Save = 'SaveGames\Voidmarch_1.sav'
 $Settings = 'Config\Windows\GameUserSettings.ini'
 $Files = @($Save, $Settings)
+if (Test-Path -LiteralPath "$Previous\$Save.bak") { $Files += "$Save.bak" }
 $Expected = @{}
 foreach ($Name in $Files) {
     $Source = Get-Item -LiteralPath "$Previous\$Name"
     if ($Source.Length -le 4 -or $Source.LinkType) { throw "Invalid test input $Name" }
+    if ($Name -ne $Settings) {
+        # The first backup after an upgrade can still be a legacy GVAS.
+        # This offline rehearsal checks framing and copy integrity. The
+        # game's verifier exercises payload CRC and deserialization.
+        [byte[]] $Header = Get-Content -LiteralPath $Source.FullName -AsByteStream -TotalCount 20
+        $Tag = [Text.Encoding]::ASCII.GetString($Header, 0, 4)
+        if ($Tag -ceq 'VMCP') {
+            if ($Source.Length -le 20 -or [BitConverter]::ToUInt32($Header, 4) -ne 1 -or
+                [BitConverter]::ToUInt32($Header, 8) -ne ($Source.Length - 16) -or
+                [Text.Encoding]::ASCII.GetString($Header, 16, 4) -cne 'GVAS') {
+                throw "Unsupported or incomplete VMCP checkpoint in $Name"
+            }
+        } elseif ($Tag -cne 'GVAS') { throw "Expected a GVAS or VMCP checkpoint in $Name" }
+        if ($Name -eq $Save) { $Magic = $Header[0..3] }
+    }
     $Expected[$Name] = (Get-FileHash -LiteralPath $Source.FullName -Algorithm SHA256).Hash
 }
-$Magic = Get-Content -LiteralPath "$Previous\$Save" -AsByteStream -TotalCount 4
-if ([Text.Encoding]::ASCII.GetString($Magic) -cne 'GVAS') { throw 'Expected an Unreal SaveGame header.' }
 
 $Run = "$Root\Saved\ShippingChecks\$([guid]::NewGuid())"
 if ($Run.StartsWith("$Previous\", [StringComparison]::OrdinalIgnoreCase)) {
