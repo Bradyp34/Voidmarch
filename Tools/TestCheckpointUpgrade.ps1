@@ -63,7 +63,8 @@ if($VersionOne -or $HasStake){
         $Raw.Substring(16,4) -cne 'GVAS' -or ($Schema -lt 3 -and $Raw -match 'VisitVersion\x00')){
         throw "Expected a version $Schema checkpoint. See $Run\Legacy.log"
     }
-    if($BeforeReports -and ($Raw -notmatch 'Junction\x00' -or $Raw -notmatch 'DamageDone\x00' -or $Raw -match 'Output\x00')){
+    # A default-valued junction is omitted from some saves. Check the kit fields we set.
+    if($BeforeReports -and ($Raw -notmatch 'EchoBank\x00' -or $Raw -notmatch 'DamageDone\x00' -or $Raw -match 'Output\x00')){
         throw 'Use the VOID-71 package to generate a checkpoint with damage before source tracking.'
     }
     if($EchoBuild -and ($Raw -notmatch 'EchoBank\x00' -or $Raw -notmatch 'Echoes\x00' -or $Raw -match 'Junction\x00')){

@@ -1,0 +1,25 @@
+Pilot,Seed,Mode,Gun,Mod,Tier,Pulses,TraitDamage,Kills,Taken,Shots,Seconds,Damage,Room,Clear,FinalFight,Charge,SecondsBlockedOnPad,Down
+Original,100746,Plain,Stormcell,2,1,0,0,11,278,14,75,3506,2,0,2,0.947,0.00,Glassray / Prism ray
+Original,100746,Trait,Stormcell,2,1,0,0,11,278,14,75,3506,2,0,2,0.947,0.00,Glassray / Prism ray
+Original,481537,Plain,Aurora,4,1,0,0,11,211,45,63,3978,2,0,2,0.667,0.00,Glassray / Prism ray
+Original,481537,Trait,Aurora,4,1,9,0,11,211,45,63,3978,2,0,2,0.667,0.00,Glassray / Prism ray
+Original,100002,Plain,Hailstorm,5,1,0,0,58,349,561,203,28708,6,0,6,0.631,1.03,Glassray / Prism ray
+Original,100002,Trait,Hailstorm,5,1,142,0,172,534,1980,509,116271,12,1,12,0.000,0.00,
+Original,483404,Plain,Cinderburst,4,1,0,0,180,525,371,680,119864,12,1,12,0.000,0.00,
+Original,483404,Trait,Cinderburst,4,1,157,11927,180,750,327,611,119505,12,1,12,0.000,0.00,
+Original,734129,Plain,Lodestar,2,1,0,0,11,266,15,71,3882,2,0,2,0.804,0.00,Lifebloom / Spore bolt
+Original,734129,Trait,Lodestar,2,1,5,21,11,222,13,60,3882,2,0,2,0.653,0.00,Lifebloom / Pollen burst
+Original,134690,Plain,Cinderburst,5,1,0,0,58,407,107,242,29059,6,0,6,0.633,0.00,Glassray / Prism ray
+Original,134690,Trait,Cinderburst,5,1,42,3100,58,370,93,228,29057,6,0,6,0.944,0.00,Glassray / Prism ray
+Active,100746,Plain,Stormcell,2,1,0,0,229,432,343,564,141027,12,1,12,0.000,0.00,
+Active,100746,Trait,Stormcell,2,1,0,0,229,432,343,564,141027,12,1,12,0.000,0.00,
+Active,481537,Plain,Aurora,4,1,0,0,220,126,1812,536,137661,12,1,12,0.000,0.00,
+Active,481537,Trait,Aurora,4,1,436,0,216,114,1768,527,136789,12,1,12,0.000,0.00,
+Active,100002,Plain,Hailstorm,5,1,0,0,205,255,2281,487,130461,12,1,12,0.000,0.00,
+Active,100002,Trait,Hailstorm,5,1,244,0,205,47,2272,493,130484,12,1,12,0.000,0.00,
+Active,483404,Plain,Cinderburst,4,1,0,0,227,671,449,694,143383,12,1,12,0.000,0.00,
+Active,483404,Trait,Cinderburst,4,1,198,12860,229,469,408,630,142167,12,1,12,0.000,0.00,
+Active,734129,Plain,Lodestar,2,1,0,0,222,288,281,507,139586,12,1,12,0.000,0.00,
+Active,734129,Trait,Lodestar,2,1,162,2595,223,225,278,501,139897,12,1,12,0.000,0.00,
+Active,134690,Plain,Cinderburst,5,1,0,0,95,425,180,292,48309,7,0,7,0.000,0.00,Spore Sovereign / Fan volley
+Active,134690,Trait,Cinderburst,5,1,77,5257,97,288,163,265,48461,7,0,7,0.000,0.00,Spore Sovereign / Fan volley

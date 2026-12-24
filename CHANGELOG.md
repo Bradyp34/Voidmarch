@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Development playtest · Earth relays and run reports
+
+- [VOID-72](Verification/VOID-72.md) shows the last three hits that downed you, with advice for avoiding the final attack. Each player sees their own planet damage breakdown and gun trait activations.
+- Earth captures show how long you need to stay. Frozen enemies, enemies behind walls and enemies standing on raised cover no longer stall the capture. The counter advances when you finish a relay.
+- Both Echo trial cards explain how to retry. Downed players see a revive reminder instead of prompts for moves they cannot perform.
+- Enemy weak spots animate on the fight clock. Waiting in the lobby or pausing a solo game no longer advances that animation.
+- Use this build on every PC in the squad.
+
 ### Development playtest · Gun traits
 
 - [VOID-71](Verification/VOID-71.md) gives all 24 found guns a special effect. See the rule before taking a gun, track the hits beside your ammo and review the effect in your inventory. Starting guns keep their base behavior.
