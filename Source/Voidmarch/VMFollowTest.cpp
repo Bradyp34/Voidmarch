@@ -129,7 +129,10 @@ void VMFollow::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(T.Stage==AwaitPrompt)
     {
         if(Guest.FollowBursts) return Fail(TEXT("burst before follow-up"));
-        if(Guest.Follow.Id!=5 || Remaining(Guest)<=0 || Guest.Casting()) return;
+        // The server can verify the window as soon as the cast arms it.
+        // Only the guest needs to wait for free hands. Its input can arrive
+        // before the server's next test tick after the cast animation ends.
+        if(Guest.Follow.Id!=5 || Remaining(Guest)<=0 || (!Host && Guest.Casting())) return;
         if(Host && Remaining(Captain)<=0) return Fail(TEXT("captain lost melee prompt"));
         UE_LOG(LogTemp,Display,TEXT("VM FOLLOW ARM %s guest=Crosswind ownerOnly=1"),Peer);
         if(!Host) Guest.Act(3,0,Guest.GetControlRotation().Vector());

@@ -2,6 +2,9 @@
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMCrown.h"
+#include "VMRange.h"
+#include "VMFieldAudio.h"
+#include "VMHitPanel.h"
 #include "VMReactionPanel.h"
 #include "VMScore.h"
 #include "VMArmory.h"
@@ -210,6 +213,11 @@ void AVMState::Verify(float Dt)
     }
     Step++; Time+=Dt;
     P->Auto=true;
+    if(VMRange::Enabled(*this))
+    {
+        VMRange::Test(*this,*P,*PC,Step,Snaps);
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMConversionTest")))
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
@@ -871,7 +879,26 @@ void AVMState::Verify(float Dt)
                 const FVector Aim=(Point-P->Origin()).GetSafeNormal();
                 PC->SetControlRotation(Aim.Rotation());
                 if(Beat==50){P->Scoped=Clock;P->Act(Clock?0:3,0,Aim);}
-                if(Beat==61) Check(P->Kit.EchoProgress==1,TEXT("first Echo move starts timer"));
+                if(Beat==61)
+                {
+                    Check(P->Kit.EchoProgress==1,TEXT("first Echo move starts timer"));
+                    if(!Clock)
+                    {
+                        const auto Steps=VMEcho::Instructions(Run,P->Kit.EchoTrial);
+                        FString Key;
+                        Check(P->ThrowTime>0 && !Steps.Steps[1].Prompt(*P,Key).IsEmpty() && Key.IsEmpty(),
+                            TEXT("hold melee prompt until the grenade leaves the hand"));
+                        Photo(TEXT("70-Throw"));
+                    }
+                }
+                if(Beat==95 && !Clock)
+                {
+                    const auto Steps=VMEcho::Instructions(Run,P->Kit.EchoTrial);
+                    FString Key;
+                    Steps.Steps[1].Prompt(*P,Key);
+                    Check(!Key.IsEmpty() && Key==P->Button(VM::MeleeKey),TEXT("prompt melee when the hand is free"));
+                    Photo(TEXT("70-Swing"));
+                }
                 if(Beat==100 || Beat==150 || (Beat==200 && !Clock)) P->Act(2,0,Aim);
                 if(Beat==170 && !Clock) Photo(TEXT("68-Backblast"));
                 if(Beat==200 && Clock) P->TryDash(1,0);
@@ -1886,6 +1913,9 @@ void AVMState::Verify(float Dt)
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
             Check(VMPair::Test(*P),TEXT("six pair effects, covers, order, expiry, cooldown and ownership"));
+            Check(VMFieldAudio::Test(*P),TEXT("directional combat sound and voice limits"));
+            Check(VMHitPanel::Test(),TEXT("hit readout clearance and clutter cap"));
+            Check(VMHit::Test(*P),TEXT("damage totals, flags, feedback and expiry"));
             Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));
             Check(VMCrown::TestCombat(*P),TEXT("six elite attacks and counterplay"));
             Check(VMCrown::TestArt(*this),TEXT("six crown models, charging and warnings"));

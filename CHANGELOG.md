@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Weapon range and hit feedback
+
+- Echo trials put your current move above the preview. Prompts now account for a grenade mid-throw, an empty magazine, a reload in progress and whether you can dash. The Archive shows your own Echo discoveries as a guest.
+- [VOID-70](Verification/VOID-70.md) adds a standalone range with 24 guns and five practice targets. Switching guns resets the comparison. Campaign saves and unlocks stay separate.
+- Damage numbers combine pellets on each target. Eye hits, armor, shield breaks and kills get distinct marks. A low magazine gives a short audio cue.
+- Enemy windups, squad gunfire and explosions come from their positions in the room. Cover muffles sounds. A separate limit on gunfire keeps warning sounds audible. Use the same build across the squad.
+
 ### Development playtest · Crown hunts and clearer trials
 
 - The Echo tracker previews the next move. Check **Inventory → Echoes** for every step, your controls and time left, even if you have already earned an Echo.

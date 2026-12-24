@@ -12,6 +12,8 @@ namespace VMEcho
         FString Text(const FVMKit& K) const;
         FString NextMove(const FVMKit& K) const;
         FString Key(const AVMPilot& P) const;
+        // Empty button means the action is temporarily unavailable.
+        FString Prompt(const AVMPilot& P,FString& Button) const;
     };
     struct FInstructions
     {

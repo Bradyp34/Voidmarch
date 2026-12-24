@@ -1,4 +1,5 @@
 #include "VMCrown.h"
+#include "VMFieldAudio.h"
 #include "VMGame.h"
 #include "VMObjective.h"
 #include "Kismet/GameplayStatics.h"
@@ -114,7 +115,8 @@ void AVMState::CrownFX_Implementation(int32 Id,int32 Event,FVector_NetQuantize10
         const float Radius=Event==VMCrown::Release?FMath::Min(Spec.Radius,420.f):Event==VMCrown::Proc?132.f:182.f;
         FX_Implementation(At,At,Spec.Tint,Radius,-1);
     }
-    const int Cue=Event==VMCrown::Prepare?0:Event==VMCrown::Shatter?1:Event==VMCrown::Taken?2:-1;
+    if(Event==VMCrown::Prepare){VMFieldAudio::Crown(*this,At);return;}
+    const int Cue=Event==VMCrown::Shatter?1:Event==VMCrown::Taken?2:-1;
     if(Listener->Volume<=0 || !CrownSounds.IsValidIndex(Cue) || !CrownSounds[Cue]) return;
     const float Near=1.f-FMath::Clamp(float(FVector::Dist(Listener->Origin(),At))/3600.f,0.f,1.f);
     const float Gain=Event==VMCrown::Taken?.56f:LocalPilot?.65f:.55f*Near;

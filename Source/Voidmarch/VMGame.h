@@ -16,6 +16,7 @@
 #include "VMHandling.h"
 #include "VMLobby.h"
 #include "VMCreature.h"
+#include "VMHit.h"
 #include "VMGame.generated.h"
 
 class UCameraComponent;
@@ -23,6 +24,7 @@ class UProceduralMeshComponent;
 class USoundWave;
 class AVMPilot;
 namespace VMCrown { struct FVisual; }
+namespace VMFieldAudio { struct FMixer; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
 namespace VMArena { struct FVisual; }
@@ -488,6 +490,8 @@ public:
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ReactionSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> FollowSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> CrownSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> FieldSounds;
+    TSharedPtr<VMFieldAudio::FMixer> FieldMixer;
     FVMLevel Level;
     TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
@@ -752,7 +756,12 @@ public:
     UFUNCTION(Server,Reliable) void Act(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir);
     UFUNCTION(Server,Reliable) void Stance(bool Fast,bool Ads);
     UFUNCTION(Client,Reliable) void Tell(const FString& Text,int32 Cue);
-    UFUNCTION(Client,Unreliable) void Confirm(float Amount,bool Critical,bool Kill);
+    VMHit::FQueue HitQueue;
+    TArray<VMHit::FNumber> HitNumbers;
+    // The range sums unrounded damage, so a whole volley and its counter agree.
+    double RangeDamage=0;
+    void Confirm(float Amount,bool Critical,bool Kill);
+    UFUNCTION(Client,Unreliable) void ConfirmHits(int32 Room,const TArray<FVMHitReceipt>& Batch);
     UFUNCTION(Client,Reliable) void FaceStart();
     UFUNCTION(Client,Reliable) void Show(int32 Page);
 };

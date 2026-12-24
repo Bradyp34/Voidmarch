@@ -1,6 +1,7 @@
 #include "VMCrown.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
+#include "VMHit.h"
 #include "VMRouteMap.h"
 #include "Sound/SoundWave.h"
 
@@ -85,7 +86,7 @@ bool VMCrown::Test(AVMPilot& P)
 // the windup before the kill and receive the power before starting a reload.
 void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EPhase {Setup,Windup,Claim,Charged,Done};
+    enum EPhase {Setup,Windup,Claim,Charged,ResetHits,ShieldReady,HitSent,Done};
     struct FCheck {TWeakObjectPtr<AVMState> World; EPhase Phase=Setup;};
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
@@ -102,6 +103,72 @@ void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     };
     if(R.Stage!=VM::Fight || R.Leg!=5 || R.VisitVersion<5) return Fail(TEXT("wrong assault"));
     if(!Host && Captain.CrownUntil!=0) return Fail(TEXT("captain cooldown leaked"));
+    if(T.Phase>=ResetHits)
+    {
+        auto HitFail=[&](const TCHAR* Why)
+        {
+            UE_LOG(LogTemp,Error,TEXT("VM HIT FAIL %s %s phase=%d hits=%d/%d"),Peer,Why,
+                int(T.Phase),Captain.HitNumbers.Num(),Guest.HitNumbers.Num());
+            T.Phase=Done;
+        };
+        if(S.Foes.Num()!=2) return HitFail(TEXT("target lost"));
+        auto& Target=S.Foes[1];
+        if(T.Phase==ResetHits)
+        {
+            // Isolate the volley from the previous kill on both peers.
+            VMHit::Reset(Captain);
+            VMHit::Reset(Guest);
+            if(Host)
+            {
+                Guest.Scoped=false;
+                Guest.Kit.Rank=Guest.Kit.Trait=Guest.Kit.ShieldBreach=0;
+                Target.HP=Target.MaxHP=4096;
+                Target.Shield=Target.MaxShield=83;
+                S.ForceNetUpdate();
+            }
+            T.Phase=ShieldReady;
+        }
+        if(!Captain.HitNumbers.IsEmpty() || (Host && !Guest.HitNumbers.IsEmpty()))
+            return HitFail(TEXT("guest damage visible to a non-owner"));
+        if(T.Phase==ShieldReady)
+        {
+            // Wait for the guest to see the intact shield before damaging it.
+            if(Target.HP!=4096 || Target.Shield!=83) return;
+            if(!Host) Guest.Stance(false,true);
+            else
+            {
+                if(!Guest.Scoped) return;
+                Guest.Buff=0;
+                // Both impacts land in one frame. 100 raw kinetic damage
+                // removes 83 shield. The other 20 comes out of health.
+                S.DamageFoe(1,60,VM::Kinetic,&Guest);
+                if(Target.Shield<=0 || Target.HP!=4096) return HitFail(TEXT("first pellet"));
+                S.DamageFoe(1,60,VM::Kinetic,&Guest);
+                if(Target.Shield!=0 || Target.HP!=4076) return HitFail(TEXT("second pellet"));
+                S.ForceNetUpdate();
+            }
+            T.Phase=HitSent;
+            return;
+        }
+        if(Host)
+        {
+            if(Guest.Scoped) return; // The guest acknowledges only after checking its receipt.
+        }
+        else
+        {
+            // The owner RPC and foe replication travel independently.
+            if(Guest.HitNumbers.IsEmpty() || Target.Shield!=0 || Target.HP!=4076) return;
+            const auto& Hit=Guest.HitNumbers[0];
+            if(Guest.HitNumbers.Num()!=1 || Hit.Target!=1 || Hit.Count!=2 || Hit.Element!=VM::Kinetic ||
+                !Hit.Shield || !Hit.Broken || Hit.Kill || Hit.Weak || Hit.Periodic || Hit.Secondary ||
+                !FMath::IsNearlyEqual(Hit.Damage,103.f,.01f)) return HitFail(TEXT("wrong volley or shield break"));
+            Guest.Stance(false,false);
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM HIT PASS %s room=%d owner=guest contacts=2 applied=103 break=1 local=%d"),
+            Peer,R.Serial,Local.HitNumbers.Num());
+        T.Phase=Done;
+        return;
+    }
     if(T.Phase==Setup)
     {
         if(Host)
@@ -178,6 +245,6 @@ void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(Active(S)!=Bastion || Captain.CrownBursts!=1 || Guest.CrownBursts!=1)
         return Fail(TEXT("shared power or cooldown"));
     UE_LOG(LogTemp,Display,TEXT("VM CROWN PASS %s room=%d elite=Bastion reloads=2 bursts=1/1 private=1"),Peer,R.Serial);
-    T.Phase=Done;
+    T.Phase=ResetHits;
 }
 #endif

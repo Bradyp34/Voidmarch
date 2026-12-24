@@ -176,7 +176,7 @@ void Tick(AVMState& S,FVMFoe& F,float Dt)
         F.CrownCast=.001f;
         F.Speed=F.PathTime=0;
         F.Yaw=float((Mark-F.Pos).Rotation().Yaw);
-        S.CrownFX(F.Crown,Prepare,F.CrownPoint,nullptr,S.Run.Serial);
+        S.CrownFX(F.Crown,Prepare,CrownSource(F),nullptr,S.Run.Serial);
         return;
     }
 
@@ -194,7 +194,7 @@ void Tick(AVMState& S,FVMFoe& F,float Dt)
     {
         F.CrownRepeat=true;
         F.CrownCast=.001f;
-        S.CrownFX(F.Crown,Prepare,F.CrownPoint,nullptr,S.Run.Serial);
+        S.CrownFX(F.Crown,Prepare,CrownSource(F),nullptr,S.Run.Serial);
     }
 }
 }

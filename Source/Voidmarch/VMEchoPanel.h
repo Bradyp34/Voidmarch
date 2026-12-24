@@ -333,7 +333,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     using namespace VM;
     const auto& R=P.State->Run;
     const auto& K=P.Kit;
-    const int Mask=IsArchive?R.SeenEchoes:K.EchoBank;
+    const int Mask=IsArchive?P.Progress().SeenEchoes:K.EchoBank;
     const int Active=Total(K.Echoes);
     const bool Known=Id>=0 && Id<VMEchoPower::Count && (Mask&(1<<Id))!=0;
     const bool Live=Known && (K.Echoes&(1<<Id))!=0;

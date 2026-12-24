@@ -33,11 +33,17 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Weapon range and hit feedback · VOID-70
+
+Open **Weapon range.cmd** and choose **Weapon range** to [try all 24 guns](Verification/VOID-70.md) without spending points or changing your expedition. Switch with the wheel, left and right arrow keys or D-pad. Press **Use** to return to the firing line, refill and reset the targets.
+
+Try a shotgun against the armored target on the left. Pellets hitting one target add up to a single number. Shoot the center target in the eye and watch its shield icon split. Fire into the group on the right to compare splash damage. Only the shooter sees their damage numbers. Everyone in a LAN party needs this build.
+
 ## Crown hunts and Echo checklist · VOID-69
 
 On a new expedition, inspect **Medium** and **Hard** at the first two depot exits. Each offers a different crowned enemy. Interrupt its attack with an eye shot or melee hit. Kill it to give everyone its power through the next depot. Easy bypasses the hunt. Open **Crown hunts.cmd** to [try any of the six powers](Verification/VOID-69.md) in a separate practice profile.
 
-During an Echo trial, open **I → Echoes** to review the [full checklist](Verification/VOID-69-Checklist.png) and your current buttons. The timer keeps running in co-op.
+During an Echo trial, the action you can take appears first. Wait for the button to light up after a throw. When you need an empty reload, the prompt changes from fire to reload as you empty your magazine. Open **I → Echoes** to review the [full checklist](Verification/VOID-69-Checklist.png) and your current buttons. The timer keeps running in co-op.
 
 ## Class paths and trial prompts · VOID-68
 
