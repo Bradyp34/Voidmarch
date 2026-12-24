@@ -30,7 +30,7 @@ struct FVMWoundEntry
     UPROPERTY() bool Down=false;
 };
 
-enum class EVMSource : uint8 { Gun,Melee,Ordnance,Active,Trait,Effects,BankShot,OrdnanceCore };
+enum class EVMSource : uint8 { Gun,Melee,Ordnance,Active,Trait,Effects,BankShot,OrdnanceCore,BladeArt };
 
 // Planet totals travel with the kit. Older checkpoints can have damage
 // from before tracking began. Keep it separate from attributed damage.
@@ -45,6 +45,9 @@ struct FVMOutput
     UPROPERTY() int32 Trait=0;
     UPROPERTY() int32 Effects=0;
     UPROPERTY() int32 Activations=0;
+    UPROPERTY() int32 Parries=0;
+    UPROPERTY() int32 Arts=0;
+    UPROPERTY() int32 BladeDamage=0; // Reflected shots and arts, included in Melee.
     UPROPERTY() int32 Cores=0;
     UPROPERTY() int32 CoreDamage=0; // Included in Ordnance.
     void Add(EVMSource Source,int32 Loss);

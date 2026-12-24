@@ -28,6 +28,50 @@ void Panel(const AVMPilot& P,float W,const TRect& Rect,const TLine& Line,const T
 {
     using namespace VM;
     const auto& K=P.Kit;
+    if(P.State && VMBlade::Practice(*P.State))
+    {
+        const auto& C=VMBlade::Info(K.Blade);
+        const bool Found=K.BladeRoll.Level>0;
+        const int N=UE_ARRAY_COUNT(Blades);
+        const uint32 Tint=Found?C.Color:Muted;
+        Rect(32,30,398,362,Ink,.94f);
+        Rect(32,30,4,362,Tint);
+        Label(TEXT("BLADE RANGE"),52,43,17,Tint);
+        Label(FString::Printf(TEXT("%02d  /  %02d"),K.Blade+1,N),410,43,17,Muted,1);
+        Label(Blades[K.Blade],51,70,28,Paper,0,355);
+        for(int I=0;I<N;++I)
+            Rect(52+I*358.f/N,115,358.f/N-4,4,I==K.Blade?Tint:0x344D63);
+        Label(Found?C.Name:TEXT("Starter gear"),52,132,23,Tint,0,227);
+        Label(Found?TEXT("FOUND  /  LV 1"):TEXT("NO ART"),409,138,16,Found?Mint:Muted,1,125);
+        const FString Rule=Found?C.Effect:TEXT("Starter blades reflect shots without an art.");
+        int Split=0;
+        for(int I=1;I<Rule.Len();++I)
+            if(Rule[I]==' ' && !FChar::IsDigit(Rule[I-1]) &&
+                FMath::Abs(Rule.Len()-2*I)<FMath::Abs(Rule.Len()-2*Split)) Split=I;
+        if(Rule.Len()<41 || !Split) Label(Rule,52,177,18,Paper,0,357);
+        else
+        {
+            Label(Rule.Left(Split),52,168,18,Paper,0,357);
+            Label(Rule.Mid(Split+1),52,190,18,Paper,0,357);
+        }
+        Rect(50,223,361,35,0x22374A);
+        Label(FString::Printf(TEXT("[%s]   Face a bolt and swing as it arrives"),*P.Button(MeleeKey)),
+            61,230,17,Paper,0,337);
+        Label(Found?TEXT("Parry or land 3 swings to trigger the art."):TEXT("The caster's practice bolts deal no damage."),
+            52,265,17,Found?Tint:Muted,0,359);
+        Label(ToggleLabel(P),52,297,17,Ice,0,148);
+        Label(Found?TEXT("Try starter gear"):TEXT("Try found gear"),409,297,17,Paper,1,193);
+        Label(P.PadActive?TEXT("D-pad left / right"):TEXT("Wheel or arrows"),52,326,17,Ice,0,152);
+        Label(TEXT("Switch blade"),409,326,17,Paper,1);
+        Label(P.Button(UseKey),52,355,17,Ice,0,148);
+        Label(TEXT("Reset range"),409,355,17,Paper,1);
+        Rect(W-284,24,257,71,Ink,.92f);
+        Label(TEXT("PARRIES"),W-219,32,15,Muted,.5f);
+        Label(TEXT("ARTS"),W-93,32,15,Muted,.5f);
+        Label(FString::FromInt(P.RangeParries),W-219,52,25,Tint,.5f,105);
+        Label(FString::FromInt(P.RangeArts),W-93,52,25,Mint,.5f,108);
+        return;
+    }
     if(P.State && VMCore::Practice(*P.State))
     {
         const auto& C=VMCore::Info(K.Power);

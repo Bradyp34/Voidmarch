@@ -490,7 +490,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         else if(Card.Kind==VMReward::EKind::Spell || Card.Kind==VMReward::EKind::Grenade || Card.Kind==VMReward::EKind::Melee)
         {
             FVMDrop Old;
-            if(Card.Kind==VMReward::EKind::Melee){Old.Blade=Kit.Blade; Old.Roll=Kit.BladeRoll;}
+            if(Card.Kind==VMReward::EKind::Melee){Old.Blade=Kit.Blade; Old.Roll=Kit.BladeRoll; VMBlade::Reset(*this);}
             else {Old.Power=Kit.Power; Old.Roll=Kit.PowerRoll;}
             State->AddDrop(Old,GetActorLocation()+GetActorRightVector()*62);
         }

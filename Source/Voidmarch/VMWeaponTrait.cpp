@@ -171,7 +171,7 @@ void Activate(AVMPilot& P,int32 Target,const FInfo& Def)
 }
 
 const FInfo& Info(int32 Gun) {return Library[Valid(Gun)?Gun:0];}
-bool Practice(const AVMPilot& P){return P.State && VMRange::Active(*P.State) && P.RangeTraits && !VMCore::Practice(*P.State);}
+bool Practice(const AVMPilot& P){return P.State && VMRange::Active(*P.State) && P.RangeTraits && !VMCore::Practice(*P.State) && !VMBlade::Practice(*P.State);}
 bool Enabled(const AVMPilot& P)
 {
 #if !UE_BUILD_SHIPPING

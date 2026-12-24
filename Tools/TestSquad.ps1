@@ -69,6 +69,7 @@ $Room=$null
 $ReactionDamage=$null
 $TraitDamage=$null
 $CoreSignatures=@{}
+$BladeDamage=$null
 foreach($Peer in 'host','guest'){
     $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
     $Prime=@(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR PRIME $Peer guest needs melee")
@@ -140,9 +141,14 @@ foreach($Peer in 'host','guest'){
         $CoreDamage=$Damage
         $Previous=$Paid[0].LineNumber
     }
+    $Blade=@(Select-String -LiteralPath $Log -Pattern "VM BLADE PASS $Peer room=$Room blade=2 parries=0/1 arts=0/1 damage=([1-9]\d*) private=1\b")
+    if($Blade.Count -ne 1 -or $Blade[0].LineNumber -le $Previous){throw "Expected one guest parry after core replay in $Log"}
+    $Damage=$Blade[0].Matches[0].Groups[1].Value
+    if($BladeDamage -and $BladeDamage -ne $Damage){throw "Peers disagree on returned damage in $Log"}
+    $BladeDamage=$Damage
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

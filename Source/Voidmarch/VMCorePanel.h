@@ -1,5 +1,6 @@
 #pragma once
 #include "VMCore.h"
+#include "VMBladePanel.h"
 #include "VMGame.h"
 #include "VMWeaponTrait.h"
 #include "Camera/CameraComponent.h"
@@ -40,15 +41,21 @@ void Stock(const VMCore::FInfo& Info,float L,float Top,float Span,const R& Rect,
     Label(Info.Effect,L+23,Top-40,19,VM::Paper,0,Span-46);
 }
 
-// All equipped bonuses are shown directly under the item that grants them.
-// Reserve a second line for the crystal, even when the gun has a trait too.
+// Shift the lower panels only when both two-line bonuses are present.
+inline float BagOffset(const FVMKit& K)
+{
+    return K.PowerRoll.Level>0 && K.BladeRoll.Level>0?44.f:0.f;
+}
+
+// Show each bonus directly under the item that grants it.
 template<class R,class T>
 void Equipment(const FVMKit& K,float L,float Top,const R& Rect,const T& Label)
 {
     using namespace VM;
-    const bool HasTrait=K.GunRoll.Level>0,HasCrystal=K.PowerRoll.Level>0;
-    const int Rows=3+int(HasTrait)+2*int(HasCrystal);
-    const float Start=Top-(HasCrystal?142:124),Height=HasCrystal?134:111;
+    const bool HasTrait=K.GunRoll.Level>0,HasCrystal=K.PowerRoll.Level>0,HasArt=K.BladeRoll.Level>0;
+    const int Rows=3+int(HasTrait)+2*int(HasCrystal)+2*int(HasArt);
+    const float Height=HasCrystal || HasArt?134+BagOffset(K):111;
+    const float Start=Top-Height-8;
     const float Step=(Height-6)/Rows;
     Rect(L,Start,610,Height,Ink,.96f);
     Rect(L,Start,4,Height,Ice);
@@ -68,6 +75,15 @@ void Equipment(const FVMKit& K,float L,float Top,const R& Rect,const T& Label)
         Y+=Step;
     }
     Item(Blades[K.Blade],K.BladeRoll);
+    if(HasArt)
+    {
+        const auto& Art=VMBlade::Info(K.Blade);
+        Rect(L+4,Y-(Step-19)*.5f,606,Step*2,Art.Color,.09f);
+        Label(Art.Name,L+18,Y,16,Art.Color,0,125);
+        Label(VMBladePanel::Rule,L+588,Y,16,Paper,1,430);
+        Label(Art.Effect,L+18,Y+Step,16,Paper,0,561);
+        Y+=Step*2;
+    }
     Item(Powers[K.Power],K.PowerRoll);
     if(HasCrystal)
     {

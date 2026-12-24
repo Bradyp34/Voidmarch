@@ -268,6 +268,7 @@ void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
+    BladeFX.Reset();
     VMScore::Stop(*this);
     Lobby.Stop(*this);
     Super::EndPlay(Reason);
@@ -315,6 +316,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     VMWeaponTrait::Reset(*P);
     VMReport::Clear(*P);
     VMCore::Reset(*P);
+    VMBlade::Reset(*P);
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -784,7 +786,11 @@ void AVMState::Tick(float Dt)
         if(!Frozen) Flight(Dt);
     }
     Visuals(Dt);
-    if(GetNetMode()!=NM_DedicatedServer) VMCore::Visuals(*this,Dt);
+    if(GetNetMode()!=NM_DedicatedServer)
+    {
+        VMCore::Visuals(*this,Dt);
+        VMBlade::Visuals(*this,Dt);
+    }
     VMObjective::Render(this,Dt);
     VMArena::Visuals(this,Dt);
 #if !UE_BUILD_SHIPPING

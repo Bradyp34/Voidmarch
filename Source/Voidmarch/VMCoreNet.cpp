@@ -2,12 +2,14 @@
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 
+void VMBladeNetCheck(AVMState&,AVMPilot&,AVMPilot&);
+
 // Follow the rifle swap in the existing two-process replay. The guest must
 // acquire and cast both drops via RPC, then acknowledge seeing each crystal.
 // The host fires two actual rounds at the same point to test consumption.
 void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EPhase {Setup,Pickup,Cast,Ready,Repeat,Receipt,Done};
+    enum EPhase {Setup,Pickup,Cast,Ready,Repeat,Receipt,BladeCheck,Done};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -20,6 +22,7 @@ void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
     if(T.Phase==Done) return;
+    if(T.Phase==BladeCheck){VMBladeNetCheck(S,Captain,Guest);return;}
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     const int32 Id=T.Round?7:3;
@@ -138,6 +141,6 @@ void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(!Host) Guest.Stance(false,false);
     UE_LOG(LogTemp,Display,TEXT("VM CORE PASS %s room=%d guest=%d token=%u shots=2 live=0 credit=0/%d damage=%d guard=%d"),
         Peer,S.Run.Serial,Id,T.Token,Output.Cores,Output.CoreDamage,T.Round*2);
-    T.Phase=++T.Round==2?Done:Setup;
+    T.Phase=++T.Round==2?BladeCheck:Setup;
 }
 #endif

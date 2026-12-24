@@ -218,7 +218,8 @@ void AVMState::Verify(float Dt)
     P->Auto=true;
     if(VMRange::Enabled(*this))
     {
-        if(VMCore::Practice(*this)) VMCore::Review(*this,*P,*PC,Step,Snaps);
+        if(VMBlade::Practice(*this)) VMBlade::Review(*this,*P,*PC,Step,Snaps);
+        else if(VMCore::Practice(*this)) VMCore::Review(*this,*P,*PC,Step,Snaps);
         else VMRange::Test(*this,*P,*PC,Step,Snaps);
         return;
     }
@@ -1218,7 +1219,75 @@ void AVMState::Verify(float Dt)
                 TEXT("Trailblaze sentence keeps the dash, eye shots and melee hit in order"));
             Photo(TEXT("74-Trials"));
         }
-        if(Step==EndCrowns+348){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==EndCrowns+348)
+        {
+            P->Kit=FVMKit();
+            Scene(0,2,3);
+            Run.Stage=VM::Reward;
+        }
+        if(Step==EndCrowns+368)
+        {
+            Approach(0);
+            int32 Choice=INDEX_NONE;
+            for(int32 N=0;N<150 && Choice<0;++N)
+            {
+                Run.Seed=100746+N;
+                const auto Hand=VMReward::Deal(P->ViewRun(),P->Kit);
+                for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Melee) Choice=I;
+            }
+            P->Interact();
+            Check(Choice>=0 && P->Screen==VM::Loot,TEXT("found blade offered in early cache"));
+            P->Selected=FMath::Max(0,Choice);
+            UE_LOG(LogTemp,Display,TEXT("VM BLADE OFFER seed=%d slot=%d"),Run.Seed,Choice);
+        }
+        if(Step==EndCrowns+375) Photo(TEXT("75-Cache"));
+        if(Step==EndCrowns+379) P->Choose(P->Selected);
+        if(Step==EndCrowns+387)
+        {
+            Check(VMBlade::Enabled(*P) && !P->BladeHits,TEXT("new blade starts uncharged"));
+            FRandomStream Random(751);
+            P->Kit.PowerRoll=FVMRoll::Make(Random,VMGear::Ordnance,P->Kit.Power,2);
+            P->Menu(VM::Backpack); P->Panel=0;
+        }
+        if(Step==EndCrowns+395) Photo(TEXT("75-Bag"));
+        if(Step==EndCrowns+400)
+        {
+            P->Menu(VM::None);
+            P->SetActorLocation(Level.Start+FVector(0,0,94),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator(-38,0,0));
+            FRandomStream Random(752);
+            Drops.Reset();
+            FVMDrop Found;
+            Found.Blade=4;
+            Found.Tier=3;
+            Found.Roll=FVMRoll::Make(Random,VMGear::Melee,4,3);
+            AddDrop(Found,Level.Start+FVector(172,0,0));
+        }
+        if(Step==EndCrowns+411) Photo(TEXT("75-Pickup"));
+        if(Step==EndCrowns+417)
+        {
+            P->Kit.Money=990;
+            Scene(0,4,4);
+        }
+        if(Step==EndCrowns+436)
+        {
+            Approach(0);
+            int32 Choice=INDEX_NONE;
+            for(int32 N=0;N<100 && Choice<0;++N)
+            {
+                Run.Seed=100746+N;
+                for(int32 I=0;I<VMFabricator::Slots;++I)
+                {
+                    const auto O=VMFabricator::Offer(P->ViewRun(),P->Kit,I);
+                    if(!O.Trim && O.Card.Kind==VMReward::EKind::Melee) Choice=I;
+                }
+            }
+            P->Interact();
+            Check(Choice>=0 && P->Screen==VM::Shop,TEXT("inspect found blade at fabricator"));
+            P->Selected=FMath::Max(0,Choice);
+        }
+        if(Step==EndCrowns+446) Photo(TEXT("75-Shop"));
+        if(Step==EndCrowns+454){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -2150,6 +2219,9 @@ void AVMState::Verify(float Dt)
             Check(VMFieldAudio::Test(*P),TEXT("directional combat sound and voice limits"));
             Check(VMHitPanel::Test(),TEXT("hit readout clearance and clutter cap"));
             Check(VMHit::Test(*P),TEXT("damage totals, flags, feedback and expiry"));
+            Check(VMBlade::TestPowers(*this,*P),TEXT("five blade arts"));
+            Check(VMBlade::TestArt(*this),TEXT("blade art visuals"));
+            Check(VMBlade::Test(*this,*P),TEXT("blade timing, contact, reflection and credit"));
             Check(VMCore::TestPowers(*this,*P),TEXT("twelve secondary ordnance effects"));
             Check(VMCore::Test(*this,*P),TEXT("shootable cores, targeting, expiry, room changes and credit"));
             Check(VMReport::Test(*this,*P),TEXT("damage breakdown, final hits and counter advice"));
