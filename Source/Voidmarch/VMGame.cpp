@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMPair.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -213,6 +214,7 @@ void AVMState::BeginPlay()
 {
     Super::BeginPlay();
     Lobby.Begin(*this);
+    VMPair::LoadSounds(*this);
 #if !UE_BUILD_SHIPPING
     Test=FParse::Param(FCommandLine::Get(),TEXT("VMVerify"));
 #endif
@@ -283,6 +285,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->JunctionBallot=0;
     P->LastGrowth.Reset();
     P->EchoTimers.Reset();
+    P->Combo={};
     VMConversion::Reset(*P);
     P->Kit.EchoProgress=0;
     P->Kit.EchoUntil=0;
@@ -381,7 +384,15 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        SetRoom(VMObjective::Tour(this)?2:1,1);
+        if(VMPair::Practice(*this))
+        {
+            // Drop into an objective with two legal sockets. The standalone
+            // tour never reads a campaign save and never writes a checkpoint.
+            for(auto* P:Team())
+                P->Kit.Surges=P->Kit.SurgeBank=3<<(2*VMPair::PracticePair(World));
+            SetRoom(6,1);
+        }
+        else SetRoom(VMObjective::Tour(this)?2:1,1);
     }
 }
 void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
@@ -618,6 +629,18 @@ void AVMState::Tick(float Dt)
             ForceNetUpdate();
         }
         if(!Alive) Finish(false);
+        else if(Paused && GetNetMode()!=NM_Standalone)
+        {
+            // A listen host left alone can pause too. Keep network deadlines
+            // aligned while the match is frozen and the UE clock keeps running.
+            for(auto* Pilot:T)
+            {
+                auto& C=Pilot->Combo;
+                const float Previous=float(GetServerWorldTimeSeconds())-Dt;
+                if(C.Until>Previous) C.Until+=Dt;
+                if(C.ReadyAt>Previous) C.ReadyAt+=Dt;
+            }
+        }
         else if(!Paused)
         {
             if(Run.Stage==VM::Fight && !RoomMesh) VMEncounter::Advance(Run,Level,T);
@@ -627,6 +650,14 @@ void AVMState::Tick(float Dt)
             {
                 for(auto* Pilot:T)
                 {
+                    // Let the owner know a window closed even if its estimate
+                    // of server time lags. No per-frame countdown replication.
+                    auto& Combo=Pilot->Combo;
+                    if(Combo.Need>=0 && (GetNetMode()==NM_Standalone?RunClock:GetServerWorldTimeSeconds())>=Combo.Until)
+                    {
+                        Combo.Need=INDEX_NONE;
+                        Combo.Until=0;
+                    }
                     Pilot->FeatTime=FMath::Max(0.f,Pilot->FeatTime-Dt);
                     VMConversion::Step(*Pilot,Dt);
                 }

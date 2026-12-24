@@ -470,6 +470,7 @@ public:
     void RecordDebrief(bool Win,bool Pushing);
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> ComboSounds;
     FVMLevel Level;
     TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
@@ -517,7 +518,21 @@ public:
     void Sound(int32 Id,float Volume=1,float Pitch=1);
     UFUNCTION(NetMulticast,Unreliable) void FX(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue);
     UFUNCTION(NetMulticast,Unreliable) void SurgeFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Evolved);
+    UFUNCTION(NetMulticast,Reliable) void ComboFX(AVMPilot* Pilot,int32 Pair,FVector_NetQuantize10 At,int32 Room);
     void Verify(float Dt);
+};
+
+// Only the owner needs the countdown. Keep absolute server times so it replicates
+// once on each action and never enters the profile or expedition checkpoint.
+USTRUCT()
+struct FVMCombo
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Room=INDEX_NONE;
+    UPROPERTY() int32 Need=INDEX_NONE;
+    UPROPERTY() float Until=0;
+    UPROPERTY() int32 Last=INDEX_NONE;
+    UPROPERTY() float ReadyAt=0;
 };
 
 UCLASS()
@@ -532,6 +547,10 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Replicated) FVMKit Kit;
+    UPROPERTY(Replicated) FVMCombo Combo;
+#if !UE_BUILD_SHIPPING
+    int32 ComboBursts=0;
+#endif
     // Combat-only state. A pending pair belongs to one pilot, room and spawn.
     UPROPERTY(Replicated) int32 PrimeFoe=INDEX_NONE;
     UPROPERTY(Replicated) float PrimeTime=0;

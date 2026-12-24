@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -64,8 +64,24 @@ foreach($Peer in 'host','guest'){
     if($Expected -and $Expected -ne $Groups[1].Value){throw "Conversion results differ. Inspect $ClientLog and $ServerLog"}
     $Expected=$Groups[1].Value
 }
+# Both processes must see the follow-up before the same single guest burst.
+$Room=$null
+foreach($Peer in 'host','guest'){
+    $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
+    $Prime=@(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR PRIME $Peer guest needs melee")
+    $Combo=@(Select-String -LiteralPath $Log -Pattern "VM PAIR PASS $Peer room=(\d+) builds=3/12 guest=dash\+melee pair=1 bursts=0/1\b")
+    if($Prime.Count -ne 1 -or $Combo.Count -ne 1 -or $Prime[0].LineNumber -ge $Combo[0].LineNumber){
+        throw "Expected one guest dash prompt followed by one Icebreaker burst. Inspect $Log"
+    }
+    $Serial=$Combo[0].Matches[0].Groups[1].Value
+    if(!(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR RETURN $Peer guest=melee+dash bursts=2 cooldown=0" -Quiet)){
+        throw "Missing melee-first guest dash reset in $Log"
+    }
+    if($Room -and $Room -ne $Serial){throw "Combo rooms differ. Inspect $ClientLog and $ServerLog"}
+    $Room=$Serial
+}
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

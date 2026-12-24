@@ -5,6 +5,17 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+SURGE PRACTICE
+Open Surge practice.cmd to try a pair without touching your campaign. Choose Play, approach Mission launch and select a planet. You start at the second objective. Move away from the landing pad before using the pair. On Earth, dash near a group with Left Alt and swing with F within six seconds. Your dash is ready again. You can reverse the order.
+Earth           Icebreaker       Dash and swing your melee weapon
+Luna            Solar flare      Connect the first shot from a full magazine and land every third weak hit
+Mars            Starfall         Use ordnance and your active
+Europa          Winter rot       Reload from empty and reach every third kill
+Asteroid Belt   Lifeline         Survive a hit and break an enemy shield
+Outer Ruins     Thunderhead      Hit with your last round and score a melee kill
+
+In a regular expedition, find both Surges at caches or use Exchange. Check the bag with I to see the two actions, time limit and payoff. Either order works. Landing the same action again keeps the original deadline. A combo recharges in eight seconds. Both evolved powers still work during recharge.
+
 REPEAT EXPEDITIONS
 A new Earth departure changes the opening terrain. Each planet mixes two objective types and two boss hazards. Records keeps your seed, time and crew damage for each planet. Continuing an earlier save preserves its route schedule.
 
@@ -96,7 +107,7 @@ GUN CONVERSIONS
 Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit either offer for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends. The next depot offers a different pair.
 Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
 
-In rooms 2, 5 and 8, complete the marked objective and defeat all hostiles. Hold Tab for locations. In rooms 3, 6 and 9 the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
+The HUD counts combat rooms. The route map also counts depots. Complete the marked objective in rooms 2, 5 and 8 (stops 2, 6 and 10). Hold Tab for locations. In rooms 3, 6 and 9 (stops 3, 7 and 11) the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
 Luna            Shoot the gold dish cores. Jump at impact or escape the quake.

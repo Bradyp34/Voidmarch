@@ -1,4 +1,5 @@
 #include "VMSurge.h"
+#include "VMPair.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "VMReward.h"
@@ -99,6 +100,8 @@ bool Test(AVMPilot& P)
     if(!P.State || !P.State->Test || P.GetNetMode()!=NM_Standalone || !DraftTest()) return false;
     AVMState& S=*P.State;
     TGuardValue<FVMKit> Kit(P.Kit,FVMKit());
+    TGuardValue<FVMCombo> Combo(P.Combo,FVMCombo());
+    TGuardValue<int32> Bursts(P.ComboBursts,0);
     TGuardValue<FVMRun> Run(S.Run,FVMRun());
     TGuardValue<FVMLevel> Level(S.Level,FVMLevel());
     TGuardValue<TArray<FVMFoe>> Foes(S.Foes,{});
@@ -132,6 +135,8 @@ bool Test(AVMPilot& P)
     Trigger(P,Sun,Center);
     Check(!VMImpact::Active(&S) && S.Foes[0].HP==Life,TEXT("base immunity"));
     S.Run.Stage=VM::Fight;
+    // Test the independent evolved effects here. Live wave combos are exercised by VMPair::Test.
+    S.Run.WaveBand=0;
     P.Proc=true;
     Trigger(P,Sun,Center);
     P.Proc=false;
@@ -188,5 +193,141 @@ bool Test(AVMPilot& P)
     UE_LOG(LogTemp,Display,TEXT("VM SURGE powers=%d pairs=%d checks=%d errors=%d"),Count,Count/2,Checks,Errors);
     return !Errors;
 }
+}
+
+bool VMPair::Test(AVMPilot& P)
+{
+    if(!P.State || !P.State->Test || P.GetNetMode()!=NM_Standalone) return false;
+    AVMState& S=*P.State;
+    TGuardValue<FVMKit> Kit(P.Kit,FVMKit());
+    TGuardValue<FVMRun> Run(S.Run,FVMRun());
+    TGuardValue<FVMCombo> Combo(P.Combo,FVMCombo());
+    TGuardValue<int32> Bursts(P.ComboBursts,0);
+    TGuardValue<FVMLevel> Level(S.Level,FVMLevel());
+    TGuardValue<TArray<FVMFoe>> Foes(S.Foes,{});
+    TGuardValue<TSharedPtr<VMImpact::FPool>> Pool(S.ImpactPool,{});
+    TGuardValue<float> Volume(P.Volume,0),Mark(P.HitMark,0),Shown(P.ShownDamage,0),Guard(P.Guard,0);
+    TGuardValue<float> Clock(S.RunClock,30),Buff(P.Buff,0),Skill(P.Skill,9),Grenade(P.Grenade,8),Dash(P.DashCooldown,0);
+    TGuardValue<bool> Critical(P.Crit,false),Secondary(P.Proc,false),Linked(P.SurgeLinked,false);
+    TGuardValue<int32> Flash(P.SurgeFlash,INDEX_NONE),Room(P.SurgeRoom,INDEX_NONE);
+    TGuardValue<double> Until(P.SurgeUntil,0);
+    const FVector Center(0,0,100);
+    int Checks=0,Errors=0;
+    auto Check=[&](bool Good,const TCHAR* What)
+    {
+        ++Checks;
+        if(!Good){++Errors; UE_LOG(LogTemp,Error,TEXT("VM PAIR FAIL %s check=%d"),What,Checks);}
+    };
+    auto Reset=[&](int Pair)
+    {
+        P.Kit=FVMKit();
+        P.Kit.Surges=3<<(2*Pair);
+        P.Kit.HP=35;
+        P.Combo={};
+        P.ComboBursts=0;
+        P.Guard=0;
+        P.DashCooldown=2;
+        S.Foes.Reset();
+        for(int I=0;I<6;++I)
+        {
+            auto& F=S.Foes.AddDefaulted_GetRef();
+            F.Pos=FVector(I*110,0,58);
+            F.HP=F.MaxHP=5000;
+        }
+        S.Run.Stage=VM::Fight;
+        S.Run.WaveBand=3;
+        S.Run.Countdown=0;
+    };
+    Check(S.ComboSounds.Num()==6 && !S.ComboSounds.Contains(nullptr),TEXT("six sound assets"));
+    float Left=0;
+    for(int Id=0;Id<VMSurge::Count;++Id)
+    {
+        const int Pair=Id/2;
+        const int Next=VMSurge::Partner(Id);
+        Reset(Pair);
+        VMSurge::Trigger(P,Id,Center);
+        Check(Primed(P,Left)==Next && FMath::IsNearlyEqual(Left,Info(Pair).Window,.001f),TEXT("first action"));
+        const float Deadline=P.Combo.Until;
+        S.RunClock+=.5f;
+        VMSurge::Trigger(P,Id,Center);
+        Check(P.Combo.Until==Deadline && !P.ComboBursts,TEXT("no refresh on spam"));
+        VMSurge::Trigger(P,Next,Center);
+        Check(Finished(P,Left)==Pair && Left>2 && P.ComboBursts==1 && P.Combo.Need<0,TEXT("both orders"));
+        VMSurge::Trigger(P,Id,Center);
+        VMSurge::Trigger(P,Next,Center);
+        Check(P.ComboBursts==1 && Primed(P,Left)<0,TEXT("cooldown"));
+        S.RunClock+=8.01f;
+        VMSurge::Trigger(P,Next,Center);
+        Check(Primed(P,Left)==Id && Finished(P,Left)<0,TEXT("rearm"));
+        S.RunClock+=Info(Pair).Window+.1f;
+        VMSurge::Trigger(P,Id,Center);
+        Check(P.ComboBursts==1 && Primed(P,Left)==Next,TEXT("expiry starts new chain"));
+        ++S.Run.Serial;
+        VMSurge::Trigger(P,Next,Center);
+        Check(P.ComboBursts==1 && Primed(P,Left)==Id,TEXT("stale room"));
+    }
+    Reset(1);
+    S.Run.WaveBand=0;
+    VMSurge::Trigger(P,VMSurge::Edge,Center);
+    Check(P.Combo.Need<0,TEXT("idle landing"));
+    S.Run.WaveBand=1;
+    P.Kit.Surges=1<<VMSurge::Edge;
+    VMSurge::Trigger(P,VMSurge::Edge,Center);
+    Check(P.Combo.Need<0,TEXT("unpaired"));
+    Reset(1);
+    P.Proc=true;
+    VMSurge::Trigger(P,VMSurge::Edge,Center);
+    P.Proc=false;
+    Check(P.Combo.Need<0,TEXT("secondary"));
+    VMSurge::Trigger(P,VMSurge::Wake,Center);
+    P.Kit.Surges=1<<VMSurge::Wake;
+    Check(Primed(P,Left)<0,TEXT("pair removed"));
+    auto Complete=[&](int Pair)
+    {
+        Trigger(P,Pair*2,Center);
+        Trigger(P,Pair*2+1,Center);
+        Check(P.ComboBursts==1,TEXT("one multicast"));
+    };
+    Reset(0);
+    Complete(0);
+    Check(S.Foes[0].HP==4820 && S.Foes[3].HP==4820 && S.Foes[4].HP==5000,TEXT("four distinct arcs"));
+    Reset(0);
+    S.Level.Solids.Add(FBox(FVector(60,-100,0),FVector(90,100,500)));
+    Complete(0);
+    Check(S.Foes[0].HP==4820 && S.Foes[1].HP==5000,TEXT("arc cover"));
+    S.Level.Solids.Reset();
+    Reset(1);
+    S.Foes[0].Freeze=1;
+    Complete(1);
+    Check(P.DashCooldown==0 && S.Foes[0].HP==4790 && S.Foes[1].HP==4910,TEXT("shatter bonus and dash"));
+    Reset(2);
+    const FVector Near=P.Origin()+FVector(300,0,0);
+    S.Foes.SetNum(2);
+    S.Foes[0].Pos=Near-FVector(0,0,42);
+    S.Foes[1].Pos=Near+FVector(550,0,-42);
+    S.Foes[1].HP=7000;
+    Complete(2);
+    Check(S.Foes[1].HP<6700 && S.Foes[0].HP<5000 && S.Foes[1].Burn>0,TEXT("ignite toughest and pack"));
+    Reset(3);
+    Complete(3);
+    Check(P.Kit.HP==55 && P.Guard==2.5f,TEXT("lifeline"));
+    Reset(4);
+    S.Foes[1].Boss=true;
+    S.Foes[2].Pos.X=1200;
+    Complete(4);
+    Check(S.Foes[0].Burn>0 && S.Foes[0].Freeze>2 && S.Foes[1].Freeze>0 && S.Foes[1].Freeze<.4f &&
+          S.Foes[2].HP==5000,TEXT("winter poison and boss limit"));
+    Reset(5);
+    P.Kit.Ammo=0;
+    Complete(5);
+    Check(Charged(P) && P.Kit.Ammo==P.Kit.MaxAmmo(),TEXT("thunderhead loaded"));
+    P.HitMark=0;
+    P.Confirm(30,true,false);
+    P.Confirm(12,false,false);
+    Check(P.Crit && P.ShownDamage==42,TEXT("charged critical feedback"));
+    S.RunClock+=4.01f;
+    Check(!Charged(P),TEXT("thunderhead duration"));
+    UE_LOG(LogTemp,Display,TEXT("VM PAIR powers=12 orders=12 checks=%d errors=%d"),Checks,Errors);
+    return !Errors;
 }
 #endif

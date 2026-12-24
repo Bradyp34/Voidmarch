@@ -1,11 +1,13 @@
 #include "VMConversion.h"
 
 #if !UE_BUILD_SHIPPING
+#include "VMPair.h"
+
 // Run after the third junction replay. Stance and Act share a reliable actor
 // channel, so the host can check each rejection before opening the next step.
 void VMConversion::NetCheck(AVMState& S)
 {
-    enum EStep { Depot,Distance,Offers,Selection,Deploy,Shot,Done };
+    enum EStep { Depot,Distance,Offers,Selection,Deploy,Shot,Done,Failed };
     struct FProgress
     {
         TWeakObjectPtr<AVMState> State;
@@ -14,7 +16,8 @@ void VMConversion::NetCheck(AVMState& S)
     };
     static FProgress T;
     if(T.State.Get()!=&S){T=FProgress();T.State=&S;T.Visibility=S.Lobby.Mode;}
-    if(T.Phase==Done) return;
+    if(T.Phase==Done){VMPair::NetCheck(S);return;}
+    if(T.Phase==Failed) return;
     const auto Crew=S.Team();
     if(Crew.Num()!=2) return;
     auto* Local=Crew[0]->IsLocallyControlled()?Crew[0]:Crew[1];
@@ -29,7 +32,7 @@ void VMConversion::NetCheck(AVMState& S)
     auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("VM CONVERSION FAIL %s %s phase=%d leg=%d modes=%d/%d mask=%d"),
             Peer,Why,int(T.Phase),R.Leg,Captain->Kit.Conversion,Guest->Kit.Conversion,Guest->Progress().SeenConversions);
-        T.Phase=Done;
+        T.Phase=Failed;
     };
     auto Move=[&](int Station){
         for(auto* P:Crew)

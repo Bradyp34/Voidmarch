@@ -40,6 +40,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-62 · Weapon conversions | [Fabricator playtest](Verification/VOID-62.md). Fit a ricochet, a fork or a delayed shock. Check whether players change aim, positioning and weapon choices enough to justify the direct damage cost. |
 | VOID-63 · Squad progression and combat | [Playtest route](Verification/VOID-63.md). Compare two personal Archives, split and change a power vote, earn operator abilities and try timed Echo trials. Check recoil comfort, incoming threats and the map key on a second PC. |
 | VOID-64 · Expedition music | [Music playtest](Verification/VOID-64.md). Compare the six planets, guardian and finale. Listen for masked attack cues, fatigue after repeated rooms and the change in intensity when reaching a reward. |
+| VOID-65 · Surge combos | [Combo playtest](Verification/VOID-65.md). Compare six pairs in practice and in ordinary expeditions. Check whether the follow-up prompts change combat decisions, how often players find a pair, and whether one combination dominates. |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

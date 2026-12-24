@@ -33,6 +33,14 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Surge combos · VOID-65
+
+Take **Ice wake** and **Rift edge** on the same expedition. Dash near the pack, then swing your blade within six seconds. Icebreaker shatters frozen targets and gives you your dash back. Try the opposite order to pull enemies close before you dash away. Both evolved powers still work while the combo recharges.
+
+Each of the six pairs has its own follow-up, timing window, effect and sound. A matching cache card previews both actions. Open the bag with **I** to review your build. After the first action, watch the timer above your abilities.
+
+In the Development package, open **Surge practice.cmd** and pick a destination at Mission launch. Each planet starts with a different pair in room 5. Practice is solo and uses its own profile. [All six combos and playtest checks](Verification/VOID-65.md)
+
 ## Expedition music · VOID-64
 
 The orbital base and each planet have their own theme. Step away from spawn to bring the full mix in. Guardians take over in boss rooms, with a separate theme for each planet's final fight. Menus and rewards quiet the music on your PC. The planet theme continues across rooms and picks up again after the fight.

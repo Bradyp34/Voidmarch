@@ -9,6 +9,7 @@
 #include "VMFabricator.h"
 #include "VMConversionPanel.h"
 #include "VMSurge.h"
+#include "VMPairPanel.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
 #include "VMEchoPanel.h"
@@ -132,6 +133,7 @@ void AVMHUD::DrawHUD()
     if(S->Seen!=R.Serial) return;
     const bool BaseNow=R.Stage==Base;
     const bool Tour=VMObjective::Tour(S);
+    const bool ComboTour=VMPair::Practice(*S);
     const bool Ship=R.Stage==Gate && R.Leg==12;
     const bool CanPush=Ship && !Tour && R.World>=0 && R.World<5 && R.World<R.Furthest;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
@@ -697,8 +699,11 @@ void AVMHUD::DrawHUD()
                 TEXT("Overload ready    /    Lightning and +2 gear"),70,Top+7,17,GridTint,0,365);
         }
         if(ChargedBoss && K.HP>0 && !Large) VMJunctionPanel::Battle(*P,32,149,Rect,Label);
-        const bool SurgeShown=!BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
+        const VMPairPanel::FNotice Combo(*P);
+        const bool ComboShown=!Large && Combo.Pair>=0;
+        const bool SurgeShown=!Large && !BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
             P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds();
+        const float NoticeHeight=ComboShown?56.f:SurgeShown?38.f:0.f;
         if(R.Stage==Fight && K.HP>0 && P->EchoRoom==R.Serial)
         {
             int Row=0;
@@ -707,7 +712,7 @@ void AVMHUD::DrawHUD()
             {
                 const float Left=float(P->EchoFeedback[Id]-Now);
                 if(Left<=0 || !(K.Echoes&(1<<Id))) continue;
-                const float Top=H-294-33*Row-(SurgeShown?38:0); // Clear guard, overdrive and Surge.
+                const float Top=H-294-33*Row-NoticeHeight; // Clear guard, overdrive and Surge.
                 ++Row;
                 const auto& Power=VMEchoPower::Info(Id);
                 Rect(32,Top,269,30,Ink,.87f);
@@ -720,7 +725,8 @@ void AVMHUD::DrawHUD()
         }
         // One short receipt above the ability rows, clear of the reticle,
         // objective and attack warnings. A new event replaces the old one.
-        if(SurgeShown)
+        if(ComboShown) Combo.Draw(K,H,Rect,Line,Label,Diamond);
+        else if(SurgeShown)
         {
             const auto& Power=VMSurge::Info(P->SurgeFlash);
             const uint32 Accent=P->SurgeLinked?Gold:Power.Color;
@@ -1280,7 +1286,9 @@ void AVMHUD::DrawHUD()
             Line(BX,BY,BX-25*D,BY,Accent);
             Line(BX,BY,BX,BY-22*E,Accent);
         }
-        if(Symbol)
+        if(Pick.Kind==EKind::Surge && VMSurge::Owned(K,VMSurge::Partner(Pick.Id)))
+            VMPairPanel::Preview(Pick.Id/2,A,B,Line,Label,Diamond);
+        else if(Symbol)
         {
             for(int J=0;J<36;++J)
             {
@@ -1473,7 +1481,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+        if(Page==Launch) Hint=ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Start on Earth. Preview the route below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
@@ -2032,7 +2040,7 @@ void AVMHUD::DrawHUD()
                 else
                 {
                     Main=Worlds[I]; Locked=I>R.Furthest; Tint=Orbits[I];
-                    Detail=Tour?Terrain[I]:I==0?TEXT("Start expedition"):
+                    Detail=ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Tour?Terrain[I]:I==0?TEXT("Start expedition"):
                         (R.ClearMask&(1<<I))?TEXT("Cleared    /    Preview"):TEXT("On route    /    Preview");
                 }
                 if(On)
@@ -2045,6 +2053,16 @@ void AVMHUD::DrawHUD()
                         I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Objective"):TEXT("Featured objective"),*VMObjective::Title(I));
                     Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Boss hazard"):TEXT("Featured hazard"),VMArena::AttackTitle(I));
+                    if(ComboTour && I<6)
+                    {
+                        const int Pair=VMPair::PracticePair(I);
+                        const auto& Combo=VMPair::Info(Pair);
+                        Caption=TEXT("SURGE PRACTICE");
+                        Heading=Combo.Name;
+                        Line1=FString::Printf(TEXT("%s  +  %s"),VMSurge::Info(2*Pair).Name,VMSurge::Info(2*Pair+1).Name);
+                        Line2=FString::Printf(TEXT("%s  +  %s   /   %.0f s"),VMPair::Follow(2*Pair),VMPair::Follow(2*Pair+1),Combo.Window);
+                        Line3=Combo.Effect;
+                    }
                     if(I==6 && HostReview && (!Review.Problem.IsEmpty() || Review.Smaller))
                     {
                         Caption=Review.Smaller?TEXT("REVIEW REQUIRED"):TEXT("CANNOT CONTINUE");
@@ -2428,7 +2446,7 @@ void AVMHUD::DrawHUD()
             const float A=77;
             const float Span=103;
             const float Mid=Splash?548:608;
-            Label(Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            Label(ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("OPEN THROUGH   /   %s"),Worlds[FMath::Clamp(R.Furthest,0,5)]),
                 643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
@@ -2448,7 +2466,7 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
-            else Label(Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
+            else Label(ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Start on Earth. After each planet, extract or push deeper."),49,614,19,Paper,0,578);
         }
         if(EchoArchive || EchoPack)
@@ -2490,21 +2508,7 @@ void AVMHUD::DrawHUD()
                     Label(VMTalents::Benefit(K.Op,K.Path,Rank),L+69,Top,18,C,0,517);
                 }
             }
-            Rect(L,T+185,610,138,Ink,.96f);
-            Rect(L,T+185,4,138,Mint);
-            Label(TEXT("RUN SURGES"),L+26,T+196,17,Mint);
-            Label(TEXT("Open a surge tab to grow it or Exchange to swap"),L+581,T+196,16,Muted,1,396);
-            int Socket=0;
-            for(int I=0;I<VMSurge::Count;++I) if(VMSurge::Owned(K,I))
-            {
-                const auto& Surge=VMSurge::Info(I);
-                const bool Linked=VMSurge::Evolved(K,I);
-                const float Top=T+227+Socket++*30;
-                Label(Surge.Name,L+26,Top,18,Linked?Gold:Surge.Color,0,145);
-                Label(Linked?FString(TEXT("Evolved   /   "))+Surge.Evolution:FString(Surge.Trigger)+TEXT("   /   ")+Surge.Effect,
-                    L+184,Top,17,Paper,0,403);
-            }
-            if(!Socket) Label(TEXT("Take a surge at a cache. Pair two to evolve both."),L+26,T+247,19,Muted,0,555);
+            VMPairPanel::Bag(K,L,T+185,Rect,Line,Label,Diamond);
             Rect(L,T+333,172,202,Ink,.94f);
             Rect(L,T+333,4,202,Ice);
             auto Stat=[&](int Row,const TCHAR* Name,const FString& Value){

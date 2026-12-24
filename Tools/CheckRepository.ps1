@@ -36,6 +36,9 @@ foreach ($Sound in 'Pulse Split Rail Spore Rift Cinder Click Confirm Alert Hit B
 foreach ($Loop in 'Hangar Earth Luna Mars Europa Belt Ruins Guardian Finale'.Split(' ')) {
     $Required += "Content/Audio/Score/$Loop.uasset"
 }
+foreach ($Effect in 'Solar Icebreaker Starfall Lifeline WinterRot Thunderhead'.Split(' ')) {
+    $Required += "Content/Audio/Combos/$Effect.uasset"
+}
 $Missing = $Required | Where-Object { $_ -cnotin $Paths }
 if ($Missing) { throw "Missing from the index: $($Missing -join ', ')" }
 

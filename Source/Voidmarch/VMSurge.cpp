@@ -2,6 +2,8 @@
 #include "VMGame.h"
 #include "VMBuild.h"
 #include "VMPressure.h"
+#include "VMPair.h"
+#include "Misc/ScopeExit.h"
 
 namespace VMSurge
 {
@@ -97,6 +99,8 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
     if(S.Run.Stage!=VM::Fight || S.Run.Countdown>0) return;
     TGuardValue<bool> Secondary(P.Proc,true);
     const bool Linked=Evolved(P.Kit,Id);
+    // One action per Surge, irrespective of how many enemies its effects hit.
+    ON_SCOPE_EXIT { if(Linked) VMPair::Trigger(P,Id,At); };
     const float Damage=VMBuild::Has(P.Kit,Id,0)?1.3f:1.f;
     const float Range=VMBuild::Has(P.Kit,Id,2)?1.35f:1.f;
     VMBuild::Activate(P,Id,At);

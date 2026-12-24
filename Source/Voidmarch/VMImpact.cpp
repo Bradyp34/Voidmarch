@@ -14,7 +14,7 @@ namespace
 {
 using V=FVector;
 using C=FColor;
-constexpr int32 MaxRounds=24,MaxBlasts=8,MaxCards=4096;
+constexpr int32 MaxRounds=24,MaxBlasts=8,MaxCombos=4,MaxCards=4096;
 
 // Linear vertex colors. M_Composite takes emissive strength from alpha.
 // Each family has a hot core, a saturated edge and a cool outer crust.
@@ -41,10 +41,21 @@ struct FHit
     float Radius,Age,Life,Phase;
     bool Foe,Surface;
     int32 Surge=INDEX_NONE;
+    int32 Pair=INDEX_NONE;
     V From=V::ZeroVector;
     bool Evolved=false;
     V Ray(double Angle) const {return X*FMath::Cos(Angle)+Y*FMath::Sin(Angle);}
 };
+
+// The pair index follows the two consecutive Surge ids in VMSurge::EId.
+// Ground effects stay low and project each flower, shard or thorn to its grade.
+struct FComboStyle {int32 Element;float Reach,Life;bool Ground;};
+constexpr FComboStyle Styles[]={
+    {VM::Heat,186,1.10f,false}, {VM::Cold,388,1.08f,true},
+    {VM::Heat,204,1.25f,false}, {VM::Toxic,304,1.38f,true},
+    {VM::Cold,422,1.42f,true}, {VM::Void,178,1.23f,false}
+};
+static_assert(UE_ARRAY_COUNT(Styles)*2==VMSurge::Count);
 
 const FInk& Pigment(const FHit& Hit)
 {
@@ -136,25 +147,25 @@ struct FPainter
     const FHit& H;
     const FInk& Ink;
     const bool Blast;
-    const V View,Right,Up;
+    const V Viewer,View,Right,Up;
     const float R,T,Motion;
     FPainter(FBatch& B,const FHit& Hit,V Eye,float Size,float Move)
         : Batch(B),H(Hit),Ink(Pigment(Hit)),Blast(H.Radius>0),
-        View((Eye-H.At).GetSafeNormal()),Right(((FMath::Abs(View.Z)<.97?V::UpVector:V::ForwardVector)^View).GetSafeNormal()),
+        Viewer(Eye),View((Eye-H.At).GetSafeNormal()),Right(((FMath::Abs(View.Z)<.97?V::UpVector:V::ForwardVector)^View).GetSafeNormal()),
         Up(View^Right),R(Size),T(FMath::Lerp(.23f,H.Age/H.Life,Move)),Motion(Move) {}
 
     // The trail moves through world space. Only the cross section turns
     // toward the viewer, so a spark is still visible edge-on.
     void Trail(V A,V B,float W,float End,C Tail,C Head)
     {
-        const V Cross=(View^(B-A)).GetSafeNormal();
+        const V Cross=((H.Pair==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal();
         Batch.Card(A-Cross*W,B-Cross*End,B+Cross*End,A+Cross*W,Tail,Head,Head,Tail,View);
     }
 
     // A cut shard with differently lit faces along its long ridge.
     void Shard(V A,V B,float W,C Base,C Tip,C Facet)
     {
-        const V Cross=(View^(B-A)).GetSafeNormal()*W;
+        const V Cross=((H.Pair==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal()*W;
         const V Joint=FMath::Lerp(A,B,.36);
         Batch.Card(A,Joint-Cross,B,Joint,Base,Facet,Tip,Tip,View);
         Batch.Card(A,Joint,B,Joint+Cross,Base,Tip,Tip,Base,View);
@@ -663,6 +674,174 @@ struct FPainter
         }
     }
 
+    // An outlined filament keeps lightning legible against bright terrain.
+    void Filament(V A,V B,float Width,C Shell,C Core)
+    {
+        const V Lift=View*Width*.47;
+        Trail(A,B,Width,Width*.83f,Ink.Crust,Shell);
+        Trail(A+Lift,B+Lift,Width*.48f,Width*.35f,Shell,Core);
+    }
+
+    void Combo(const FVMLevel& Level)
+    {
+        const V Z=V::UpVector;
+        const float FadeOut=Fade(H.Age/H.Life,.55f);
+        const float Size=R*FadeOut;
+        const float Turn=T*Motion;
+        const C Gold(255,166,11,184),Mint(43,255,159,159),Rose(255,12,88,167);
+        auto Ground=[&](V P)
+        {
+            P.Z=Level.Floor(P)+6;
+            return P;
+        };
+        auto Radial=[&](double A){return Right*FMath::Cos(A)+Up*FMath::Sin(A);};
+        switch(H.Pair*2)
+        {
+        case VMSurge::Spool:
+        {
+            // Put the empty center just in front of the impact. The enemy's
+            // mesh and the ordinary Sunstamp blast would otherwise bury it.
+            const V Sun=H.At+View*R*.48+Up*R*.26;
+            for(int I=0;I<12;++I)
+            {
+                const double A=H.Phase+I*UE_PI/6+Turn*.64;
+                const V D=Radial(A);
+                const float Span=R*(.25f+.42f*Ease(T*4));
+                const V Root=Sun+D*Span;
+                const V Tip=Root+D*Size*(I%2?.35:.72);
+                Shard(Root,Tip,Size*.094f,Ink.Crust,Gold,Ink.Edge);
+                Shard(Root+View*2,FMath::Lerp(Root,Tip,.71)+View*2,Size*.036f,Gold,White,Ink.Hot);
+                V P=Root;
+                for(int J=1;J<=6;++J)
+                {
+                    const double U=J/6.;
+                    const double Lift=FMath::Sin(U*UE_PI);
+                    const double Reach=(J%2?.24:.10)+.08*FMath::Cos(Turn*15+I*5+J);
+                    const V Q=Sun+Radial(A+U*UE_PI/6)*(Span+Size*Lift*Reach)+View*(Size*Lift*.18);
+                    Filament(P,Q,Size*.029f,Palette[VM::Shock].Edge,Palette[VM::Shock].Hot);
+                    P=Q;
+                }
+            }
+            break;
+        }
+        case VMSurge::Edge:
+            // Icebreaker. Purple seams split open into a delayed fan of ice.
+            for(int I=0;I<21;++I)
+            {
+                const float U=Unit(T*1.27f-.055f*(I%5));
+                if(U<=0 || U>=1) continue;
+                const V D=H.Ray(H.Phase+I*UE_TWO_PI/21);
+                const V Across=Z^D;
+                const float Reach=R*(.32f+.58f*Ease(U*2));
+                const float Scale=Size*.22f*Ease(U*6)*Fade(U,.47f);
+                const V Root=Ground(H.At+D*Reach);
+                const V Tip=Root+Scale*(D*.81+Z*(I%2?.58:.95));
+                const V Knee=Ground(H.At+Reach*(D*.78+Across*.085));
+                Trail(Ground(H.At+D*Reach*.54),Knee,0,Scale*.055f,Soot,Palette[VM::Void].Edge);
+                Trail(Knee,Root,Scale*.055f,Scale*.11f,Palette[VM::Void].Edge,Ink.Hot);
+                Shard(Root,Tip,Scale*.17f,Ink.Crust,White,Ink.Edge);
+                Shard(Root,Tip-Scale*(Z*.3+Across*.48),Scale*.118f,Palette[VM::Void].Edge,Ink.Hot,Ink.Edge);
+                const V Chip=Tip+Scale*(D*.35+Z*(.4-U));
+                Shard(Chip,Chip+(Across+Z)*Scale*.26,Scale*.08f,Ink.Edge,White,Ink.Hot);
+            }
+            break;
+        case VMSurge::Meteor:
+            // Starfall. Comets converge on a hollow five-point stellar core.
+            for(int I=0;I<5;++I)
+            {
+                const double A=UE_PI*.5+I*UE_TWO_PI/5-Turn*.45;
+                const float Collapse=Ease(T*2.75f);
+                const float Span=R*(1.39f-.86f*Collapse)+Size*.29f*Ease((T-.36f)*5);
+                const V Star=H.At+Up*R*1.02+View*R*.44;
+                const V Tip=Star+Radial(A)*Span;
+                for(int Side:{-1,1})
+                {
+                    const V Joint=Star+Radial(A+Side*UE_PI/5)*Span*.47;
+                    Shard(Joint,Tip,Size*.095f,Ink.Crust,White,Gold);
+                    Trail(Joint+View*2,Tip+View*2,Size*.033f,0,Ink.Hot,White);
+                }
+                const float Ember=Size*(1-Collapse);
+                if(Ember<=0) continue;
+                const V Tail=Tip+(Radial(A+.25)+Z*.84)*Ember*1.76;
+                Shard(Tail,Tip,.12f*Ember,Ink.Crust,Gold,Ink.Edge);
+                Puff(Tip,Ember*.076f,Ink.Edge,White);
+            }
+            break;
+        case VMSurge::Thorns:
+        {
+            // Lifeline. Weave a low crown of thorns with four rising hearts.
+            const float Span=R*(.44f+.56f*Ease(T*4));
+            auto Vine=[&](double A){return Ground(H.At+H.Ray(A)*Span)+Z*Size*(.049+.023*FMath::Sin(A*8));};
+            V Last=Vine(H.Phase+Turn);
+            for(int I=1;I<=40;++I)
+            {
+                const double A=H.Phase+Turn+I*UE_TWO_PI/40;
+                const V Point=Vine(A);
+                Trail(Last,Point,Size*.014f,Size*.018f,Ink.Crust,Mint);
+                Last=Point;
+                if(I%2) Shard(Point,Point+Size*(H.Ray(A)*.13+Z*.14),Size*.034f,Ink.Crust,Ink.Hot,Ink.Edge);
+                if(I%10) continue;
+                const V Hub=Point+Z*Size*.14;
+                const V Face=(Viewer-Hub).GetSafeNormal();
+                const V X=(Z^Face).GetSafeNormal(UE_SMALL_NUMBER,Right)*Size*.081;
+                const V Y=Face^X;
+                for(int Side:{-1,1})
+                {
+                    const V D=X*Side;
+                    Batch.Card(Hub-Y,Hub+D,Hub+D*.85+Y*.66,Hub+D*.45+Y*.8,Rose,Rose,White,Rose,Face);
+                    Batch.Card(Hub-Y,Hub+D*.45+Y*.8,Hub+Y*.48,Hub,Rose,Rose,White,Rose,Face);
+                }
+            }
+            break;
+        }
+        case VMSurge::Bloom:
+            // Winter rot. Frost petals unfold in two waves and shed spores.
+            for(int I=0;I<12;++I)
+            {
+                const float U=Unit((T-.11f*(I%2)-.025f*(I%4))*1.28f);
+                if(U<=0 || U>=1) continue;
+                const double A=H.Phase+I*UE_TWO_PI/12;
+                const V Root=Ground(H.At+H.Ray(A)*R*(I%2?.96:.58));
+                const float Scale=Size*.14f*Ease(U*6)*Fade(U,.59f);
+                const float Open=Ease(U*3);
+                for(int J=0;J<6;++J)
+                {
+                    const V D=H.Ray(A+J*UE_PI/3);
+                    const V Petal=Root+Scale*(D*Open+Z*(1.14-.76*Open+.26*(J%2)));
+                    Shard(Root,Petal,Scale*.24f,Ink.Crust,Ink.Hot,J%2?Mint:Ink.Edge);
+                }
+                Puff(Root+Z*Scale*.4,Scale*.29f,Palette[VM::Toxic].Edge,Palette[VM::Toxic].Hot,true);
+                const V Seed=Root+Scale*(Z*(.74+U)+H.Ray(A+Turn*3)*U);
+                Shard(Seed-Z*Scale*.21,Seed+Z*Scale*.14,Scale*.106f,Ink.Edge,White,Mint);
+            }
+            break;
+        case VMSurge::Vortex:
+            // Thunderhead. Three widening funnels of violet wind, each with
+            // a broken gold bolt following the outer edge of its helix.
+            for(int I=0;I<3;++I)
+            {
+                V Wind=H.At,Arc=H.At;
+                for(int J=0;J<=22;++J)
+                {
+                    const double U=J/22.;
+                    const double A=H.Phase+I*UE_TWO_PI/3+U*6-Turn*6;
+                    const V D=H.Ray(A);
+                    const V P=H.At+R*(D*(.37+.68*U)+Z*(1.93*U-.54));
+                    const V Q=P+Size*(D*(J%2?.26:.04)+Z*(.13*FMath::Sin(J*3.7+Turn*12)));
+                    if(J)
+                    {
+                        const float W=Size*.066f*FMath::Sin(UE_PI*(J-.5f)/22);
+                        Trail(Wind,P,W,W,Ink.Crust,Ink.Edge);
+                        Filament(Arc,Q,W*.51f,Gold,White);
+                    }
+                    Wind=P;
+                    Arc=Q;
+                }
+            }
+            break;
+        }
+    }
+
     void Draw()
     {
         if(H.Surge!=INDEX_NONE) Surge();
@@ -684,7 +863,7 @@ struct FPainter
 struct FPool
 {
     FBatch Batch;
-    TArray<FHit> Rounds,Blasts;
+    TArray<FHit> Rounds,Blasts,Combos;
     TWeakObjectPtr<UPointLightComponent> Lamps[2];
     FRandomStream Variation{9647};
 
@@ -751,9 +930,37 @@ void Spawn(AVMState* State,V Point,V Normal,int32 Element,float Radius,bool Foe)
     H.Y=H.N^H.X;
 }
 
+void Combo(AVMState* State,int32 Pair,V At)
+{
+    if(!IsValid(State) || State->GetNetMode()==NM_DedicatedServer ||
+       Pair<0 || Pair>=int32(UE_ARRAY_COUNT(Styles)) || At.ContainsNaN()) return;
+    if(!State->ImpactPool) State->ImpactPool=MakeShared<FPool>();
+    auto& Pool=*State->ImpactPool;
+    // Preserve a finisher for each squad member even if the same action
+    // generates several ordinary Surge blasts and gun impacts.
+    if(Pool.Combos.Num()>=MaxCombos) Pool.Combos.RemoveAt(0,1,EAllowShrinking::No);
+    const auto& Style=Styles[Pair];
+    if(Style.Ground) At.Z=State->Level.Floor(At)+6;
+    auto& H=Pool.Combos.AddDefaulted_GetRef();
+    H.Pair=Pair;
+    H.Element=Style.Element;
+    H.At=H.Foot=At;
+    H.N=V::UpVector;
+    H.X=V::ForwardVector;
+    H.Y=V::RightVector;
+    H.Radius=Style.Reach;
+    H.Life=Style.Life;
+    H.Age=0;
+    H.Phase=Pool.Variation.FRandRange(0.f,UE_TWO_PI);
+    H.Foe=true;
+    H.Surface=false;
+}
+
 int32 Active(AVMState* State)
 {
-    return State && State->ImpactPool?State->ImpactPool->Rounds.Num()+State->ImpactPool->Blasts.Num():0;
+    if(!State || !State->ImpactPool) return 0;
+    auto& Pool=*State->ImpactPool;
+    return Pool.Rounds.Num()+Pool.Blasts.Num()+Pool.Combos.Num();
 }
 
 int32 Quads(AVMState* State)
@@ -796,28 +1003,42 @@ void Tick(AVMState* State,float Dt)
             // angular size close to the barrel so sights stay readable.
             const float Scale=Blast?FMath::Clamp(H.Radius*.45f,74.f,245.f):
                 FMath::Clamp(Distance*.044f,H.Foe?56.f:62.f,118.f);
-            const float Size=FMath::Min(Scale,Distance*(Blast?.255f:.116f));
+            const float Size=H.Pair==INDEX_NONE?FMath::Min(Scale,Distance*(Blast?.255f:.116f)):
+                Styles[H.Pair].Ground?H.Radius:FMath::Min(H.Radius,Distance*.228f);
             // Several pellets can strike the same spot in one frame. Also
             // avoid filling the sight with a stack of full-size beam hits.
             bool Covered=false;
             for(int32 J=I+1;J<Hits.Num();++J)
             {
                 const auto& Newer=Hits[J];
-                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe || Newer.Surge!=H.Surge) continue;
+                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe || Newer.Surge!=H.Surge || Newer.Pair!=H.Pair) continue;
                 const double Separation=Size*(Blast?.24:.31);
                 if(V::DistSquared(Newer.At,H.At)<Separation*Separation) {Covered=true;break;}
             }
             if(Covered) continue;
+            if(H.Pair!=INDEX_NONE)
+            {
+                // Let the original two Surges supply all the light, including
+                // at reduced motion. The combo adds no camera flash.
+                FPainter(Pool.Batch,H,Eye,Size,Motion).Combo(State->Level);
+                continue;
+            }
             // Reduce excursion near the camera and retain the characteristic
             // silhouette at zero motion. Turn off all point flashes at zero.
             const float FadeOut=Fade(H.Age/H.Life,.56f);
-            const float R=Size*FMath::Lerp(.63f*FadeOut,1.f,Motion);
+            // Retain individual Surge trails, but shrink their opaque cores
+            // underneath a matching finisher. Keep other simultaneous powers.
+            const bool UnderCombo=H.Surge>=0 && Pool.Combos.ContainsByPredicate([&](const FHit& Burst){
+                return Burst.Pair==H.Surge/2 && V::DistSquared(Burst.At,H.At)<FMath::Square(380.);
+            });
+            const float R=Size*FMath::Lerp(.63f*FadeOut,1.f,Motion)*(UnderCombo?.54f:1.f);
             FPainter(Pool.Batch,H,Eye,R,Motion).Draw();
             const float Flash=Fade(H.Age/(Blast?.42f:.19f),.018f)*Motion;
             if(Lights<2 && Flash>.01f)
                 Pool.Illuminate(State,Lights++,H,Size,Flash);
         }
     };
+    Advance(Pool.Combos);
     Advance(Pool.Blasts);
     Advance(Pool.Rounds);
     if(Marked && Pilot)

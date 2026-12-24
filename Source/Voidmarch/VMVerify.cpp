@@ -19,6 +19,7 @@
 #include "VMReward.h"
 #include "VMFabricator.h"
 #include "VMSurge.h"
+#include "VMPair.h"
 #include "VMBuild.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
@@ -496,7 +497,57 @@ void AVMState::Verify(float Dt)
             P->Selected=4;
         }
         if(Step==1388) Photo(TEXT("63-Proof"));
-        if(Step==1393){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==1393)
+        {
+            P->Kit=FVMKit();
+            Scene(0,12,4);
+            Run.Stage=VM::Reward;
+            P->Kit.Surges=1;
+            Approach(0);
+        }
+        if(Step==1400)
+        {
+            P->Interact();
+            const auto Hand=VMReward::Deal(Run,P->Kit);
+            for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Surge) P->Selected=I;
+            Check(P->Screen==VM::Loot && Hand[P->Selected].Kind==VMReward::EKind::Surge,TEXT("pair acquisition preview"));
+        }
+        if(Step==1422) Photo(TEXT("65-Offer"));
+        if(Step==1424) P->Choose(P->Selected);
+        if(Step==1435)
+        {
+            Check(P->Kit.Surges==3,TEXT("pair acquired from final cache"));
+            P->Menu(VM::Backpack);P->Panel=0;
+        }
+        if(Step==1448) Photo(TEXT("65-Bag"));
+        if(Step>=1450 && Step<1930)
+        {
+            const int Pair=(Step-1450)/80,Beat=(Step-1450)%80;
+            if(Beat==0)
+            {
+                extern void VMEnemyLineup(AVMState*,AVMPilot*,int32);
+                Scene(1,5,1);
+                VMEnemyLineup(this,P,1);
+                Run.Stage=VM::Fight;
+                Run.WaveBand=3;
+                Run.Remaining=Foes.Num();
+                P->Kit.Surges=3<<(Pair*2);
+                P->Guard=10;
+                for(auto& F:Foes){F.HP=F.MaxHP=5000;F.Wait=5;F.Freeze=3;}
+                PC->SetControlRotation(FRotator(Pair==1 || Pair==3?-22.:-8.,0,0));
+            }
+            const FVector At=Level.Start+FVector(Pair==1?215:600,0,84);
+            if(Beat==12) VMSurge::Trigger(*P,Pair*2,At);
+            if(Beat==25 && Pair==0) Photo(TEXT("65-Prime"));
+            if(Beat==34) VMSurge::Trigger(*P,Pair*2+1,Pair==1?P->GetActorLocation():At);
+            if(Beat==(Pair==2?66:54))
+            {
+                float Left=0;
+                Check(VMPair::Finished(*P,Left)==Pair,TEXT("paired effect active"));
+                Photo(FString::Printf(TEXT("65-Combo-%d"),Pair));
+            }
+        }
+        if(Step==1932){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1128,7 +1179,14 @@ void AVMState::Verify(float Dt)
                 {
                     StandAt(VM::Launch-1);
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
-                    Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==2 &&
+                    const bool Practice=VMPair::Practice(*this);
+                    if(Practice)
+                    {
+                        const int Pair=VMPair::PracticePair(World);
+                        Check(P->Kit.Surges==(3<<(2*Pair)) && P->Kit.SurgeBank==P->Kit.Surges &&
+                            VMSurge::Slots(Run)>=2 && !P->Combo.ReadyAt,TEXT("practice grants exactly the chosen pair"));
+                    }
+                    Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==(Practice?6:2) &&
                         Run.Furthest==5 && !Run.CanResume && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment without a campaign checkpoint"));
                     EnterBase();
                 }
@@ -1399,6 +1457,7 @@ void AVMState::Verify(float Dt)
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
+            Check(VMPair::Test(*P),TEXT("six pair effects, covers, order, expiry, cooldown and ownership"));
             Check(VMBuild::Test(),TEXT("branch forks, insight refund, paid exchange and varied discovery pool"));
             Check(VMEcho::Test(*P),TEXT("1000 Echo decks, timing, stale or invalid slots, trial outcomes and input zones"));
             Check(VMEchoPower::Test(*P),TEXT("18 Echo effects, chains, cooldowns, walls and boss control limits"));
@@ -1424,6 +1483,26 @@ void AVMState::Verify(float Dt)
         if(!Foes.IsEmpty() && Foes[0].HP>0)
         {
             const FVector Where=P->Eye->GetComponentLocation();
+            if(Run.WaveBand>0)
+            {
+                TGuardValue<FVMKit> Kit(P->Kit,FVMKit());
+                TGuardValue<FVMCombo> Combo(P->Combo,FVMCombo());
+                TGuardValue<FVMFoe> Target(Foes[0],Foes[0]);
+                TGuardValue<float> Delay(P->FireTimer,0);
+                P->Kit.Surges=3<<VMSurge::Vortex;
+                P->Eye->SetWorldLocation(Puppets[0].Model.WeakSpot()-D*56);
+                Foes[0].Shield=0;
+                Foes[0].HP=5000;
+                P->Shoot(D);
+                const float Plain=5000-Foes[0].HP;
+                VMPair::Trigger(*P,VMSurge::Vortex,Foes[0].Pos);
+                VMPair::Trigger(*P,VMSurge::Spike,Foes[0].Pos);
+                const float Before=Foes[0].HP;
+                P->FireTimer=0;
+                P->Shoot(D);
+                Check(Plain>0 && Before-Foes[0].HP>Plain && P->Kit.WeakHits==2,TEXT("Thunderhead boosts a real shot without double weak credit"));
+                P->Eye->SetWorldLocation(Where);
+            }
             const float Shield=Foes[0].Shield;
             Foes[0].Shield=100;
             P->Eye->SetWorldLocation(Puppets[0].Model.WeakSpot()-D*56);

@@ -2,6 +2,7 @@
 #include "VMBuild.h"
 #include "VMArchive.h"
 #include "VMSurge.h"
+#include "VMPair.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
@@ -192,7 +193,7 @@ void AVMPilot::Wound(float Damage)
     if(Damage>0 && Kit.HP>0) VMTraits::Injured(*this);
     if(Damage>0 && Kit.HP>0) VMSurge::Trigger(*this,VMSurge::Thorns,Origin());
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
-    if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0;}
+    if(Kit.HP<=0) {++Kit.Downs; Rescue.Reset(); Revive=0; Combo={};}
 }
 float AVMPilot::ConeDegrees(bool Aimed) const
 {
@@ -227,6 +228,16 @@ void AVMPilot::Shoot(FVector D)
     const FVector Start=Origin();
     const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
     const float Strength=Arm.Impact*Kit.Strength();
+    const bool Storm=VMPair::Charged(*this);
+    auto ContactDamage=[&](int32 I,float Power,bool Weak)
+    {
+        State->DamageFoe(I,Power,Arm.Element,this,Weak);
+        if(Storm && State->Foes[I].HP>0)
+        {
+            TGuardValue<bool> Secondary(Proc,true);
+            State->DamageFoe(I,Power*.4f,VM::Shock,this);
+        }
+    };
     const float Cone=FMath::DegreesToRadians(ConeDegrees(Scoped));
     if(!Scoped) HipSpread.Fire(Kit.Gun,State->Run.Serial);
     TArray<FVMContact> Contacts;
@@ -282,7 +293,7 @@ void AVMPilot::Shoot(FVector D)
                 }
                 Kit.GunRoll.Affect(F);
                 if(Weak<Wall && WeakContact==INDEX_NONE) WeakContact=I;
-                State->DamageFoe(I,Strength,Arm.Element,this,Weak<Wall);
+                ContactDamage(I,Strength,Weak<Wall);
             }
             else {Best=I; Limit=Hit; WeakHit=Weak<Wall;}
         }
@@ -299,7 +310,7 @@ void AVMPilot::Shoot(FVector D)
             const float Range=Arm.Family==1?FMath::Clamp(1.25f-Limit/3400,.38f,1.f):1;
             Kit.GunRoll.Affect(State->Foes[Best]);
             if(WeakHit && WeakContact==INDEX_NONE) WeakContact=Best;
-            State->DamageFoe(Best,Strength*Range*(Arm.Family==5?.42f:1.f),Arm.Element,this,WeakHit);
+            ContactDamage(Best,Strength*Range*(Arm.Family==5?.42f:1.f),WeakHit);
         }
         const bool HitBody=Best!=INDEX_NONE;
         const bool Contact=HitBody || Wall<10000;
@@ -322,7 +333,7 @@ void AVMPilot::Shoot(FVector D)
         if(Reflected) break;
     }
     Shot.Resolve(*this);
-    State->Trail(this,Arm.Element,State->Run.Serial,Contacts);
+    State->Trail(this,Storm?int32(VM::Shock):int32(Arm.Element),State->Run.Serial,Contacts);
 #if !UE_BUILD_SHIPPING
     // Compare the tracer and the barrel in the same pose. The next pilot
     // tick can already have moved the remote body away from the shot.
@@ -335,7 +346,12 @@ void AVMPilot::Shoot(FVector D)
     // A shotgun blast or piercing shot earns one action, including fatal hits.
     if(WeakContact!=INDEX_NONE)
         VMEchoPower::Fire(*this,VMEchoPower::Weak,State->Puppets[WeakContact].Model.WeakSpot(),WeakContact);
-    if(LastRound && !Contacts.IsEmpty()) VMSurge::Trigger(*this,VMSurge::Vortex,Contacts[0].End);
+    if(LastRound) for(const FVMContact& C:Contacts)
+        if(C.Foe || !C.Normal.IsNearlyZero())
+        {
+            VMSurge::Trigger(*this,VMSurge::Vortex,C.End);
+            break;
+        }
     // Only a single detonation per pull, even from pellet guns.
     if(OpeningRound) for(const FVMContact& C:Contacts)
         if(C.Foe || !C.Normal.IsNearlyZero())
