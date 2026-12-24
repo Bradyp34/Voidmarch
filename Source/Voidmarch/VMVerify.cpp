@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMComparePanel.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMCrown.h"
@@ -188,7 +189,7 @@ void AVMState::Verify(float Dt)
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=VMRange::Enabled(*this)?3900:
         FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6400:2400;
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6700:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
@@ -1294,7 +1295,49 @@ void AVMState::Verify(float Dt)
                 TEXT("fabricator preview shows a found blade"));
             Photo(TEXT("75-Shop"));
         }
-        if(Step==EndCrowns+454){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==EndCrowns+454) {P->Panel=0; P->Selected=2;}
+        if(Step==EndCrowns+462) Photo(TEXT("76-Service"));
+        if(Step==EndCrowns+469) Scene(0,2,3);
+        if(Step==EndCrowns+488)
+        {
+            // Same grenade, lower level, wider blast and a different control effect.
+            P->Kit.Power=0;
+            P->Kit.PowerRoll={2,405,214};
+            P->SetActorLocation(Level.Start+FVector(0,0,94),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator(-38,0,0));
+            Drops.Reset();
+            FVMDrop Found;
+            Found.Power=0;
+            Found.Tier=1;
+            Found.Roll={1,308,225};
+            AddDrop(Found,Level.Start+FVector(172,0,0));
+        }
+        if(Step==EndCrowns+499) Photo(TEXT("76-Shatter"));
+        if(Step==EndCrowns+505) {P->PadActive=true; P->HighContrast=true; P->HudScale=1.15f;}
+        if(Step==EndCrowns+511) Photo(TEXT("76-Contrast"));
+        if(Step==EndCrowns+517)
+        {
+            P->HudScale=1.f;
+            P->HighContrast=false;
+            FRandomStream Random(761);
+            Drops.Reset();
+            FVMDrop Found;
+            Found.Gun=3;
+            Found.Mod=2;
+            Found.Tier=4;
+            Found.Roll=FVMRoll::Make(Random,VMGear::Firearm,Found.Gun,Found.Tier);
+            AddDrop(Found,Level.Start+FVector(172,0,0));
+        }
+        if(Step==EndCrowns+526) Photo(TEXT("76-Rifle"));
+        if(Step==EndCrowns+533) P->Menu(VM::Pause);
+        if(Step==EndCrowns+541) Photo(TEXT("76-Pause"));
+        if(Step==EndCrowns+548) P->Menu(VM::Settings);
+        if(Step==EndCrowns+556) Photo(TEXT("76-Settings"));
+        if(Step==EndCrowns+562) P->Menu(VM::Keys);
+        if(Step==EndCrowns+570) Photo(TEXT("76-Controls"));
+        if(Step==EndCrowns+576) P->Menu(VM::Squad);
+        if(Step==EndCrowns+584) Photo(TEXT("76-Squad"));
+        if(Step==EndCrowns+592){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -2228,6 +2271,7 @@ void AVMState::Verify(float Dt)
             Check(VMHit::Test(*P),TEXT("damage totals, flags, feedback and expiry"));
             Check(VMBlade::TestPowers(*this,*P),TEXT("five blade arts"));
             Check(VMBlade::TestArt(*this),TEXT("blade art visuals"));
+            Check(VMComparePanel::Test(),TEXT("loadout comparisons preserve like-for-like stats"));
             Check(VMBlade::Test(*this,*P),TEXT("blade timing, contact, reflection and credit"));
             Check(VMCore::TestPowers(*this,*P),TEXT("twelve secondary ordnance effects"));
             Check(VMCore::Test(*this,*P),TEXT("shootable cores, targeting, expiry, room changes and credit"));

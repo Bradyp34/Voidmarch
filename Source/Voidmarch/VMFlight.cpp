@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMesh.h"
 #include "VMAbility.h"
+#include "VMOrdnance.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Engine/World.h"
@@ -237,10 +238,11 @@ void AVMState::Flight(float Dt)
         Thrown.RemoveAtSwap(J);
         if(HasAuthority() && Impact.Room==Run.Serial)
         {
-            const bool Arc=Impact.Type==1,Ice=Impact.Type==8,Pull=Impact.Type==9;
-            const float Radius=(Arc?495:Ice?460:Pull?670:428)*FMath::Sqrt(Impact.Factor)*Impact.Roll.Radius();
-            const float Damage=(Arc?165:Ice?132:Pull?120:204)*Impact.Factor*Impact.Roll.Strength();
-            const int32 Element=Arc?VM::Shock:Ice?VM::Cold:Pull?VM::Void:VM::Kinetic;
+            const bool Ice=Impact.Type==8,Pull=Impact.Type==9;
+            const auto& OrdnanceStats=VMOrdnance::Profiles[Impact.Type];
+            const float Radius=OrdnanceStats.Radius(Impact.Factor,Impact.Roll);
+            const float Damage=OrdnanceStats.Amount(Impact.Factor,Impact.Roll);
+            const int32 Element=VM::PowerElements[Impact.Type];
             const FVector Normal=Contact || Impact.Resting?Impact.Normal:Level.FloorNormal(Impact.At);
             AbilityImpact(Impact.Pilot.Get(),VMAbility::PowerId(Impact.Type),Impact.At,Radius,Impact.Room,Normal);
             if(auto* OwnerPilot=Impact.Pilot.Get())

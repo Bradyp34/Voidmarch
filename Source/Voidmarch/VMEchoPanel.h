@@ -1,4 +1,5 @@
 #pragma once
+#include "VMChoiceUI.h"
 #include "VMGame.h"
 #include "VMEcho.h"
 #include "VMEchoLayout.h"
@@ -6,13 +7,13 @@
 
 namespace VMEchoPanel
 {
-inline FString Trigger(int Id)
+inline const TCHAR* Trigger(int Id)
 {
     constexpr const TCHAR* When[]={TEXT("When you dash"),TEXT("When you shoot an enemy in the eye"),
         TEXT("When you land a melee hit"),TEXT("When you reload an empty gun"),
         TEXT("When you use a grenade or spell"),TEXT("When you use your active ability")};
     static_assert(UE_ARRAY_COUNT(When)*3==VMEchoPower::Count);
-    return FString::Printf(TEXT("%s    /    %.1f s cooldown"),When[Id/3],VMEchoPower::Cooldown(Id));
+    return When[Id/3];
 }
 
 inline int Total(int Mask)
@@ -50,7 +51,7 @@ void Glyph(int Id,float X,float Y,float Scale,float Time,uint32 Tint,TLine& Line
         }
     };
     const float Pulse=.5f+.5f*FMath::Sin(Time*2);
-    Arc(51,0,2*PI,32,16,.065f);
+    Arc(51,0,2*PI,44,1.5f,.55f);
     Arc(56,0,2*PI,40,1.5f,.58f);
     for(int I=0;I<3;++I)
     {
@@ -207,17 +208,22 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     {
         Label(S,X+A,Y+B,Size,Color,Align,Max);
     };
-    Rect(0,0,Width,Height,Ink,.92f);
-    Mark(X+70,Y+38,.8f);
-    Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
-    Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(TEXT("Complete your trial in the next fight and clear the room to earn its reward."),54,113,21,Paper,0,812);
-    Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
-    for(int I=0;I<3;++I)
-    {
-        Box(1211+61*I,70,53,6,I<Active?Ice:0x38566B);
-    }
-    Text(Active<3?TEXT("New powers equip automatically."):TEXT("Slots full. Swap in Inventory at a gate."),1386,113,19,Muted,1,490);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,P.Shake>0?Time:0.f);
+    Rect(0,0,Width,Height,Ink,.965f);
+    Mark(X+70,Y+36,.8f);
+    UI.Header(TEXT("ECHO VAULT"),Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),
+        TEXT("Complete your trial in the next fight and clear the room to earn its reward."),X+52,Y);
+    Text(FString::Printf(TEXT("%d of 3 equipped"),Active),1386,31,23,Paper,1,260);
+    int Current=0;
+    for(int I=0;I<VMEchoPower::Count;++I)
+        if(K.Echoes&(1<<I))
+        {
+            const uint32 Tone=VMEchoPower::Info(I).Color;
+            UI.Tile(X+1204+Current*63,Y+72,56,8,Tone,3);
+            ++Current;
+        }
+    for(int I=Active;I<3;++I) UI.Tile(X+1204+I*63,Y+72,56,8,VMChoiceUI::Edge,3);
+    Text(Active<3?TEXT("New powers equip automatically."):TEXT("Slots full. Swap in Inventory at a gate."),1386,110,19,Muted,1,478);
 
     for(int I=0;I<2;++I)
     {
@@ -226,7 +232,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         const float L=Card.X,T=Card.Y,Mid=L+Card.W*.5f;
         if(Id<0 || Id>=VMEchoPower::Count)
         {
-            Box(L,T,Card.W,Card.H,0x102131);
+            Box(L,T,Card.W,Card.H,VMChoiceUI::Panel);
             Glyph(INDEX_NONE,X+Mid,Y+T+178,1.3f,0,Muted,Line);
             Text(TEXT("No trial available"),Mid,T+293,30,Muted,.5f);
             continue;
@@ -237,21 +243,30 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         const bool Repeat=(K.EchoBank&(1<<Id))!=0;
         const uint32 Tint=Power.Color;
         const uint32 Accent=Focus?Tint:Muted;
-        Box(L,T,Card.W,Card.H,0x0D1C2C);
-        Box(L,T,Card.W,Card.H,Tint,Focus?.08f:.025f);
-        Box(L,T,Card.W,Focus?5:2,Focus?Tint:0x415A70);
-        Box(L,T+Card.H-2,Card.W,2,Focus?Tint:0x415A70);
+        const float Left=X+L,Top=Y+T;
+        UI.Frame(Left,Top,Card.W,Card.H,Tint,Focus);
+        if(!P.PadActive && !Pending) UI.Cap(FString::FromInt(I+1),Left+25,Top+17,32,Tint,Focus);
+        Text(Repeat?TEXT("OWNED ECHO"):Seen?TEXT("ECHO"):TEXT("NEW ECHO"),L+(!P.PadActive && !Pending?69:27),
+            T+22,17,Accent,0,198);
         if(Focus)
         {
-            Box(L,T,3,Card.H,Tint);
-            Box(L+Card.W-3,T,3,Card.H,Tint);
+            UI.Tile(Left+Card.W-153,Top+17,128,30,Tint,7);
+            Line(Left+Card.W-139,Top+32,Left+Card.W-134,Top+37,Ink,3);
+            Line(Left+Card.W-134,Top+37,Left+Card.W-124,Top+26,Ink,3);
+            Text(Pending?TEXT("ACCEPTED"):TEXT("SELECTED"),L+Card.W-77,T+22,16,Ink,.5f,85);
         }
-        Text(Repeat?TEXT("OWNED ECHO"):Seen?TEXT("ECHO"):TEXT("NEW ECHO"),L+30,T+21,17,Accent,0,220);
-        Text(Focus?(Pending?TEXT("ACCEPTED"):TEXT("SELECTED")):(Pending?TEXT("NOT CHOSEN"):TEXT("AVAILABLE")),L+Card.W-26,T+20,17,Accent,1);
-        if(Focus)
+        // A succession of soft bands frames the power without crossing the
+        // text below. The crest itself stays still when motion is reduced.
+        for(int J=0;J<8;++J)
         {
-            Line(X+L+Card.W-167,Y+T+30,X+L+Card.W-161,Y+T+36,Tint,3);
-            Line(X+L+Card.W-161,Y+T+36,X+L+Card.W-151,Y+T+24,Tint,3);
+            const float Half=Card.W*.5f-23-J*27;
+            Box(Mid-Half,T+84+J*3,Half*2,72-J*6,Tint,.019f);
+        }
+        UI.Sun(X+Mid,Top+119,88,Tint,Focus);
+        for(int Side:{-1,1})
+        {
+            UI.Spark(X+Mid+Side*228,Top+119,10,Tint);
+            UI.Spark(X+Mid+Side*253,Top+119,4,Muted);
         }
 
         // One sentence, with a natural break at the final clause. Leave
@@ -259,41 +274,48 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         const FString Trial=VMEcho::Description(R,K,Id);
         int Split=Trial.Find(TEXT(" and "));
         if(Split==INDEX_NONE && Trial.Len()>45) Split=Trial.Find(TEXT(" of "));
-        Glyph(Id,X+Mid,Y+T+112,1.20f,Focus && P.Shake>0?Time:0,Tint,Line);
-        Text(Power.Name,Mid,T+191,39,Paper,.5f,Card.W-80);
+        Glyph(Id,X+Mid,Y+T+119,1.17f,Focus && P.Shake>0?Time:0,Tint,Line);
+        Text(Power.Name,Mid,T+210,35,Focus?Tint:Paper,.5f,Card.W-80);
         if(Split>0)
         {
-            Text(Trial.Left(Split),Mid,T+256,26,Paper,.5f,Card.W-66);
-            Text(Trial.Mid(Split+1),Mid,T+291,26,Paper,.5f,Card.W-66);
+            Text(Trial.Left(Split),Mid,T+267,25,Paper,.5f,Card.W-66);
+            Text(Trial.Mid(Split+1),Mid,T+301,25,Paper,.5f,Card.W-66);
         }
-        else Text(Trial,Mid,T+273,26,Paper,.5f,Card.W-66);
+        else Text(Trial,Mid,T+282,25,Paper,.5f,Card.W-66);
 
-        Box(L+23,T+355,Card.W-46,Card.H-378,Ink,.66f);
-        Box(L+23,T+355,Card.W-46,1,Tint,.46f);
+        UI.Tile(Left+23,Top+353,Card.W-46,Card.H-375,VMChoiceUI::Deep,9,.92f);
+        const FString Pay=Repeat?TEXT("2 INSIGHT"):TEXT("REWARD");
+        Text(Pay,L+43,T+366,17,Repeat?Mint:Gold,0,209);
         if(Repeat)
         {
-            Text(TEXT("Reward    /    2 Insight"),Mid,T+376,20,Mint,.5f,Card.W-76);
-            Text(TEXT("You already own this Echo."),Mid,T+419,21,Paper,.5f,Card.W-76);
-            Text(TEXT("Spend Insight on your upgrade trees."),Mid,T+449,20,Muted,.5f,Card.W-76);
+            Text(TEXT("You already own this Echo."),Mid,T+404,21,Paper,.5f,Card.W-76);
+            Text(TEXT("Spend Insight on your upgrade trees."),Mid,T+442,20,Muted,.5f,Card.W-76);
         }
         else
         {
-            Text(Trigger(Id),Mid,T+378,19,Tint,.5f,Card.W-76);
-            Effect(Power.Effect,X+Mid,Y+T+418,Card.W-86,Label);
+            const float Right=Left+Card.W-43;
+            const float CY=Top+376;
+            for(int J=0;J<16;++J)
+            {
+                const float A=J*UE_TWO_PI/16,B=A+UE_TWO_PI/16;
+                Line(Right-146+9*FMath::Cos(A),CY+9*FMath::Sin(A),Right-146+9*FMath::Cos(B),CY+9*FMath::Sin(B),Muted,1.6f);
+            }
+            Line(Right-146,CY-5,Right-146,CY,Muted,1.6f);
+            Line(Right-146,CY,Right-142,CY+2,Muted,1.6f);
+            Text(FString::Printf(TEXT("%.1f s cooldown"),VMEchoPower::Cooldown(Id)),L+Card.W-43,T+366,17,Muted,1,126);
+            Text(Trigger(Id),Mid,T+395,20,Tint,.5f,Card.W-76);
+            Effect(Power.Effect,X+Mid,Y+T+428,Card.W-86,Label);
         }
         if(Pending && !Focus) Box(L,T,Card.W,Card.H,Ink,.5f);
     }
 
     const auto& Exit=VMEchoLayout::Back;
     const auto& Confirm=VMEchoLayout::Accept;
-    Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x213B50);
-    Text(P.PadActive?TEXT("B     Back"):TEXT("RMB     Back"),Exit.X+Exit.W*.5f,Exit.Y+16,21,Paper,.5f,Exit.W-22);
+    UI.Button(P.PadActive?TEXT("B"):TEXT("RMB"),TEXT("Back"),X+Exit.X,Y+Exit.Y,Exit.W,Exit.H,Ice,false);
     if(!Pending) Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
     Text(TEXT("You can retry until the fight ends."),615,Pending?724:737,19,Paper,.5f,650);
-    Box(Confirm.X,Confirm.Y,Confirm.W,Confirm.H,0x153E50);
-    Box(Confirm.X,Confirm.Y,5,Confirm.H,Ice);
-    Text(FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Pending?TEXT("Return to gate"):TEXT("Accept trial")),
-        Confirm.X+Confirm.W*.5f,Confirm.Y+15,24,Ice,.5f,Confirm.W-36);
+    UI.Button(P.PadActive?TEXT("A"):TEXT("ENTER"),Pending?TEXT("Return to gate"):TEXT("Accept trial"),
+        X+Confirm.X,Y+Confirm.Y,Confirm.W,Confirm.H,Gold,true);
 }
 
 template<class TRect,class TLine,class TLabel>
@@ -311,16 +333,19 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     const bool Tracking=!IsArchive && R.Stage==Fight && uint32(K.EchoTrial)<VMEchoPower::Count;
     const auto* Power=Known?&VMEchoPower::Info(Id):Tracking?&VMEchoPower::Info(K.EchoTrial):nullptr;
     const uint32 Tint=Power?Power->Color:Muted;
-    Rect(Left,53,620,655,Ink,.97f);
-    Rect(Left,53,620,3,Tint);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,0.f);
+    UI.Tile(Left,53,620,655,Ink,13,.97f);
+    Rect(Left,53,605,3,Tint);
+    UI.Sun(Mid,185,86,Tint,Known);
     Label(IsArchive?TEXT("ECHO ARCHIVE"):Tracking && !Known?TEXT("TRIAL REWARD"):TEXT("THIS EXPEDITION"),Left+30,78,17,Ice);
-    Label(FString::Printf(TEXT("%02d / %02d    %s"),Total(Mask),VMEchoPower::Count,
+    Label(FString::Printf(TEXT("%d of %d %s"),Total(Mask),VMEchoPower::Count,
         IsArchive?TEXT("DISCOVERED"):TEXT("EARNED")),Left+590,78,17,Paper,1,300);
     Glyph(Known?Id:Tracking?K.EchoTrial:INDEX_NONE,Mid,185,1.15f,0,Tint,Line);
     if(Power)
     {
         Label(Power->Name,Mid,270,34,Paper,.5f,555);
-        Label(Trigger(Known?Id:K.EchoTrial),Mid,319,20,Tint,.5f,555);
+        Label(Trigger(Known?Id:K.EchoTrial),Left+30,319,19,Tint,0,388);
+        Label(FString::Printf(TEXT("%.1f s cooldown"),VMEchoPower::Cooldown(Known?Id:K.EchoTrial)),Left+590,319,18,Muted,1,158);
         Effect(Power->Effect,Mid,358,556,Label);
     }
     else if(IsArchive)
@@ -364,14 +389,14 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
         const auto& Trial=VMEchoPower::Info(K.EchoTrial);
         const uint32 Status=Done?Mint:Muted;
         Label(TEXT("CURRENT TRIAL"),Left+30,453,17,Ice);
-        Rect(Left+30,492,560,63,0x102131);
+        Rect(Left+30,492,560,63,VMChoiceUI::Panel);
         Rect(Left+30,492,4,63,Done?Mint:Trial.Color);
         Label(Trial.Name,Left+51,509,24,Paper,0,332);
         Label(VMEcho::Tracker(R,K),Left+571,509,23,Status,1,167);
         return;
     }
 
-    Label(FString::Printf(TEXT("EQUIPPED    %d / 3"),Active),Left+30,451,17,Ice);
+    Label(FString::Printf(TEXT("EQUIPPED    %d of 3"),Active),Left+30,451,17,Ice);
     Label(AtGate?TEXT("Free swaps at this gate"):TEXT("Swap at an exit gate"),Left+590,451,17,Muted,1);
     int Key=0;
     for(int Slot=0;Slot<3;++Slot)
@@ -379,8 +404,8 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
         while(Key<VMEchoPower::Count && !(K.Echoes&(1<<Key))) ++Key;
         const auto* Equipped=Key<VMEchoPower::Count?&VMEchoPower::Info(Key):nullptr;
         const float Top=487+42*Slot;
-        Rect(Left+30,Top,560,37,Key==Id && Equipped?0x19374C:0x102131);
-        Rect(Left+30,Top,4,37,Equipped?Equipped->Color:0x38566B);
+        Rect(Left+30,Top,560,37,Key==Id && Equipped?VMChoiceUI::Well:VMChoiceUI::Panel);
+        Rect(Left+30,Top,4,37,Equipped?Equipped->Color:VMChoiceUI::Edge);
         Label(FString::FromInt(Slot+1),Left+52,Top+6,17,Muted,.5f);
         Label(Equipped?Equipped->Name:TEXT("Empty slot"),Left+82,Top+5,19,Equipped?Paper:Muted,0,293);
         if(Equipped) Label(Equipped->Trigger,Left+574,Top+6,17,Equipped->Color,1,176);
@@ -388,13 +413,17 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     }
     const bool CanChange=Known && AtGate && (Live || Active<3);
     const auto& B=VMEchoLayout::Button(Width);
-    Rect(B.X,B.Y,B.W,B.H,CanChange?0x153E50:0x102131);
-    if(CanChange) Rect(B.X,B.Y,5,B.H,Ice);
+    if(CanChange)
+    {
+        UI.Button(P.PadActive?TEXT("A"):TEXT("ENTER"),Live?TEXT("Unequip echo"):TEXT("Equip echo"),
+            B.X,B.Y,B.W,B.H,Tint,true);
+        return;
+    }
+    UI.Tile(B.X,B.Y,B.W,B.H,VMChoiceUI::Panel);
     FString Action;
     if(!Known) Action=K.EchoTrial!=INDEX_NONE?TEXT("Trial accepted"):TEXT("Clear a trial to earn your first echo.");
     else if(!AtGate) Action=Live?TEXT("Equipped until you swap at a gate"):TEXT("Visit a gate to equip this echo");
     else if(!Live && Active>=3) Action=TEXT("Unequip an echo to free a slot");
-    else Action=FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Live?TEXT("Unequip echo"):TEXT("Equip echo"));
-    Label(Action,Mid,B.Y+14,21,CanChange?Ice:Muted,.5f,534);
+    Label(Action,Mid,B.Y+14,21,Muted,.5f,534);
 }
 }

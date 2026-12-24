@@ -24,22 +24,27 @@ void Tune(FVMKit& K,int32 Slot)
     }
 }
 
-FString Compare(const FVMKit& K,int32 Slot)
+FChange Compare(const FVMKit& K,int32 Slot)
 {
+    static const TCHAR* Names[]={TEXT("Magazine"),TEXT("Stability"),TEXT("Reload"),TEXT("Shots per second"),
+        TEXT("Damage per shot"),TEXT("Ordnance power"),TEXT("Health")};
+    if(Slot<0 || Slot>=int32(UE_ARRAY_COUNT(Names))) return {};
+    auto Value=[Slot](const FVMKit& A)
+    {
+        switch(Slot)
+        {
+        case 0: return FString::Printf(TEXT("%d rounds"),A.MaxAmmo());
+        case 1: return FString::Printf(TEXT("%.2fx"),A.Stability());
+        case 2: return FString::Printf(TEXT("%.2fs"),A.ReloadTime());
+        case 3: return FString::Printf(TEXT("%.2f"),1.f/A.Period());
+        case 4: return FString::Printf(TEXT("%.1f"),A.Arm().Impact*A.Arm().Lanes*A.Strength());
+        case 5: return FString::Printf(TEXT("%.2fx"),A.Payload);
+        default: return FString::Printf(TEXT("%.0f HP"),A.HP);
+        }
+    };
     auto Next=K;
     Tune(Next,Slot);
-    switch(Slot)
-    {
-    case 0: return FString::Printf(TEXT("Magazine    %d   >   %d rounds"),K.MaxAmmo(),Next.MaxAmmo());
-    case 1: return FString::Printf(TEXT("Stability    %.2fx   >   %.2fx"),K.Stability(),Next.Stability());
-    case 2: return FString::Printf(TEXT("Reload    %.2fs   >   %.2fs"),K.ReloadTime(),Next.ReloadTime());
-    case 3: return FString::Printf(TEXT("Shots per second    %.2f   >   %.2f"),1.f/K.Period(),1.f/Next.Period());
-    case 4: return FString::Printf(TEXT("Damage per shot    %.1f   >   %.1f"),
-        K.Arm().Impact*K.Arm().Lanes*K.Strength(),K.Arm().Impact*K.Arm().Lanes*Next.Strength());
-    case 5: return FString::Printf(TEXT("Ordnance power    %.2fx   >   %.2fx"),K.Payload,Next.Payload);
-    case 6: return FString::Printf(TEXT("Health    %.0f   >   %.0f HP"),K.HP,Next.HP);
-    default: return TEXT("Immediately ready your next use.");
-    }
+    return {Names[Slot],Value(K),Value(Next)};
 }
 
 FOffer Offer(const FVMRun& R,const FVMKit& K,int32 Slot)

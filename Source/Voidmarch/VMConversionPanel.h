@@ -1,5 +1,6 @@
 #pragma once
 #include "VMConversion.h"
+#include "VMChoiceUI.h"
 #include "Camera/CameraComponent.h"
 
 namespace VMConversionPanel
@@ -67,10 +68,11 @@ void Guidance(const AVMPilot& P,float W,float H,TPoint& Point,TRect& Rect,TLabel
         P.State->Foes[P.PrimeFoe].HP<=0) return;
     const uint32 Tint=VMConversion::Color(Id);
     const float X=W*.5f,Y=H*.5f+46;
-    Rect(X-92,Y,184,27,VM::Ink,.88f);
-    Label(P.PrimeWeak?TEXT("Repeat weak hit"):TEXT("Repeat body hit"),X-83,Y+3,16,Tint,0,127);
+    const VMChoiceUI::TPaint HUD(Rect,Line,Label,0.f);
+    HUD.Tile(X-92,Y,184,27,VMChoiceUI::Deep,5,.93f);
+    Label(P.PrimeWeak?TEXT("Repeat weak hit"):TEXT("Repeat body hit"),X-83,Y+3,16,Tint,0,119);
     Label(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,P.PrimeTime)),X+83,Y+3,16,VM::Paper,1,37);
-    Rect(X-92,Y+25,184*FMath::Clamp(P.PrimeTime/VMConversion::PairTime,0.f,1.f),2,Tint);
+    Rect(X-87,Y+25,179*FMath::Clamp(P.PrimeTime/VMConversion::PairTime,0.f,1.f),2,Tint);
 
     // Mark the actual animated zone without covering its center or leaking
     // an enemy's movement once it gets behind solid cover.
@@ -109,7 +111,7 @@ void Diagram(int Id,float X,float Y,float Time,TRect& Rect,TLine& Line,TLabel& L
     };
     auto Shot=[&](float A,float B,float C,float D,float T)
     {
-        Pen(A,B,C,D,0x244359,8);
+        Pen(A,B,C,D,VMChoiceUI::Well,8);
         Pen(A,B,C,D,Tint,2,.67f);
         if(T<0 || T>1) return;
         const float Trail=FMath::Max(0.f,T-.19f);
@@ -195,7 +197,7 @@ void Diagram(int Id,float X,float Y,float Time,TRect& Rect,TLine& Line,TLabel& L
         {
             Shot(112,Axis,444,Axis,(Phase-.38f)/.26f);
             Label(TEXT("2 hits"),X+239,Y+Axis-41,20,Tint,.5f);
-            Label(TEXT("+125%   /   0.35s"),X+444,Y+188,20,Tint,.5f);
+            Label(TEXT("+125% after 0.35 s"),X+444,Y+188,20,Tint,.5f,220);
             const float Radius=42+12*FMath::Clamp((Phase-.64f)/.21f,0.f,1.f);
             Diamond(X+444,Y+Axis,Radius,Tint);
             Diamond(X+444,Y+Axis,Radius+5,Phase>=.85f?Paper:0x785487);
@@ -217,14 +219,16 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
     const float L=(W+694)*.5f-312,T=(H-670)*.5f;
     // The third slot is always the factory setting. The equipped mode
     // can be absent from this depot's offers, so keep it visible separately.
-    Rect(48,399,595,91,0x102333);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,P.Shake>0?Time:0.f);
+    UI.Tile(48,399,595,91,VMChoiceUI::Panel,12);
+    Rect(48,399,4,79,InArchive?Ice:VMConversion::Color(Active));
     if(InArchive)
     {
         int Seen=0;
         for(int I=1;I<=3;++I) if(!VMConversion::Hidden(R,I)) ++Seen;
         Label(TEXT("GUN CONVERSIONS"),68,411,16,Ice);
-        Label(FString::Printf(TEXT("%d  /  3    field tested"),Seen),68,446,24,Paper);
-        for(int I=0;I<3;++I) Rect(440+62*I,454,54,8,I<Seen?Ice:0x324A60);
+        Label(FString::Printf(TEXT("%d of 3 field tested"),Seen),68,446,24,Paper,0,345);
+        for(int I=0;I<3;++I) Rect(440+62*I,454,54,8,I<Seen?Ice:VMChoiceUI::Edge);
         Label(TEXT("Visit the fabricator after clearing a depot."),49,518,20,Paper,0,590);
         Label(TEXT("Install a conversion, then fire in combat to record it here."),49,550,18,Muted,0,590);
     }
@@ -244,19 +248,21 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
             Label(FString::Printf(TEXT("Switching removes %s. You can't reinstall it here."),VMConversion::Name(Active)),
                 49,657,18,Gold,0,591);
     }
-    Rect(L,T,624,631,Ink,.97f);
-    Rect(L,T,624,3,Tone);
-    Label(InArchive?TEXT("ARCHIVE    /    GUN CONVERSIONS"):TEXT("FABRICATOR    /    SHOT PREVIEW"),L+28,T+21,16,Tone,0,390);
-    Label(Hidden?TEXT("Unidentified"):VMConversion::Name(Id),L+26,T+45,36,Paper,0,550);
+    UI.Frame(L,T,624,631,Tone,false);
+    Rect(L,T,161,4,Tone);
+    UI.Spark(L+161,T+2,8,Tone);
+    Label(InArchive?TEXT("GUN CONVERSIONS"):TEXT("SHOT PREVIEW"),L+28,T+21,16,Tone,0,390);
+    Label(Hidden?TEXT("Unidentified"):VMConversion::Name(Id),L+26,T+45,36,Paper,0,504);
     if(!Hidden)
     {
         Glyph(Id,L+575,T+62,Tone,Line);
-        Label(InArchive?TEXT("FIELD TESTED"):Active==Id?TEXT("INSTALLED"):TEXT("FREE"),L+596,T+21,16,Tone,1,180);
+        const float Span=InArchive?131.f:Active==Id?114.f:76.f;
+        UI.Cap(InArchive?TEXT("FIELD TESTED"):Active==Id?TEXT("INSTALLED"):TEXT("FREE"),L+596-Span,T+14,Span,Tone,true);
     }
     const float X=L+28,Y=T+109;
-    Rect(X,Y,568,250,0x0E2335);
-    for(int I=1;I<16;++I) Rect(X+35.5f*I,Y,1,250,0x244156,.55f);
-    for(int I=1;I<7;++I) Rect(X,Y+35.7f*I,568,1,0x244156,.55f);
+    Rect(X,Y,568,250,VMChoiceUI::Deep);
+    for(int I=1;I<16;++I) Rect(X+35.5f*I,Y,1,250,VMChoiceUI::Edge,.55f);
+    for(int I=1;I<7;++I) Rect(X,Y+35.7f*I,568,1,VMChoiceUI::Edge,.55f);
     for(int I:{0,1}) for(int J:{0,1})
     {
         const float A=X+568*I,B=Y+250*J;
@@ -265,7 +271,8 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
     }
     if(Hidden)
     {
-        Diamond(X+284,Y+125,79,0x27465D);
+        UI.Sun(X+284,Y+125,90,Muted,false);
+        Diamond(X+284,Y+125,79,VMChoiceUI::Edge);
         Diamond(X+284,Y+125,70,Muted);
         Label(TEXT("?"),X+284,Y+86,64,Muted,.5f);
         Label(TEXT("NO FIRING DATA"),X,T+388,17,Muted);
@@ -273,10 +280,13 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
         return;
     }
     Diagram(Id,X,Y,P.Shake>0?Time:-1.f,Rect,Line,Label,Diamond);
-    Label(Normal?TEXT("DIRECT FIRE"):TEXT("SHOT EFFECT    /    ONCE PER TRIGGER"),X,T+381,16,Tone,0,562);
-    Label(VMConversion::Benefit(Id),X,T+408,21,Paper,0,568);
-    Label(Normal?TEXT("CONVERSION"):TEXT("TRADE-OFF"),X,T+458,16,Normal?Muted:Gold);
-    Label(VMConversion::Cost(Id),X,T+484,21,Paper,0,568);
+    UI.Tile(X-6,T+371,580,72,VMChoiceUI::Well,6);
+    UI.Tile(X-6,T+448,580,72,VMChoiceUI::Well,6);
+    Label(Normal?TEXT("DIRECT FIRE"):TEXT("SHOT EFFECT"),X+7,T+381,16,Tone,0,257);
+    if(!Normal) Label(TEXT("Once per trigger"),X+559,T+381,16,Muted,1,248);
+    Label(VMConversion::Benefit(Id),X+7,T+408,21,Paper,0,553);
+    Label(Normal?TEXT("CONVERSION"):TEXT("TRADE-OFF"),X+7,T+458,16,Normal?Muted:Gold,0,553);
+    Label(VMConversion::Cost(Id),X+7,T+484,21,Paper,0,553);
     Line(X,T+531,X+568,T+531,Muted,1,.32f);
     const TCHAR* Tip=Id==VMConversion::Bank?TEXT("Aim down sights at scenery to preview the bounce."):
         Id==VMConversion::Fork?TEXT("Target the middle of a pack. Both paths need a clear line."):

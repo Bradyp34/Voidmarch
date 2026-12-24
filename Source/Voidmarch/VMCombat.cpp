@@ -12,6 +12,7 @@
 #include "VMConversion.h"
 #include "VMHandling.h"
 #include "VMMelee.h"
+#include "VMOrdnance.h"
 #include "VMObjective.h"
 #include "VMEconomy.h"
 #include "VMNav.h"
@@ -486,15 +487,15 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         Scoped=Sprinting=false;
         ThrowTime=.55f;
         CastPower=I;
-        Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge()/(1.f+.01f*Kit.OrdnanceRate);
+        Grenade=VMOrdnance::Cooldown(I,Kit.PowerRoll,Kit.OrdnanceRate);
         VMTalents::Ordnance(*this);
         VMFollow::Try(*this,VMFollow::Ordnance);
         VMCrown::Use(*this,VMCrown::Cast);
         VMSurge::Trigger(*this,VMSurge::Meteor,Here);
-        if(I==7)
+        if(I==VMOrdnance::Mender)
         {
             State->AbilityCast(this,Cue,Here,State->Run.Serial);
-            Restore(56*Kit.PowerRoll.Strength());
+            Restore(VMOrdnance::Profiles[I].Amount(1.f,Kit.PowerRoll));
             VMCore::Create(*this,I,Here,Kit.Payload,Kit.PowerRoll);
             State->AbilityImpact(this,Cue,Here,0,State->Run.Serial,FVector::UpVector);
             VMEchoPower::Fire(*this,VMEchoPower::Ordnance,Here);
@@ -549,16 +550,10 @@ void AVMPilot::ReleaseSpell()
     const int32 Id=PendingSpell;
     PendingSpell=INDEX_NONE;
     if(!State || PendingRoom!=State->Run.Serial || Kit.HP<=0 || State->Run.Stage>=VM::Lost) return;
-    struct FSpell {int32 Element; float Radius,Damage;};
-    constexpr FSpell Spells[]={
-        {},{},{VM::Heat,531,172},{VM::Cold,520,136},{VM::Toxic,572,144},
-        {VM::Void,645,104},{VM::Void,736,85},{},{},{},{VM::Shock,260,292},{VM::Heat,630,124}
-    };
-    static_assert(UE_ARRAY_COUNT(Spells)==UE_ARRAY_COUNT(VM::Powers));
-    if(Id<0 || Id>=int32(UE_ARRAY_COUNT(Spells)) || Spells[Id].Radius<=0) return;
-    const auto& Spell=Spells[Id];
-    const float Radius=Spell.Radius*FMath::Sqrt(SpellFactor)*SpellRoll.Radius();
-    float Damage=Spell.Damage*SpellFactor*SpellRoll.Strength();
+    if(uint32(Id)>=UE_ARRAY_COUNT(VMOrdnance::Profiles) || VM::IsGrenade(Id) || Id==VMOrdnance::Mender) return;
+    const auto& Spell=VMOrdnance::Profiles[Id];
+    const float Radius=Spell.Radius(SpellFactor,SpellRoll);
+    float Damage=Spell.Amount(SpellFactor,SpellRoll);
     // A target already ignited by a teammate or a gun fuels the whole
     // eruption. Read the prior marks before applying any new burning.
     if(Id==11)
@@ -572,6 +567,6 @@ void AVMPilot::ReleaseSpell()
         }
     State->AbilityImpact(this,VMAbility::PowerId(Id),SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
     TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Ordnance);
-    State->Burst(SpellPoint,Radius,Damage,Spell.Element,this,Id==5 || Id==6,true,SpellRoll);
+    State->Burst(SpellPoint,Radius,Damage,VM::PowerElements[Id],this,Id==5 || Id==6,true,SpellRoll);
     VMCore::Create(*this,Id,SpellPoint,SpellFactor,SpellRoll);
 }

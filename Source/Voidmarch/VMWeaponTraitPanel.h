@@ -49,20 +49,5 @@ void Charge(const AVMPilot& P,float X,float Y,float Width,const R& Rect,const T&
         Rect(X+I*Step,Y+25,Step-1.5f,3,Fired || I<Count?Accent:0x40536A);
 }
 
-template<class R,class T>
-void Offer(const AVMPilot& P,const FVMDrop& Drop,float X,float Y,const R& Rect,const T& Label)
-{
-    using namespace VM;
-    const auto& K=P.Kit;
-    const auto& Trait=VMWeaponTrait::Info(Drop.Gun);
-    const float Left=X-258;
-    Rect(Left,Y,516,111,Ink,.96f);
-    Rect(Left,Y,4,111,Trait.Color);
-    Label(TEXT("[ ")+P.Button(UseKey)+TEXT(" ]    ")+Drop.Label(),Left+18,Y+5,21,Gold,0,318);
-    Label(Trait.Name,X+240,Y+8,17,Trait.Color,1,153);
-    Label(Drop.Roll.Summary(),Left+18,Y+33,18,Mint,0,480);
-    Label(Trait.Rule,Left+18,Y+57,18,Paper,0,480);
-    Label(FString::Printf(TEXT("Equipped    /    %s    /    %s"),K.Arm().Name,*K.GunRoll.Summary()),
-        Left+18,Y+84,16,Muted,0,480);
-}
+
 }
