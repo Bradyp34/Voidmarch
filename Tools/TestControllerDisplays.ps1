@@ -17,12 +17,12 @@ foreach($Size in $Sizes) {
         (Select-String -LiteralPath $Log -Pattern 'VM FAIL|Fatal error|VM TIMEOUT').Line
         throw "Controller route failed in $Dir"
     }
-    foreach($Name in 'Controls-Settings','Controls-Conflict','Controls-BaseMap','Controls-Debrief','47-Gameplay','47-Pause','47-Squad','47-Dash'){
+    foreach($Name in 'Controls-Settings','Controls-Music','Controls-Conflict','Controls-BaseMap','Controls-Debrief','47-Gameplay','47-Pause','47-Squad','47-Dash'){
         $Picture="$Dir\Saved\Review\$Name.png"
         $Header=Get-Content -LiteralPath $Picture -AsByteStream -TotalCount 24
         $X=[Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($Header,16))
         $Y=[Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($Header,20))
         if($X -ne $W -or $Y -ne $H){throw "Got $X x $Y for $Picture"}
     }
-    "$Size passed with $((Select-String -LiteralPath $Log -SimpleMatch 'VM PASS').Count) checks and eight captures in $Dir"
+    "$Size passed with $((Select-String -LiteralPath $Log -SimpleMatch 'VM PASS').Count) checks and nine captures in $Dir"
 }

@@ -25,8 +25,8 @@ void AVMPilot::Menu(int32 Id)
     if(Id==VM::Settings && Screen!=VM::Keys)
         FromPage=(Screen==VM::Title || Screen==VM::Pause)?Screen:VM::None;
     Rebinding=SwapWith=-1;
-    StickDirection=0;
-    StickRepeat=0;
+    StickDirection=VolumeDirection=0;
+    StickRepeat=VolumeRepeat=0;
     if(Id!=Screen && IsLocallyControlled())
     {
         if(auto* PC=Cast<APlayerController>(Controller))
@@ -329,7 +329,11 @@ void AVMPilot::Choose(int32 Slot)
         else
         {
             if(Slot==VMControls::FieldOfView) FOV=FOV>=110?80:FOV+5;
-            if(Slot==VMControls::Sound) Volume=Volume>.94f?0:FMath::Min(Volume+.1f,1.f);
+            if(VMControls::IsVolume(Slot))
+            {
+                float& Gain=Slot==VMControls::Sound?Volume:Music;
+                Gain=VMControls::VolumeStep(Gain,1,true);
+            }
             if(Slot==VMControls::Motion) Shake=Shake>.9f?0:Shake+.5f;
             if(Slot==VMControls::HudSize) HudScale=HudScale>1.1f?.85f:HudScale+.15f;
             if(Slot==VMControls::Contrast) HighContrast=!HighContrast;

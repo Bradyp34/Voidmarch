@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMScore.h"
 #include "VMBuild.h"
 #include "VMEchoPower.h"
 #include "VMRouteMap.h"
@@ -181,6 +182,12 @@ void AVMPilot::Tick(float Dt)
         }
     }
     State->Lobby.LocalTick(*this);
+#if !UE_BUILD_SHIPPING
+    static const bool CheckScore=FParse::Param(FCommandLine::Get(),TEXT("VMScoreCheck"));
+    if(CheckScore && GetNetMode()==NM_Standalone) VMScore::Check(*this,Dt);
+    else
+#endif
+    if(!State->Test) VMScore::Tick(*this,State->Run,Dt);
 #if !UE_BUILD_SHIPPING
     static const bool TestLobby=FParse::Param(FCommandLine::Get(),TEXT("VMLobbyCheck"));
     if(TestLobby)
@@ -390,8 +397,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         // current row. Keyboard and mouse remain live during reconnection.
         PC->FlushPressedKeys();
         Rebinding=SwapWith=-1;
-        StickDirection=0;
-        StickRepeat=0;
+        StickDirection=VolumeDirection=0;
+        StickRepeat=VolumeRepeat=0;
         WaitNeutral=BlockTrigger=true;
         Modes.Reset();
         PadActive=HeldTrigger=WantsScope=WantsSprint=false;
@@ -496,6 +503,25 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         auto PadDirection=[&](FKey K){return !WaitNeutral && (PC->IsInputKeyDown(K) || Tap(K));};
+        auto SetLevel=[&](float Value)
+        {
+            float& Gain=Selected==VMControls::Sound?Volume:Music;
+            if(Gain==Value) return;
+            Gain=Value;
+            SaveKeys();
+            if(Selected==VMControls::Sound) State->Sound(7,.3f);
+        };
+        // A held direction repeats without wrapping past mute. Bumpers and
+        // Tab still switch pages while the highlighted row is a volume bar.
+        if(Screen==VM::Settings && Panel && VMControls::IsVolume(Selected))
+        {
+            const bool Less=PC->IsInputKeyDown(EKeys::Left) || Tap(EKeys::Left) || PadDirection(EKeys::Gamepad_DPad_Left);
+            const bool More=PC->IsInputKeyDown(EKeys::Right) || Tap(EKeys::Right) || PadDirection(EKeys::Gamepad_DPad_Right);
+            const int32 Change=FVMInputModes::MenuStep(0,Less,More,Dt,VolumeDirection,VolumeRepeat);
+            if(Change) SetLevel(VMControls::VolumeStep(Selected==VMControls::Sound?Volume:Music,Change));
+            if(Less || More) return;
+        }
+        else VolumeDirection=0;
         const bool Pair=Screen==VM::EchoVault || Screen==VM::Junction;
         const float Axis=Pair && FMath::Abs(MoveX)>FMath::Abs(MoveY)?-MoveX:MoveY;
         const int32 Stick=FVMInputModes::MenuStep(Axis,PadDirection(EKeys::Gamepad_DPad_Up),
@@ -608,6 +634,12 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             {
                 PadActive=false;
                 Selected=Row+First;
+                if(Clicked && Screen==VM::Settings && Panel && VMControls::IsVolume(Selected) &&
+                    Next.X>=VMControls::TrackLeft-10 && Next.X<=VMControls::TrackRight+10)
+                {
+                    SetLevel(VMControls::TrackValue(Next.X));
+                    return;
+                }
                 // Keep a purchase pinned on the way to the confirmation button.
                 if(Inspect){State->Sound(6,.26f);return;}
                 if(Clicked){Choose(Selected);return;}

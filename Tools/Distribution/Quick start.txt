@@ -54,6 +54,10 @@ If the host quits, guests return to the title. If a guest leaves mid-run, the ot
 SAVE COMPATIBILITY
 Keep a copy of the entire Saved folder before upgrading. This build reads earlier saves. Earlier builds cannot read the new format. If the game reports recovery or disabled saving, keep the primary and backup files together.
 
+MUSIC
+Settings > Display & sound has separate master and music bars. Click a bar, use the left and right arrow keys or hold left or right on the D-pad. Music starts at 55%. Set music to zero for effects alone. Master volume changes both.
+Listen as the squad moves out of spawn. Each planet has a theme, with separate tracks for guardians and the final boss. Menus soften your local mix.
+
 CONTROLS
 Hip fire keeps your view still. Watch the reticle expand with movement and sustained fire. Aim down sights for tighter shots with gentle kick. You can sprint during reloads.
 Settings > Gameplay lets you invert controller Y and choose Hold or Toggle separately for sprint, crouch and aiming. The right stick looks up when pushed up. Sprint and crouch toggle by default. Hold LT or right mouse to aim. Use Display & sound for HUD size and contrast.

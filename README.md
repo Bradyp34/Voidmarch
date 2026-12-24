@@ -31,7 +31,15 @@ If Unreal is installed outside its registered location, set `$env:UE_5_7_ROOT` t
 
 The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previous game and a copy of its entire Saved folder until upgrade and recovery have passed on the target PC. Development includes a planet tour and verification commands. Shipping omits those tools.
 
-Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for HUD size, contrast and graphics. Press Y to interact and RT to shoot.
+Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
+
+## Expedition music · VOID-64
+
+The orbital base and each planet have their own theme. Step away from spawn to bring the full mix in. Guardians take over in boss rooms, with a separate theme for each planet's final fight. Menus and rewards quiet the music on your PC. The planet theme continues across rooms and picks up again after the fight.
+
+In **Settings → Display & sound**, click the **Music volume** bar or hold left or right on the keyboard or D-pad. Music starts at 55%. Set it to zero to keep just the game effects. **Master volume** affects both and retains the previous sound setting.
+
+[Listening route and audio checks](Verification/VOID-64.md)
 
 At **Operators → Augments & finishes**, preview a suit and equip it after you unlock it. Your own profile remembers the choice when you play as a guest. Highlight a run at **Records** to review gates, loadouts and results. [Finish and record checks](Verification/VOID-30.md) include upgrading an older profile.
 
