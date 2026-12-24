@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Development playtest · Echo trial cards
+
+- [VOID-74](Verification/VOID-74.md) gives each trial one sentence. The HUD and Echoes tab show only whether you have completed the trial. Missed attempts reset silently.
+- Trial timing, action order and rewards are unchanged. **Echo trials.cmd** now offers Aurora and Trailblaze in Vanguard's first Earth vault.
+
 ### Development playtest · Grenade and spell cores
 
 - All 12 grenades and spells found during a run leave a crystal. You or a teammate can shoot it once within six seconds for a second effect. Starter gear stays the same.

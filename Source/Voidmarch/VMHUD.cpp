@@ -314,7 +314,7 @@ void AVMHUD::DrawHUD()
                         B-=39;
                     }
                     B=FMath::Max(10.f,B);
-                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?309.f:240.f):K.EchoTrial>=0?269.f:198.f);
+                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?282.f:240.f):K.EchoTrial>=0?240.f:198.f);
                     if(Q.X>W-328 && B<316) B=316;
                     if(CrownVisible && Q.X>W-397 && B>275 && B<411) Q.X=W-400;
                     if(FollowVisible && Q.X>W-418 && B>H-325 && B<H-207)
@@ -697,52 +697,27 @@ void AVMHUD::DrawHUD()
         {
             const bool HiddenHud=Fade>=.98f && P->Reload<=0;
             const float Top=HiddenHud?(Mission?119:31):Mission || VaultHere?196:218;
-            const auto List=VMEcho::Instructions(R,K.EchoTrial);
-            const int At=List.Current(K.EchoProgress);
-            const float Height=List.Count?65.f:36.f;
-            Rect(32,Top,416,Height,Ink,.9f);
-            Rect(32,Top,3,Height,VaultColor);
-            if(!List.Count)
+            const bool Accepted=uint32(K.EchoTrial)<VMEchoPower::Count;
+            const bool Done=Accepted && VMEcho::Complete(R,K);
+            const uint32 Tint=Done?Mint:VaultColor;
+            Rect(32,Top,416,36,Ink,.9f);
+            Rect(32,Top,3,36,Tint);
+            if(Done)
             {
-                Diamond(52,Top+18,7,VaultColor);
-                Diamond(52,Top+18,3,VaultColor);
-                Label(TEXT("Optional trial    /    Visit the Echo vault by the exit"),70,Top+7,17,VaultColor,0,364);
+                Line(45,Top+18,50,Top+23,Mint,2.5f);
+                Line(50,Top+23,60,Top+12,Mint,2.5f);
             }
-            else if(At==List.Count)
+            else Diamond(52,Top+18,7,Tint);
+            if(Accepted)
             {
-                Label(TEXT("Trial complete"),48,Top+6,18,Mint);
-                Label(TEXT("Clear the room to claim your reward."),48,Top+32,19,Paper,0,384);
+                Label(FString(TEXT("Trial    /    "))+VMEchoPower::Info(K.EchoTrial).Name,70,Top+7,18,Paper,0,234);
+                Label(VaultHere?FString(TEXT("Accepted")):VMEcho::Tracker(R,K),433,Top+7,18,Done?Mint:Muted,1,120);
             }
-            else
-            {
-                const auto& Step=List.Steps[At];
-                const bool Started=K.EchoProgress>0;
-                const bool Waiting=VaultHere || !R.WaveBand || R.Countdown>0;
-                const TCHAR* Title=VaultHere?TEXT("Next fight"):Waiting?TEXT("Trial on hold"):VMEchoPower::Info(K.EchoTrial).Name;
-                // Read top to bottom. The live action always comes before its preview.
-                FString Button;
-                const FString Move=!Waiting?Step.Prompt(*P,Button):VaultHere?TEXT("First step    /    ")+Step.Text(K):
-                    R.Countdown>0?FString(TEXT("Wait for combat to start.")):FString(TEXT("Leave the starting area to begin combat."));
-                if(Button.IsEmpty()) Label(Move,48,Top+6,19,Waiting?Paper:Gold,0,385);
-                else
-                {
-                    Rect(48,Top+6,75,26,0x294155);
-                    Label(Button,85,Top+8,16,Paper,.5f,69);
-                    Label(Move,134,Top+6,19,Paper,0,Step.Hits>1?230:299);
-                    if(Step.Hits>1)
-                        Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+6,19,VaultColor,1,66);
-                }
-                const FString Heading=K.HP>0 && Started && At+1<List.Count?
-                    FString::Printf(TEXT("Step %d of %d    /    Then %s"),At+1,List.Count,*List.Steps[At+1].Text(K).ToLower()):
-                    FString::Printf(TEXT("%s    /    Step %d of %d"),Title,At+1,List.Count);
-                Label(Heading,48,Top+37,17,Muted,0,283);
-                Label(FString::Printf(TEXT("%d s %s"),Started?K.EchoSeconds:List.Seconds,Started?TEXT("left"):TEXT("total")),
-                    433,Top+37,17,Started?Gold:Muted,1,94);
-            }
+            else Label(TEXT("Optional trial    /    Visit the Echo vault by the exit"),70,Top+7,17,VaultColor,0,364);
         }
         if(JunctionHere && Fade<.45f && !Large)
         {
-            const float Top=Mission?(K.EchoTrial>=0?268.f:196.f):R.Stage==Gate?177.f:149.f;
+            const float Top=Mission?(K.EchoTrial>=0?238.f:196.f):R.Stage==Gate?177.f:149.f;
             Rect(32,Top,416,36,Ink,.89f);
             Rect(32,Top,3,36,GridTint);
             Line(56,Top+7,47,Top+19,GridTint,3);
@@ -2052,7 +2027,9 @@ void AVMHUD::DrawHUD()
                 else
                 {
                     Main=EchoArchive?TEXT("???"):TEXT("No echoes collected");
-                    Detail=EchoArchive?TEXT("Undiscovered"):K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Find an Echo vault");
+                    if(EchoArchive) Detail=TEXT("Undiscovered");
+                    else if(K.EchoTrial>=0 && R.Stage==Fight) Detail=VMEcho::Tracker(R,K);
+                    else Detail=K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Find an Echo vault");
                     Tint=Muted;
                 }
             }

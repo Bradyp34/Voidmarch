@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Echo trials · VOID-74
+
+Open **Echo trials.cmd** and choose Vanguard on Earth. Take the first cache and visit the crystal near the exit for [Aurora and Trailblaze](Verification/VOID-74-Trials.png). Each card describes the trial in one sentence. The lower panel explains the reward. You can reread the card at the vault before you leave.
+
+In the next fight the trial shows **Incomplete** or **Complete**. Your first action starts the clock. Retry as often as you like until combat ends. Clear the room to collect the reward. [Examples and playtest results](Verification/VOID-74.md)
+
 ## Shoot a grenade or spell core · VOID-73
 
 Find a grenade or spell during a run. Use it, then shoot the floating crystal within six seconds of impact. A teammate can take the shot for you. For example, a Cryo prism slows enemies and the crystal hits them twice as hard while they are still cold. Starting gear only has its original effect.
@@ -57,21 +63,15 @@ Open **Weapon range.cmd** and choose **Weapon range** to [try all 24 guns](Verif
 
 Try a shotgun against the armored target on the left. Pellets hitting one target add up to a single number. Shoot the center target in the eye and watch its shield icon split. Fire into the group on the right to compare splash damage. Only the shooter sees their damage numbers. Everyone in a LAN party needs this build.
 
-## Crown hunts and Echo checklist · VOID-69
+## Crown hunts · VOID-69
 
 On a new expedition, inspect **Medium** and **Hard** at the first two depot exits. Each offers a different crowned enemy. Interrupt its attack with an eye shot or melee hit. Kill it to give everyone its power through the next depot. Easy bypasses the hunt. Open **Crown hunts.cmd** to [try any of the six powers](Verification/VOID-69.md) in a separate practice profile.
 
-During an Echo trial, the action you can take appears first. Wait for the button to light up after a throw. When you need an empty reload, the prompt changes from fire to reload as you empty your magazine. Open **I → Echoes** to review the [full checklist](Verification/VOID-69-Checklist.png) and your current buttons. The timer keeps running in co-op.
-
-## Class paths and trial prompts · VOID-68
-
-Try **Echo trials.cmd** as Vanguard on Earth. After the first room, take a trial at the crystal near the exit. In the next room, leave the starting area before spending your ability. The first correct action starts the timer. You can retry until the fight ends.
+## Class paths · VOID-68
 
 Each boss path adds a second move to your active. In combat, press **V**, then follow the prompt above your ammo within six seconds. Open **Class practice.cmd** to try [all 28 moves](Verification/VOID-68.md) in a separate profile. For LAN, everyone needs the same build.
 
 ## Elemental reactions · VOID-67
-
-To revisit Backblast and Clock Thief, open **Echo trials.cmd**, play as Vanguard on Earth and check the first vault. The [trial walkthrough](Verification/VOID-67.md) shows the live counter after the first melee hit.
 
 Hit the same enemy with two different elements within three seconds. One player can land both hits or a teammate can finish. For example, cast **Cryo prism** and follow up with a **Pulse rifle** shot to scatter ice shards. Swap the rifle for **Venom SMG** and that same spell can freeze and poison a pack.
 
@@ -111,9 +111,7 @@ In room 2 of a new Earth run, follow the cables from the landing area to the tur
 
 ## Echo vaults · VOID-66
 
-After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Read the numbered steps at the top of the card. The reward below explains what the power does once you earn it.
-
-In the next room, wait for combat to begin. The first successful action starts the timer. Follow the prompt on the left for your next button, hit count and time left. Miss the deadline? Start again at step 1 while the fight lasts. Finish all steps in time, then clear the room to collect the reward. [Two examples with controls](Verification/VOID-66.md)
+After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can choose one of two trials or walk past.
 
 Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. Your own Archive remembers the powers you earned. Extracting or wiping ends the build.
 

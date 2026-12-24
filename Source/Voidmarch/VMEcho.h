@@ -9,11 +9,6 @@ namespace VMEcho
     struct FStep
     {
         int Action=INDEX_NONE,Hits=0,Start=0;
-        FString Text(const FVMKit& K) const;
-        FString NextMove(const FVMKit& K) const;
-        FString Key(const AVMPilot& P) const;
-        // Empty button means the action is temporarily unavailable.
-        FString Prompt(const AVMPilot& P,FString& Button) const;
     };
     struct FInstructions
     {
@@ -22,6 +17,8 @@ namespace VMEcho
         int Current(int Progress) const;
     };
     FInstructions Instructions(const FVMRun& R,int Id);
+    FString Description(const FVMRun& R,const FVMKit& K,int Id);
+    bool Complete(const FVMRun& R,const FVMKit& K);
     FString Tracker(const FVMRun& R,const FVMKit& K);
     void Flash(AVMPilot& P,int Id,FVector At);
     void Event(AVMPilot& P,int Group);

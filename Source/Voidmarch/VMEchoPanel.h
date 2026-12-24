@@ -15,22 +15,6 @@ inline FString Trigger(int Id)
     return FString::Printf(TEXT("%s    /    %.1f s cooldown"),When[Id/3],VMEchoPower::Cooldown(Id));
 }
 
-inline FString ClockRule(const VMEcho::FInstructions& List,const FVMKit& K)
-{
-    using namespace VMEchoPower;
-    switch(List.Steps[0].Action)
-    {
-    case Dash: return TEXT("The timer starts when you dash.");
-    case Weak: return TEXT("The first eye shot starts the timer and counts.");
-    case Melee: return TEXT("The first melee hit starts the timer and counts.");
-    case Empty: return TEXT("The timer starts when the reload finishes.");
-    case Ordnance: return VM::IsGrenade(K.Power)?
-        TEXT("The timer starts on the throw. No grenade hit needed."):
-        TEXT("The timer starts when you cast. No spell hit needed.");
-    default: return TEXT("The timer starts when you use your ability.");
-    }
-}
-
 inline int Total(int Mask)
 {
     int N=0;
@@ -227,7 +211,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Mark(X+70,Y+38,.8f);
     Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
     Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(TEXT("In the next fight, do these steps in order. Clear the room to get your reward."),54,113,21,Paper,0,812);
+    Text(TEXT("Complete your trial in the next fight and clear the room to earn its reward."),54,113,21,Paper,0,812);
     Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
     for(int I=0;I<3;++I)
     {
@@ -262,7 +246,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             Box(L,T,3,Card.H,Tint);
             Box(L+Card.W-3,T,3,Card.H,Tint);
         }
-        Text(FString::Printf(TEXT("TRIAL   0%d"),I+1),L+30,T+21,18,Accent,0,220);
+        Text(Repeat?TEXT("OWNED ECHO"):Seen?TEXT("ECHO"):TEXT("NEW ECHO"),L+30,T+21,17,Accent,0,220);
         Text(Focus?(Pending?TEXT("ACCEPTED"):TEXT("SELECTED")):(Pending?TEXT("NOT CHOSEN"):TEXT("AVAILABLE")),L+Card.W-26,T+20,17,Accent,1);
         if(Focus)
         {
@@ -270,41 +254,32 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             Line(X+L+Card.W-161,Y+T+36,X+L+Card.W-151,Y+T+24,Tint,3);
         }
 
-        const auto List=VMEcho::Instructions(R,Id);
-        Text(FString::Printf(TEXT("Finish the steps in %d seconds"),List.Seconds),L+30,T+54,34,Paper,0,Card.W-60);
-        Text(ClockRule(List,K),L+31,T+100,19,Gold,0,Card.W-62);
-        for(int J=0;J<List.Count;++J)
+        // One sentence, with a natural break at the final clause. Leave
+        // the timing attached to the action it describes.
+        const FString Trial=VMEcho::Description(R,K,Id);
+        int Split=Trial.Find(TEXT(" and "));
+        if(Split==INDEX_NONE && Trial.Len()>45) Split=Trial.Find(TEXT(" of "));
+        Glyph(Id,X+Mid,Y+T+112,1.20f,Focus && P.Shake>0?Time:0,Tint,Line);
+        Text(Power.Name,Mid,T+191,39,Paper,.5f,Card.W-80);
+        if(Split>0)
         {
-            const auto& Step=List.Steps[J];
-            const float Row=T+134+J*52;
-            Box(L+26,Row,Card.W-52,47,Ink,.78f);
-            Box(L+36,Row+8,33,33,Tint,.17f);
-            Text(FString::FromInt(J+1),L+52,Row+10,22,Tint,.5f);
-            Text(Step.Text(K),L+84,Row+9,23,Paper,0,Card.W-235);
-            Box(L+Card.W-137,Row+8,100,32,0x294155);
-            Text(Step.Key(P),L+Card.W-87,Row+11,19,Paper,.5f,92);
+            Text(Trial.Left(Split),Mid,T+256,26,Paper,.5f,Card.W-66);
+            Text(Trial.Mid(Split+1),Mid,T+291,26,Paper,.5f,Card.W-66);
         }
-        for(int J=0;J<List.Count;++J)
-        {
-            if(List.Steps[J].Hits<2) continue;
-            const bool Swing=List.Steps[J].Action==VMEchoPower::Melee;
-            Text(Swing?TEXT("Same or different enemies. One hit per swing. No kills needed."):
-                TEXT("Same or different enemies. One hit per shot. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
-            break;
-        }
-        Box(L+26,T+322,Card.W-52,1,Tint,.54f);
-        Text(Repeat?TEXT("REWARD    /    +2 INSIGHT"):Seen?TEXT("REWARD    /    ECHO"):TEXT("REWARD    /    NEW ECHO"),L+31,T+341,16,Mint,0,320);
-        Text(Power.Name,L+30,T+365,30,Paper,0,365);
-        Glyph(Id,X+L+Card.W-119,Y+T+382,.55f,Focus && P.Shake>0?Time:0,Tint,Line);
+        else Text(Trial,Mid,T+273,26,Paper,.5f,Card.W-66);
+
+        Box(L+23,T+355,Card.W-46,Card.H-378,Ink,.66f);
+        Box(L+23,T+355,Card.W-46,1,Tint,.46f);
         if(Repeat)
         {
-            Text(TEXT("You already own this Echo."),L+31,T+423,20,Muted,0,540);
-            Text(TEXT("Earn 2 insight to spend on your upgrade trees."),L+31,T+458,20,Paper,0,Card.W-62);
+            Text(TEXT("Reward    /    2 Insight"),Mid,T+376,20,Mint,.5f,Card.W-76);
+            Text(TEXT("You already own this Echo."),Mid,T+419,21,Paper,.5f,Card.W-76);
+            Text(TEXT("Spend Insight on your upgrade trees."),Mid,T+449,20,Muted,.5f,Card.W-76);
         }
         else
         {
-            Text(Trigger(Id),L+31,T+416,18,Tint,0,Card.W-62);
-            Effect(Power.Effect,X+Mid,Y+T+448,Card.W-66,Label);
+            Text(Trigger(Id),Mid,T+378,19,Tint,.5f,Card.W-76);
+            Effect(Power.Effect,X+Mid,Y+T+418,Card.W-86,Label);
         }
         if(Pending && !Focus) Box(L,T,Card.W,Card.H,Ink,.5f);
     }
@@ -314,7 +289,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x213B50);
     Text(P.PadActive?TEXT("B     Back"):TEXT("RMB     Back"),Exit.X+Exit.W*.5f,Exit.Y+16,21,Paper,.5f,Exit.W-22);
     if(!Pending) Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
-    Text(TEXT("Misses are OK. If time runs out, repeat step 1 in the same fight."),615,Pending?724:737,19,Paper,.5f,650);
+    Text(TEXT("You can retry until the fight ends."),615,Pending?724:737,19,Paper,.5f,650);
     Box(Confirm.X,Confirm.Y,Confirm.W,Confirm.H,0x153E50);
     Box(Confirm.X,Confirm.Y,5,Confirm.H,Ice);
     Text(FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Pending?TEXT("Return to gate"):TEXT("Accept trial")),
@@ -333,8 +308,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     const bool Live=Known && (K.Echoes&(1<<Id))!=0;
     const bool AtGate=R.Stage==Gate;
     const float Left=Width-689,Mid=Left+310;
-    const auto List=VMEcho::Instructions(R,IsArchive?INDEX_NONE:K.EchoTrial);
-    const bool Tracking=List.Count && R.Stage==Fight;
+    const bool Tracking=!IsArchive && R.Stage==Fight && uint32(K.EchoTrial)<VMEchoPower::Count;
     const auto* Power=Known?&VMEchoPower::Info(Id):Tracking?&VMEchoPower::Info(K.EchoTrial):nullptr;
     const uint32 Tint=Power?Power->Color:Muted;
     Rect(Left,53,620,655,Ink,.97f);
@@ -384,32 +358,16 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
         return;
     }
 
-    // Keep all steps visible here even after the first Echo is earned.
-    // At a gate, leave these rows available for equipping and swapping.
     if(Tracking)
     {
-        const int At=List.Current(K.EchoProgress);
-        const bool Done=At==List.Count;
-        Label(FString(TEXT("TRIAL    /    "))+VMEchoPower::Info(K.EchoTrial).Name,Left+30,451,18,Ice,0,365);
-        const FString Clock=Done?FString(TEXT("COMPLETE")):K.EchoProgress?
-            FString::Printf(TEXT("%d s left"),K.EchoSeconds):FString::Printf(TEXT("%d s total"),List.Seconds);
-        Label(Clock,Left+590,451,18,Done?Mint:K.EchoProgress?Gold:Muted,1,165);
-        for(int I=0;I<List.Count;++I)
-        {
-            const auto& Step=List.Steps[I];
-            const float Top=487+42*I;
-            const uint32 Color=I<At?Mint:I==At?Paper:Muted;
-            Rect(Left+30,Top,560,37,I==At?0x19374C:0x102131);
-            Rect(Left+30,Top,4,37,I<At?Mint:I==At?Ice:Muted);
-            Label(FString::FromInt(I+1),Left+52,Top+6,17,Color,.5f);
-            Label(I==At?Step.NextMove(K):Step.Text(K),Left+78,Top+6,18,Color,0,375);
-            Label(I<At?FString(TEXT("Done")):Step.Key(P),Left+575,Top+6,17,Color,1,109);
-        }
-        const FString Tip=Done?FString(TEXT("Clear the room to claim your reward.")):
-            !R.WaveBand || R.Countdown>0?FString(TEXT("Wait for combat before starting step 1.")):
-            K.EchoProgress?FString(TEXT("Keep going. Misses don't erase your progress.")):ClockRule(List,K);
-        Label(Tip,Left+30,627,18,Done?Mint:Paper,0,560);
-        if(!Done) Label(TEXT("Out of time? Repeat step 1 before the room ends."),Left+30,657,17,Muted,0,560);
+        const bool Done=VMEcho::Complete(R,K);
+        const auto& Trial=VMEchoPower::Info(K.EchoTrial);
+        const uint32 Status=Done?Mint:Muted;
+        Label(TEXT("CURRENT TRIAL"),Left+30,453,17,Ice);
+        Rect(Left+30,492,560,63,0x102131);
+        Rect(Left+30,492,4,63,Done?Mint:Trial.Color);
+        Label(Trial.Name,Left+51,509,24,Paper,0,332);
+        Label(VMEcho::Tracker(R,K),Left+571,509,23,Status,1,167);
         return;
     }
 
@@ -433,7 +391,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     Rect(B.X,B.Y,B.W,B.H,CanChange?0x153E50:0x102131);
     if(CanChange) Rect(B.X,B.Y,5,B.H,Ice);
     FString Action;
-    if(!Known) Action=K.EchoTrial!=INDEX_NONE?VMEcho::Tracker(R,K):FString(TEXT("Clear a trial to earn your first echo."));
+    if(!Known) Action=K.EchoTrial!=INDEX_NONE?TEXT("Trial accepted"):TEXT("Clear a trial to earn your first echo.");
     else if(!AtGate) Action=Live?TEXT("Equipped until you swap at a gate"):TEXT("Visit a gate to equip this echo");
     else if(!Live && Active>=3) Action=TEXT("Unequip an echo to free a slot");
     else Action=FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Live?TEXT("Unequip echo"):TEXT("Equip echo"));
