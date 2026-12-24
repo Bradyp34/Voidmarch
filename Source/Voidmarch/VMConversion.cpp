@@ -221,6 +221,8 @@ bool Bounce(AVMPilot& P,const FVector& Direction,float Distance,const FVector& N
         P.Kit.GunRoll.Affect(S.Foes[Path.Foe]);
         if(Path.Weak && WeakContact==INDEX_NONE) WeakContact=Path.Foe;
         Secondary(P,Path.Foe,Energy*(Arm.Family==5?.42f:1.f),Arm.Element,Path.Weak);
+        // A banked center ray replaces the entire trigger pull.
+        VMWeaponTrait::Record(P,Path.Foe,Path.Weak);
         if(!Path.Weak) VMFollow::Try(P,VMFollow::Shot,Path.Foe);
     }
     // Launchers retain their splash at the terminal contact, never on the

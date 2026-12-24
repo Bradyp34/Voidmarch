@@ -8,6 +8,11 @@ Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E
 WEAPON RANGE
 Open Weapon range.cmd and select Weapon range. This practice mode uses a separate profile. Use the mouse wheel, arrow keys or D-pad left and right to switch guns. Press Use to reset the range and return to the firing line.
 Try body shots on the left target to see armor reduce damage. Aim at the middle target's eye to break its shield. Shoot into the group on the right to test explosions. Changing guns refills the magazine and resets damage and shots.
+Press Inventory (I or D-pad up) to turn the gun trait off or on. This also resets the targets and counters. With the Pulse rifle, land five hits on the group with the trait on. Try the same five hits with it off and compare damage.
+
+GUN TRAITS
+Guns you find during a run have a special effect. Read the colored line before taking the gun. Starting guns are plain. Watch the meter above your ammo. Each shot can fill one segment, even if several pellets hit. Changing guns or rooms clears the meter.
+Try alternating between two targets with Parallax. With the Moonshot DMR, dash first and hit an enemy in the eye twice to get your dash back.
 
 HIT FEEDBACK
 The number beside a target adds up the pellets that hit it. A gold spark marks an eye shot. Gold chevrons mean armor. A split shield means you broke through. A red X means a kill. Only you see your numbers.
@@ -75,6 +80,7 @@ ECHO VAULTS
 For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Backblast and Clock Thief. This launcher uses a separate profile.
 Backblast    Throw your grenade with Q. Land three separate melee hits with F within eight seconds of the throw. The grenade can miss.
 Clock Thief  Shoot an enemy in the eye. Land two melee hits with F, then dash on the ground with Left Alt. Finish within seven seconds of the eye shot.
+You can hit the same enemy or switch targets. Each swing counts once. You don't need to kill anything for the trial. Complete the steps, then clear the room to earn the power.
 These examples use the default controls. The cards show your current buttons.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
 To review your steps during the fight, open the bag with I and select Echoes. Time keeps running in co-op.

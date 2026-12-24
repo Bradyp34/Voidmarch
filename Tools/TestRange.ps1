@@ -22,14 +22,18 @@ function Invoke-RangeReview([string]$Case,[string]$Flags,[string]$Expected){
         (Select-String -LiteralPath $Log -Pattern 'VM .*FAIL|VM TIMEOUT|Fatal error|Assertion failed' -Quiet)){
         throw "Replay failed. Inspect $Log"
     }
-    Select-String -LiteralPath $Log -Pattern 'VM RANGE (VOLLEY|COMPLETE)|VM FIELD AUDIO checks=|VM HIT checks=' |
+    Select-String -LiteralPath $Log -Pattern 'VM RANGE (VOLLEY|COMPLETE)|VM FIELD AUDIO checks=|VM HIT checks=|VM TRAIT RANGE|VM TRAIT guns=|VM WEAPON FX' |
         ForEach-Object {$_.Line}
 }
 $Display=if($Capture){"-RenderOffscreen -ForceRes -windowed -ResX=$Width -ResY=$Height -VMPictures"}else{'-nullrhi'}
 Invoke-RangeReview 'Range' "-nosound -VMPlanetTour -VMRange -VMSeed=100002 $Display" 'VM RANGE COMPLETE guns=24 errors=0'
+if(!(Select-String -LiteralPath "$Out\Range.log" -SimpleMatch 'VM TRAIT RANGE guns=24 errors=0' -Quiet)){throw "Missing gun trait results in $Out"}
 $Saves=@(Get-ChildItem -LiteralPath "$Out\Range" -Recurse -Filter '*.sav' -File)
 if($Saves.Count){throw "Range wrote a save under $Out"}
 if($Capture){
+    foreach($Name in @('71-Plain')+(0..23|ForEach-Object {'71-Gun-{0:00}' -f $_})){
+        if(!(Test-Path -LiteralPath "$Out\Range\Saved\Review\$Name.png")){throw "Missing capture $Name in $Out"}
+    }
     foreach($Name in 'Range','Plate','Shield','Volley','Cluster'){
         if(!(Test-Path -LiteralPath "$Out\Range\Saved\Review\70-$Name.png")){throw "Missing capture $Name in $Out"}
     }

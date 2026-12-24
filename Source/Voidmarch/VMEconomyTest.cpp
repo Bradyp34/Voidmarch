@@ -133,6 +133,9 @@ struct FDriver
             const auto& Card=Hand[J];
             int Weight=Card.Kind==EKind::Path?8:Card.Kind==EKind::Artifact?5:
                 Card.Kind==EKind::Upgrade?(Card.Id==4 || Card.Id==3?6:3):0;
+            // Use the guaranteed gun in room one for a paired Hard replay.
+            if(Card.Kind==EKind::Gun && FParse::Param(FCommandLine::Get(),TEXT("VMTraitPilot")))
+                Weight=S->Run.Leg==1?10:-1;
             if(Weight>Value){Slot=J;Value=Weight;}
         }
         P->Act(10+VM::Loot,Slot,FVector::ForwardVector);
@@ -161,6 +164,7 @@ struct FDriver
 
 void VMEconomyTest(AVMState* S,float Dt)
 {
+    static const bool Trial=FParse::Param(FCommandLine::Get(),TEXT("VMTraitPilot"));
     static const bool Squad=FParse::Param(FCommandLine::Get(),TEXT("VMDuo"));
     static const bool Hard=FParse::Param(FCommandLine::Get(),TEXT("VMHard"));
     static int32 Policy=0,Serial=-1,Last=0;
@@ -170,6 +174,13 @@ void VMEconomyTest(AVMState* S,float Dt)
     auto Crew=S->Team();
     auto& R=S->Run;
     auto Quit=[&](bool Good){
+        if(Trial && Crew.Num()==1)
+        {
+            auto* P=Crew[0];
+            const auto& K=P->Kit;
+            UE_LOG(LogTemp,Display,TEXT("VM TRAIT PILOT seed=%d gun=%d mod=%d tier=%d pulses=%d kills=%d taken=%d shots=%d seconds=%d damage=%d room=%d clear=%d"),
+                R.Seed,K.Gun,K.Mod,K.Tier,P->TraitPulses,R.Kills,K.DamageTaken,K.Shots,R.Elapsed,K.DamageDone,R.Leg,int(R.Stage==VM::Extracted));
+        }
         UE_LOG(LogTemp,Display,TEXT("VM ECONOMY END success=%d worlds=%d victory=%d"),int(Good),R.World+1,int(R.Stage==VM::Extracted));
         S->Test=false;
         FPlatformMisc::RequestExitWithStatus(false,Good?0:3);
@@ -214,7 +225,7 @@ void VMEconomyTest(AVMState* S,float Dt)
     if(R.Stage==VM::Lost || R.Stage==VM::Extracted)
     {
         Quit(!R.CanResume && R.Stake==0 && (R.Stage==VM::Lost ||
-            (R.World==5 && R.Victories==1 && R.Settled==48 && R.ClearMask==63)));
+            (Trial ? R.World==0 && R.Leg==12 : R.World==5 && R.Victories==1 && R.Settled==48 && R.ClearMask==63)));
         return;
     }
     const int Door=R.Path(1)>2?2:Hard?3:1;
@@ -237,6 +248,12 @@ void VMEconomyTest(AVMState* S,float Dt)
         Crew[0]->Act(6,Door,FVector::ForwardVector);
         if(!Ship) return;
         if(Crew[0]->Screen!=VM::Departure){Quit(false);return;}
+        if(Trial)
+        {
+            Crew[0]->Choose(0);
+            if(R.Stage!=VM::Extracted) Quit(false);
+            return;
+        }
         Crew[0]->Choose(World==5?0:1);
         if(World<5 && (R.World!=World+1 || R.Pushes!=World+1 || R.Stage!=VM::Fight ||
             R.Stake!=(World+1)*(World+3))) Quit(false);

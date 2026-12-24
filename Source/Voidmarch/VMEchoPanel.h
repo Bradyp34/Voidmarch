@@ -288,8 +288,8 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         {
             if(List.Steps[J].Hits<2) continue;
             const bool Swing=List.Steps[J].Action==VMEchoPower::Melee;
-            Text(Swing?TEXT("One hit per swing. The same enemy counts. No kills needed."):
-                TEXT("One hit per shot. The same eye counts. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
+            Text(Swing?TEXT("Same or different enemies. One hit per swing. No kills needed."):
+                TEXT("Same or different enemies. One hit per shot. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
             break;
         }
         if(List.Count<3)

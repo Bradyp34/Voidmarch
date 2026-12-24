@@ -135,12 +135,13 @@ bool Select(AVMPilot& P,int32 Gun)
     K.Shots=K.DamageDone=K.WeakHits=0;
     P.RangeDamage=0;
     P.Reload=P.FireTimer=P.LocalDelay=P.Swing=P.ThrowTime=P.TacticalTime=0;
-    P.Grenade=P.Skill=P.Buff=P.Rush=P.Kick=P.HitMark=P.CueTime=0;
+    P.DashCooldown=P.Grenade=P.Skill=P.Buff=P.Rush=P.Kick=P.HitMark=P.CueTime=0;
     P.Crit=P.HeldTrigger=false;
     P.PendingSpell=INDEX_NONE;
     P.NextReaction=0;
     P.LastReaction=INDEX_NONE;
     VMHit::Reset(P);
+    VMWeaponTrait::Reset(P);
     P.Recoil={};
     P.HipSpread={};
     return true;
@@ -157,6 +158,13 @@ bool Input(AVMPilot& P,APlayerController& PC)
     {
         return !(Key.IsGamepadKey()?P.PadBinds:P.Binds).Contains(Key) && Pressed(Key);
     };
+    if(Pressed(P.Binds[VM::PackKey]) || Pressed(P.PadBinds[VM::PackKey]) || FreeKey(EKeys::T))
+    {
+        P.RangeTraits=!P.RangeTraits;
+        Select(P,P.Kit.Gun);
+        P.State->Sound(P.RangeTraits?7:6,.3f);
+        return true;
+    }
     if(Pressed(P.Binds[VM::UseKey]) || Pressed(P.PadBinds[VM::UseKey]))
     {
         P.State->Place(&P,0);
@@ -184,7 +192,6 @@ void Tick(AVMState& S,float Dt)
     for(int I=0;I<Targets;++I)
     {
         auto& F=S.Foes[I];
-        F.RecoilTravel=FVector::ZeroVector;
         if(F.HP<=0)
         {
             F.Wait-=Dt;
@@ -192,7 +199,11 @@ void Tick(AVMState& S,float Dt)
             continue;
         }
         const auto& Lane=Lanes[I];
-        F.Pos=S.Level.Start+FVector(Lane.Forward,Lane.Side,0);
+        // Let the normal steering pass displace a training target, then
+        // slide it back onto the mark once the impulse has finished.
+        const FVector Home=S.Level.Start+FVector(Lane.Forward,Lane.Side,0);
+        if(F.RecoilTravel.IsNearlyZero(2.))
+            F.Pos=FMath::VInterpConstantTo(F.Pos,Home,Dt,310.f);
         F.Pos.Z=S.Level.Floor(F.Pos);
         F.Yaw=float((Crew[0]->GetActorLocation()-F.Pos).Rotation().Yaw);
     }

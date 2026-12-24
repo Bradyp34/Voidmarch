@@ -17,8 +17,10 @@
 #include "VMLobby.h"
 #include "VMCreature.h"
 #include "VMHit.h"
+#include "VMWeaponTrait.h"
 #include "VMGame.generated.h"
 
+struct FVMTraitEffects;
 class UCameraComponent;
 class UProceduralMeshComponent;
 class USoundWave;
@@ -477,6 +479,8 @@ public:
     void Resume(const TArray<int32>* ApprovedSlots=nullptr);
     void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
+    TSharedPtr<FVMTraitEffects> TraitEffects;
+    UFUNCTION(NetMulticast,Unreliable) void WeaponPulse(AVMPilot* Shooter,int32 Room,uint8 Gun,FVector_NetQuantize10 At,FVector_NetQuantize10 End);
     TSharedPtr<VMScore::FPlayer> Score;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
@@ -756,6 +760,10 @@ public:
     UFUNCTION(Server,Reliable) void Act(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir);
     UFUNCTION(Server,Reliable) void Stance(bool Fast,bool Ads);
     UFUNCTION(Client,Reliable) void Tell(const FString& Text,int32 Cue);
+    UPROPERTY(Replicated) FVMWeaponProgress TraitProgress;
+    int32 TraitTarget=INDEX_NONE,TraitGeneration=0,TraitPulses=0,TraitFlashGun=INDEX_NONE;
+    float TraitFlash=0;
+    bool RangeTraits=true;
     VMHit::FQueue HitQueue;
     TArray<VMHit::FNumber> HitNumbers;
     // The range sums unrounded damage, so a whole volley and its counter agree.

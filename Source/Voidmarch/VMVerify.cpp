@@ -5,6 +5,7 @@
 #include "VMRange.h"
 #include "VMFieldAudio.h"
 #include "VMHitPanel.h"
+#include "VMWeaponTraitFX.h"
 #include "VMReactionPanel.h"
 #include "VMScore.h"
 #include "VMArmory.h"
@@ -184,7 +185,8 @@ void AVMState::Verify(float Dt)
         FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
     };
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
-    const int MaxSteps=FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
+    const int MaxSteps=VMRange::Enabled(*this)?3900:
+        FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
         FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6100:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
@@ -984,7 +986,55 @@ void AVMState::Verify(float Dt)
                 Photo(TEXT("69-Storm"));
             }
         }
-        if(Step==EndCrowns){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        // Buy the actual first weapon on the depot shelf and inspect its
+        // trait in the bag. The field card then compares a different gun.
+        if(Step==EndCrowns)
+        {
+            P->Kit=FVMKit();
+            P->Kit.Money=999;
+            Run.Seed=100746;
+            Scene(0,4,4);
+        }
+        if(Step==EndCrowns+17)
+        {
+            Approach(0);
+            P->Interact();
+            P->Panel=1;
+            P->Selected=0;
+        }
+        if(Step==EndCrowns+29)
+        {
+            Check(P->Screen==VM::Shop && P->Panel==1,TEXT("inspect a found gun"));
+            Photo(TEXT("71-Stock"));
+        }
+        if(Step==EndCrowns+32) P->Choose(0);
+        if(Step==EndCrowns+41)
+        {
+            Check(P->Kit.GunRoll.Level>0 && VMWeaponTrait::Enabled(*P),TEXT("shop equips gun trait"));
+            P->Menu(VM::Backpack); P->Panel=0;
+        }
+        if(Step==EndCrowns+52) Photo(TEXT("71-Kit"));
+        if(Step==EndCrowns+55)
+        {
+            P->Menu(VM::None);
+            P->SetActorLocation(Level.Start+FVector(0,0,94),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator(-38,0,0));
+            FRandomStream Random(710);
+            Drops.Reset();
+            FVMDrop NewGun;
+            NewGun.Gun=13;
+            NewGun.Tier=3;
+            NewGun.Mod=5;
+            NewGun.Roll=FVMRoll::Make(Random,VMGear::Firearm,13,3);
+            NewGun.Ammo=16;
+            AddDrop(NewGun,Level.Start+FVector(172,0,0));
+        }
+        if(Step==EndCrowns+70)
+        {
+            Check(P->NearestDrop()>=0,TEXT("found gun field inspection"));
+            Photo(TEXT("71-Field"));
+        }
+        if(Step==EndCrowns+75){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1916,6 +1966,8 @@ void AVMState::Verify(float Dt)
             Check(VMFieldAudio::Test(*P),TEXT("directional combat sound and voice limits"));
             Check(VMHitPanel::Test(),TEXT("hit readout clearance and clutter cap"));
             Check(VMHit::Test(*P),TEXT("damage totals, flags, feedback and expiry"));
+            Check(VMWeaponTrait::Test(*this,*P),TEXT("found gun signatures, ownership and combat results"));
+            Check(VMWeaponTraitFX::Test(*this),TEXT("weapon signature art and cleanup"));
             Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));
             Check(VMCrown::TestCombat(*P),TEXT("six elite attacks and counterplay"));
             Check(VMCrown::TestArt(*this),TEXT("six crown models, charging and warnings"));

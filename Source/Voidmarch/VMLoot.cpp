@@ -161,6 +161,7 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
         if(D.Gun>=0)
         {
             VMConversion::ClearPrime(*P);
+            VMWeaponTrait::Reset(*P);
             Old.Gun=K.Gun;Old.Mod=K.Mod;Old.Tier=K.Tier;Old.Ammo=K.Ammo;
             Old.Roll=K.GunRoll; K.GunRoll=D.Roll;
             K.Gun=D.Gun;K.Mod=D.Mod;K.Tier=D.Tier;K.Ammo=FMath::Min(D.Ammo,K.MaxAmmo());
