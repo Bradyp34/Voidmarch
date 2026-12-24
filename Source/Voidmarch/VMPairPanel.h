@@ -92,7 +92,7 @@ void Preview(int Pair,float X,float Y,const L& Line,const T& Label,const D& Diam
     Label(FString::Printf(TEXT("Within %.0f s"),Combo.Window),X,Mid-25,20,Paper,.5f,118);
     Label(TEXT("Either order"),X,Mid+4,17,Muted,.5f,118);
     Line(X-276,Y+72,X+276,Y+72,Gold,1,.35f);
-    Label(Combo.Effect,X,Y+84,21,Paper,.5f,566);
+    Label(FString::Printf(TEXT("%s    /    %.0f s recharge"),Combo.Effect,VMPair::Rest),X,Y+84,21,Paper,.5f,566);
 }
 
 // Three sockets fit one pair. Show the matched powers together even
@@ -138,7 +138,8 @@ void Bag(const FVMKit& K,float X,float Y,const R& Rect,const L& Line,const T& La
         Label(Surge.Evolution,X+341,Top,16,Mint,0,247);
     }
     Rect(X+4,Y+80,606,27,Gold,.10f);
-    Label(Combo.Effect,X+22,Y+83,18,Gold,0,566);
+    Label(Combo.Effect,X+22,Y+83,18,Gold,0,400);
+    Label(FString::Printf(TEXT("%.0f s recharge"),VMPair::Rest),X+588,Y+84,16,Muted,1,140);
     if(Single>=0)
     {
         const auto& Surge=VMSurge::Info(Single);

@@ -7,11 +7,12 @@
 // waits for the actual follow-up prompt before using the normal melee RPC.
 void VMPair::NetCheck(AVMState& S)
 {
-    enum EPhase { Start,Dash,Melee,Burst,Done };
+    enum EPhase { Start,Dash,Melee,Burst,WaitAgain,DashBack,CheckReset,Done };
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
         EPhase Phase=Start;
+        double RetryAt=0;
     };
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
@@ -55,6 +56,32 @@ void VMPair::NetCheck(AVMState& S)
     float Time=0;
     if(!Host && (Captain->Combo.Need!=INDEX_NONE || Captain->Combo.Until!=0))
         return Fail(TEXT("private captain countdown leaked"));
+    if(T.Phase>=WaitAgain)
+    {
+        if(Captain->ComboBursts) return Fail(TEXT("captain received a guest burst"));
+        if(T.Phase==WaitAgain)
+        {
+            if(S.GetWorld()->GetTimeSeconds()<T.RetryAt) return;
+            if(!Host) Guest->Act(2,0,Guest->GetControlRotation().Vector());
+            T.Phase=DashBack;
+        }
+        if(T.Phase==DashBack)
+        {
+            if(Primed(*Guest,Time)!=VMSurge::Wake) return;
+            if(!Host)
+            {
+                if(!Guest->GetMovementBase()) return;
+                if(!Guest->TryDash(-1,0)) return Fail(TEXT("second dash rejected"));
+            }
+            T.Phase=CheckReset;
+            return;
+        }
+        if(Guest->ComboBursts<2 || Finished(*Guest,Time)!=Icebreaker) return;
+        if(Guest->ComboBursts!=2 || Guest->DashCooldown>0) return Fail(TEXT("predicted cooldown not cleared"));
+        UE_LOG(LogTemp,Display,TEXT("VM PAIR RETURN %s guest=melee+dash bursts=2 cooldown=0"),Peer);
+        T.Phase=Done;
+        return;
+    }
     if(Primed(*Captain,Time)!=(Host?int(VMSurge::Spool):INDEX_NONE) || (Host && Time<=0) ||
         Finished(*Captain,Time)!=INDEX_NONE || Captain->ComboBursts) return Fail(TEXT("captain state"));
     if(T.Phase==Dash)
@@ -73,7 +100,7 @@ void VMPair::NetCheck(AVMState& S)
     {
         const int Next=Primed(*Guest,Time);
         if(Next==INDEX_NONE) return;
-        if(Next!=VMSurge::Edge || Time<=0 || Guest->ComboBursts) return Fail(TEXT("dash prompt"));
+        if(Next!=VMSurge::Edge || Time<=0 || Time>Info(Icebreaker).Window || Guest->ComboBursts) return Fail(TEXT("dash prompt"));
         UE_LOG(LogTemp,Display,TEXT("VM PAIR PRIME %s guest needs melee, %.2f seconds"),Peer,Time);
         if(!Host) Guest->Act(2,0,Guest->GetControlRotation().Vector());
         T.Phase=Burst;
@@ -85,6 +112,7 @@ void VMPair::NetCheck(AVMState& S)
         return Fail(TEXT("guest finish"));
     UE_LOG(LogTemp,Display,TEXT("VM PAIR PASS %s room=%d builds=%d/%d guest=dash+melee pair=%d bursts=%d/%d"),
         Peer,R.Serial,Captain->Kit.Surges,Guest->Kit.Surges,Result,Captain->ComboBursts,Guest->ComboBursts);
-    T.Phase=Done;
+    T.Phase=WaitAgain;
+    T.RetryAt=S.GetWorld()->GetTimeSeconds()+Rest+.35;
 }
 #endif

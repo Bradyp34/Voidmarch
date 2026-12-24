@@ -650,6 +650,14 @@ void AVMState::Tick(float Dt)
             {
                 for(auto* Pilot:T)
                 {
+                    // Let the owner know a window closed even if its estimate
+                    // of server time lags. No per-frame countdown replication.
+                    auto& Combo=Pilot->Combo;
+                    if(Combo.Need>=0 && (GetNetMode()==NM_Standalone?RunClock:GetServerWorldTimeSeconds())>=Combo.Until)
+                    {
+                        Combo.Need=INDEX_NONE;
+                        Combo.Until=0;
+                    }
                     Pilot->FeatTime=FMath::Max(0.f,Pilot->FeatTime-Dt);
                     VMConversion::Step(*Pilot,Dt);
                 }

@@ -6,6 +6,7 @@ class AVMState;
 
 namespace VMPair
 {
+    constexpr float Rest=8.f;
     struct FInfo
     {
         const TCHAR *Name,*Effect;

@@ -74,6 +74,9 @@ foreach($Peer in 'host','guest'){
         throw "Expected one guest dash prompt followed by one Icebreaker burst. Inspect $Log"
     }
     $Serial=$Combo[0].Matches[0].Groups[1].Value
+    if(!(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR RETURN $Peer guest=melee+dash bursts=2 cooldown=0" -Quiet)){
+        throw "Missing melee-first guest dash reset in $Log"
+    }
     if($Room -and $Room -ne $Serial){throw "Combo rooms differ. Inspect $ClientLog and $ServerLog"}
     $Room=$Serial
 }

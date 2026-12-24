@@ -19,7 +19,7 @@ constexpr FInfo Combos[]={
     {TEXT("Thunderhead"),TEXT("Gun hits add 40% shock for 4 s"),10}
 };
 constexpr const TCHAR* Moves[]={
-    TEXT("Every 3rd weak hit"),TEXT("Hit with first round"),
+    TEXT("Every 3rd weak hit"),TEXT("Hit from full mag"),
     TEXT("Swing melee"),TEXT("Dash"),
     TEXT("Use ordnance"),TEXT("Use active"),
     TEXT("Survive a hit"),TEXT("Break a shield"),
@@ -27,7 +27,7 @@ constexpr const TCHAR* Moves[]={
     TEXT("Land last round"),TEXT("Get a melee kill")
 };
 static_assert(UE_ARRAY_COUNT(Moves)==VMSurge::Count && UE_ARRAY_COUNT(Combos)*2==VMSurge::Count);
-constexpr float Rest=8.f;
+static_assert(Rest>=4.f);
 
 // The solo bag freezes the encounter clock. Networked games share UE's
 // synchronized clock so a late packet doesn't restart a player's window.
@@ -152,7 +152,9 @@ int32 Primed(const AVMPilot& P,float& Seconds)
 {
     Seconds=0;
     if(!Active(P) || !VMSurge::Evolved(P.Kit,P.Combo.Need)) return INDEX_NONE;
-    Seconds=FMath::Max(0.f,P.Combo.Until-Stamp(P));
+    // A joining client's first clock estimate can lag the server. Never
+    // advertise more time than the rules allow, even on that first packet.
+    Seconds=FMath::Clamp(P.Combo.Until-Stamp(P),0.f,Info(P.Combo.Need/2).Window);
     return Seconds>0?P.Combo.Need:INDEX_NONE;
 }
 

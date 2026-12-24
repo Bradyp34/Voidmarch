@@ -698,13 +698,16 @@ struct FPainter
         switch(H.Pair*2)
         {
         case VMSurge::Spool:
-            // Solar flare. Electric prominences run between outward rays.
+        {
+            // Put the empty center just in front of the impact. The enemy's
+            // mesh and the ordinary Sunstamp blast would otherwise bury it.
+            const V Sun=H.At+View*R*.48+Up*R*.26;
             for(int I=0;I<12;++I)
             {
                 const double A=H.Phase+I*UE_PI/6+Turn*.64;
                 const V D=Radial(A);
                 const float Span=R*(.25f+.42f*Ease(T*4));
-                const V Root=H.At+D*Span;
+                const V Root=Sun+D*Span;
                 const V Tip=Root+D*Size*(I%2?.35:.72);
                 Shard(Root,Tip,Size*.094f,Ink.Crust,Gold,Ink.Edge);
                 Shard(Root+View*2,FMath::Lerp(Root,Tip,.71)+View*2,Size*.036f,Gold,White,Ink.Hot);
@@ -714,12 +717,13 @@ struct FPainter
                     const double U=J/6.;
                     const double Lift=FMath::Sin(U*UE_PI);
                     const double Reach=(J%2?.24:.10)+.08*FMath::Cos(Turn*15+I*5+J);
-                    const V Q=H.At+Radial(A+U*UE_PI/6)*(Span+Size*Lift*Reach)+View*(Size*Lift*.18);
+                    const V Q=Sun+Radial(A+U*UE_PI/6)*(Span+Size*Lift*Reach)+View*(Size*Lift*.18);
                     Filament(P,Q,Size*.029f,Palette[VM::Shock].Edge,Palette[VM::Shock].Hot);
                     P=Q;
                 }
             }
             break;
+        }
         case VMSurge::Edge:
             // Icebreaker. Purple seams split open into a delayed fan of ice.
             for(int I=0;I<21;++I)
@@ -748,7 +752,7 @@ struct FPainter
                 const double A=UE_PI*.5+I*UE_TWO_PI/5-Turn*.45;
                 const float Collapse=Ease(T*2.75f);
                 const float Span=R*(1.39f-.86f*Collapse)+Size*.29f*Ease((T-.36f)*5);
-                const V Star=H.At+Up*R*.28;
+                const V Star=H.At+Up*R*1.02+View*R*.44;
                 const V Tip=Star+Radial(A)*Span;
                 for(int Side:{-1,1})
                 {
@@ -1022,7 +1026,12 @@ void Tick(AVMState* State,float Dt)
             // Reduce excursion near the camera and retain the characteristic
             // silhouette at zero motion. Turn off all point flashes at zero.
             const float FadeOut=Fade(H.Age/H.Life,.56f);
-            const float R=Size*FMath::Lerp(.63f*FadeOut,1.f,Motion);
+            // Retain individual Surge trails, but shrink their opaque cores
+            // underneath a matching finisher. Keep other simultaneous powers.
+            const bool UnderCombo=H.Surge>=0 && Pool.Combos.ContainsByPredicate([&](const FHit& Burst){
+                return Burst.Pair==H.Surge/2 && V::DistSquared(Burst.At,H.At)<FMath::Square(380.);
+            });
+            const float R=Size*FMath::Lerp(.63f*FadeOut,1.f,Motion)*(UnderCombo?.54f:1.f);
             FPainter(Pool.Batch,H,Eye,R,Motion).Draw();
             const float Flash=Fade(H.Age/(Blast?.42f:.19f),.018f)*Motion;
             if(Lights<2 && Flash>.01f)
