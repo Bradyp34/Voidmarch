@@ -112,6 +112,10 @@ void VMJunction::NetCheck(AVMState& S)
                 Local->Choose(1);
             }
             if(R.Junction!=T.Route) return Fail(TEXT("changing vote did not settle majority"));
+            // Acknowledge receipt of the guest's tally before it sends a second
+            // stance. Otherwise both messages can arrive in one server tick.
+            Local->Stance(false,true);
+            Local->ForceNetUpdate();
         }
         T.Phase=Committed;
         return;
@@ -119,7 +123,7 @@ void VMJunction::NetCheck(AVMState& S)
     if(T.Phase==Committed)
     {
         const auto Votes=CountVotes(S);
-        if(Votes.Result()!=T.Route || R.Junction!=T.Route || (Host && !Guest->Scoped)) return;
+        if(Votes.Result()!=T.Route || R.Junction!=T.Route || !Other->Scoped) return;
         UE_LOG(LogTemp,Display,TEXT("VM JUNCTION VOTE %s route=%d shelter=%d overload=%d needed=%d"),
             Peer,T.Route,Votes.Shield,Votes.Storm,Votes.Needed());
         if(!Host)
@@ -144,7 +148,10 @@ void VMJunction::NetCheck(AVMState& S)
         T.Phase=Fight;
         return;
     }
-    if(T.Phase!=Fight || R.Leg!=3 || R.Stage!=VM::Fight || S.Foes.Num()!=1 || (Host && !Guest->Scoped)) return;
+    // SetRoom resets both stances. Observe the reset on the client before
+    // acknowledging this room, so the next route cannot reuse the old signal.
+    if(T.Phase!=Fight || R.Leg!=3 || R.Stage!=VM::Fight || S.Foes.Num()!=1 ||
+        (Host?!Guest->Scoped:Other->Scoped)) return;
     if(Choice(*Local) || Choice(*Other)) return Fail(TEXT("pending ballot leaked into boss fight"));
     if(!S.Foes[0].Boss || R.Junction!=T.Route || Boss(R)!=(T.Route!=Bypass))
         return Fail(TEXT("boss route"));
