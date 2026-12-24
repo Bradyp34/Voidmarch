@@ -63,9 +63,11 @@ Clear the first depot after Earth's opening boss. Open the Fabricator with **E /
 
 In room 2 of a new Earth run, follow the cables from the landing area to the turbine. Each player can vote for Shelter or Overload. More than half of the connected squad must agree. Change your vote at the turbine before a majority forms. Moving on without a majority leaves the boss unchanged. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)
 
-## Echo vaults · VOID-59–60
+## Echo vaults · VOID-66
 
-After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Complete the timed burst or three-part sequence in the next objective room and survive the encounter as a squad to earn the power. Retry the first action if the timer expires.
+After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can pick one of two trials or walk past. Read the numbered steps at the top of the card. The reward below explains what the power does once you earn it.
+
+In the next room, wait for combat to begin. The first successful action starts the timer. Follow the prompt on the left for your next button, hit count and time left. Miss the deadline? Start again at step 1 while the fight lasts. Finish all steps in time, then clear the room to collect the reward. [Two examples with controls](Verification/VOID-66.md)
 
 Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. Your own Archive remembers the powers you earned. Extracting or wiping ends the build.
 
