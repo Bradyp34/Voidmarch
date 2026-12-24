@@ -1081,7 +1081,7 @@ void AVMState::Simulate(float Dt)
             if (T==2 && CanStrike && Distance<Species.Orbit+400)
             {
                 const float Retreat=FMath::Clamp((Distance-Species.Orbit)/295.f,-1.f,1.f);
-                const double Slide=F.Breed==VMBeast::Loom?(Index%2?1.:-1.):.72*FMath::Sin(RunClock*1.67f+Index);
+                const double Slide=F.Breed==VMBeast::Loom?(Index%2?1.:-1.):.72*FMath::Sin(FightAge*1.67f+Index);
                 Desired=ToVictim*Retreat+Across*Slide;
             }
             else if(F.Breed==VMBeast::Stinger && !(F.Sequence%2) && Straight && Distance<555)
@@ -1206,7 +1206,7 @@ void AVMState::Visuals(float Dt)
             Scene->RegisterComponent();
             A->SetActorTransform(FTransform(Rotation,Position,FVector(F.Size())));
             Puppet.Actor=A;
-            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss,F.Breed);
+            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss,F.Breed,I);
         }
         else
         {

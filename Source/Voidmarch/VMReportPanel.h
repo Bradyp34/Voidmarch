@@ -194,7 +194,7 @@ void Draw(const AVMPilot& P,const FVMRun& R,bool Tour,float X,float Y,
     {
         FString Result=FString::Printf(TEXT("Bonus banked  +%d"),R.Settled);
         if(R.Forfeit) Result+=FString::Printf(TEXT("    /    Lost  %d"),R.Forfeit);
-        Result+=FString::Printf(TEXT("    /    Available at base  %d points"),R.Points);
+        Result+=FString::Printf(TEXT("    /    Available at base  %d %s"),R.Points,R.Points==1?TEXT("point"):TEXT("points"));
         Label(Result,X,Y+94,21,Gold,.5f,1110);
     }
 
@@ -221,7 +221,8 @@ void Draw(const AVMPilot& P,const FVMRun& R,bool Tour,float X,float Y,
     Line(L+24,F+77,X+624,F+77,0x344A60,1);
     Label(TEXT("PLANET GATES"),L+24,F+90,17,Muted,0,170);
     Label(R.Difficulty(),L+208,F+88,19,Muted,0,749);
-    Label(FString::Printf(TEXT("%d revives    /    %d downs"),K.Rescues,K.Downs),X+624,F+88,19,Muted,1,265);
+    Label(FString::Printf(TEXT("%d %s    /    %d %s"),K.Rescues,K.Rescues==1?TEXT("revive"):TEXT("revives"),
+        K.Downs,K.Downs==1?TEXT("down"):TEXT("downs")),X+624,F+88,19,Muted,1,265);
     if(!P.State->SaveNotice.IsEmpty()) Label(P.State->SaveNotice,X,Y+362,19,Gold,.5f,1140);
 }
 }

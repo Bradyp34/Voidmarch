@@ -55,6 +55,12 @@ $Rows=foreach($Seed in $Seeds){
     if($Plain.Gun -ne $Trait.Gun -or $Plain.Mod -ne $Trait.Mod -or $Plain.Tier -ne $Trait.Tier){
         throw "Gun changed during comparison for $Seed. Inspect $Run"
     }
+    # A gun whose trigger was never met is a control for the paired runs.
+    if(!$Trait.Pulses){
+        foreach($Metric in 'Kills','Taken','Shots','Seconds','Damage','Room','Clear'){
+            if($Plain.$Metric -ne $Trait.$Metric){throw "Untriggered trait differed in $Metric for $Seed. Inspect $Run"}
+        }
+    }
     $Plain
     $Trait
 }

@@ -671,7 +671,7 @@ void AVMHUD::DrawHUD()
             const int Steps=VMObjective::Steps(R);
             const FString Value=Race?FString::Printf(TEXT("%.1f s"),R.ObjectiveTime):
                 Steps==1?FString::Printf(TEXT("%d%%"),FMath::FloorToInt(R.Charge*100)):
-                FString::Printf(TEXT("%d / %d"),R.World==0?R.ObjectiveStep:FMath::RoundToInt(R.Charge*Steps),Steps);
+                FString::Printf(TEXT("%d / %d"),FMath::RoundToInt(R.Charge*Steps),Steps);
             Rect(32,Top,416,81,Ink,.88f);
             Rect(32,Top,3,81,Accent);
             Label(VMObjective::Title(R).ToUpper(),46,Top+6,18,Accent,0,215);

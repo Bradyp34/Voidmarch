@@ -299,9 +299,25 @@ void AVMPilot::Shoot(FVector D)
     bool Triggered=false;
     int WeakContact=INDEX_NONE;
     VMConversion::FShot Shot;
+#if !UE_BUILD_SHIPPING
+    // Keep multi-projectile spread paired in automated replays. A local
+    // stream isolates the comparison from unrelated effects and menu time.
+    static const bool Replay=FParse::Param(FCommandLine::Get(),TEXT("VMEconomy"));
+    FRandomStream Spread;
+    if(Replay && State->Test)
+        Spread.Initialize(int32(uint32(Run.Seed) ^ (uint32(Kit.Shots)*0x9e3779b9u) ^ (uint32(Run.World)<<24)));
+#endif
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
-        FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1)?D:FMath::VRandCone(D,Cone);
+        FVector Ray=D;
+        if(Lane!=0 || (!Scoped && Arm.Lanes==1))
+        {
+#if !UE_BUILD_SHIPPING
+            if(Replay && State->Test) Ray=Spread.VRandCone(D,Cone);
+            else
+#endif
+                Ray=FMath::VRandCone(D,Cone);
+        }
         FVector Normal=FVector::ZeroVector;
         float Wall=State->Trace(Start,Ray,10000,&Normal);
         const VMObjective::FNode* Target=nullptr;
