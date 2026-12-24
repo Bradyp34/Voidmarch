@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Grenade and spell cores
+
+- All 12 grenades and spells found during a run leave a crystal. You or a teammate can shoot it once within six seconds for a second effect. Starter gear stays the same.
+- Check the item before equipping it, watch the timer by the crystal and see the caster's contribution in the run report.
+- Try [Ordnance range](Verification/VOID-73.md) to compare the same item with and without a crystal.
+- The LAN protocol changed. Use this build on every PC in the squad.
+
 ### Development playtest · Earth relays and run reports
 
 - [VOID-72](Verification/VOID-72.md) shows the last three hits that downed you, with advice for avoiding the final attack. Each player sees their own planet damage breakdown and gun trait activations.
