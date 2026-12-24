@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Earth relays and run reports · VOID-72
+
+Stand in the lit ring to charge a relay. If it turns red, freeze, kill or push out the enemies inside. You keep the time you earned when you step away. Each relay takes 2.5 seconds, so Relay's **Freeze pulse** gives you time to capture most of one.
+
+After a wipe, the [run report](Verification/VOID-72.md) shows your last hits and a tip for avoiding the final one. After a win or a loss, compare your own gun, melee, grenade, spell, ability and effect damage for the planet. Records keeps a short summary for each squad member.
+
 ## Gun traits · VOID-71
 
 The first cache of each planet offers a gun. Read its colored line to see what you can do with it. With the **Moonshot DMR**, two eye shots put up to four rounds back in the magazine and make your dash ready again. With **Parallax**, alternate between two enemies for three hits to deal an extra 100 damage on the third. The [gun guide](Verification/VOID-71.md) lists all 24 effects.

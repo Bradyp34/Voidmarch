@@ -61,6 +61,7 @@ FString FVMRun::Difficulty() const
 FVMOutfit FVMOutfit::Capture(const FVMKit& K)
 {
     FVMOutfit Out;
+    Out.Highlight=K.Output.Highlight(K.DamageDone);
     Out.Suit=FString::Printf(TEXT("%s   /   %s"),VM::Ops[K.Op].Name,VM::Coats[K.Coat]);
     if(K.Perk>=0 && K.Perk<int32(UE_ARRAY_COUNT(VM::Augments)))
     {
@@ -87,6 +88,12 @@ void AVMState::RecordDebrief(bool Win,bool Pushing)
     {
         Entry.CrewTaken+=P->Kit.DamageTaken;
         auto Outfit=FVMOutfit::Capture(P->Kit);
+        // Only the summary enters shared history. The damage timeline stays private.
+        if(!Win && P->Kit.HP<=0 && !P->LastStand.IsEmpty())
+        {
+            if(!Outfit.Highlight.IsEmpty()) Outfit.Highlight+=TEXT("    /    ");
+            Outfit.Highlight+=TEXT("Downed by ")+P->LastStand[0].Source;
+        }
         if(P->IsLocallyControlled()) Entry.Loadouts.Insert(MoveTemp(Outfit),0);
         else Entry.Loadouts.Add(MoveTemp(Outfit));
     }

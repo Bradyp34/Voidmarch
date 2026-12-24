@@ -133,6 +133,7 @@ bool Select(AVMPilot& P,int32 Gun)
     K.Mod=K.Tier=K.Money=0;
     K.Ammo=K.MaxAmmo();
     K.Shots=K.DamageDone=K.WeakHits=0;
+    K.Output={};
     P.RangeDamage=0;
     P.Reload=P.FireTimer=P.LocalDelay=P.Swing=P.ThrowTime=P.TacticalTime=0;
     P.DashCooldown=P.Grenade=P.Skill=P.Buff=P.Rush=P.Kick=P.HitMark=P.CueTime=0;
@@ -187,6 +188,7 @@ void Tick(AVMState& S,float Dt)
     const auto Crew=S.Team();
     if(Crew.Num()!=1 || Crew[0]->Screen!=VM::None) return;
     S.RunClock+=Dt;
+    S.FightAge+=Dt;
     // Keep real hit, armor, reaction, burn, freeze and reload behavior.
     // Movement, attacks, loot, rewards and encounter advances stay disabled.
     for(int I=0;I<Targets;++I)

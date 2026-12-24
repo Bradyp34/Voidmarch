@@ -50,6 +50,77 @@ bool Test(AVMState* S,AVMPilot* P)
     auto& R=S->Run;
     R.Stage=VM::Fight;
     int32 Layouts=0;
+    auto CaptureCheck=[&](const FNode& N,float Seconds)
+    {
+        Place(N.Pos);
+        if(!Instruction(S,P).Contains(FString::Printf(TEXT("%.1f s"),Seconds))) return false;
+        FVMFoe F;
+        F.Pos=N.Pos;
+        F.HP=100;
+        if(Contests(S,F,N)) return false; // Still arriving.
+        F.Arrival=1;
+        F.Pos.Z+=160;
+        if(Contests(S,F,N)) return false;
+        F.Pos=N.Pos+FVector(100,0,0);
+        F.Pos.Z=S->Level.Floor(F.Pos);
+        if(!Contests(S,F,N)) return false;
+        S->Level.Solids.Emplace(N.Pos+FVector(35,-40,-200),N.Pos+FVector(65,40,200));
+        const bool ThroughWall=Contests(S,F,N);
+        S->Level.Solids.Pop(EAllowShrinking::No);
+        if(ThroughWall) return false;
+
+        // Freezing just one blocker cannot clear a crowded pad. Freezing
+        // both starts the clock. A thaw pauses it without losing progress.
+        const float Before=R.Charge;
+        F.Pos=N.Pos;
+        F.Freeze=1;
+        S->Foes.Add(F);
+        F.Freeze=0;
+        F.RootTime=2;
+        S->Foes.Add(F);
+        Step(S,.25f);
+        if(R.Charge!=Before || !FMath::IsNearlyEqual(R.ObjectiveTime,Seconds,.0001f) ||
+            Nodes(S)[N.Id].Tint!=VM::Red || !Instruction(S,P).Contains(TEXT("Freeze"))) return false;
+        S->Foes[1].Freeze=1;
+        Step(S,.5f);
+        const float Partial=R.Charge;
+        if(Partial<=Before || R.ObjectiveTime!=0 || Nodes(S)[N.Id].Tint!=VM::Mint ||
+            Instruction(S,P).Contains(TEXT("Freeze"))) return false;
+        S->Foes[0].Freeze=0;
+        Step(S,3);
+        if(R.Charge!=Partial || !FMath::IsNearlyEqual(R.ObjectiveTime,Seconds-.5f,.0001f) ||
+            !Instruction(S,P).Contains(FString::Printf(TEXT("%.1f s"),Seconds-.5f))) return false;
+        S->Foes.Reset();
+        Step(S,Seconds-.6f);
+        if(R.ObjectiveStep!=N.Id || R.ObjectiveTime!=0) return false;
+        Step(S,.2f);
+        return R.ObjectiveStep==N.Id+1 && Nodes(S)[N.Id].Complete;
+    };
+    auto SpawnCheck=[&]()
+    {
+        TGuardValue<FVMLevel> Saved(S->Level,FVMLevel{});
+        TGuardValue<int32> Pending(S->Pending,2),Index(S->SpawnIndex,0),Budget(S->OpeningBudget,2);
+        auto& L=S->Level;
+        L.Start=FVector(-1300,0,0);
+        Place(L.Start);
+        L.Stations.Init(FVector::ZeroVector,4);
+        L.Spawns={FVector::ZeroVector,FVector(3000,0,0),L.Start};
+        L.SpawnMasks={7,7,7};
+        auto SpawnAt=[&](int32 Slot)
+        {
+            S->Pending=2;
+            S->SpawnIndex=0;
+            S->SpawnFoe(false);
+            const bool Ok=S->Pending==1 && S->SpawnIndex==1 && S->Foes.Num()==1 && S->Foes[0].Pos==L.Spawns[Slot];
+            S->Foes.Reset();
+            return Ok;
+        };
+        // The usual first portal would put a foe directly on the vault.
+        // Prefer the open flank, then keep the vault over an unsafe flank.
+        if(!SpawnAt(1)) return false;
+        L.SpawnMasks[1]=0;
+        return SpawnAt(0);
+    };
     auto AlternateChecks=[&](const TArray<FNode>& Points)
     {
         if(R.World==0)
@@ -58,18 +129,7 @@ bool Test(AVMState* S,AVMPilot* P)
             Step(S,3);
             if(R.Charge!=0) return false;
             for(int I=0;I<3;++I)
-            {
-                Place(Points[I].Pos);
-                Step(S,1);
-                const float Partial=R.Charge;
-                FVMFoe& F=S->Foes.AddDefaulted_GetRef();
-                F.HP=100; F.Arrival=1; F.Pos=Points[I].Pos;
-                Step(S,3);
-                if(R.Charge!=Partial || Nodes(S)[I].Tint!=VM::Red) return false;
-                S->Foes.Reset();
-                Step(S,2);
-                if(R.ObjectiveStep!=I+1 || !Nodes(S)[I].Complete) return false;
-            }
+                if(!CaptureCheck(Nodes(S)[I],2.5f)) return false;
         }
         if(R.World==1)
         {
@@ -172,13 +232,7 @@ bool Test(AVMState* S,AVMPilot* P)
             Place(Points[0].Pos);
             if(World==0)
             {
-                FVMFoe& F=S->Foes.AddDefaulted_GetRef();
-                F.HP=100; F.Arrival=1; F.Pos=Points[0].Pos;
-                Step(S,.1f);
-                if(R.Charge!=0) return false;
-                S->Foes.Reset();
-                Step(S,.1f);
-                if(R.Charge<=0 || R.Charge>=1) return false;
+                if(!SpawnCheck() || !CaptureCheck(Points[0],6.f) || R.Charge!=1 || R.ObjectiveMask!=1) return false;
             }
             if(World==1)
             {

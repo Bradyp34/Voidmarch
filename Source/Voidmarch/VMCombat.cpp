@@ -97,7 +97,17 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
             P->RangeDamage+=Applied;
             P->Kit.DamageDone=FMath::RoundToInt(P->RangeDamage);
         }
-        else P->Kit.DamageDone+=FMath::RoundToInt(Applied);
+        else
+        {
+            const int32 Loss=FMath::RoundToInt(Applied);
+            P->Kit.DamageDone+=Loss;
+            // Each point has one owner. Damage over time and chained hits
+            // are effects even when they fire inside a direct attack.
+            EVMSource Source=P->DamageSource;
+            if(Periodic || (P->Proc && Source!=EVMSource::Trait && Source!=EVMSource::BankShot))
+                Source=EVMSource::Effects;
+            P->Kit.Output.Add(Source,Loss);
+        }
         if(Critical){++P->Kit.WeakHits;if(!VMRange::Active(*this)) VMArchive::OnWeakHit(*P);}
     }
     bool Detonate=false;
@@ -208,7 +218,7 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
         VMEchoPower::Fire(*P,VMEchoPower::Melee,Point,BladeContact,
             (Point-P->Origin()+FVector(0,0,38)).GetSafeNormal(UE_SMALL_NUMBER,P->GetActorForwardVector()));
 }
-void AVMPilot::Wound(float Damage)
+void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
 {
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
     Damage=VMTraits::Incoming(*this,Damage);
@@ -216,15 +226,18 @@ void AVMPilot::Wound(float Damage)
     Damage/=1.f+.01f*Kit.Armor;
     if(Kit.Has(8)) Damage*=.85f;
     Damage=VMTalents::Wound(*this,Damage);
-    Kit.DamageTaken+=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
+    const int32 Loss=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
+    Kit.DamageTaken+=Loss;
     if(Kit.HP<=Damage && Kit.Has(5))
     {
         Kit.Relics&=~(1<<5);
         Kit.HP=35; Guard=3;
+        VMReport::Record(*this,Threat,Loss,true,false);
         Tell(TEXT("Second heart consumed   /   Guard active"),13);
         return;
     }
     Kit.HP=FMath::Max(0.f,Kit.HP-Damage);
+    if(Damage>0) VMReport::Record(*this,Threat,Loss,false,Kit.HP<=0);
     Guard=.35f;
     if(Damage>0 && Kit.HP>0) VMTraits::Injured(*this);
     if(Damage>0 && Kit.HP>0) VMSurge::Trigger(*this,VMSurge::Thorns,Origin());
@@ -252,6 +265,7 @@ void AVMPilot::Shoot(FVector D)
 {
     if(FireTimer>(IsLocallyControlled()?0.f:.03f) || Reload>0 || Swing>0 || Kit.Ammo<=0) return;
     const auto& Arm=Kit.Arm();
+    TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Gun);
     const bool Settled=FireTimer<-.080f || Kit.Ammo==Kit.MaxAmmo();
     const bool Continuous=IsLocallyControlled()?HeldTrigger:!Settled;
     FireTimer=VMHandling::AfterShot(FireTimer,Kit.Period()*(Buff>0?.77f:1),Continuous);
@@ -285,9 +299,25 @@ void AVMPilot::Shoot(FVector D)
     bool Triggered=false;
     int WeakContact=INDEX_NONE;
     VMConversion::FShot Shot;
+#if !UE_BUILD_SHIPPING
+    // Keep multi-projectile spread paired in automated replays. A local
+    // stream isolates the comparison from unrelated effects and menu time.
+    static const bool Replay=FParse::Param(FCommandLine::Get(),TEXT("VMEconomy"));
+    FRandomStream Spread;
+    if(Replay && State->Test)
+        Spread.Initialize(int32(uint32(Run.Seed) ^ (uint32(Kit.Shots)*0x9e3779b9u) ^ (uint32(Run.World)<<24)));
+#endif
     for(int32 Lane=0;Lane<Arm.Lanes;Lane++)
     {
-        FVector Ray=Lane==0 && (Scoped || Arm.Lanes>1)?D:FMath::VRandCone(D,Cone);
+        FVector Ray=D;
+        if(Lane!=0 || (!Scoped && Arm.Lanes==1))
+        {
+#if !UE_BUILD_SHIPPING
+            if(Replay && State->Test) Ray=Spread.VRandCone(D,Cone);
+            else
+#endif
+                Ray=FMath::VRandCone(D,Cone);
+        }
         FVector Normal=FVector::ZeroVector;
         float Wall=State->Trace(Start,Ray,10000,&Normal);
         const VMObjective::FNode* Target=nullptr;
@@ -428,6 +458,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         // when the player looks down at a short enemy.
         Impact.Z=FMath::Max(Impact.Z,State->Level.Floor(Impact)+8.);
         VMSurge::Trigger(*this,VMSurge::Edge,Impact);
+        TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Melee);
         TGuardValue<bool> Melee(IsMelee,true);
         VMObjective::Melee(this,D);
         State->Burst(Impact,VMMelee::Radius(Kit),VMMelee::Damage(Kit)*(1+.01f*Kit.EdgePower),Blade.Element,this,false,false,Kit.BladeRoll);
@@ -526,5 +557,6 @@ void AVMPilot::ReleaseSpell()
             break;
         }
     State->AbilityImpact(this,VMAbility::PowerId(Id),SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
+    TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Ordnance);
     State->Burst(SpellPoint,Radius,Damage,Spell.Element,this,Id==5 || Id==6,true,SpellRoll);
 }

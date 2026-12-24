@@ -41,15 +41,17 @@ try {
     Start-FinishPeer guest "127.0.0.1:$Port"
     Confirm-FinishPeer guest 'guest equipped host=1 guest=2'
     Start-FinishPeer returning "127.0.0.1:$Port -VMReturningGuest"
-    Confirm-FinishPeer returning 'guest rejoined host=1 guest=2 wipe=2'
-    Confirm-FinishPeer host @('host equipped host=1 guest=2','host rejoined host=1 guest=2 wipe=2')
+    Confirm-FinishPeer returning @('guest rejoined host=1 guest=2 wipe=2','guest personal damage and owner-only down report')
+    Confirm-FinishPeer host @('host equipped host=1 guest=2','host rejoined host=1 guest=2 wipe=2',
+        'host personal damage and owner-only down report')
     foreach($Role in 'host','returning'){
         if(!(Select-String -LiteralPath "$Dir\$Role.log" -SimpleMatch 'VM PERSONAL PASS' -Quiet)){
             throw "Missing personal loadout verification in $Role"
         }
     }
     "Independent operators, guns, abilities, finishes, balances and guest rejoin passed."
-    "Both peers confirmed the selected finishes, guest rejoin and two loadouts after a wipe. Logs in $Dir"
+    "Both peers confirmed the selected finishes, shared loadouts and personal damage after a wipe."
+    "The guest received only their own down report. Logs in $Dir"
 } finally {
     foreach($Peer in $Peers.Values){if(!$Peer.HasExited){$Peer.Kill()}}
 }

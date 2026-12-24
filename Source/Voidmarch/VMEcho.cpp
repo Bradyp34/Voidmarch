@@ -181,6 +181,7 @@ FString FStep::Prompt(const AVMPilot& P,FString& Button) const
 {
     using namespace VMEchoPower;
     Button.Reset();
+    if(P.Kit.HP<=0) return P.Kit.EchoProgress?TEXT("Wait for a revive. The timer keeps running."):TEXT("Wait for a revive.");
     FString Move=NextMove(P.Kit);
     const float Hands=FMath::Max3(P.ThrowTime,P.TacticalTime,P.Swing);
     float Wait=0;
@@ -335,6 +336,12 @@ bool Test(AVMPilot& P)
         if(Button!=P.Button(VM::ReloadKey)) return false;
         P.Reload=.5f;
         if(ReloadStep.Prompt(P,Button).IsEmpty() || !Button.IsEmpty()) return false;
+        TGuardValue<float> Down(P.Kit.HP,0);
+        TGuardValue<int32> Progress(P.Kit.EchoProgress,0);
+        const FStep DashStep{VMEchoPower::Dash,1,3};
+        if(!MeleeStep.Prompt(P,Button).Contains(TEXT("revive")) || !Button.IsEmpty()) return false;
+        P.Kit.EchoProgress=3;
+        if(!DashStep.Prompt(P,Button).Contains(TEXT("timer")) || !Button.IsEmpty()) return false;
     }
     for(int Seed=100000;Seed<101000;++Seed)
     {

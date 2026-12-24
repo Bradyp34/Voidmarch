@@ -47,6 +47,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-69 · Crown hunts and Echo checklist | [Playtest guide](Verification/VOID-69.md). Compare Medium and Hard offers at depot exits. Check the interrupt cue, squad cooldowns and the full trial checklist in the bag. |
 | VOID-70 · Weapon range and hit feedback | [Playtest guide](Verification/VOID-70.md). Compare direct hits, shield breaks and splash damage. Check attack direction by ear and compare what each squad member sees. |
 | VOID-71 · Gun traits | [Gun guide and checks](Verification/VOID-71.md). Try a different firing pattern for each weapon family, compare the effects in the range and check private progress in co-op. |
+| VOID-72 · Earth relays and run reports | [Playtest and measurements](Verification/VOID-72.md). Interrupt a contested capture with a freeze, compare builds at extraction, then check what each player learns after a wipe. |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

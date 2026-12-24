@@ -1,6 +1,8 @@
 # Replay the first planet with and without the combat trait on the first reward gun.
 # Separate disposable profiles keep both runs on the same starting unlocks.
 param(
+    [switch]$OriginalHolds,
+    [ValidateRange(0,300)][int]$WaitFrames=0,
     [string]$Game="$PSScriptRoot\..\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe",
     [ValidateRange(1,2147483647)][int[]]$Seeds=@(483404,481537,734129)
 )
@@ -15,6 +17,8 @@ function Invoke-TraitPilot([int]$Seed,[string]$Mode){
     [IO.Directory]::CreateDirectory($Profile) | Out-Null
     $Flags="-game -unattended -NoP4 -NoSplash -nullrhi -nosound -VMVerify -VMEconomy -VMPolicy=0 -VMHard -VMSeed=$Seed -UseFixedTimeStep -FPS=30 -VMTraitPilot"
     if($Mode -eq 'Plain'){$Flags+=' -VMPlainPilot'}
+    if($OriginalHolds){$Flags+=' -VMOriginalHolds'}
+    if($WaitFrames){$Flags+=" -VMWaitFrames=$WaitFrames"}
     $Flags+=" -UserDir=""$Profile"" -abslog=""$Log"""
     $Pilot=Start-Process -FilePath $Game -ArgumentList $Flags -WindowStyle Hidden -PassThru
     try {
@@ -50,6 +54,12 @@ $Rows=foreach($Seed in $Seeds){
     $Trait=Invoke-TraitPilot $Seed 'Trait'
     if($Plain.Gun -ne $Trait.Gun -or $Plain.Mod -ne $Trait.Mod -or $Plain.Tier -ne $Trait.Tier){
         throw "Gun changed during comparison for $Seed. Inspect $Run"
+    }
+    # A gun whose trigger was never met is a control for the paired runs.
+    if(!$Trait.Pulses){
+        foreach($Metric in 'Kills','Taken','Shots','Seconds','Damage','Room','Clear'){
+            if($Plain.$Metric -ne $Trait.$Metric){throw "Untriggered trait differed in $Metric for $Seed. Inspect $Run"}
+        }
     }
     $Plain
     $Trait

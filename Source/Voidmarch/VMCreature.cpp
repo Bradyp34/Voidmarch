@@ -544,7 +544,7 @@ namespace VMCritter
     constexpr float Cadence[] = {17.f, 7.f, 4.f};
 }
 
-void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed)
+void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed, int32 Slot)
 {
     using namespace VMCritter;
     for (auto& Part : Limb)
@@ -558,7 +558,9 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
     WorldIndex = FMath::Clamp(WorldIndex,0,5);
     Variant = FMath::Clamp(Variant,0,17);
     SizeFactor = bBoss ? .80f : 1.f;
-    Phase = FMath::Fmod((Variant+1)*2.3941f + Root->GetUniqueID()*.173f, UE_TWO_PI);
+    // This motion positions the actual weak spot. Use the same slot on
+    // host, guests and replays regardless of local object allocation.
+    Phase = FMath::Fmod((Variant+1)*2.3941f + Slot*1.73205f + Kind*.83f + Species*.31f, UE_TWO_PI);
     Stride = Phase;
     Pace = 0;
 

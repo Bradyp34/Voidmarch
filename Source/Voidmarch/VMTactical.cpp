@@ -272,6 +272,7 @@ void AVMPilot::CastTactical(FVector AimDirection)
         if(Op==9) Point=AimPoint(*State,Here,AimDirection,370);
     }
 
+    TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Active);
     VMArchive::OnCast(*this);
     Skill=Kit.TacticalCooldown();
     TacticalTime=.65f;

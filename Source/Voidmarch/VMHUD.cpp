@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMControls.h"
+#include "VMReportPanel.h"
 #include "VMArena.h"
 #include "VMObjective.h"
 #include "VMVisit.h"
@@ -237,37 +238,7 @@ void AVMHUD::DrawHUD()
     }
     if(R.Stage>=Lost)
     {
-        Rect(0,0,W,H,Ink,.83f);
-        Mark(X,Y-254,1.45f);
-        const bool Wipe=R.Stage==Lost;
-        const int RunTime=R.PriorSeconds+R.Elapsed;
-        Label(Wipe?TEXT("SQUAD LOST"):Tour?TEXT("TOUR COMPLETE"):R.World==5?TEXT("EXPEDITION COMPLETE"):TEXT("EXTRACTED"),
-            X,Y-187,62,Wipe?Red:Mint,.5f,1080);
-        const auto Outfit=FVMOutfit::Capture(K);
-        Label(Outfit.Suit,X,Y-99,24,Paper,.5f,1000);
-        Label(Outfit.Gear,X,Y-65,20,Muted,.5f,1000);
-        Label(FString(Worlds[R.World]).ToUpper()+TEXT("   /   GATES     ")+R.Difficulty(),X,Y-31,19,Ice,.5f,1000);
-        Label(FString::Printf(TEXT("%d kills    /    %02d:%02d    /    %d %s    /    %d salvage left"),
-            R.PriorKills+R.Kills,RunTime/60,RunTime%60,R.Pushes,R.Pushes==1?TEXT("push"):TEXT("pushes"),K.Money),X,Y+9,25,Paper,.5f,1000);
-        if(Tour) Label(TEXT("Practice only    /    Campaign progress unchanged"),X,Y+48,22,Gold,.5f);
-        else
-        {
-            FString Result=FString::Printf(TEXT("Bonus banked  +%d"),R.Settled);
-            if(R.Forfeit) Result+=FString::Printf(TEXT("    /    Lost  %d"),R.Forfeit);
-            Result+=FString::Printf(TEXT("    /    Available at base  %d points"),R.Points);
-            Label(Result,X,Y+48,22,Gold,.5f,1000);
-        }
-        Label(FString::Printf(TEXT("This planet    /    %d damage dealt      %d taken      %d weak hits      %d revives"),K.DamageDone,K.DamageTaken,K.WeakHits,K.Rescues),X,Y+84,19,Muted,.5f,1000);
-        if(!S->SaveNotice.IsEmpty()) Label(S->SaveNotice,X,Y+220,19,Gold,.5f,920);
-        if(!P->HasAuthority()) Label(TEXT("Waiting for the host"),X,Y+145,23,Ice,.5f);
-        else for(int32 I=0;I<2;++I)
-        {
-            const float Center=X+(I?153:-153);
-            Rect(Center-145,Y+140,290,54,0x193C50);
-            const TCHAR* Caption=I?(PadInput?TEXT("[ Y ]    Main menu"):TEXT("[ M ]    Main menu")):
-                (PadInput?TEXT("[ A ]    Return to base"):TEXT("[ ENTER ]    Return to base"));
-            Label(Caption,Center,Y+152,21,Ice,.5f,272);
-        }
+        VMReportPanel::Draw(*P,R,Tour,X,Y,Rect,Line,Label,Mark);
         return;
     }
     float NoticeTop=P->Screen?H-90:H-175;
@@ -749,7 +720,7 @@ void AVMHUD::DrawHUD()
                     if(Step.Hits>1)
                         Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+6,19,VaultColor,1,66);
                 }
-                const FString Heading=Started && At+1<List.Count?
+                const FString Heading=K.HP>0 && Started && At+1<List.Count?
                     FString::Printf(TEXT("Step %d of %d    /    Then %s"),At+1,List.Count,*List.Steps[At+1].Text(K).ToLower()):
                     FString::Printf(TEXT("%s    /    Step %d of %d"),Title,At+1,List.Count);
                 Label(Heading,48,Top+37,17,Muted,0,283);
@@ -2794,10 +2765,12 @@ void AVMHUD::DrawHUD()
             if(S->History.IsValidIndex(Selected))
             {
                 const auto& Entry=S->History[Selected];
-                const float L=W-682,T=(H-464)*.5f;
                 const int Count=FMath::Min(4,Entry.Loadouts.Num());
-                Rect(L,T,632,149+79*Count,Ink,.96f);
-                Rect(L,T,4,149+79*Count,Ice);
+                const float Step=Entry.Loadouts.ContainsByPredicate([](const FVMOutfit& A){return !A.Highlight.IsEmpty();})?104.f:79.f;
+                const float Height=149+Step*Count;
+                const float L=W-682,T=(H-FMath::Max(464.f,Height))*.5f;
+                Rect(L,T,632,Height,Ink,.96f);
+                Rect(L,T,4,Height,Ice);
                 Label(TEXT("GATE DIFFICULTIES"),L+29,T+20,16,Ice);
                 Label(Entry.Difficulty.IsEmpty()?FString(TEXT("Unavailable for this record")):Entry.Difficulty,L+28,T+50,23,Paper,0,570);
                 if(Entry.ExpeditionSeconds>=0)
@@ -2808,10 +2781,11 @@ void AVMHUD::DrawHUD()
                 for(int I=0;I<Count;++I)
                 {
                     const auto& Outfit=Entry.Loadouts[I];
-                    const float Top=T+143+79*I;
+                    const float Top=T+143+Step*I;
                     Line(L+29,Top-9,L+602,Top-9,Muted,1,.32f);
                     Label(Outfit.Suit,L+29,Top,22,Paper,0,570);
                     Label(Outfit.Gear,L+29,Top+32,18,Muted,0,570);
+                    if(!Outfit.Highlight.IsEmpty()) Label(Outfit.Highlight,L+29,Top+59,18,Mint,0,570);
                 }
             }
         }

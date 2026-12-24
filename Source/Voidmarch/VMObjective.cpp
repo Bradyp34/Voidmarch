@@ -22,11 +22,12 @@ bool Live(const FVMRun& R)
     return R.Stage==VM::Fight && R.Hold() && R.WaveBand>0 && R.Countdown<=0 && R.Charge<1;
 }
 
-bool Occupied(const AVMState* S,FVector Where,float Radius)
+// The vault takes six seconds. Each of the three relays takes 2.5 seconds.
+float CaptureDuration(bool Relays){return Relays?7.5f:6.f;}
+float CaptureGoal(const FVMRun& R,bool Relays){return Relays?(R.ObjectiveStep+1)/3.f:1.f;}
+float CaptureLeft(const FVMRun& R,bool Relays)
 {
-    return S->Foes.ContainsByPredicate([&](const FVMFoe& F){
-        return F.HP>0 && F.Arrival>=1 && FVector::Dist2D(Where,F.Pos)<=Radius;
-    });
+    return FMath::Max(0.f,(CaptureGoal(R,Relays)-R.Charge)*CaptureDuration(Relays));
 }
 
 bool Inside(const FNode& N,const AVMPilot* P)
@@ -114,6 +115,19 @@ bool InRange(const AVMPilot* P,const FNode& Node)
     return Node.Halo<=0 || FVector::Dist2D(Node.Pos,P->GetActorLocation())<=Node.Halo;
 }
 
+bool Contests(const AVMState* S,const FVMFoe& F,const FNode& N)
+{
+    const auto& R=S->Run;
+    if(R.World!=0 || !Live(R) || !N.Active || N.Id!=R.ObjectiveStep ||
+        F.HP<=0 || F.Arrival<1 || F.Freeze>0 || F.Perch!=INDEX_NONE ||
+        FVector::DistSquared2D(N.Pos,F.Pos)>FMath::Square(N.Radius)) return false;
+    // The ring follows the terrain. A foe up a ramp can stand in it, but a
+    // foe on cover, mid-vault or across a solid wall cannot block the pad.
+    if(FMath::Abs(F.Pos.Z-S->Level.Floor(F.Pos))>24.) return false;
+    const FVector Lift(0,0,36);
+    return S->Clear(N.Pos+Lift,F.Pos+Lift);
+}
+
 bool Relevant(const AVMPilot* P,const FNode& Node,bool Escort)
 {
     if(!P->State || P->State->Run.World!=2) return true;
@@ -143,7 +157,7 @@ TArray<FNode> Nodes(const AVMState* S)
     const bool Alt=VMVisit::Alternate(R);
     if(R.World==0 && !Alt)
     {
-        Add(Hub,400,TEXT("Seed vault"),Occupied(S,Hub,400)?VM::Red:VM::Mint);
+        Add(Hub,400,TEXT("Seed vault"),R.ObjectiveTime>0?VM::Red:VM::Mint);
         return Out;
     }
     const FVector First=L.Spawns[0];
@@ -157,7 +171,7 @@ TArray<FNode> Nodes(const AVMState* S)
         {
             const bool Active=I==R.ObjectiveStep;
             Add(Beds[I],235,FString::Printf(TEXT("Relay %d"),I+1),
-                Active && Occupied(S,Beds[I],235)?VM::Red:VM::Mint,Active);
+                Active && R.ObjectiveTime>0?VM::Red:VM::Mint,Active);
         }
         return Out;
     }
@@ -212,14 +226,23 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
     const auto& R=S->Run;
     const int32 N=R.ObjectiveStep;
     if(R.Charge>=1) return R.Remaining>0?TEXT("Secured  /  Clear remaining hostiles"):TEXT("Secured");
-    if(VMVisit::Alternate(R))
+    const bool Alt=VMVisit::Alternate(R);
+    if(R.World==0)
+    {
+        const bool Blocked=R.ObjectiveTime>0;
+        const float Seconds=FMath::Max(.1f,Blocked?R.ObjectiveTime:CaptureLeft(R,Alt));
+        if(Alt)
+        {
+            if(Blocked) return FString::Printf(TEXT("Relay %d/3  /  Freeze or kill foes  /  %.1f s"),N+1,Seconds);
+            return FString::Printf(TEXT("Hold relay %d/3 for %.1f s"),N+1,Seconds);
+        }
+        if(Blocked) return FString::Printf(TEXT("Freeze or kill foes in the ring  /  %.1f s"),Seconds);
+        return FString::Printf(TEXT("Stay in the ring for %.1f s"),Seconds);
+    }
+    if(Alt)
     {
         switch(R.World)
         {
-        case 0:
-            for(const auto& Node:Nodes(S)) if(Node.Active && Node.Tint==VM::Red)
-                return FString::Printf(TEXT("Relay %d contested  /  Clear the circle"),N+1);
-            return FString::Printf(TEXT("Hold relay %d of 3  /  Keep enemies out"),N+1);
         case 1:
             for(const auto& Node:Nodes(S)) if(Node.Active && InRange(P,Node))
                 return FString::Printf(TEXT("Shoot dish %d from inside its ring"),Node.Id+1);
@@ -237,9 +260,6 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
     }
     switch(R.World)
     {
-    case 0:
-        if(Occupied(S,S->Level.Stations[0],400)) return TEXT("Contested  /  Clear the red circle");
-        return FString::Printf(TEXT("Hold the circle  /  Keep it clear for %.1f s"),6*(1-R.Charge));
     case 1: return FString::Printf(TEXT("Shoot the gold dish cores  /  %d of 3"),N);
     case 2:
         if(P->Cargo>=0) return FString::Printf(TEXT("Carry cell %s into the furnace ring"),P->Cargo?TEXT("B"):TEXT("A"));
@@ -295,12 +315,17 @@ void Step(AVMState* S,float Dt)
     {
         if(!Points.IsValidIndex(R.ObjectiveStep)) return;
         const auto& Bed=Points[R.ObjectiveStep];
-        if(!Occupied(S,Bed.Pos,Bed.Radius) && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(Bed,P);}))
+        // Freeze timers only exist on the host. Replicate the paused time
+        // for this pad so its ring and HUD agree on every machine. Zero
+        // means clear. There is no countdown to replicate while blocked.
+        const bool Blocked=S->Foes.ContainsByPredicate([&](const FVMFoe& F){return Contests(S,F,Bed);});
+        R.ObjectiveTime=Blocked?CaptureLeft(R,Alt):0.f;
+        if(!Blocked && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(Bed,P);}))
         {
             // Unoccupied pads retain progress. A squad cannot charge more
             // than one relay per tick by standing at all three in advance.
-            const float Goal=Alt?(R.ObjectiveStep+1)/3.f:1.f;
-            R.Charge=FMath::Min(Goal,R.Charge+Dt/(Alt?7.5f:6.f));
+            const float Goal=CaptureGoal(R,Alt);
+            R.Charge=FMath::Min(Goal,R.Charge+Dt/CaptureDuration(Alt));
             if(R.Charge>=Goal)
             {
                 ++R.ObjectiveStep;

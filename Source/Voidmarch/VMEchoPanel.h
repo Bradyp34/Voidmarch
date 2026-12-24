@@ -292,8 +292,6 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
                 TEXT("Same or different enemies. One hit per shot. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
             break;
         }
-        if(List.Count<3)
-            Text(TEXT("Misses and extra moves don't reset your progress."),L+32,T+163+List.Count*52,19,Muted,0,Card.W-64);
         Box(L+26,T+322,Card.W-52,1,Tint,.54f);
         Text(Repeat?TEXT("REWARD    /    +2 INSIGHT"):Seen?TEXT("REWARD    /    ECHO"):TEXT("REWARD    /    NEW ECHO"),L+31,T+341,16,Mint,0,320);
         Text(Power.Name,L+30,T+365,30,Paper,0,365);
@@ -315,12 +313,8 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     const auto& Confirm=VMEchoLayout::Accept;
     Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x213B50);
     Text(P.PadActive?TEXT("B     Back"):TEXT("RMB     Back"),Exit.X+Exit.W*.5f,Exit.Y+16,21,Paper,.5f,Exit.W-22);
-    if(Pending) Text(TEXT("Time ran out? Start again at step 1 in the same room."),615,724,20,Muted,.5f,660);
-    else
-    {
-        Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
-        Text(TEXT("Out of time? Start again at step 1 in the same room."),615,737,19,Paper,.5f,640);
-    }
+    if(!Pending) Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
+    Text(TEXT("Misses are OK. If time runs out, repeat step 1 in the same fight."),615,Pending?724:737,19,Paper,.5f,650);
     Box(Confirm.X,Confirm.Y,Confirm.W,Confirm.H,0x153E50);
     Box(Confirm.X,Confirm.Y,5,Confirm.H,Ice);
     Text(FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Pending?TEXT("Return to gate"):TEXT("Accept trial")),

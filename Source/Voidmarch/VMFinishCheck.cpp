@@ -117,13 +117,65 @@ void VMFinishCheck(AVMState* S)
         UE_LOG(LogTemp,Display,TEXT("VM PERSONAL PASS host rejected shared equipment and retained separate balances"));
         S->Launch(0,false);
         if(R.Stage!=VM::Fight) return;
-        Local->Kit.HP=Remote->Kit.HP=0;
+        // Exercise the same damage attribution, overkill clamp and down path
+        // as a live fight. Reinforcements award no gear or salvage.
+        auto Kill=[&](AVMPilot& Pilot,EVMSource Source,int32 HP)
+        {
+            TGuardValue<EVMSource> Credit(Pilot.DamageSource,Source);
+            auto& Target=S->Foes.AddDefaulted_GetRef();
+            Target.Pos=Pilot.GetActorLocation();
+            Target.HP=Target.MaxHP=HP;
+            Target.Reinforcement=1;
+            ++R.Remaining;
+            S->DamageFoe(S->Foes.Num()-1,1000,VM::Kinetic,&Pilot);
+            S->Foes.Pop(EAllowShrinking::No);
+        };
+        Kill(*Local,EVMSource::Gun,41);
+        Kill(*Remote,EVMSource::Melee,29);
+        Kill(*Remote,EVMSource::Melee,44);
+        Local->Guard=Remote->Guard=0;
+        Local->Kit.HP=43;
+        Remote->Kit.HP=67;
+        Local->Wound(1000,FVMThreat::Junction());
+        Remote->Wound(1000,FVMThreat::Enemy(R,FVMFoe{}));
         Step=Wipe;
     }
     if(Step!=Wipe || R.Stage!=VM::Lost || R.CanResume || S->History.Num()!=1) return;
     const auto& Entry=S->History[0];
     if(Entry.Loadouts.Num()!=2 || !Entry.Summary.Contains(TEXT("Lost")) ||
         !Entry.Loadouts[0].Suit.Contains(VM::Coats[1]) || !Entry.Loadouts[1].Suit.Contains(VM::Coats[2])) return;
+    // History and the two pawns arrive on separate actor channels. First
+    // observe both downed kits, so an unseen host cannot pass the privacy check.
+    const AVMPilot& Captain=Host?*Local:*Remote;
+    const AVMPilot& Guest=Host?*Remote:*Local;
+    if(Captain.Kit.Downs!=1 || Guest.Kit.Downs!=1 || Local->LastStand.IsEmpty()) return;
+    const FVMThreat HostHit=FVMThreat::Junction(),GuestHit=FVMThreat::Enemy(R,FVMFoe{});
+    auto Matches=[](const AVMPilot& Pilot,const FVMThreat& Expected,int32 HP)
+    {
+        if(Pilot.LastStand.Num()!=1) return false;
+        const auto& Hit=Pilot.LastStand[0];
+        return Hit.Down && !Hit.Saved && Hit.Damage==HP && Hit.Source==Expected.Source &&
+            Hit.Move==Expected.Move && Hit.Advice==Expected.Advice && !Hit.Advice.IsEmpty();
+    };
+    const auto& A=Captain.Kit;
+    const auto& B=Guest.Kit;
+    const bool Stats=R.Kills==3 && A.HP==0 && B.HP==0 && A.Frags==1 && B.Frags==2 &&
+        A.DamageDone==41 && A.Output.Gun==41 && B.DamageDone==73 && B.Output.Melee==73 &&
+        A.DamageTaken==43 && B.DamageTaken==67 && Entry.CrewTaken==110;
+    const bool Shared=Entry.Loadouts[0].Highlight.Contains(A.Output.Highlight(A.DamageDone)) &&
+        Entry.Loadouts[1].Highlight.Contains(B.Output.Highlight(B.DamageDone)) &&
+        Entry.Loadouts[0].Highlight.Contains(HostHit.Source) && Entry.Loadouts[1].Highlight.Contains(GuestHit.Source);
+    // The authority retains both reports. The guest receives only its own.
+    const bool Private=Matches(Guest,GuestHit,67) &&
+        (Host?Matches(Captain,HostHit,43):Captain.LastStand.IsEmpty());
+    if(!Stats || !Shared || !Private)
+    {
+        UE_LOG(LogTemp,Error,TEXT("VM FINISH FAIL %s report stats=%d history=%d privacy=%d captainHits=%d guestHits=%d"),
+            Role,int(Stats),int(Shared),int(Private),Captain.LastStand.Num(),Guest.LastStand.Num());
+        FPlatformMisc::RequestExitWithStatus(false,3);
+        return;
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM FINISH PASS %s personal damage and owner-only down report"),Role);
     UE_LOG(LogTemp,Display,TEXT("VM FINISH PASS %s rejoined host=1 guest=2 wipe=2"),Role);
     Step=Done;
     if(!Host) FPlatformMisc::RequestExitWithStatus(false,0);

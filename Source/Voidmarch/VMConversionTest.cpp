@@ -72,6 +72,7 @@ bool VMConversion::Test(AVMState& S,AVMPilot& P)
     Check(FMath::IsNearlyEqual(Damage(0),.82f*Base,.02f),TEXT("bank direct penalty"));
     Ready(Bank);Fire(Ground);
     const float Banked=Damage(0);
+    Check(K.Output.Gun>0 && K.Output.Gun==K.DamageDone,TEXT("bank shot credited to gun"));
     Check(FMath::IsNearlyEqual(Banked,1.8f*K.Arm().Impact*(K.WeakHits?1.84f:1.f),.02f),TEXT("floor reflection reaches body"));
     Ready(Bank);
     const V Spot=S.Puppets[0].Model.WeakSpot();
@@ -88,6 +89,7 @@ bool VMConversion::Test(AVMState& S,AVMPilot& P)
     Ready(Bank,5);
     Fire(Ground);
     Check(Damage(0)>K.Arm().Impact*1.8f && S.Foes[0].Burn>0,TEXT("bank transfers launcher blast to reflected impact"));
+    Check(K.Output.Gun>0 && K.Output.Gun==K.DamageDone,TEXT("reflected blast credited to gun"));
     Ready(Bank,5);Fire(V::UpVector);
     Check(!Damage(0) && !Damage(1) && !Damage(2),TEXT("no launcher blast on sky miss"));
     Ready(Bank);
@@ -95,6 +97,7 @@ bool VMConversion::Test(AVMState& S,AVMPilot& P)
     Check(Damage(0)==0,TEXT("sky has no ricochet"));
     Ready(Fork);Fire(Ray);
     const float Split=Damage(0),Left=Damage(1),Right=Damage(2);
+    Check(K.Output.Gun==FMath::RoundToInt(Split) && K.Output.Effects>0,TEXT("fork children count as effects"));
     Check(P.Crit && FMath::IsNearlyEqual(P.ShownDamage,Split+Left+Right,.02f),TEXT("fork displays full hit total"));
     Check(FMath::IsNearlyEqual(Split,.85f*Base,.02f) && FMath::IsNearlyEqual(Left,.6f*K.Arm().Impact,.02f) &&
         FMath::IsNearlyEqual(Right,Left,.02f),TEXT("fork distributes two bounded secondary hits"));

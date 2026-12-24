@@ -1,6 +1,8 @@
 # Solo Hard shop pilot. Times are active in-game seconds, summed across planets.
 # Supply a second Development executable or a folder of matching pilot logs to compare builds.
 param(
+    [switch]$OriginalHolds,
+    [ValidateRange(0,300)][int]$WaitFrames=0,
     [string]$Game="$PSScriptRoot\..\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe",
     [ValidateRange(1,2147483647)][int[]]$Seeds=@(483404,481537,734129),
     [string]$BaselineGame,
@@ -30,6 +32,8 @@ function Invoke-VisitPilot([string]$Exe,[string]$Build,[int]$Seed){
     $Log="$Profile.log"
     [IO.Directory]::CreateDirectory($Profile) | Out-Null
     $Flags="-game -unattended -NoP4 -NoSplash -nullrhi -nosound -VMVerify -VMEconomy -VMPolicy=0 -VMHard -VMSeed=$Seed -UseFixedTimeStep -FPS=30"
+    if($OriginalHolds){$Flags+=' -VMOriginalHolds'}
+    if($WaitFrames){$Flags+=" -VMWaitFrames=$WaitFrames"}
     $Flags+=" -UserDir=""$Profile"" -abslog=""$Log"""
     $Pilot=Start-Process -FilePath $Exe -ArgumentList $Flags -WindowStyle Hidden -PassThru
     try {

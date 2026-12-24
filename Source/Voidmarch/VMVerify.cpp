@@ -16,6 +16,7 @@
 #include "VMTraits.h"
 #if !UE_BUILD_SHIPPING
 #include "VMControls.h"
+#include "VMMove.h"
 #include "VMDash.h"
 #include "VMSquadView.h"
 #include "VMPressure.h"
@@ -187,7 +188,7 @@ void AVMState::Verify(float Dt)
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=VMRange::Enabled(*this)?3900:
         FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6100:2400;
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6400:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
@@ -1034,7 +1035,106 @@ void AVMState::Verify(float Dt)
             Check(P->NearestDrop()>=0,TEXT("found gun field inspection"));
             Photo(TEXT("71-Field"));
         }
-        if(Step==EndCrowns+75){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        // Render a full combat record and both outcomes in an isolated review.
+        // A prepared loadout supplies totals. Hits go through Wound and Finish.
+        if(Step==EndCrowns+75)
+        {
+            Run.Seed=100746;
+            Scene(0,2,3);
+            P->Kit=FVMKit();
+            P->Kit.Op=12; // Relay, standard Freeze pulse
+            P->Kit.HP=P->Kit.MaxHP();
+            Run.Stage=VM::Fight;
+            Run.Remaining=1;
+            Run.WaveBand=3;
+            SpawnIndex=0;
+            const FVector Pad=VMObjective::Nodes(this)[0].Pos;
+            P->SetActorLocation(Pad+FVector(-135,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator(-10,0,0));
+            Foes.SetNum(1);
+            auto& Blocker=Foes[0];
+            Blocker.Pos=Pad+FVector(70,0,0);
+            Blocker.Pos.Z=Level.Floor(Blocker.Pos);
+            Blocker.HP=Blocker.MaxHP=850;
+            Blocker.Arrival=1;
+            Blocker.Type=1;
+            Blocker.Wait=8;
+            P->Guard=5;
+        }
+        if(Step==EndCrowns+97)
+        {
+            Check(Run.ObjectiveTime>0 && Run.Charge==0,TEXT("relay identifies a blocking enemy"));
+            Photo(TEXT("72-Blocked"));
+        }
+        if(Step==EndCrowns+101)
+        {
+            P->Skill=0;
+            P->Act(4,0,FVector::ForwardVector);
+        }
+        if(Step==EndCrowns+114)
+        {
+            Check(Run.ObjectiveTime==0 && Run.Charge>0 && Foes.IsValidIndex(0) && Foes[0].Freeze>0 &&
+                P->Kit.Output.Active>0,TEXT("Relay's Freeze pulse releases the pad and credits the active"));
+            Photo(TEXT("72-Capture"));
+        }
+        if(Step==EndCrowns+125)
+        {
+            Scene(1,7,3);
+            Run.Stage=VM::Fight;
+            Run.Remaining=1;
+            Run.ChoiceBits=(3<<2)|(2<<8)|(3<<10);
+            RunClock=367;
+            Run.Elapsed=367; Run.PriorSeconds=518;
+            Run.Pushes=1; Run.Stake=3; Run.Kills=138; Run.PriorKills=170;
+            auto& K=P->Kit;
+            K=FVMKit();
+            K.Output.Gun=29438; K.Output.Melee=5120; K.Output.Ordnance=11158;
+            K.Output.Active=4806; K.Output.Trait=4290; K.Output.Effects=8730;
+            K.Output.Activations=33;
+            K.DamageDone=63542; K.DamageTaken=382;
+            K.Earned=840; K.Money=193; K.WeakHits=118; K.Frags=138;
+            K.Mod=3; K.Tier=4; K.Path=0; K.Rank=2;
+            FRandomStream Gear(728);
+            K.GunRoll=FVMRoll::Make(Gear,VMGear::Firearm,0,4);
+            K.Ammo=K.MaxAmmo();
+            K.HP=49; K.Relics=1<<5;
+            P->Guard=0;
+            FVMFoe Attacker;
+            Attacker.Pattern=VMNav::Rush; Attacker.Type=1;
+            P->Wound(36,FVMThreat::Enemy(Run,Attacker));
+            P->Guard=0;
+            RunClock+=1.75f;
+            P->Wound(54,FVMThreat::Arena(Run));
+        }
+        if(Step==EndCrowns+134)
+        {
+            FVMFoe Boss;
+            Boss.Pattern=VMNav::Lance; Boss.Type=2; Boss.Boss=true;
+            P->Guard=0;
+            RunClock+=3.25f;
+            P->Wound(100,FVMThreat::Enemy(Run,Boss));
+        }
+        if(Step==EndCrowns+151)
+        {
+            Check(Run.Stage==VM::Lost && P->LastStand.Num()==3 && P->LastStand[1].Saved &&
+                P->LastStand[0].Down && !History.IsEmpty() && !History[0].Loadouts.IsEmpty() &&
+                History[0].Loadouts[0].Highlight.Contains(TEXT("Downed by")),
+                TEXT("wipe timeline, rescue and saved highlight"));
+            Photo(TEXT("72-Down"));
+        }
+        if(Step==EndCrowns+157)
+        {
+            Scene(1,12,4);
+            Run.ChoiceBits=(3<<2)|(2<<8)|(3<<10)|(2<<16)|(2<<18);
+            P->PadActive=true;
+            Finish(true,false);
+        }
+        if(Step==EndCrowns+181)
+        {
+            Check(Run.Stage==VM::Extracted && P->LastStand.IsEmpty(),TEXT("extraction clears down report"));
+            Photo(TEXT("72-Extract"));
+        }
+        if(Step==EndCrowns+191){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1966,6 +2066,7 @@ void AVMState::Verify(float Dt)
             Check(VMFieldAudio::Test(*P),TEXT("directional combat sound and voice limits"));
             Check(VMHitPanel::Test(),TEXT("hit readout clearance and clutter cap"));
             Check(VMHit::Test(*P),TEXT("damage totals, flags, feedback and expiry"));
+            Check(VMReport::Test(*this,*P),TEXT("damage breakdown, final hits and counter advice"));
             Check(VMWeaponTrait::Test(*this,*P),TEXT("found gun signatures, ownership and combat results"));
             Check(VMWeaponTraitFX::Test(*this),TEXT("weapon signature art and cleanup"));
             Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));

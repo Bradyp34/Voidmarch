@@ -4,6 +4,7 @@
 class AVMState;
 class AVMPilot;
 struct FVMRun;
+struct FVMFoe;
 
 namespace VMObjective
 {
@@ -28,6 +29,8 @@ namespace VMObjective
     FString Title(const FVMRun& R);
     int32 Steps(const FVMRun& R);
     bool InRange(const AVMPilot* P,const FNode& Node);
+    // Server-side check. Peers use the active pad's replicated hold time.
+    bool Contests(const AVMState* S,const FVMFoe& F,const FNode& N);
     bool Relevant(const AVMPilot* P,const FNode& Node,bool Escort=false);
     bool Tour(const AVMState* S);
     FString Instruction(const AVMState* S, const AVMPilot* P);

@@ -10,7 +10,7 @@ class UProceduralMeshComponent;
 class FVMCreature
 {
 public:
-    void Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed=0);
+    void Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed=0, int32 Slot=0);
     void Animate(float Dt, float Move01, float Attack01, float Flinch01, float Time);
     FVector Core() const;
     FVector WeakSpot() const;

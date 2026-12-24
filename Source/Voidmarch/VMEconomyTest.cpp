@@ -16,6 +16,30 @@ struct FDriver
 {
     float Blocked=0;
     int32 BoughtAt=0;
+    float Holding=0,Contested=0,Approaching=0;
+    int32 OpeningShots=0,OpeningTaken=0,OpeningKill=0;
+    int32 LastFight=INDEX_NONE,InitialPulses=0;
+    void Enter(const AVMState& S,const AVMPilot& P)
+    {
+        if(LastFight==S.Run.Serial) return;
+        LastFight=S.Run.Serial;
+        OpeningShots=P.Kit.Shots;
+        OpeningTaken=P.Kit.DamageTaken;
+        OpeningKill=P.Kit.Frags;
+        InitialPulses=P.TraitPulses;
+        Holding=Contested=Approaching=0;
+    }
+    void Report(const AVMState& S,const AVMPilot& P)
+    {
+        if(LastFight!=S.Run.Serial) return;
+        const auto& R=S.Run;
+        const auto& K=P.Kit;
+        UE_LOG(LogTemp,Display,TEXT("VM FIGHT world=%d stop=%d kill=%d shots=%d taken=%d hp=%.1f time=%.2f gear=%d level=%d pulses=%d trait=%d charge=%.3f steps=%d walk=%.2f hold=%.2f contested=%.2f down=%d"),
+            R.World,R.Leg,K.Frags-OpeningKill,K.Shots-OpeningShots,K.DamageTaken-OpeningTaken,K.HP,S.FightAge,
+            K.Gun,K.GunRoll.Level,P.TraitPulses-InitialPulses,K.Output.Trait,R.Charge,R.ObjectiveStep,
+            Approaching,Holding,Contested,int(K.HP<=0));
+        LastFight=INDEX_NONE;
+    }
     void Walk(AVMState* S,AVMPilot* P,FVector Goal,float Dt)
     {
         const FVector Here=P->GetActorLocation();
@@ -61,6 +85,18 @@ struct FDriver
             else if(P->Skill<=0) P->Act(4,0,FVector::ForwardVector);
         }
         const FVector Eye=P->Origin(),Here=P->GetActorLocation();
+        // Keep the old behavior available for matched-seed diagnosis.
+        // A solo player can look and shoot independently of movement.
+        static const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("VMOriginalHolds"));
+        const bool Earth=R.Hold() && R.World==0 && R.Charge<1 && I==0;
+        const auto Capture=Earth?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
+        const auto* Pad=Capture.FindByPredicate([](const VMObjective::FNode& N){return N.Active;});
+        if(Pad)
+        {
+            if(FVector::Dist2D(Here,Pad->Pos)>Pad->Radius) Approaching+=Dt;
+            else if(Pad->Tint==VM::Red) Contested+=Dt;
+            else Holding+=Dt;
+        }
         const FVMFoe* Nearest=nullptr;
         FVector Best=FVector::ZeroVector;
         double Value=DBL_MAX;
@@ -73,8 +109,19 @@ struct FDriver
             FVector Point=Mesh.WeakSpot();
             if(!S->Clear(Eye,Point)) Point=Mesh.Core();
             if(!S->Clear(Eye,Point)) continue;
-            const double Score=FVector::Dist2D(F.Pos,Here)-(F.Attack>0?5000:0)-(F.Type==2?750:0);
+            const bool Blocks=!Legacy && Pad && VMObjective::Contests(S,F,*Pad);
+            const double Score=FVector::Dist2D(F.Pos,Here)-(F.Attack>0?5000:0)-(F.Type==2?750:0)-(Blocks?6500:0);
             if(Score<Value){Value=Score;Best=Point;}
+        }
+        if(!Legacy && Pad)
+        {
+            const FVector Evasion=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
+            if(!Evasion.IsNearlyZero()) P->AddMovementInput(Evasion);
+            else if(FVector::Dist2D(Here,Pad->Pos)>Pad->Radius*.64) Walk(S,P,Pad->Pos,Dt);
+            if(Value<DBL_MAX) Shoot(P,Best,Dt);
+            else if(K.Ammo<K.MaxAmmo() && !P->Casting() && P->Reload<=0 && P->Swing<=0)
+                P->Act(1,0,P->GetControlRotation().Vector());
+            return;
         }
         if(!Nearest && R.WaveBand<3){Walk(S,P,S->Level.Stations[2],Dt);return;}
         if(R.Remaining>0 && (!R.Hold() || R.Charge>=1 || S->Pending>0 || I>0))
@@ -210,6 +257,13 @@ void VMEconomyTest(AVMState* S,float Dt)
     }
     if(R.Stage==VM::Base)
     {
+        // Hold just the test driver in the lobby to expose any dependence on world uptime.
+        static int32 WaitFrames=[](){
+            int32 Frames=0;
+            FParse::Value(FCommandLine::Get(),TEXT("VMWaitFrames="),Frames);
+            return FMath::Clamp(Frames,0,300);
+        }();
+        if(WaitFrames>0){--WaitFrames;return;}
         FParse::Value(FCommandLine::Get(),TEXT("VMPolicy="),Policy);
         for(int I=0;I<Crew.Num();++I)
         {
@@ -221,6 +275,11 @@ void VMEconomyTest(AVMState* S,float Dt)
         UE_LOG(LogTemp,Display,TEXT("VM ECONOMY START squad=%d hard=%d policy=%d"),int(Squad),int(Hard),Policy);
         S->Launch(0,false);
         return;
+    }
+    for(int I=0;I<Crew.Num();++I)
+    {
+        if(R.Stage==VM::Fight) Pilots[I].Enter(*S,*Crew[I]);
+        else Pilots[I].Report(*S,*Crew[I]);
     }
     if(R.Stage==VM::Lost || R.Stage==VM::Extracted)
     {

@@ -155,7 +155,7 @@ void Step(AVMState& S,float Dt)
     for(auto* Pilot:Crew) if(Pilot->Kit.HP>0 && Danger(*Pilot))
     {
         Clean=false;
-        Pilot->Wound(VMPressure::Hard(R)?34.f:26.f);
+        Pilot->Wound(VMPressure::Hard(R)?34.f:26.f,FVMThreat::Junction());
     }
     // Lure enemies under the lightning, then get everyone out. Respect the
     // same control immunity as rolled gear. Airborne foes still land safely.

@@ -243,7 +243,12 @@ void AVMState::Flight(float Dt)
             const int32 Element=Arc?VM::Shock:Ice?VM::Cold:Pull?VM::Void:VM::Kinetic;
             const FVector Normal=Contact || Impact.Resting?Impact.Normal:Level.FloorNormal(Impact.At);
             AbilityImpact(Impact.Pilot.Get(),VMAbility::PowerId(Impact.Type),Impact.At,Radius,Impact.Room,Normal);
-            Burst(Impact.At,Radius,Damage,Element,Impact.Pilot.Get(),Pull,true,Impact.Roll);
+            if(auto* OwnerPilot=Impact.Pilot.Get())
+            {
+                TGuardValue<EVMSource> SourceScope(OwnerPilot->DamageSource,EVMSource::Ordnance);
+                Burst(Impact.At,Radius,Damage,Element,OwnerPilot,Pull,true,Impact.Roll);
+            }
+            else Burst(Impact.At,Radius,Damage,Element,nullptr,Pull,true,Impact.Roll);
             if(Ice)
                 for(auto& F:Foes)
                 {

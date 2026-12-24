@@ -282,7 +282,7 @@ void Activate(AVMPilot& P,int32 Id,FVector At)
     if(!P.State || !P.HasAuthority() || !Mask(K,Id) || !Equipped(K,Id)) return;
     auto& S=*P.State;
     if(S.Run.Stage!=VM::Fight || !S.Run.WaveBand || K.HP<=0) return;
-    const double Now=P.GetWorld()->GetTimeSeconds();
+    const double Now=S.FightAge;
     if(P.LastGrowth.Num()<=Class) P.LastGrowth.Init(-1.e9,Class+1);
     if(Now-P.LastGrowth[Id]<1.5 || !S.Foes.ContainsByPredicate([](const FVMFoe& F){return F.HP>0;})) return;
     P.LastGrowth[Id]=Now;
