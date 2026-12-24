@@ -30,7 +30,8 @@ if($Capture) {
         '55-Kit','55-Class','57-Lineup-0','57-Lineup-1','57-Lineup-2',
         '59-Shrine','59-Vault','59-Trial','60-Echoes','60-Archive','60-Activation',
         '61-Junction','61-Choice','61-Preview','61-Overload','61-Shelter','61-Cache',
-        '63-Bank','63-Legend','63-Aura','63-Armory','63-Passive','63-Proof') + (0..5 | ForEach-Object {"50-Planet-$_"})
+        '63-Bank','63-Legend','63-Aura','63-Armory','63-Passive','63-Proof',
+        '65-Offer','65-Bag','65-Prime') + (0..5 | ForEach-Object {"50-Planet-$_","65-Combo-$_"})
     foreach($Label in $Expected) {
         if(!(Test-Path -LiteralPath "$Review\$Label.png")){throw "Missing capture $Label in $Review"}
     }

@@ -9,6 +9,7 @@
 #include "VMConversion.h"
 #include "VMRouteMap.h"
 #include "VMSurge.h"
+#include "VMPair.h"
 #include "VMBuild.h"
 #include "VMLobbyLayout.h"
 #include "VMObjective.h"
@@ -487,7 +488,9 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         Kit.Claimed=true;
         Reload=0;
         Show(VM::None);
-        Tell(Label+FString::Printf(TEXT("    /    +%d insight    /    Open bag to spend"),R.Boss()?2:1),7);
+        const bool Linked=Card.Kind==VMReward::EKind::Surge && VMSurge::Evolved(Kit,Card.Id);
+        const FString Title=Linked?FString::Printf(TEXT("Combo ready   /   %s"),VMPair::Info(Card.Id/2).Name):Label;
+        Tell(Title+FString::Printf(TEXT("    /    +%d insight    /    Open bag to spend"),R.Boss()?2:1),7);
         ForceNetUpdate();
         return;
     }

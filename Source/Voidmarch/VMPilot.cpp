@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMPair.h"
 #include "VMScore.h"
 #include "VMBuild.h"
 #include "VMEchoPower.h"
@@ -72,6 +73,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
+    DOREPLIFETIME_CONDITION(AVMPilot,Combo,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
     DOREPLIFETIME(AVMPilot,PrimeTime);
     DOREPLIFETIME(AVMPilot,PrimeWeak);
@@ -737,8 +739,8 @@ void AVMPilot::Tell_Implementation(const FString& Text,int32 Cue)
 }
 void AVMPilot::Confirm_Implementation(float Amount,bool Critical,bool Kill)
 {
-    // A fork's confirmations arrive together. Keep the primary weak hit.
-    const bool SameBurst=Kit.Conversion==VMConversion::Fork && HitMark==1;
+    // Combine a Fork or Thunderhead hit with its secondary contacts.
+    const bool SameBurst=HitMark==1 && (Kit.Conversion==VMConversion::Fork || VMPair::Charged(*this));
     ShownDamage=SameBurst?ShownDamage+Amount:Amount;
     Crit=Critical || Kill || (SameBurst && Crit);
     HitMark=1;

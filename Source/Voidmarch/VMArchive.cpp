@@ -80,7 +80,7 @@ bool Matches(EGoal Goal,const AVMPilot& P,int Element,bool Weak,bool Blade,bool 
     default:return true;
     }
 }
-void Grant(AVMPilot& P)
+void Grant(AVMPilot& P,bool SaveNow=true)
 {
     auto& A=P.Progress();
     const int32 Before=A.Unlocked;
@@ -94,7 +94,7 @@ void Grant(AVMPilot& P)
     }
     else P.Tell(TEXT("Secret challenge complete   /   Visit your Archive"),7);
     P.State->ForceNetUpdate();
-    P.State->Save(false);
+    if(SaveNow) P.State->Save(false);
 }
 }
 
@@ -297,12 +297,14 @@ void OnClear(AVMState& S)
 {
     if(!S.HasAuthority() || !S.Run.Boss()) return;
     const auto& R=S.Run;
+    bool Changed=false;
     for(auto* P:S.Team())
     {
         const auto& K=P->Kit;
         if(K.HP<=0) continue;
         auto& A=P->Progress();
         const int Before=A.Secrets,Bit=1<<K.Op;
+        const int Active=A.Mastery,Passive=A.TraitMastery;
         const auto& F=Feats[K.Op];
         if(R.Leg==11 && !K.Downs)
         {
@@ -311,8 +313,12 @@ void OnClear(AVMState& S)
             if(K.TraitFeats>=F.Target) A.TraitMastery|=Bit;
         }
         if(VMPressure::Hard(R) && K.SkillFeats>=F.Need) A.Mastery|=Bit;
-        if(Before!=A.Secrets) Grant(*P);
+        if(Before!=A.Secrets) Grant(*P,false);
+        Changed|=Before!=A.Secrets || Active!=A.Mastery || Passive!=A.TraitMastery;
     }
+    // Bank personal proofs before anyone can leave at the reward screen.
+    // Sync all pilots once and keep the previous playable checkpoint.
+    if(Changed) S.Save(false);
 }
 void Equip(AVMPilot& P,int Choice)
 {

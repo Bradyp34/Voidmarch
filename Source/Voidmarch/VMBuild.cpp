@@ -1,4 +1,5 @@
 #include "VMBuild.h"
+#include "VMPair.h"
 #include "VMGame.h"
 #include "VMTalents.h"
 #include "VMReward.h"
@@ -198,6 +199,11 @@ FOption Option(const FVMRun& R,const FVMKit& K,int32 Panel,int32 Row)
         const auto& S=VMSurge::Info(T.In);
         O.Name=FString::Printf(TEXT("%s   >   %s"),T.Out==Class?TEXT("Empty slot"):VMSurge::Info(T.Out).Name,S.Name);
         O.Detail=S.Effect;
+        if(T.Out!=VMSurge::Partner(T.In) && VMSurge::Owned(K,VMSurge::Partner(T.In)))
+        {
+            const auto& Combo=VMPair::Info(T.In/2);
+            O.Detail=FString::Printf(TEXT("%s   /   %s"),Combo.Name,Combo.Effect);
+        }
         O.Action=FString::Printf(TEXT("%d salvage"),ExchangePrice);
         O.Code=TradeCode(T);
         O.Ready=K.Money>=ExchangePrice;
@@ -253,6 +259,13 @@ void Choose(AVMPilot& P,int32 Code)
     P.ForceNetUpdate();
     const int Returned=P.Kit.Insights-Prior;
     FString Message=Code>=1000?TEXT("Surge equipped"):Code%32==Refund?TEXT("Tree reset"):TEXT("Branch learned");
+    if(Code>=1000)
+    {
+        P.Combo={};
+        const int Id=(Code-1000)%32;
+        if(VMSurge::Evolved(P.Kit,Id))
+            Message=FString::Printf(TEXT("Combo ready   /   %s   /   Check bag"),VMPair::Info(Id/2).Name);
+    }
     if(Returned>0) Message+=FString::Printf(TEXT("   /   +%d insight"),Returned);
     P.Tell(Message,7);
 }

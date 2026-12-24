@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMArchive.h"
 #include "VMArmory.h"
 #if !UE_BUILD_SHIPPING
 
@@ -78,8 +79,21 @@ void VMFinishCheck(AVMState* S)
     const TCHAR* Role=Host?TEXT("host"):TEXT("guest");
     if(Step==Equipped)
     {
-        if(Host) Remote->Scoped=true;
-        else if(!Local->Scoped) return;
+        if(Host)
+        {
+            // Model a guest completing both Mender feats at a Hard boss
+            // with no new secret, reward claim or checkpoint before leaving.
+            TGuardValue<FVMRun> Fight(R,FVMRun(R));
+            TGuardValue<FVMKit> Mender(Remote->Kit,FVMKit(Remote->Kit));
+            R.Stage=VM::Fight; R.World=0; R.Leg=11; R.Route=3;
+            R.VisitVersion=FVMRun::CurrentVisit; R.ChoiceBits=3<<18;
+            Remote->Kit.Op=1;
+            Remote->Kit.Frags=Remote->Kit.TraitFeats=20;
+            Remote->Kit.SkillFeats=7;
+            VMArchive::OnClear(*S);
+            Remote->Scoped=true;
+        }
+        else if(!Local->Scoped || Access.Mastery!=2 || Access.TraitMastery!=2 || Access.Secrets) return;
         UE_LOG(LogTemp,Display,TEXT("VM FINISH PASS %s equipped host=1 guest=2"),Role);
         Step=Disconnect;
         if(!Host) FPlatformMisc::RequestExitWithStatus(false,0);
@@ -89,7 +103,8 @@ void VMFinishCheck(AVMState* S)
     {
         if(R.Stage!=VM::Base) return;
         if(!Local->LocalArchive || Local->LocalArchive->Account.CanResume) return;
-        UE_LOG(LogTemp,Display,TEXT("VM PERSONAL PASS guest reloaded personal operator, gun and finish"));
+        if(Access.Mastery!=2 || Access.TraitMastery!=2 || Access.Secrets) return;
+        UE_LOG(LogTemp,Display,TEXT("VM PERSONAL PASS guest reloaded operator, gun, finish and both Mender proofs before cache claim"));
         Local->Stance(false,true);
         Step=Wipe;
     }
@@ -97,7 +112,8 @@ void VMFinishCheck(AVMState* S)
     {
         const auto& Guest=Remote->Progress();
         if(!Guest.HasUnlock(0,1) || !Guest.GunAllowed(2) || Guest.GunAllowed(1) ||
-           Guest.Tactics || Guest.Passives || Guest.Points || R.Points) return;
+           Guest.Tactics || Guest.Passives || Guest.Points || R.Points ||
+           Guest.Mastery!=2 || Guest.TraitMastery!=2 || R.Mastery!=1 || R.TraitMastery!=1) return;
         UE_LOG(LogTemp,Display,TEXT("VM PERSONAL PASS host rejected shared equipment and retained separate balances"));
         S->Launch(0,false);
         if(R.Stage!=VM::Fight) return;

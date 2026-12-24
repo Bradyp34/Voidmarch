@@ -145,6 +145,8 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     Check(!R.Mastery,TEXT("easy boss cannot earn mastery"));
     R.ChoiceBits=3<<2;
     VMArchive::OnClear(*S);
+    Check(S->Profile->Account.Mastery==1 && !S->Profile->Account.TraitMastery &&
+        !S->Profile->Account.CanResume,TEXT("active proof saved before claiming a cache without taking a checkpoint"));
     R.Stage=VM::Base;
     int Balance=R.Points;
     VMArchive::Equip(*P,1);
@@ -165,6 +167,8 @@ bool VMGear::Test(AVMState* S,AVMPilot* P)
     Check(!R.TraitMastery,TEXT("downed pilot must retry passive"));
     P->Kit.Downs=0;
     VMArchive::OnClear(*S);
+    Check(S->Profile->Account.TraitMastery==1 && !S->Profile->Account.Passives &&
+        !S->Profile->Account.CanResume,TEXT("passive proof saved before claiming a cache without purchasing"));
     R.Stage=VM::Base;
     Check(R.TraitMastery==1 && R.Mastery==1,TEXT("Vanguard proof belongs to Vanguard alone"));
     VMArchive::Equip(*P,3); VMArchive::Equip(*P,2); VMArchive::Equip(*P,3);
