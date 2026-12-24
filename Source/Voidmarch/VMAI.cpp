@@ -203,7 +203,6 @@ namespace VMNav
         return F;
     }
 
-    constexpr float LaunchTime=.20f;
 
     // A healer commits to a visible, wounded ally during the tell. The
     // slot generation prevents a replacement summon inheriting the heal.
@@ -831,7 +830,7 @@ void AVMState::Simulate(float Dt)
             if (F.HP<=0) continue;
         }
 
-        if(VMRange::Active(*this)) continue;
+        if(VMRange::Active(*this) && !(VMBlade::Practice(*this) && Index==0 && F.Attack>0)) continue;
         if(F.Crown>=0)
         {
             VMCrown::Tick(*this,F,Dt);
@@ -1013,6 +1012,12 @@ void AVMState::Simulate(float Dt)
                         if(FVector::DistSquared2D(Now,Point)<42*42 && FMath::Abs(Now.Z-Point.Z)<89)
                             Contact=T0;
                     }
+                    // Only the visible part of this tick's flight can be caught.
+                    if(VMBlade::Intercept(*this,Index,J,Begin,Begin+Dir*Contact,Party))
+                    {
+                        if(F.HP<=0 || F.Attack<=0) break;
+                        continue;
+                    }
                     if(Contact<Travel)
                     {
                         Impact=Begin+Dir*FMath::Max(0.f,Contact-1.f);
@@ -1039,6 +1044,7 @@ void AVMState::Simulate(float Dt)
                     if(Lift>190+45*(Scale-1) || Lift< -120) continue;
                     const FVector HitFrom=F.Vaulting()?F.Pos+FVector(0,0,Heights[T]*Scale):Muzzle;
                     if(!Clear(Projectile?Impact:HitFrom,Now)) continue;
+                    if(VMBlade::Practice(*this)) continue;
                     if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
                     const float Pressure=VMPressure::DamageScale(Run,Allies);
                     const float Power=F.Pattern>=Scissor?Strength[F.Pattern-Scissor]:F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;

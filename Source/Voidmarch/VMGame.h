@@ -20,6 +20,7 @@
 #include "VMWeaponTrait.h"
 #include "VMReport.h"
 #include "VMCore.h"
+#include "VMBlade.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -485,6 +486,9 @@ public:
     void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<FVMTraitEffects> TraitEffects;
+    TSharedPtr<VMBlade::FPool> BladeFX;
+    UFUNCTION(NetMulticast,Reliable) void BladeBurst(int32 Room,AVMPilot* Pilot,int32 Blade,bool Parry,bool Art,
+        FVector_NetQuantize10 From,FVector_NetQuantize10 At,const TArray<FVector>& Targets);
     UFUNCTION(NetMulticast,Reliable) void CoreBurst(int32 Room,int32 Id,FVector_NetQuantize10 Crystal,
         FVector_NetQuantize10 At,float Radius,const TArray<FVector>& Targets);
     UFUNCTION(NetMulticast,Unreliable) void WeaponPulse(AVMPilot* Shooter,int32 Room,uint8 Gun,FVector_NetQuantize10 At,FVector_NetQuantize10 End);
@@ -777,6 +781,12 @@ public:
     TSharedPtr<FVMCoreVisual> CoreVisual;
     float CoreLeft=0;
     uint32 CoreSequence=0;
+    UPROPERTY(Replicated) int32 BladeHits=0;
+    float ParryLeft=0,ParryFlash=0,ArtFlash=0;
+    FVector ParryDir=FVector::ZeroVector;
+    int32 LastBlade=INDEX_NONE;
+    int32 RangeParries=0,RangeArts=0;
+    float RangeCast=0;
     int32 RangeCores=0;
     int32 TraitTarget=INDEX_NONE,TraitGeneration=0,TraitPulses=0,TraitFlashGun=INDEX_NONE;
     float TraitFlash=0;

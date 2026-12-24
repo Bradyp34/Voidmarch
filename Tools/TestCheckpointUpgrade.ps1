@@ -10,10 +10,11 @@ param(
     [switch]$VersionThree,
     [switch]$EchoBuild,
     [switch]$BeforeReports,
-    [switch]$BeforeCores
+    [switch]$BeforeCores,
+    [switch]$BeforeBlades
 )
 $ErrorActionPreference='Stop'
-if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
+if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores,$BeforeBlades).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Token=[guid]::NewGuid().ToString('N')
 $Run="$Root\Saved\CheckpointUpgrade\$Token"
@@ -38,9 +39,9 @@ function Invoke-CheckpointGame([string]$Exe,[string]$Name,[string]$Extra){
 # advances to Gate on its own and snapshots the real participant, timers,
 # inventory and floor item. Schema 2 also carries the first Earth push.
 # A v3 or v4 profile resuming a pre-v3 expedition legitimately carries VisitVersion=0.
-$HasStake=$VersionTwo -or $VersionThree -or $EchoBuild -or $BeforeReports -or $BeforeCores
+$HasStake=$VersionTwo -or $VersionThree -or $EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades
 $Progress=if($HasStake){'Furthest=2,ClearMask=1,Stake=3,Pushes=1,PriorKills=118,PriorSeconds=443'}else{'Furthest=1'}
-$EchoKit=if($BeforeCores){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=900,Ordnance=600)'}elseif($BeforeReports){',EchoBank=12,Echoes=8,DamageDone=1500'}elseif($EchoBuild){',EchoBank=12,Echoes=8'}else{''}
+$EchoKit=if($BeforeBlades){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=740,Melee=160,Ordnance=600,Cores=1,CoreDamage=240)'}elseif($BeforeCores){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=900,Ordnance=600)'}elseif($BeforeReports){',EchoBank=12,Echoes=8,DamageDone=1500'}elseif($EchoBuild){',EchoBank=12,Echoes=8'}else{''}
 $Commands=@(
     "set VMState Run (Stage=2,Serial=2,Seed=481537,World=1,$Progress,Leg=5,Route=4,Kills=17)",
     'set VMState Drops ((Pos=(X=215,Y=0,Z=0),ID=73,Gun=1,Mod=2,Tier=3,Ammo=5))',
@@ -59,12 +60,15 @@ $Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
 $Bytes=[IO.File]::ReadAllBytes($Source)
 $Raw=[Text.Encoding]::ASCII.GetString($Bytes)
 if($VersionOne -or $HasStake){
-    $Schema=if($EchoBuild -or $BeforeReports -or $BeforeCores){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
+    $Schema=if($EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
     if($Bytes.Length -le 20 -or !$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne $Schema -or
         $Raw.Substring(16,4) -cne 'GVAS' -or ($Schema -lt 3 -and $Raw -match 'VisitVersion\x00')){
         throw "Expected a version $Schema checkpoint. See $Run\Legacy.log"
     }
     # A default-valued junction is omitted from some saves. Check the kit fields we set.
+    if($BeforeBlades -and ($Raw -notmatch 'CoreDamage\x00' -or $Raw -notmatch 'Melee\x00' -or $Raw -match 'BladeDamage\x00')){
+        throw 'Use the VOID-74 package to generate a checkpoint with core and melee damage.'
+    }
     if($BeforeCores -and ($Raw -notmatch 'Output\x00' -or $Raw -notmatch 'Ordnance\x00' -or $Raw -match 'CoreDamage\x00')){
         throw 'Use the VOID-72 package to generate a checkpoint with a run report.'
     }

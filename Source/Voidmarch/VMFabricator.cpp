@@ -132,7 +132,7 @@ void Purchase(AVMPilot& P,int32 Slot)
     else if(Kind==EKind::Grenade || Kind==EKind::Spell || Kind==EKind::Melee)
     {
         FVMDrop Old;
-        if(Kind==EKind::Melee){Old.Blade=P.Kit.Blade;Old.Roll=P.Kit.BladeRoll;}
+        if(Kind==EKind::Melee){Old.Blade=P.Kit.Blade;Old.Roll=P.Kit.BladeRoll;VMBlade::Reset(P);}
         else {Old.Power=P.Kit.Power;Old.Roll=P.Kit.PowerRoll;}
         P.State->AddDrop(Old,P.GetActorLocation()+P.GetActorRightVector()*62);
     }

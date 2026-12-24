@@ -105,7 +105,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
             // are effects even when they fire inside a direct attack.
             EVMSource Source=P->DamageSource;
             if(Periodic || (P->Proc && Source!=EVMSource::Trait && Source!=EVMSource::BankShot &&
-                Source!=EVMSource::OrdnanceCore))
+                Source!=EVMSource::OrdnanceCore && Source!=EVMSource::BladeArt))
                 Source=EVMSource::Effects;
             P->Kit.Output.Add(Source,Loss);
         }
@@ -187,9 +187,9 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
 void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet,const FVMRoll& Roll)
 {
     if(!HasAuthority()) return;
-    if(!Quiet) FX(Point,Point,VM::Tints[Element],Radius,11);
     // Reactive blasts and tactical sweeps have their own damage budgets.
     const bool Blade=P && P->IsMelee && P->Swing>0 && !P->Proc;
+    if(!Quiet && !Blade) FX(Point,Point,VM::Tints[Element],Radius,11);
     int BladeContact=INDEX_NONE;
     float Nearest=BIG_NUMBER;
     for(int32 I=0;I<Foes.Num();I++)
@@ -212,12 +212,21 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
     }
     if(BladeContact!=INDEX_NONE)
     {
+        // A swing in empty air shouldn't look or sound like an explosion.
+        // A small contact spark keeps the returning bolt and its art readable.
+        if(!Quiet)
+        {
+            const auto& Hit=Foes[BladeContact];
+            const FVector At=Hit.Pos+FVector(0,0,(Hit.Type==0?42:100)*Hit.Size());
+            FX(At,At,VM::Tints[Element],0,9);
+        }
         VMFollow::Try(*P,VMFollow::Melee,BladeContact);
         VMCrown::Use(*P,VMCrown::Melee,BladeContact);
     }
     if(BladeContact!=INDEX_NONE)
         VMEchoPower::Fire(*P,VMEchoPower::Melee,Point,BladeContact,
             (Point-P->Origin()+FVector(0,0,38)).GetSafeNormal(UE_SMALL_NUMBER,P->GetActorForwardVector()));
+    if(BladeContact!=INDEX_NONE) VMBlade::Contact(*P,BladeContact);
 }
 void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
 {
@@ -454,6 +463,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
     {
         const auto& Blade=VMMelee::Stats[Kit.Blade];
         Swing=Blade.Interval;
+        VMBlade::Begin(*this,D);
         Reload=0;
         const float Reach=FMath::Clamp(State->Trace(Here,D,240)-3.f,0.f,Blade.Reach);
         FVector Impact=Here+D*Reach-FVector(0,0,38);

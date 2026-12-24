@@ -1,4 +1,5 @@
 #include "VMRange.h"
+#include "VMMove.h"
 #include "VMObjective.h"
 #include "VMesh.h"
 #include "VMHit.h"
@@ -26,10 +27,19 @@ constexpr FLane Lanes[]={
 };
 constexpr int32 Targets=UE_ARRAY_COUNT(Lanes);
 constexpr float RespawnSeconds=1.4f;
+constexpr FLane BladeLanes[]={
+    {1100,0,2,1280,0}, {390,-445,1,2600,0},
+    {875,167,0,630,0}, {870,-164,0,630,0}, {1090,437,0,630,0}
+};
+static_assert(UE_ARRAY_COUNT(BladeLanes)==Targets);
+const FLane& LaneFor(const AVMState& S,int32 Id)
+{
+    return VMBlade::Practice(S)?BladeLanes[Id]:Lanes[Id];
+}
 
 void Restore(AVMState& S,int32 Id)
 {
-    const auto& Lane=Lanes[Id];
+    const auto& Lane=LaneFor(S,Id);
     auto& F=S.Foes[Id];
     // Replacements get a fresh identity so an old skill or tracer can't
     // transfer a primed status to a different life in the same lane.
@@ -57,7 +67,7 @@ void LanesArt(AVMState& S)
     constexpr uint32 Dark=0x162738,Cyan=0xff6ceeff,Amber=0xffffac3b,Green=0xff89f7ab;
     for(int I=0;I<Targets;++I)
     {
-        const FLane& Lane=Lanes[I];
+        const FLane& Lane=LaneFor(S,I);
         const uint32 C=Lane.Shield>0?Cyan:Lane.Type==1?Amber:Green;
         const FVector Pad=S.Foes[I].Pos+FVector(0,0,2.2);
         const double Radius=Lane.Type==0?54.:90.;
@@ -113,7 +123,7 @@ void Start(AVMState& S)
     S.Run.Remaining=Targets;
     S.Run.WaveBand=3;
     S.Foes.SetNum(Targets);
-    for(auto* P:S.Team()) Select(*P,VMCore::Practice(S)?0:P->Kit.Gun);
+    for(auto* P:S.Team()) Select(*P,VMCore::Practice(S) || VMBlade::Practice(S)?0:P->Kit.Gun);
     LanesArt(S);
 }
 
@@ -122,7 +132,8 @@ bool Select(AVMPilot& P,int32 Gun)
     if(!P.State || !Active(*P.State) || !P.HasAuthority() || Gun<0) return false;
     auto& S=*P.State;
     const bool Lab=VMCore::Practice(S);
-    if(Gun>=int32(Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns))) return false;
+    const bool Blade=VMBlade::Practice(S);
+    if(Gun>=int32(Blade?UE_ARRAY_COUNT(VM::Blades):Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns))) return false;
     if(S.Foes.Num()!=Targets) return false;
     // Don't let a previous pellet, throw or poison tick affect a comparison.
     for(auto& Shot:S.Thrown) if(Shot.Visual.IsValid()) Shot.Visual->Destroy();
@@ -130,6 +141,16 @@ bool Select(AVMPilot& P,int32 Gun)
     for(int I=0;I<Targets;++I) Restore(S,I);
     auto& K=P.Kit;
     VMCore::Reset(P);
+    VMBlade::Reset(P);
+    P.RangeParries=P.RangeArts=0;
+    P.RangeCast=.35f;
+    if(Blade)
+    {
+        K.Blade=Gun;
+        K.HP=Gun==0?K.MaxHP()*.65f:K.MaxHP();
+        FRandomStream Seed(7501+Gun);
+        K.BladeRoll=P.RangeTraits?FVMRoll::Make(Seed,VMGear::Melee,Gun,1):FVMRoll{};
+    }
     if(Lab)
     {
         K.Power=Gun;
@@ -139,7 +160,7 @@ bool Select(AVMPilot& P,int32 Gun)
         K.PowerRoll=P.RangeTraits?FVMRoll::Make(Seed,VMGear::Ordnance,Gun,1):FVMRoll{};
         P.CastPower=Gun;
     }
-    K.Gun=Lab?0:Gun;
+    K.Gun=Lab || Blade?0:Gun;
     K.GunRoll=FVMRoll();
     K.Mod=K.Tier=K.Money=0;
     K.Ammo=K.MaxAmmo();
@@ -171,7 +192,8 @@ bool Input(AVMPilot& P,APlayerController& PC)
         return !(Key.IsGamepadKey()?P.PadBinds:P.Binds).Contains(Key) && Pressed(Key);
     };
     const bool Lab=VMCore::Practice(*P.State);
-    const int Index=Lab?P.Kit.Power:P.Kit.Gun;
+    const bool Blade=VMBlade::Practice(*P.State);
+    const int Index=Blade?P.Kit.Blade:Lab?P.Kit.Power:P.Kit.Gun;
     if(Pressed(P.Binds[VM::PackKey]) || Pressed(P.PadBinds[VM::PackKey]) || FreeKey(EKeys::T))
     {
         P.RangeTraits=!P.RangeTraits;
@@ -189,7 +211,7 @@ bool Input(AVMPilot& P,APlayerController& PC)
     const bool Next=Pressed(EKeys::MouseScrollDown) || FreeKey(EKeys::Right) || FreeKey(EKeys::Gamepad_DPad_Right);
     const bool Prev=Pressed(EKeys::MouseScrollUp) || FreeKey(EKeys::Left) || FreeKey(EKeys::Gamepad_DPad_Left);
     if(Next==Prev) return false;
-    const int Count=Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns);
+    const int Count=Blade?UE_ARRAY_COUNT(VM::Blades):Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns);
     if(!Select(P,(Index+Count+(Next?1:-1))%Count)) return false;
     P.State->Sound(6,.27f);
     return true;
@@ -203,7 +225,7 @@ void Tick(AVMState& S,float Dt)
     S.RunClock+=Dt;
     S.FightAge+=Dt;
     // Keep real hit, armor, reaction, burn, freeze and reload behavior.
-    // Movement, attacks, loot, rewards and encounter advances stay disabled.
+    // Only the caster in blade practice can fire. Loot and rewards stay disabled.
     for(int I=0;I<Targets;++I)
     {
         auto& F=S.Foes[I];
@@ -213,7 +235,7 @@ void Tick(AVMState& S,float Dt)
             if(F.Wait<=0) Restore(S,I);
             continue;
         }
-        const auto& Lane=Lanes[I];
+        const auto& Lane=LaneFor(S,I);
         // Let the normal steering pass displace a training target, then
         // slide it back onto the mark once the impulse has finished.
         const FVector Home=S.Level.Start+FVector(Lane.Forward,Lane.Side,0);
@@ -221,6 +243,23 @@ void Tick(AVMState& S,float Dt)
             F.Pos=FMath::VInterpConstantTo(F.Pos,Home,Dt,310.f);
         F.Pos.Z=S.Level.Floor(F.Pos);
         F.Yaw=float((Crew[0]->GetActorLocation()-F.Pos).Rotation().Yaw);
+    }
+    if(VMBlade::Practice(S))
+    {
+        auto& Caster=S.Foes[0];
+        auto& P=*Crew[0];
+        if(Caster.HP>0 && Caster.Freeze<=0 && Caster.Attack<=0 && (P.RangeCast-=Dt)<=0)
+        {
+            Caster.Pattern=VMNav::Dart;
+            Caster.Target=P.GetActorLocation();
+            Caster.Target.Z=S.Level.Floor(Caster.Target);
+            Caster.Source=Caster.Pos;
+            Caster.Spent=0;
+            Caster.Attack=.001f;
+            Caster.Duration=1.52f;
+            ++Caster.Sequence;
+            P.RangeCast=.5f;
+        }
     }
     S.Simulate(FMath::Min(.075f,Dt));
     for(auto& F:S.Foes) if(F.HP>0) F.Wait=RespawnSeconds;

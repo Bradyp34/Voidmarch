@@ -80,7 +80,10 @@ void Damage(const FVMKit& K,const FBreakdown& Data,float L,float T,const TRect& 
     }
     else Label(FString::Printf(TEXT("Gun trait activations    %s"),*Number(K.Output.Activations)),L+24,T+305,18,0xC6A9FF,0,287);
     Label(FString::Printf(TEXT("%s eye hits    /    %s damage taken"),*Number(K.WeakHits),*Number(K.DamageTaken)),
-        L+612,T+305,18,Muted,1,290);
+        L+612,T+(K.Output.Parries || K.Output.Arts?297:305),17,Muted,1,290);
+    if(K.Output.Parries || K.Output.Arts)
+        Label(FString::Printf(TEXT("%s parries   /   %s arts   /   %s dmg"),*Number(K.Output.Parries),
+            *Number(K.Output.Arts),*Number(K.Output.BladeDamage)),L+612,T+319,16,Mint,1,290);
 }
 
 // AtMs is the host's combat clock. Relative times stay fixed while a downed

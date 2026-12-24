@@ -168,7 +168,7 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
             P->Reload=0;
         }
         else if(D.Power>=0){Old.Power=K.Power;Old.Roll=K.PowerRoll;K.Power=D.Power;K.PowerRoll=D.Roll;}
-        else {Old.Blade=K.Blade;Old.Roll=K.BladeRoll;K.Blade=D.Blade;K.BladeRoll=D.Roll;}
+        else {Old.Blade=K.Blade;Old.Roll=K.BladeRoll;K.Blade=D.Blade;K.BladeRoll=D.Roll;VMBlade::Reset(*P);}
         AddDrop(Old,D.Pos);
         P->Tell(D.Label(),7);
     }
