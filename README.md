@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Crown hunts and Echo checklist · VOID-69
+
+On a new expedition, inspect **Medium** and **Hard** at the first two depot exits. Each offers a different crowned enemy. Interrupt its attack with an eye shot or melee hit. Kill it to give everyone its power through the next depot. Easy bypasses the hunt. Open **Crown hunts.cmd** to [try any of the six powers](Verification/VOID-69.md) in a separate practice profile.
+
+During an Echo trial, open **I → Echoes** to review the [full checklist](Verification/VOID-69-Checklist.png) and your current buttons. The timer keeps running in co-op.
+
 ## Class paths and trial prompts · VOID-68
 
 Try **Echo trials.cmd** as Vanguard on Earth. After the first room, take a trial at the crystal near the exit. In the next room, leave the starting area before spending your ability. The first correct action starts the timer. You can retry until the fight ends.
