@@ -88,15 +88,11 @@ Start a fresh Earth expedition. In room 2, follow the gold cables near the landi
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
 
 ECHO VAULTS
-For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Backblast and Clock Thief. This launcher uses a separate profile.
-Backblast    Throw your grenade with Q. Land three separate melee hits with F within eight seconds of the throw. The grenade can miss.
-Clock Thief  Shoot an enemy in the eye. Land two melee hits with F, then dash on the ground with Left Alt. Finish within seven seconds of the eye shot.
-You can hit the same enemy or switch targets. Each swing counts once. You don't need to kill anything for the trial. Complete the steps, then clear the room to earn the power.
-These examples use the default controls. The cards show your current buttons.
+For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Aurora and Trailblaze. This launcher uses a separate profile.
+Aurora        Land 3 melee hits within 8 seconds of using Breach pulse.
+Trailblaze    Dash on the ground, land 3 eye shots, and finish with a melee hit, all within 7 seconds.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
-To review your steps during the fight, open the bag with I and select Echoes. Time keeps running in co-op.
-Each player chooses independently. The numbered steps are your trial. The reward below describes what the power does after you earn it.
-In the next room, leave spawn and wait for combat. Step 1 starts the timer. Read the top line on the left first. When your hands are busy, wait for the button prompt to appear. The second line previews what comes next. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. Misses don't reset progress. If time runs out, repeat step 1 in the same fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.
+Each player chooses independently. You can reread your trial at the vault before leaving. In the next fight your trial shows Incomplete or Complete. The first action starts the clock. You can hit the same enemy repeatedly and you can retry until combat ends. Clear the room to collect your reward.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
 DISCOVERIES

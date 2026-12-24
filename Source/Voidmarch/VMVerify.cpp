@@ -613,18 +613,15 @@ void AVMState::Verify(float Dt)
                 const auto& K=P->Kit;
                 Check(Run.Stage==VM::Fight && Run.Leg==2 && P->Screen==VM::None &&
                     K.EchoTrial==5 && K.EchoProgress==Progress &&
-                    ((Progress>0 && Progress<4)?K.EchoSeconds>0 && K.EchoSeconds<=7:K.EchoSeconds==0),Name);
+                    ((Progress>0 && Progress<4)?K.EchoSeconds>0 && K.EchoSeconds<=7:K.EchoSeconds==0) &&
+                    VMEcho::Tracker(Run,K)==(Progress==4?TEXT("Complete"):TEXT("Incomplete")),Name);
                 Photo(Name);
             };
             if(Step==2020) VMEcho::Event(*P,VMEchoPower::Melee);
             if(Step==2030) TrialFrame(0,TEXT("66-Start"));
             if(Step==2035) VMEcho::Event(*P,VMEchoPower::Weak);
             if(Step==2055 || Step==2100) VMEcho::Event(*P,VMEchoPower::Melee);
-            if(Step==2080)
-            {
-                Check(VMEcho::Tracker(Run,P->Kit).Contains(TEXT("Land 1 more melee hit")),TEXT("Clock Thief shows the remaining swing"));
-                TrialFrame(2,TEXT("66-Progress"));
-            }
+            if(Step==2080) TrialFrame(2,TEXT("66-Progress"));
             if(Step==2084)
             {
                 P->Kit.Echoes=P->Kit.EchoBank=1;
@@ -634,8 +631,8 @@ void AVMState::Verify(float Dt)
             }
             if(Step==2093)
             {
-                Check(P->Screen==VM::Backpack && P->Kit.EchoTrial==5 && P->Kit.EchoProgress==2,
-                    TEXT("Echoes tab shows the trial in progress"));
+                Check(P->Screen==VM::Backpack && P->Kit.EchoTrial==5 && P->Kit.EchoProgress==2 &&
+                    VMEcho::Tracker(Run,P->Kit)==TEXT("Incomplete"),TEXT("Echoes tab trial status"));
                 Photo(TEXT("69-Checklist"));
             }
             if(Step==2097)
@@ -845,7 +842,7 @@ void AVMState::Verify(float Dt)
             }
         }
         // Replay both trials using the real hit, grenade and dash paths.
-        // Leave the pilot on the landing pad first to check the waiting hint.
+        // Status stays the same while waiting, casting and making partial progress.
         if(Step>=EndMoves && Step<EndMoves+500)
         {
             const bool Clock=Step>=EndMoves+250;
@@ -861,7 +858,8 @@ void AVMState::Verify(float Dt)
             }
             if(Beat==19 && !Clock)
             {
-                Check(!Run.WaveBand && !P->Kit.EchoProgress,TEXT("Echo waits on the landing pad"));
+                Check(!Run.WaveBand && !P->Kit.EchoProgress && VMEcho::Tracker(Run,P->Kit)==TEXT("Incomplete"),
+                    TEXT("Echo stays incomplete on the landing pad"));
                 Photo(TEXT("68-Wait"));
             }
             if(Beat==25)
@@ -888,26 +886,23 @@ void AVMState::Verify(float Dt)
                     Check(P->Kit.EchoProgress==1,TEXT("first Echo move starts timer"));
                     if(!Clock)
                     {
-                        const auto Steps=VMEcho::Instructions(Run,P->Kit.EchoTrial);
-                        FString Key;
-                        Check(P->ThrowTime>0 && !Steps.Steps[1].Prompt(*P,Key).IsEmpty() && Key.IsEmpty(),
-                            TEXT("hold melee prompt until the grenade leaves the hand"));
+                        Check(P->ThrowTime>0 && VMEcho::Tracker(Run,P->Kit)==TEXT("Incomplete"),
+                            TEXT("throw shows status only"));
                         Photo(TEXT("70-Throw"));
                     }
                 }
                 if(Beat==95 && !Clock)
                 {
-                    const auto Steps=VMEcho::Instructions(Run,P->Kit.EchoTrial);
-                    FString Key;
-                    Steps.Steps[1].Prompt(*P,Key);
-                    Check(!Key.IsEmpty() && Key==P->Button(VM::MeleeKey),TEXT("prompt melee when the hand is free"));
+                    Check(P->ThrowTime<=0 && VMEcho::Tracker(Run,P->Kit)==TEXT("Incomplete"),
+                        TEXT("free hand keeps the same trial status"));
                     Photo(TEXT("70-Swing"));
                 }
                 if(Beat==100 || Beat==150 || (Beat==200 && !Clock)) P->Act(2,0,Aim);
                 if(Beat==170 && !Clock) Photo(TEXT("68-Backblast"));
                 if(Beat==200 && Clock) P->TryDash(1,0);
             }
-            if(Beat==225) Check(P->Kit.EchoProgress==4 && !P->Kit.EchoSeconds,Clock?
+            if(Beat==225) Check(P->Kit.EchoProgress==4 && !P->Kit.EchoSeconds &&
+                VMEcho::Tracker(Run,P->Kit)==TEXT("Complete"),Clock?
                 TEXT("Clock Thief with an eye shot, two swings and a dash"):TEXT("Backblast with a throw and three swings"));
         }
         // Check the depot forecast, then replay a full hunt for each crown.
@@ -1202,7 +1197,28 @@ void AVMState::Verify(float Dt)
             P->Selected=FMath::Max(0,Choice);
         }
         if(Step==EndCrowns+288) Photo(TEXT("73-Shop"));
-        if(Step==EndCrowns+299){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        // The first Earth vault on this seed deals the two reported trials to Vanguard.
+        if(Step==EndCrowns+299)
+        {
+            P->Kit=FVMKit();
+            P->PadActive=false;
+            Run.Seed=101752;
+            Run.SeenEchoes=0;
+            Scene(0,1,1);
+        }
+        if(Step==EndCrowns+315) Approach(1);
+        if(Step==EndCrowns+323) P->Interact();
+        if(Step==EndCrowns+337)
+        {
+            const int Left=VMEcho::Offer(Run,P->Kit,0),Right=VMEcho::Offer(Run,P->Kit,1);
+            Check(P->Screen==VM::EchoVault && Left==15 && Right==0,TEXT("Vanguard draws Aurora and Trailblaze"));
+            Check(VMEcho::Description(Run,P->Kit,Left)==TEXT("Land 3 melee hits within 8 seconds of using Breach pulse."),
+                TEXT("Aurora sentence names the equipped ability, hit count and time"));
+            Check(VMEcho::Description(Run,P->Kit,Right)==TEXT("Dash on the ground, land 3 eye shots, and finish with a melee hit, all within 7 seconds."),
+                TEXT("Trailblaze sentence keeps the dash, eye shots and melee hit in order"));
+            Photo(TEXT("74-Trials"));
+        }
+        if(Step==EndCrowns+348){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
