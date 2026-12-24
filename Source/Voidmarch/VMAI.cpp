@@ -7,6 +7,7 @@
 #include "VMEncounter.h"
 #include "VMesh.h"
 #include "VMNav.h"
+#include "VMMove.h"
 #include "VMBeast.h"
 #include "VMObjective.h"
 #include "VMMantle.h"
@@ -113,12 +114,6 @@ namespace VMNav
         const FVector X(Span,0,0),Y(0,Span,0);
         return FVector(Level.Floor(P-X)-Level.Floor(P+X),Level.Floor(P-Y)-Level.Floor(P+Y),2*Span).GetSafeNormal();
     }
-    enum EMove : int32
-    {
-        Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter, Vault,
-        Scissor, Erupt, Sting, WingCut, Drill, Undertow, Stampede, Furnace,
-        Rail, Garden, Stitch, Pollinate, MoveCount
-    };
     constexpr const TCHAR* MoveNames[]={
         TEXT("Bite"),TEXT("Ground slam"),TEXT("Spore bolt"),TEXT("Pounce"),
         TEXT("Charge"),TEXT("Fault line"),TEXT("Fan volley"),TEXT("Gravity well"),
@@ -660,8 +655,11 @@ void AVMState::SpawnFoe(bool Boss)
     FRandomStream Roll;
     FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll,VMObjective::Tour(this));
 
+    const auto Pads=Run.World==0 && Run.Hold() && Run.Charge<1?
+        VMObjective::Nodes(this):TArray<VMObjective::FNode>();
+    const auto* Pad=Pads.FindByPredicate([](const auto& N){return N.Active;});
     float Best=-FLT_MAX;
-    bool SafeFound=false;
+    int32 BestPriority=-1;
     FVector Facing=Level.Start;
     double Front=Level.Start.X;
     for(auto* Pilot:Party) if(Pilot->Kit.HP>0) Front=FMath::Max(Front,Pilot->GetActorLocation().X);
@@ -683,8 +681,7 @@ void AVMState::SpawnFoe(bool Boss)
         // a close one. Keep a fallback in case the squad has split up.
         const float Jitter=Roll.FRandRange(0,460);
         const bool Safe=Distance>=980;
-        if (SafeFound && !Safe) continue;
-        if (Safe && !SafeFound) { Best=-FLT_MAX; SafeFound=true; }
+        if (BestPriority>0 && !Safe) continue;
         float SpawnScore=Jitter-FMath::Abs(Distance-(F.Type==2?1780.f:1260.f))*.62f;
         // Locate each new patrol ahead of the leading player. Preserve
         // flanking lanes and cover safety if the party splits or retreats.
@@ -705,14 +702,27 @@ void AVMState::SpawnFoe(bool Boss)
         // the same firing lane is an easy piercing shot through the pack.
         const FVector Lane=(P-Target).GetSafeNormal2D();
         double Overlap=.5;
+        bool Crowded=false;
         for (const FVMFoe& Other : Foes)
         {
             if (Other.HP<=0) continue;
-            if (FVector::DistSquared2D(Other.Pos,P)<420*420) SpawnScore-=2600;
+            if (FVector::DistSquared2D(Other.Pos,P)<420*420) { SpawnScore-=2600; Crowded=true; }
             Overlap=FMath::Max(Overlap,Lane|(Other.Pos-Target).GetSafeNormal2D());
         }
         SpawnScore-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
-        if (SpawnScore>Best) {Best=SpawnScore; F.Pos=P; Facing=Target;}
+        // Let foes approach a live Earth pad on foot if there is a safe
+        // open portal outside it. Never trade away squad clearance or skip
+        // a spawn when all eligible portals are occupied or inside the ring.
+        int32 Priority=Safe?1:0;
+        if(Safe && Pad && !Crowded && FVector::Dist2D(P,Pad->Pos)>Pad->Radius+VMNav::Avoid[F.Type]*F.Size())
+            ++Priority;
+        if(Priority>BestPriority || (Priority==BestPriority && SpawnScore>Best))
+        {
+            BestPriority=Priority;
+            Best=SpawnScore;
+            F.Pos=P;
+            Facing=Target;
+        }
     }
     VMCrown::Equip(Run,F,SpawnIndex);
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
@@ -1033,7 +1043,7 @@ void AVMState::Simulate(float Dt)
                     const float Pressure=VMPressure::DamageScale(Run,Allies);
                     const float Power=F.Pattern>=Scissor?Strength[F.Pattern-Scissor]:F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
                     const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush || F.Pattern==Stampede);
-                    P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f));
+                    P->Wound(Damage[T]*Power*Pressure*(F.Boss?1.40f:1.f),FVMThreat::Enemy(Run,F));
                     if(Push && P->Kit.HP>0)
                         P->LaunchCharacter((Now-F.Source).GetSafeNormal2D()*380+FVector(0,0,154),false,false);
                 }
@@ -1131,6 +1141,12 @@ void AVMState::Simulate(float Dt)
 
 void AVMState::Visuals(float Dt)
 {
+    // The moving eye is a hit volume. Time in menus and earlier rooms
+    // must not alter its position on a given frame of this encounter.
+    const float PoseTime=HasAuthority()?FightAge:Run.FightStart<0?0.f:
+        FMath::Max(0.f,float(GetServerWorldTimeSeconds())-Run.FightStart);
+    const float PoseDelta=HasAuthority()?FMath::Clamp(PoseTime-LastPose,0.f,Dt):Dt;
+    LastPose=PoseTime;
     // Replicate gameplay poses only. The clients reconstruct all mesh
     // sections locally and interpolate network samples between updates.
     for (int32 I=Puppets.Num()-1; I>=Foes.Num(); --I)
@@ -1199,7 +1215,7 @@ void AVMState::Visuals(float Dt)
             Existing->SetActorLocationAndRotation(Position,Rotation);
         }
         VMNav::RenderAttacks(Puppet,F,Level);
-        Puppet.Model.Animate(Dt,F.Speed,F.Attack,F.Flinch,GetWorld()->GetTimeSeconds());
+        Puppet.Model.Animate(PoseDelta,F.Speed,F.Attack,F.Flinch,PoseTime);
         if(F.Crown>=0 || Puppet.CrownArt) VMCrown::Visual(*this,Puppet,F,Dt);
     }
 }

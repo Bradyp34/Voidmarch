@@ -313,6 +313,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->FollowReceipt=INDEX_NONE;
     VMHit::Reset(*P);
     VMWeaponTrait::Reset(*P);
+    VMReport::Clear(*P);
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -457,6 +458,8 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
     Drops.Reset();
     Run.Countdown=0;
     Run.WaveBand=0;
+    Run.FightStart=-1;
+    FightAge=LastPose=0;
     Run.ResetEncounter();
     Run.Stage=VM::Fight;
     Dice.Initialize(Run.Layout());
@@ -626,6 +629,7 @@ void AVMState::Finish(bool Win,bool Pushing)
             auto& K=P->Kit;
             K.Frags=K.Shots=K.WeakHits=K.DamageDone=K.DamageTaken=K.Rescues=0;
             K.Earned=K.FieldSpent=K.ShopSpent=K.Downs=0;
+            K.Output={};
             K.BladeKills=K.AirCritKills=K.PrecisionKills=K.HeatKills=K.SkillFeats=K.TraitFeats=0;
         }
         SetRoom(1,1);
@@ -754,6 +758,8 @@ void AVMState::Tick(float Dt)
                         VMObjective::Step(this,Dt);
                         VMEncounter::Secure(*this);
                     }
+                    if(Run.FightStart<0) Run.FightStart=float(GetServerWorldTimeSeconds())-Dt;
+                    FightAge+=Dt;
                     Simulate(FMath::Min(Dt,.075f));
                     if(Run.Boss())
                     {

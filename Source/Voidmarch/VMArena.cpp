@@ -166,7 +166,7 @@ void Step(AVMState* S,float Dt)
         if(R.World==4 && !Shards(R)) S->FX(R.ArenaPoint,R.ArenaPoint,0xFF6826,Shape.Outer,11);
         for(AVMPilot* P:S->Team())
             if(P->Kit.HP>0 && Shape.Exposed(S,Feet(P),P->bIsCrouched))
-                P->Wound(18.f+5*R.ArenaPhase+R.Leg*.4f);
+                P->Wound(18.f+5*R.ArenaPhase+R.Leg*.4f,FVMThreat::Arena(R));
     }
     R.ArenaTime=Next;
     if(Armed) return;

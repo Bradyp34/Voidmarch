@@ -573,6 +573,7 @@ struct FTest
             Carry.HP=Carry.MaxHP(); Carry.Ammo=Carry.MaxAmmo(); Carry.Claimed=false;
             Carry.Frags=Carry.Shots=Carry.WeakHits=Carry.DamageDone=Carry.DamageTaken=Carry.Rescues=0;
             Carry.Earned=Carry.FieldSpent=Carry.ShopSpent=Carry.Downs=0;
+            Carry.Output={};
             if(R.ChoiceBits || R.Elapsed || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Carry,0))
                 return TEXT("push changed the build or retained prior sector stats");
             if(!Restore(S,P,true)) return TEXT("pushed checkpoint reload");

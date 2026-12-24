@@ -79,6 +79,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME_CONDITION(AVMPilot,Combo,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,Follow,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,TraitProgress,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AVMPilot,LastStand,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,CrownUntil,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
     DOREPLIFETIME(AVMPilot,PrimeTime);
@@ -146,6 +147,7 @@ void AVMPilot::Tick(float Dt)
     if(DashCooldown>0 && (Kit.HP<=0 || State->Run.Stage>=VM::Lost)) CancelDash();
     VMHit::Tick(*this,bFreeze?0.f:Dt);
     VMWeaponTrait::Tick(*this,bFreeze?0.f:Dt);
+    if(HasAuthority() && Kit.HP>0 && !LastStand.IsEmpty()) VMReport::Clear(*this);
     if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);

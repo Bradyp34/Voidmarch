@@ -72,6 +72,13 @@ After claiming the reward, use the glowing central gate. Inspect a route with th
 The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
+EARTH CAPTURES
+Stand in the lit ring. Hold each of the three relays for 2.5 seconds, or hold a single vault for 6 seconds. A red ring means enemies are blocking you. Kill them, freeze them or knock them out of the ring. You keep your progress if you have to step out. Finish the capture, then clear the remaining enemies.
+
+AFTER THE FIGHT
+After a wipe, read the top hit first. It shows what downed you and how to avoid it. Second Heart marks a hit the relic saved you from. The chart on the right shows your own damage this planet, including hits with gear you later replaced. Other effects includes ongoing damage and chain reactions. Earlier damage comes from older saves without a breakdown.
+Use the same build on every PC. Your squad can see your leading damage source and what downed you in Records. Only you see your last three hits.
+
 EARTH POWER JUNCTION
 Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
@@ -85,7 +92,7 @@ These examples use the default controls. The cards show your current buttons.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
 To review your steps during the fight, open the bag with I and select Echoes. Time keeps running in co-op.
 Each player chooses independently. The numbered steps are your trial. The reward below describes what the power does after you earn it.
-In the next room, leave spawn and wait for combat. Step 1 starts the timer. Read the top line on the left first. When your hands are busy, wait for the button prompt to appear. The second line previews what comes next. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. If time runs out, try step 1 again during the fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.
+In the next room, leave spawn and wait for combat. Step 1 starts the timer. Read the top line on the left first. When your hands are busy, wait for the button prompt to appear. The second line previews what comes next. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. Misses don't reset progress. If time runs out, repeat step 1 in the same fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
 DISCOVERIES

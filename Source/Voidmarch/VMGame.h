@@ -18,6 +18,7 @@
 #include "VMCreature.h"
 #include "VMHit.h"
 #include "VMWeaponTrait.h"
+#include "VMReport.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -109,6 +110,7 @@ struct FVMKit
     UPROPERTY() int32 WeakHits=0;
     UPROPERTY() int32 DamageDone=0;
     UPROPERTY() int32 DamageTaken=0;
+    UPROPERTY() FVMOutput Output;
     UPROPERTY() int32 Rescues=0;
     bool Has(int32 I) const {return (Relics&(1<<I))!=0;}
     UPROPERTY() int32 Gun=0;
@@ -145,6 +147,7 @@ struct FVMRun
     GENERATED_BODY()
     UPROPERTY() int32 Stage=VM::Base;
     UPROPERTY() float Countdown=0;
+    UPROPERTY(Transient) float FightStart=-1;
     // 0 = waiting on a living player, 1/2 = approach and midfield, 3 = full access.
     UPROPERTY() int32 WaveBand=3;
     UPROPERTY() int32 XP=0;
@@ -292,6 +295,7 @@ struct FVMOutfit
     GENERATED_BODY()
     UPROPERTY() FString Suit;
     UPROPERTY() FString Gear;
+    UPROPERTY() FString Highlight;
     static FVMOutfit Capture(const FVMKit& K);
 };
 
@@ -515,6 +519,7 @@ public:
     UFUNCTION(NetMulticast,Unreliable) void ConversionFX(AVMPilot* Pilot,int32 Mode,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Hit,int32 Index,bool Weak);
     UFUNCTION(NetMulticast,Unreliable) void EchoFX(AVMPilot* OwnerPilot,int32 Id,FVector_NetQuantize10 At,int32 Serial);
     float RunClock=0,WaveClock=0,AmbientClock=0;
+    float FightAge=0,LastPose=0;
     int32 Pending=0,SpawnIndex=0;
     int32 OpeningBudget=0;
     FRandomStream Dice;
@@ -750,7 +755,10 @@ public:
     int32 Focus() const;
     void Interact();
     bool Near(int32 I) const;
-    void Wound(float Damage);
+    void Wound(float Damage,const FVMThreat& Threat=FVMThreat());
+    EVMSource DamageSource=EVMSource::Effects;
+    TArray<FVMWoundEntry> RecentHits;
+    UPROPERTY(Replicated) TArray<FVMWoundEntry> LastStand;
     void Shoot(FVector D);
     void UseSkill(int32 Which,FVector D);
     void CastTactical(FVector AimDirection);

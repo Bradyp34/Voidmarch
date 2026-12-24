@@ -44,6 +44,7 @@ bool ValidKit(const FVMKit& K)
     auto Factor=[](float N){return N>0 && N<=1000;};
     for(int Count:{K.BladeKills,K.AirCritKills,K.PrecisionKills,K.HeatKills,K.SkillFeats,K.TraitFeats})
         if(Count<0 || Count>1000000) return false;
+    if(!K.Output.Valid(K.DamageDone)) return false;
     return K.Conversion>=0 && K.Conversion<=3 && VMEcho::Valid(K) && VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
         !(K.Relics>>UE_ARRAY_COUNT(VM::Artifacts)) && K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
         K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
@@ -87,7 +88,10 @@ bool Valid(const UVMProfile& P)
         (!P.Timers.IsEmpty() && P.Timers.Num()!=P.Crew.Num()) || P.Field.Num()>256 ||
         !ValidKit(P.Inventory)) return false;
     for(const auto& D:P.Debriefs)
+    {
         if(D.Loadouts.Num()>4 || D.Summary.Len()>512 || D.Difficulty.Len()>512) return false;
+        for(const auto& O:D.Loadouts) if(O.Highlight.Len()>256) return false;
+    }
     for(const auto& Pair:P.Finishes)
         if(!ValidId(Pair.Key) || !A.OwnsFinish(Pair.Value)) return false;
     for(int32 I=0;I<P.Crew.Num();++I)

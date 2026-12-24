@@ -156,6 +156,7 @@ void Activate(AVMPilot& P,int32 Target,const FInfo& Def)
             Chosen.Insert(I,Slot);
         }
         if(Chosen.Num() && Def.Effect==EEffect::Chain) End=Center(S.Foes[Chosen[0]]);
+        TGuardValue<EVMSource> SourceScope(P.DamageSource,EVMSource::Trait);
         TGuardValue<bool> Secondary(P.Proc,true),Blade(P.IsMelee,false);
         for(int32 I:Chosen)
         {
@@ -225,6 +226,7 @@ void Record(AVMPilot& P,int32 Target,bool Eye)
     if(++Q.Hits<Def.Need) return;
     Q.Hits=0;
     P.TraitTarget=INDEX_NONE;
+    if(!VMRange::Active(S)) ++P.Kit.Output.Activations;
     Activate(P,Target,Def);
     P.ForceNetUpdate();
 }

@@ -167,12 +167,13 @@ bool Reflect(const AVMPilot& P,const FVector& Ray,float Travel,const FVector& No
     Out.End=A+Reflected*FMath::Max(0.f,Limit-float(Out.Surface && Out.Foe==INDEX_NONE));
     return true;
 }
-void Secondary(AVMPilot& P,int I,float Amount,int Element,bool Weak=false)
+void Secondary(AVMPilot& P,int I,float Amount,int Element,bool Weak=false,EVMSource Source=EVMSource::Effects)
 {
     // Conversion damage can kill and pay out, but cannot recursively
     // activate other shot, melee, or kill chains.
     TGuardValue<bool> Proc(P.Proc,true);
     TGuardValue<bool> Blade(P.IsMelee,false);
+    TGuardValue<EVMSource> Attribution(P.DamageSource,Source);
     P.State->DamageFoe(I,Amount,Element,&P,Weak);
 #if !UE_BUILD_SHIPPING
     if(P.State->Test) ++Confirmed;
@@ -220,7 +221,7 @@ bool Bounce(AVMPilot& P,const FVector& Direction,float Distance,const FVector& N
     {
         P.Kit.GunRoll.Affect(S.Foes[Path.Foe]);
         if(Path.Weak && WeakContact==INDEX_NONE) WeakContact=Path.Foe;
-        Secondary(P,Path.Foe,Energy*(Arm.Family==5?.42f:1.f),Arm.Element,Path.Weak);
+        Secondary(P,Path.Foe,Energy*(Arm.Family==5?.42f:1.f),Arm.Element,Path.Weak,EVMSource::BankShot);
         // A banked center ray replaces the entire trigger pull.
         VMWeaponTrait::Record(P,Path.Foe,Path.Weak);
         if(!Path.Weak) VMFollow::Try(P,VMFollow::Shot,Path.Foe);
@@ -230,6 +231,7 @@ bool Bounce(AVMPilot& P,const FVector& Direction,float Distance,const FVector& N
     if(Arm.Family==5 && (Path.Surface || Hit))
     {
         TGuardValue<bool> Proc(P.Proc,true);
+        TGuardValue<EVMSource> Source(P.DamageSource,EVMSource::BankShot);
         S.Burst(Path.End,320.f*P.Kit.GunRoll.Radius(),Energy,Arm.Element,&P,false,false,P.Kit.GunRoll);
     }
     S.ConversionFX(&P,Bank,Path.Begin,Path.End,S.Run.Serial,Hit,Path.Foe,Path.Weak);
