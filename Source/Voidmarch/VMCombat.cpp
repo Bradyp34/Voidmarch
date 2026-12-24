@@ -104,7 +104,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
             // Each point has one owner. Damage over time and chained hits
             // are effects even when they fire inside a direct attack.
             EVMSource Source=P->DamageSource;
-            if(Periodic || (P->Proc && Source!=EVMSource::Trait && Source!=EVMSource::BankShot))
+            if(Periodic || (P->Proc && Source!=EVMSource::Trait && Source!=EVMSource::BankShot &&
+                Source!=EVMSource::OrdnanceCore))
                 Source=EVMSource::Effects;
             P->Kit.Output.Add(Source,Loss);
         }
@@ -428,6 +429,8 @@ void AVMPilot::Shoot(FVector D)
             VMSurge::Trigger(*this,VMSurge::Vortex,C.End);
             break;
         }
+    // A single center-line core check per trigger. Bullets still follow their normal trajectory.
+    if(!Practice) VMCore::Shoot(*this,Start,D,10000.f);
     // Only a single detonation per pull, even from pellet guns.
     if(OpeningRound) for(const FVMContact& C:Contacts)
         if(C.Foe || !C.Normal.IsNearlyZero())
@@ -482,6 +485,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         {
             State->AbilityCast(this,Cue,Here,State->Run.Serial);
             Restore(56*Kit.PowerRoll.Strength());
+            VMCore::Create(*this,I,Here,Kit.Payload,Kit.PowerRoll);
             State->AbilityImpact(this,Cue,Here,0,State->Run.Serial,FVector::UpVector);
             VMEchoPower::Fire(*this,VMEchoPower::Ordnance,Here);
             return;
@@ -559,4 +563,5 @@ void AVMPilot::ReleaseSpell()
     State->AbilityImpact(this,VMAbility::PowerId(Id),SpellPoint,Radius,PendingRoom,State->Level.FloorNormal(SpellPoint));
     TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Ordnance);
     State->Burst(SpellPoint,Radius,Damage,Spell.Element,this,Id==5 || Id==6,true,SpellRoll);
+    VMCore::Create(*this,Id,SpellPoint,SpellFactor,SpellRoll);
 }

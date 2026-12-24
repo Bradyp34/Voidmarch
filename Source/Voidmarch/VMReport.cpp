@@ -7,6 +7,7 @@ void FVMOutput::Add(EVMSource Source,int32 Loss)
     case EVMSource::BankShot:
     case EVMSource::Gun: Gun+=Loss; break;
     case EVMSource::Melee: Melee+=Loss; break;
+    case EVMSource::OrdnanceCore: CoreDamage+=Loss; Ordnance+=Loss; break;
     case EVMSource::Ordnance: Ordnance+=Loss; break;
     case EVMSource::Active: Active+=Loss; break;
     case EVMSource::Trait: Trait+=Loss; break;
@@ -17,7 +18,8 @@ void FVMOutput::Add(EVMSource Source,int32 Loss)
 bool FVMOutput::Valid(int32 Damage) const
 {
     return Gun>=0 && Melee>=0 && Ordnance>=0 && Active>=0 && Trait>=0 && Effects>=0 &&
-        Activations>=0 && Activations<=10000000 &&
+        Activations>=0 && Activations<=10000000 && Cores>=0 && Cores<=1000000 &&
+        CoreDamage>=0 && CoreDamage<=Ordnance &&
         int64(Gun)+Melee+Ordnance+Active+Trait+Effects<=Damage;
 }
 

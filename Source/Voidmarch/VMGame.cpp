@@ -314,6 +314,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     VMHit::Reset(*P);
     VMWeaponTrait::Reset(*P);
     VMReport::Clear(*P);
+    VMCore::Reset(*P);
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -784,6 +785,7 @@ void AVMState::Tick(float Dt)
         if(!Frozen) Flight(Dt);
     }
     Visuals(Dt);
+    if(GetNetMode()!=NM_DedicatedServer) VMCore::Visuals(*this,Dt);
     VMObjective::Render(this,Dt);
     VMArena::Visuals(this,Dt);
 #if !UE_BUILD_SHIPPING

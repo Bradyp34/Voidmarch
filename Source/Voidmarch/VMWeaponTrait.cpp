@@ -171,7 +171,7 @@ void Activate(AVMPilot& P,int32 Target,const FInfo& Def)
 }
 
 const FInfo& Info(int32 Gun) {return Library[Valid(Gun)?Gun:0];}
-bool Practice(const AVMPilot& P){return P.State && VMRange::Active(*P.State) && P.RangeTraits;}
+bool Practice(const AVMPilot& P){return P.State && VMRange::Active(*P.State) && P.RangeTraits && !VMCore::Practice(*P.State);}
 bool Enabled(const AVMPilot& P)
 {
 #if !UE_BUILD_SHIPPING
@@ -179,7 +179,7 @@ bool Enabled(const AVMPilot& P)
         FParse::Param(FCommandLine::Get(),TEXT("VMPlainPilot"));
     if(Plain && P.State && P.State->Test && P.GetNetMode()==NM_Standalone) return false;
 #endif
-    return P.State && Valid(P.Kit.Gun) && (VMRange::Active(*P.State)?P.RangeTraits:P.Kit.GunRoll.Level>0);
+    return P.State && Valid(P.Kit.Gun) && (VMRange::Active(*P.State)?Practice(P):P.Kit.GunRoll.Level>0);
 }
 
 int32 Hits(const AVMPilot& P)
