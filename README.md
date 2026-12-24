@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Return a bolt · VOID-75
+
+Face an incoming bolt and press **F** just before impact. Every blade can send one shot back per swing. Found blades also release a special attack when you parry or land three melee swings in the same room. A parry keeps the hits you already earned.
+
+Open **Blade range.cmd**, choose **Blade range**, and try the [five attacks](Verification/VOID-75.md) on harmless targets. Scroll to switch blades, press **I** to compare starter and found versions, and press **E** to reset. Use the same build on every PC for co-op.
+
 ## Echo trials · VOID-74
 
 Open **Echo trials.cmd** and choose Vanguard on Earth. Take the first cache and visit the crystal near the exit for [Aurora and Trailblaze](Verification/VOID-74-Trials.png). Each card describes the trial in one sentence. The lower panel explains the reward. You can reread the card at the vault before you leave.

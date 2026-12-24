@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Blade parries
+
+- [VOID-75](Verification/VOID-75.md) lets you send an incoming bolt back to its caster with a timed melee swing. Every found blade has a special attack. You can trigger it with a parry or three connected swings.
+- Inspect each attack before taking an item. The planet report includes returns and special attacks in melee damage.
+- Try **Blade range.cmd** with an isolated practice profile. Everyone in a LAN session needs this build.
+
 ### Development playtest · Echo trial cards
 
 - [VOID-74](Verification/VOID-74.md) gives each trial one sentence. The HUD and Echoes tab show only whether you have completed the trial. Missed attempts reset silently.
