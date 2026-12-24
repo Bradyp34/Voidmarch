@@ -377,6 +377,12 @@ struct FVMFoe
     UPROPERTY() int32 Reinforcement=0;
     // The host owns status timers. Peers only need their visible elements.
     UPROPERTY() uint8 ElementMarks=0;
+    // The target carries the setup, so a different pilot can finish it.
+    // Only changes of element and new windows need replication.
+    UPROPERTY() int32 Primer=INDEX_NONE;
+    UPROPERTY() float PrimeUntil=0;
+    float ReactAfter=0;
+    TWeakObjectPtr<AVMPilot> PrimedBy;
     TWeakObjectPtr<AVMPilot> Instigator;
     float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
     float RootTime=0, ControlLock=0;
@@ -471,6 +477,7 @@ public:
     UPROPERTY() TObjectPtr<UVMProfile> Profile;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ComboSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> ReactionSounds;
     FVMLevel Level;
     TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
@@ -519,6 +526,8 @@ public:
     UFUNCTION(NetMulticast,Unreliable) void FX(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue);
     UFUNCTION(NetMulticast,Unreliable) void SurgeFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Evolved);
     UFUNCTION(NetMulticast,Reliable) void ComboFX(AVMPilot* Pilot,int32 Pair,FVector_NetQuantize10 At,int32 Room);
+    UFUNCTION(NetMulticast,Unreliable) void ReactionFX(AVMPilot* Pilot,AVMPilot* Partner,int32 Kind,FVector_NetQuantize10 At,int32 Room);
+    float ReactionSoundAt=0;
     void Verify(float Dt);
 };
 
@@ -548,8 +557,14 @@ public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Replicated) FVMKit Kit;
     UPROPERTY(Replicated) FVMCombo Combo;
+    // Cosmetic feedback is local and never part of a save or loadout.
+    int32 LastReaction=INDEX_NONE,ReactionRoom=INDEX_NONE;
+    float ReactionNoticeUntil=0;
+    bool SharedReaction=false;
+    float NextReaction=0;
 #if !UE_BUILD_SHIPPING
     int32 ComboBursts=0;
+    int32 ReactionBursts=0;
 #endif
     // Combat-only state. A pending pair belongs to one pilot, room and spawn.
     UPROPERTY(Replicated) int32 PrimeFoe=INDEX_NONE;

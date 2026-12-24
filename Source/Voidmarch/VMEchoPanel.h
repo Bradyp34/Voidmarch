@@ -263,7 +263,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             Box(L+Card.W-3,T,3,Card.H,Tint);
         }
         Text(FString::Printf(TEXT("TRIAL   0%d"),I+1),L+30,T+21,18,Accent,0,220);
-        Text(Focus?(Pending?TEXT("ACCEPTED"):TEXT("SELECTED")):(Pending?TEXT("PASSED"):TEXT("AVAILABLE")),L+Card.W-26,T+20,17,Accent,1);
+        Text(Focus?(Pending?TEXT("ACCEPTED"):TEXT("SELECTED")):(Pending?TEXT("NOT CHOSEN"):TEXT("AVAILABLE")),L+Card.W-26,T+20,17,Accent,1);
         if(Focus)
         {
             Line(X+L+Card.W-167,Y+T+30,X+L+Card.W-161,Y+T+36,Tint,3);
@@ -276,19 +276,21 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         for(int J=0;J<List.Count;++J)
         {
             const auto& Step=List.Steps[J];
-            const float Row=T+143+J*55;
-            Box(L+26,Row,Card.W-52,49,Ink,.78f);
+            const float Row=T+134+J*52;
+            Box(L+26,Row,Card.W-52,47,Ink,.78f);
             Box(L+36,Row+8,33,33,Tint,.17f);
             Text(FString::FromInt(J+1),L+52,Row+10,22,Tint,.5f);
             Text(Step.Text(K),L+84,Row+9,23,Paper,0,Card.W-235);
             Box(L+Card.W-137,Row+8,100,32,0x294155);
             Text(Step.Key(P),L+Card.W-87,Row+11,19,Paper,.5f,92);
         }
-        if(List.Count<3)
+        for(int J=0;J<List.Count;++J)
         {
-            const bool Swing=List.Steps[List.Count-1].Action==VMEchoPower::Melee;
+            if(List.Steps[J].Hits<2) continue;
+            const bool Swing=List.Steps[J].Action==VMEchoPower::Melee;
             Text(Swing?TEXT("Each swing counts once. You can hit the same enemy again."):
-                TEXT("Each shot counts once. You can shoot the same eye again."),L+32,T+146+List.Count*55,19,Muted,0,Card.W-64);
+                TEXT("Each shot counts once. You can shoot the same eye again."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
+            break;
         }
         Box(L+26,T+322,Card.W-52,1,Tint,.54f);
         Text(Repeat?TEXT("REWARD    /    +2 INSIGHT"):Seen?TEXT("REWARD    /    ECHO"):TEXT("REWARD    /    NEW ECHO"),L+31,T+341,16,Mint,0,320);

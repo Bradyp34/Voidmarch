@@ -10,6 +10,7 @@ namespace VMEcho
     {
         int Action=INDEX_NONE,Hits=0,Start=0;
         FString Text(const FVMKit& K) const;
+        FString NextMove(const FVMKit& K) const;
         FString Key(const AVMPilot& P) const;
     };
     struct FInstructions

@@ -40,7 +40,9 @@ struct FNonce
 };
 struct FPacket
 {
-    uint8 Tag[6]={'V','M','L','A','N',1};
+    // FVMFoe now replicates reaction state. Keep earlier game builds out
+    // of both the lobby list and the invite flow.
+    uint8 Tag[6]={'V','M','L','A','N',2};
     uint8 Kind=0,Players=0,High=0,Low=0;
     FNonce Client,Host,Lobby,Ticket;
     uint8 Signature[32]={};

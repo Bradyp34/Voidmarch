@@ -5,6 +5,21 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+ELEMENTAL REACTIONS
+Use this build on every squad PC. The lobby browser filters out earlier builds that lack elemental reactions.
+Hit one enemy with two different elements within three seconds. You can land both hits yourself or let a teammate finish. Look above the enemy for a follow-up button. Open the bag with I and pick Reactions to see the moves your gear and active ability can perform. Green dots mark combinations you can make alone.
+
+For practice, open Reaction practice.cmd and choose Play. Use the gold globe at Mission launch. Each planet gives you a matching gun and spell for its first objective. Leave the landing area, aim at a tough enemy, cast with Q and shoot it as soon as the spell lands. This launcher keeps campaign saves untouched.
+
+Earth           Shatter       Chill with Cryo, then hit with Kinetic to scatter ice shards
+Luna            Wildfire      Mix fire and corrosive damage to burn a group
+Mars            Conduction    Combine shock with fire, Cryo or corrosive damage to chain lightning
+Europa          Collapse      Combine Void with fire, Cryo, shock or corrosive damage to pull enemies together
+Asteroid Belt   Steam         Mix fire and Cryo to push enemies back and stun them
+Outer Ruins     Stasis        Mix Cryo and corrosive damage to freeze and poison a group
+
+Only Shatter needs a specific order. The same target needs 2.5 seconds to recover after any reaction. Bosses resist crowd control. Try marking a different enemy while you wait.
+
 SURGE PRACTICE
 Open Surge practice.cmd to try a pair without touching your campaign. Choose Play, approach Mission launch and select a planet. You start at the second objective. Move away from the landing pad before using the pair. On Earth, dash near a group with Left Alt and swing with F within six seconds. Your dash is ready again. You can reverse the order.
 Earth           Icebreaker       Dash and swing your melee weapon
