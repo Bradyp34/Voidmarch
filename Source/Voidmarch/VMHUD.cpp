@@ -16,6 +16,7 @@
 #include "VMCrownPanel.h"
 #include "VMRange.h"
 #include "VMWeaponTraitPanel.h"
+#include "VMCorePanel.h"
 #include "VMHitPanel.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
@@ -144,6 +145,7 @@ void AVMHUD::DrawHUD()
     const bool ReactionTour=VMReaction::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
     const bool HuntTour=VMCrown::Practice(*S);
+    const bool CoreRange=VMCore::Practice(*S);
     const bool Ship=R.Stage==Gate && R.Leg==12;
     const bool CanPush=Ship && !Tour && R.World>=0 && R.World<5 && R.World<R.Furthest;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
@@ -576,11 +578,13 @@ void AVMHUD::DrawHUD()
                 }
             }
         }
-        for(auto* Friend:S->Team()) if(Friend!=P)
+        const auto Squadmates=S->Team();
+        for(auto* Friend:Squadmates) if(Friend!=P)
         {
             FVector2D Q;
             if(Point(Friend->GetActorLocation()+FVector(0,0,121),Q))
             {
+                Labels.Add(Q);
                 const bool Carrier=Mission && R.World==2 && Friend->Cargo>=0;
                 FString Ally=FString(Ops[Friend->Kit.Op].Name)+(Carrier?TEXT("   /   CELL"):TEXT(""));
                 if(BaseNow) Ally+=FString(TEXT("   /   "))+Coats[Friend->Kit.Coat];
@@ -598,6 +602,12 @@ void AVMHUD::DrawHUD()
             if(Pickup==D.ID && K.HP>0)
             {
                 for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+157));
+                if(D.Power>=0 && !CacheItem && D.Roll.Level>0)
+                {
+                    for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+209));
+                    VMCorePanel::Offer(*P,D,X,Y+116,Rect,Label);
+                    continue;
+                }
                 if(D.Gun>=0 && !CacheItem && D.Roll.Level>0)
                 {
                     for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+195));
@@ -660,6 +670,8 @@ void AVMHUD::DrawHUD()
                 Labels.Add(FVector2D(X,Y)+Arc.Dir*100.-FVector2D(0,16));
             if(P->MessageTime>0 && !P->Notice.IsEmpty())
                 for(float Side:{-122.f,0.f,122.f}) Labels.Add(FVector2D(X+Side,NoticeTop));
+            if(R.Stage==Fight && K.HP>0 && P->Revive<=0)
+                VMCorePanel::Hint(*P,Squadmates,W,H,Point,Rect,Label,Diamond,Labels);
             VMHitPanel::Draw(*P,W,H,X,Y,Rect,Line,Label,Point,Labels);
         }
         if(Mission)
@@ -1346,8 +1358,10 @@ void AVMHUD::DrawHUD()
             Diamond(Center,B+71,39,C);
             Glyph(Card,Center,B+71,.88f);
             const auto* Trait=Card.Kind==EKind::Gun && Card.Roll.Level>0?&VMWeaponTrait::Info(Card.Id):nullptr;
+            const auto* Crystal=(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) && Card.Roll.Level>0?
+                &VMCore::Info(Card.Id):nullptr;
             if(I==ChargedSlot)
-                Label(FString(TEXT("OVERLOAD   /   +2 LEVELS     ")) + KindOf(Card),A,B+17,18,VMJunctionPanel::Storm,0,Trait?274:411);
+                Label(FString(TEXT("OVERLOAD   /   +2 LEVELS     ")) + KindOf(Card),A,B+17,18,VMJunctionPanel::Storm,0,Trait || Crystal?274:411);
             else Label(KindOf(Card),A,B+17,18,C,0,411);
             Label(VMReward::Name(Card,K),A,B+47,32,On?Paper:0xCFDFEB,0,468);
             if(Trait)
@@ -1355,6 +1369,12 @@ void AVMHUD::DrawHUD()
                 Label(Trait->Name,Left+L-73,B+17,18,Trait->Color,1,155);
                 Label(VMReward::Detail(Card,K),A,B+85,18,On?Paper:Muted,0,478);
                 Label(Trait->Rule,A,B+110,18,Trait->Color,0,478);
+            }
+            else if(Crystal)
+            {
+                Label(VMCorePanel::CoreName(*Crystal),Left+L-73,B+17,18,Crystal->Color,1,155);
+                Label(VMReward::Detail(Card,K),A,B+85,18,On?Paper:Muted,0,478);
+                Label(Crystal->Effect,A,B+110,18,Crystal->Color,0,478);
             }
             else if(Card.Kind==EKind::Surge)
             {
@@ -1456,7 +1476,13 @@ void AVMHUD::DrawHUD()
             InfoLine(1,FString::Printf(TEXT("+%.0f%% %s    /    %.1fs cooldown    /    +%.0f%% radius"),
                 100*(Pick.Roll.Strength()-1),Pick.Id==7?TEXT("healing"):TEXT("damage"),
                 (Pick.Id==7?18.f:9.f)*Pick.Roll.Recharge(),100*(Pick.Roll.Radius()-1)),Mint);
-            InfoLine(2,TEXT("Swapping preserves the remaining cooldown."),Muted);
+            if(Pick.Roll.Level>0)
+            {
+                const auto& Crystal=VMCore::Info(Pick.Id);
+                InfoLine(2,VMCorePanel::Rule,Crystal.Color);
+                Label(TEXT("Only your newest core stays active. Swapping keeps your cooldown."),Pad,Bottom+9,18,Muted,0,579);
+            }
+            else InfoLine(2,TEXT("Swapping preserves the remaining cooldown."),Muted);
         }
         else if(Pick.Kind==EKind::Surge)
         {
@@ -1552,7 +1578,7 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<86;++I)
                 Rect(507+4*I,0,4.5f,H,Ink,.97f*(1-FMath::SmoothStep(0.f,85.f,float(I))));
             Rect(49,53,70,3,Ice);
-            Label(TEXT("S O L A R    E X P E D I T I O N"),136,43,17,Ice);
+            Label(CoreRange?TEXT("O R D N A N C E    R A N G E"):TEXT("S O L A R    E X P E D I T I O N"),136,43,17,Ice);
             Mark(99,129,2.52f);
             Label(TEXT("VOIDMARCH"),176,77,88,Paper,0,462);
             Line(49,182,644,182,Ice,1,.32f);
@@ -1586,7 +1612,7 @@ void AVMHUD::DrawHUD()
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
             TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
-        if(Page==Pause) Hint=VMRange::Enabled(*S)?TEXT("Weapon range paused"):S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
+        if(Page==Pause) Hint=CoreRange?TEXT("Ordnance range paused"):VMRange::Enabled(*S)?TEXT("Weapon range paused"):S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
             R.Points,R.Points==1?TEXT("point"):TEXT("points"),R.Victories,R.Victories==1?TEXT("extraction"):TEXT("extractions"));
         if(Page==Backpack)
@@ -1757,7 +1783,13 @@ void AVMHUD::DrawHUD()
                 SlotMark(Part,L+51,Top+41,Colors[Part]);
                 Label(FString(VMArmory::Slots[Part]).ToUpper(),L+88,Top+15,16,Colors[Part],0,106);
                 Label(Item.Name,L+205,Top+10,23,Paper,0,302);
-                Label(Item.Detail,L+88,Top+47,18,0xC9D9E5,0,528);
+                if(Part==VMArmory::Ordnance && Kit.PowerRoll.Level>0)
+                {
+                    const auto& Crystal=VMCore::Info(Kit.Power);
+                    Label(Item.Detail,L+88,Top+36,16,0xC9D9E5,0,528);
+                    Label(TEXT("Shoot core    /    ")+FString(Crystal.Effect),L+88,Top+56,16,Crystal.Color,0,528);
+                }
+                else Label(Item.Detail,L+88,Top+47,18,0xC9D9E5,0,528);
                 if(Part==VMArmory::Gun)
                     Label(FString::Printf(TEXT("%d / %d"),Kit.Ammo,Kit.MaxAmmo()),L+617,Top+14,17,Muted,1,99);
                 if(!BaseNow && Kit.HP>0 && (Part==VMArmory::Ordnance || Part==VMArmory::Active))
@@ -1803,6 +1835,7 @@ void AVMHUD::DrawHUD()
         }
         FString Caption,Heading,Line1,Line2,Line3,Status;
         const VMWeaponTrait::FInfo* StockTrait=nullptr;
+        const VMCore::FInfo* StockCrystal=nullptr;
         uint32 Accent=Ice;
         UGameUserSettings* UserSettings=Page==Settings?UGameUserSettings::GetGameUserSettings():nullptr;
         // Resolve the selected item's detail even if the wheel has panned
@@ -1822,8 +1855,8 @@ void AVMHUD::DrawHUD()
             const bool RangeMenu=(Splash || Page==Pause) && VMRange::Enabled(*S);
             if(RangeMenu)
             {
-                Main=I==0?(Splash?TEXT("Weapon range"):TEXT("Resume")):I==1?TEXT("Settings"):TEXT("Quit");
-                Detail=I==0?TEXT("Try all 24 guns"):I==1?TEXT("Video, sound & controls"):TEXT("Exit to desktop");
+                Main=I==0?(Splash?(CoreRange?TEXT("Ordnance range"):TEXT("Weapon range")):TEXT("Resume")):I==1?TEXT("Settings"):TEXT("Quit");
+                Detail=I==0?(CoreRange?TEXT("Try grenades & spells"):TEXT("Try all 24 guns")):I==1?TEXT("Video, sound & controls"):TEXT("Exit to desktop");
             }
             else if(Splash)
             {
@@ -2271,6 +2304,7 @@ void AVMHUD::DrawHUD()
                         else if(C.Kind==EKind::Grenade || C.Kind==EKind::Spell)
                         {
                             Caption=C.Kind==EKind::Spell?TEXT("SPELL    /    EQUIP"):TEXT("GRENADE    /    EQUIP");
+                            if(C.Roll.Level>0) StockCrystal=&VMCore::Info(C.Id);
                             Line2=VMReward::PowerDescription(C.Id);
                             Line3=FString::Printf(TEXT("Equipped    %s    /    %s"),Powers[K.Power],*K.PowerRoll.Summary());
                         }
@@ -2584,7 +2618,20 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("Ship bonus    /    Keep %d points    /    Lose %d"),R.Stake/2,(R.Stake+1)/2),51,476,20,Gold,0,590);
             Label(TEXT("Banked points and unlocked worlds stay yours."),51,514,19,Mint,0,590);
         }
-        if(Splash || Replacing || Departing)
+        if(Splash && CoreRange)
+        {
+            Rect(49,438,594,194,0x102235,.95f);
+            Rect(49,438,4,194,Ice);
+            Diamond(92,475,17,Ice);
+            Diamond(92,475,9,Paper);
+            Label(TEXT("Shoot the floating core"),130,456,29,Paper,0,462);
+            Label(TEXT("Found grenades and spells leave a crystal on impact."),73,505,19,Paper,0,543);
+            Label(TEXT("Shoot it within 6 seconds to trigger a second effect."),73,532,19,Ice,0,543);
+            Label(PadInput?TEXT("D-pad left / right    Switch ordnance"):TEXT("Wheel or arrows    Switch ordnance"),
+                73,575,17,Muted,0,281);
+            Label(VMRange::ToggleLabel(*P)+TEXT("    Found / starter"),617,575,17,Muted,1,237);
+        }
+        else if(Splash || Replacing || Departing)
         {
             const int Highlight=Departing?(Selected==1 && CanPush?R.World+1:R.World):
                 Replacing && HasCheckpoint?R.SavedWorld:R.Furthest;
@@ -2621,24 +2668,7 @@ void AVMHUD::DrawHUD()
         if(Page==Backpack && !Section)
         {
             const float L=W-659,T=H-654;
-            Rect(L,T-124,610,111,Ink,.96f);
-            Rect(L,T-124,4,111,Ice);
-            const bool HasTrait=K.GunRoll.Level>0;
-            auto Equipment=[&](int Index,const TCHAR* Item,const FVMRoll& Roll){
-                const float Row=HasTrait?T-119+Index*26:T-114+Index*33;
-                Label(Item,L+18,Row,17,Paper,0,185);
-                Label(Roll.Summary(),L+588,Row,17,Roll.Level?Mint:Muted,1,375);
-            };
-            Equipment(0,K.Arm().Name,K.GunRoll);
-            if(HasTrait)
-            {
-                const auto& Trait=VMWeaponTrait::Info(K.Gun);
-                Rect(L+4,T-94,606,25,Trait.Color,.09f);
-                Label(Trait.Name,L+18,T-92,16,Trait.Color,0,137);
-                Label(Trait.Rule,L+588,T-92,16,Paper,1,421);
-            }
-            Equipment(HasTrait?2:1,Blades[K.Blade],K.BladeRoll);
-            Equipment(HasTrait?3:2,Powers[K.Power],K.PowerRoll);
+            VMCorePanel::Equipment(K,L,T,Rect,Label);
             Rect(L,T,610,174,Ink,.95f);
             Rect(L,T,4,174,Gold);
             Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+11,17,Gold);
@@ -2701,7 +2731,8 @@ void AVMHUD::DrawHUD()
         if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || Page==Shop || HiddenPilot))
         {
             const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-323;
-            if(StockTrait)
+            if(StockCrystal) VMCorePanel::Stock(*StockCrystal,L,T,Span,Rect,Label);
+            else if(StockTrait)
             {
                 Rect(L,T-76,Span,69,Ink,.96f);
                 Rect(L,T-76,4,69,StockTrait->Color);
@@ -2800,10 +2831,13 @@ void AVMHUD::DrawHUD()
                 const float L=51+I%3*201,T=558+I/3*24;
                 const bool ToggleTrait=Order[I]==PackKey && VMRange::Enabled(*S);
                 Label(ToggleTrait?VMRange::ToggleLabel(*P):P->Button(Order[I]),L,T,17,Ice,0,70);
-                Label(ToggleTrait?TEXT("Gun trait"):BindLabels[Order[I]],L+76,T,17,Paper,0,112);
+                Label(ToggleTrait?(CoreRange?TEXT("Found / starter"):TEXT("Gun trait")):BindLabels[Order[I]],L+76,T,17,Paper,0,112);
             }
             if(!Tour && !BaseNow && R.Stake>0)
                 Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,660,19,Gold,0,590);
+            else if(CoreRange)
+                Label(FString::Printf(TEXT("%s    Switch ordnance      [%s] Reset the range"),
+                    PadInput?TEXT("D-pad left / right"):TEXT("Wheel or arrows"),*P->Button(UseKey)),51,660,19,Muted,0,590);
             else if(VMRange::Enabled(*S))
                 Label(FString::Printf(TEXT("[%s] Toggle gun trait      [%s] Reset the range"),*VMRange::ToggleLabel(*P),*P->Button(UseKey)),51,660,19,Muted,0,590);
             else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);

@@ -113,22 +113,33 @@ void Start(AVMState& S)
     S.Run.Remaining=Targets;
     S.Run.WaveBand=3;
     S.Foes.SetNum(Targets);
-    for(auto* P:S.Team()) Select(*P,P->Kit.Gun);
+    for(auto* P:S.Team()) Select(*P,VMCore::Practice(S)?0:P->Kit.Gun);
     LanesArt(S);
 }
 
 bool Select(AVMPilot& P,int32 Gun)
 {
-    if(!P.State || !Active(*P.State) || !P.HasAuthority() || Gun<0 ||
-        Gun>=int32(UE_ARRAY_COUNT(VM::Guns))) return false;
+    if(!P.State || !Active(*P.State) || !P.HasAuthority() || Gun<0) return false;
     auto& S=*P.State;
+    const bool Lab=VMCore::Practice(S);
+    if(Gun>=int32(Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns))) return false;
     if(S.Foes.Num()!=Targets) return false;
     // Don't let a previous pellet, throw or poison tick affect a comparison.
     for(auto& Shot:S.Thrown) if(Shot.Visual.IsValid()) Shot.Visual->Destroy();
     S.Thrown.Reset();
     for(int I=0;I<Targets;++I) Restore(S,I);
     auto& K=P.Kit;
-    K.Gun=Gun;
+    VMCore::Reset(P);
+    if(Lab)
+    {
+        K.Power=Gun;
+        K.HP=Gun==7?K.MaxHP()*.4f:K.MaxHP();
+        P.Guard=0;
+        FRandomStream Seed(4901+Gun);
+        K.PowerRoll=P.RangeTraits?FVMRoll::Make(Seed,VMGear::Ordnance,Gun,1):FVMRoll{};
+        P.CastPower=Gun;
+    }
+    K.Gun=Lab?0:Gun;
     K.GunRoll=FVMRoll();
     K.Mod=K.Tier=K.Money=0;
     K.Ammo=K.MaxAmmo();
@@ -159,25 +170,27 @@ bool Input(AVMPilot& P,APlayerController& PC)
     {
         return !(Key.IsGamepadKey()?P.PadBinds:P.Binds).Contains(Key) && Pressed(Key);
     };
+    const bool Lab=VMCore::Practice(*P.State);
+    const int Index=Lab?P.Kit.Power:P.Kit.Gun;
     if(Pressed(P.Binds[VM::PackKey]) || Pressed(P.PadBinds[VM::PackKey]) || FreeKey(EKeys::T))
     {
         P.RangeTraits=!P.RangeTraits;
-        Select(P,P.Kit.Gun);
+        Select(P,Index);
         P.State->Sound(P.RangeTraits?7:6,.3f);
         return true;
     }
     if(Pressed(P.Binds[VM::UseKey]) || Pressed(P.PadBinds[VM::UseKey]))
     {
         P.State->Place(&P,0);
-        Select(P,P.Kit.Gun);
+        Select(P,Index);
         P.State->Sound(7,.3f);
         return true;
     }
     const bool Next=Pressed(EKeys::MouseScrollDown) || FreeKey(EKeys::Right) || FreeKey(EKeys::Gamepad_DPad_Right);
     const bool Prev=Pressed(EKeys::MouseScrollUp) || FreeKey(EKeys::Left) || FreeKey(EKeys::Gamepad_DPad_Left);
     if(Next==Prev) return false;
-    constexpr int Count=UE_ARRAY_COUNT(VM::Guns);
-    if(!Select(P,(P.Kit.Gun+Count+(Next?1:-1))%Count)) return false;
+    const int Count=Lab?UE_ARRAY_COUNT(VM::Powers):UE_ARRAY_COUNT(VM::Guns);
+    if(!Select(P,(Index+Count+(Next?1:-1))%Count)) return false;
     P.State->Sound(6,.27f);
     return true;
 }

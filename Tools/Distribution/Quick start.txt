@@ -72,6 +72,10 @@ After claiming the reward, use the glowing central gate. Inspect a route with th
 The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
 After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
 
+ORDNANCE CORES
+Grenades and spells found during a run leave a glowing core at impact. Shoot it within six seconds to release a second effect. Any teammate can take the shot. The caster gets the damage credit. The bullet continues normally.
+Try Ordnance range.cmd on a separate profile. Select Ordnance range and press Q. Shoot the floating crystal, then use E to refill. Scroll or use the D-pad to switch gear. Press I to compare with the starter version, which has no core. The range starts you below full health when you select Mender glyph.
+
 EARTH CAPTURES
 Stand in the lit ring. Hold each of the three relays for 2.5 seconds, or hold a single vault for 6 seconds. A red ring means enemies are blocking you. Kill them, freeze them or knock them out of the ring. You keep your progress if you have to step out. Finish the capture, then clear the remaining enemies.
 

@@ -41,7 +41,7 @@ struct FNonce
 struct FPacket
 {
     // The pilot channel includes a private class timer and new follow-up RPC.
-    uint8 Tag[6]={'V','M','L','A','N',7};
+    uint8 Tag[6]={'V','M','L','A','N',8};
     uint8 Kind=0,Players=0,High=0,Low=0;
     FNonce Client,Host,Lobby,Ticket;
     uint8 Signature[32]={};

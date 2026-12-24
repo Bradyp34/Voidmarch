@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Shoot a grenade or spell core · VOID-73
+
+Find a grenade or spell during a run. Use it, then shoot the floating crystal within six seconds of impact. A teammate can take the shot for you. For example, a Cryo prism slows enemies and the crystal hits them twice as hard while they are still cold. Starting gear only has its original effect.
+
+Open **Ordnance range.cmd** to [try all 12 effects](Verification/VOID-73.md) without touching your campaign. Use **Q** to cast, **left mouse** to shoot, **E** to reset and **I** to compare the starter version. Scroll to change items. Use the same build on every PC.
+
 ## Earth relays and run reports · VOID-72
 
 Stand in the lit ring to charge a relay. If it turns red, freeze, kill or push out the enemies inside. You keep the time you earned when you step away. Each relay takes 2.5 seconds, so Relay's **Freeze pulse** gives you time to capture most of one.

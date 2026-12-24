@@ -30,7 +30,7 @@ struct FVMWoundEntry
     UPROPERTY() bool Down=false;
 };
 
-enum class EVMSource : uint8 { Gun,Melee,Ordnance,Active,Trait,Effects,BankShot };
+enum class EVMSource : uint8 { Gun,Melee,Ordnance,Active,Trait,Effects,BankShot,OrdnanceCore };
 
 // Planet totals travel with the kit. Older checkpoints can have damage
 // from before tracking began. Keep it separate from attributed damage.
@@ -45,6 +45,8 @@ struct FVMOutput
     UPROPERTY() int32 Trait=0;
     UPROPERTY() int32 Effects=0;
     UPROPERTY() int32 Activations=0;
+    UPROPERTY() int32 Cores=0;
+    UPROPERTY() int32 CoreDamage=0; // Included in Ordnance.
     void Add(EVMSource Source,int32 Loss);
     bool Valid(int32 Damage) const;
     FString Highlight(int32 Total) const;

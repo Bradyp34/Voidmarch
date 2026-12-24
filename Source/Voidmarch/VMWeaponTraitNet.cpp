@@ -3,11 +3,13 @@
 #include "VMGame.h"
 #include "VMConversion.h"
 
+void VMCoreNetCheck(AVMState&,AVMPilot&,AVMPilot&);
+
 // Continue after the guest's shield receipt. The captain holds one hit on the
 // same gun while the guest fires six times and swaps through the normal RPC.
 void VMWeaponTrait::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EPhase { Setup,CaptainShot,Volley,AwaitSwap,Done };
+    enum EPhase { Setup,CaptainShot,Volley,AwaitSwap,CoreCheck,Done };
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -18,6 +20,11 @@ void VMWeaponTrait::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
     if(T.Phase==Done) return;
+    if(T.Phase==CoreCheck)
+    {
+        ::VMCoreNetCheck(S,Captain,Guest);
+        return;
+    }
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     auto Fail=[&](const TCHAR* Why)
@@ -142,6 +149,6 @@ void VMWeaponTrait::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(Hits(Guest) || Guest.TraitProgress.Hits || Guest.TraitPulses!=1) return Fail(TEXT("swap carried charge"));
     UE_LOG(LogTemp,Display,TEXT("VM TRAIT PASS %s room=%d shots=6 pulses=0/1 splash=%d swap=0 private=1"),
         Peer,S.Run.Serial,FMath::RoundToInt(Health-S.Foes[2].HP));
-    T.Phase=Done;
+    T.Phase=CoreCheck;
 }
 #endif

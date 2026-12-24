@@ -82,6 +82,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME_CONDITION(AVMPilot,LastStand,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,CrownUntil,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
+    DOREPLIFETIME(AVMPilot,OrdnanceCore);
     DOREPLIFETIME(AVMPilot,PrimeTime);
     DOREPLIFETIME(AVMPilot,PrimeWeak);
     DOREPLIFETIME(AVMPilot,Cargo);
@@ -95,6 +96,12 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,Swing); DOREPLIFETIME(AVMPilot,Sprinting);
     DOREPLIFETIME(AVMPilot,Scoped); DOREPLIFETIME(AVMPilot,Rush);
 }
+void AVMPilot::EndPlay(const EEndPlayReason::Type Reason)
+{
+    VMCore::ClearVisual(*this);
+    Super::EndPlay(Reason);
+}
+
 void AVMPilot::BeginPlay()
 {
     Super::BeginPlay();
@@ -364,6 +371,7 @@ void AVMPilot::ReloadAudio()
 void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
+    VMCore::Tick(*this,Dt);
     Dec(DashCooldown);
     Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);

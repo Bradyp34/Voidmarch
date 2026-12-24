@@ -71,7 +71,14 @@ void Damage(const FVMKit& K,const FBreakdown& Data,float L,float T,const TRect& 
         Label(Data.Percent(Row.Damage),L+612,Y-12,19,Row.Damage?Row.Color:Muted,1,63);
     }
     Line(L+24,T+291,L+612,T+291,0x344A60,1);
-    Label(FString::Printf(TEXT("Gun trait activations    %s"),*Number(K.Output.Activations)),L+24,T+305,18,0xC6A9FF,0,287);
+    if(K.Output.Cores)
+    {
+        Label(FString::Printf(TEXT("%s gun traits    /    %s cores triggered"),*Number(K.Output.Activations),
+            *Number(K.Output.Cores)),L+24,T+297,17,0xC6A9FF,0,289);
+        Label(FString::Printf(TEXT("%s core damage in grenades & spells"),*Number(K.Output.CoreDamage)),
+            L+24,T+319,16,VM::Gold,0,291);
+    }
+    else Label(FString::Printf(TEXT("Gun trait activations    %s"),*Number(K.Output.Activations)),L+24,T+305,18,0xC6A9FF,0,287);
     Label(FString::Printf(TEXT("%s eye hits    /    %s damage taken"),*Number(K.WeakHits),*Number(K.DamageTaken)),
         L+612,T+305,18,Muted,1,290);
 }

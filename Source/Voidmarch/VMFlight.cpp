@@ -247,6 +247,7 @@ void AVMState::Flight(float Dt)
             {
                 TGuardValue<EVMSource> SourceScope(OwnerPilot->DamageSource,EVMSource::Ordnance);
                 Burst(Impact.At,Radius,Damage,Element,OwnerPilot,Pull,true,Impact.Roll);
+                VMCore::Create(*OwnerPilot,Impact.Type,Impact.At,Impact.Factor,Impact.Roll);
             }
             else Burst(Impact.At,Radius,Damage,Element,nullptr,Pull,true,Impact.Roll);
             if(Ice)

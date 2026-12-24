@@ -19,6 +19,7 @@
 #include "VMHit.h"
 #include "VMWeaponTrait.h"
 #include "VMReport.h"
+#include "VMCore.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -484,6 +485,8 @@ public:
     void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<FVMTraitEffects> TraitEffects;
+    UFUNCTION(NetMulticast,Reliable) void CoreBurst(int32 Room,int32 Id,FVector_NetQuantize10 Crystal,
+        FVector_NetQuantize10 At,float Radius,const TArray<FVector>& Targets);
     UFUNCTION(NetMulticast,Unreliable) void WeaponPulse(AVMPilot* Shooter,int32 Room,uint8 Gun,FVector_NetQuantize10 At,FVector_NetQuantize10 End);
     TSharedPtr<VMScore::FPlayer> Score;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
@@ -584,6 +587,7 @@ class AVMPilot : public ACharacter
     GENERATED_BODY()
 public:
     AVMPilot(const FObjectInitializer& Initializer);
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void BeginPlay() override;
     virtual void Tick(float Dt) override;
     virtual void Landed(const FHitResult& Hit) override;
@@ -769,6 +773,11 @@ public:
     UFUNCTION(Server,Reliable) void Stance(bool Fast,bool Ads);
     UFUNCTION(Client,Reliable) void Tell(const FString& Text,int32 Cue);
     UPROPERTY(Replicated) FVMWeaponProgress TraitProgress;
+    UPROPERTY(Replicated) FVMCore OrdnanceCore;
+    TSharedPtr<FVMCoreVisual> CoreVisual;
+    float CoreLeft=0;
+    uint32 CoreSequence=0;
+    int32 RangeCores=0;
     int32 TraitTarget=INDEX_NONE,TraitGeneration=0,TraitPulses=0,TraitFlashGun=INDEX_NONE;
     float TraitFlash=0;
     bool RangeTraits=true;
