@@ -1480,7 +1480,7 @@ void AVMHUD::DrawHUD()
             {
                 const auto& Crystal=VMCore::Info(Pick.Id);
                 InfoLine(2,VMCorePanel::Rule,Crystal.Color);
-                Label(TEXT("One core each. First shot triggers it. Swapping keeps your cooldown."),Pad,Bottom+9,18,Muted,0,579);
+                Label(TEXT("Only your newest core stays active. Swapping keeps your cooldown."),Pad,Bottom+9,18,Muted,0,579);
             }
             else InfoLine(2,TEXT("Swapping preserves the remaining cooldown."),Muted);
         }

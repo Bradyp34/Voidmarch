@@ -57,7 +57,10 @@ void Panel(const AVMPilot& P,float W,const TRect& Rect,const TLine& Line,const T
         }
         Rect(50,223,361,35,0x22374A);
         FString Help;
-        if(Ready) Help=FString::Printf(TEXT("[%s]   Shoot the floating core"),*P.Button(FireKey));
+        if(P.PendingSpell>=0 || !P.State->Thrown.IsEmpty())
+            Help=Found?TEXT("Watch for the core at impact"):TEXT("Watch where it lands");
+        else if(Ready && P.Casting()) Help=TEXT("Aim at the floating core");
+        else if(Ready) Help=FString::Printf(TEXT("[%s]   Shoot the floating core"),*P.Button(FireKey));
         else if(P.Grenade>0) Help=FString::Printf(TEXT("[%s]   Refill to try again"),*P.Button(UseKey));
         else Help=FString::Printf(TEXT("[%s]   %s"),*P.Button(CastKey),IsGrenade(K.Power)?TEXT("Throw a grenade"):TEXT("Cast a spell"));
         Label(Help,61,230,17,Ready?Tint:Paper,0,337);

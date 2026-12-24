@@ -1,3 +1,4 @@
+#include "VMReport.h"
 #include "VMGame.h"
 
 void FVMOutput::Add(EVMSource Source,int32 Loss)

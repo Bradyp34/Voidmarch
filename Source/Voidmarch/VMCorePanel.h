@@ -135,7 +135,7 @@ void Hint(const AVMPilot& P,const TArray<AVMPilot*>& Team,float W,float H,
             Rect(X-Half,Top,Half*2,54,Ink,.93f);
             Diamond(X-Half+16,Top+15,6,Tint);
             Label(CoreName(Info),X-Half+30,Top+4,18,Tint,0,Half-52);
-            const FString Action=P.Reload>0?FString(TEXT("Reloading")):!P.Kit.Ammo?FString(TEXT("Reload to shoot")):
+            const FString Action=P.Casting()?FString(TEXT("Aim at the core")):P.Reload>0?FString(TEXT("Reloading")):!P.Kit.Ammo?FString(TEXT("Reload to shoot")):
                 Team.Num()>1?FString(TEXT("Anyone can shoot")):P.Button(FireKey)+TEXT("   Shoot core");
             Label(Action,X+Half-72,Top+5,17,Paper,1,Half-59);
             Label(Seconds,X+Half-12,Top+5,17,Tint,1,55);

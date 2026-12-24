@@ -1,3 +1,4 @@
+#include "VMCore.h"
 #include "VMGame.h"
 #include "VMRange.h"
 #include "EngineUtils.h"

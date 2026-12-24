@@ -30,7 +30,7 @@ Invoke-RangeReview 'Range' "-nosound -VMPlanetTour -VMRange -VMSeed=100002 $Disp
 Invoke-RangeReview 'Ordnance' "-nosound -VMPlanetTour -VMRange -VMCoreRange -VMSeed=100002 $Display" 'VM CORE RANGE COMPLETE powers=12 errors=0'
 if(Get-ChildItem -LiteralPath "$Out\Ordnance" -Recurse -Filter '*.sav' -File){throw "Ordnance practice wrote a save under $Out"}
 if($Capture){
-    foreach($Name in @("73-00-Starter")+(0..11 | ForEach-Object {"73-{0:00}-Ready" -f $_;"73-{0:00}-Release" -f $_})){
+    foreach($Name in @("73-00-Starter","73-00-Flight")+(0..11 | ForEach-Object {"73-{0:00}-Ready" -f $_;"73-{0:00}-Release" -f $_})){
         if(!(Test-Path -LiteralPath "$Out\Ordnance\Saved\Review\$Name.png")){throw "Missing capture $Name in $Out"}
     }
 }

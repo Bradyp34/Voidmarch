@@ -15,18 +15,18 @@ struct FPower
     int32 Limit;
 };
 constexpr FPower Powers[]={
-    {{TEXT("Shrapnel"),TEXT("Hit up to 5 foes within 8 m for 180 damage each."),0xFFB068,800},180,5},
-    {{TEXT("Arc relay"),TEXT("Chain 120 shock to 5 foes, up to 6 m per jump."),0xFFE46A,600},120,5},
+    {{TEXT("Shrapnel"),TEXT("Hit up to 5 foes within 8 m for 180 base damage each."),0xFFB068,800},180,5},
+    {{TEXT("Arc relay"),TEXT("Shock up to 5 foes. 120 base damage, 6 m per jump."),0xFFE46A,600},120,5},
     {{TEXT("Firebreak"),TEXT("Ignite foes within 6 m and push them back 2.5 m."),0xFF733F,600},105,8},
-    {{TEXT("Ice splinters"),TEXT("Deal 110 cold in 6 m. Double vs slowed or frozen foes."),0x83F3FF,600},110,8},
-    {{TEXT("Stranglethorn"),TEXT("Poison foes within 6 m and root them for 2 s."),0xABF345,600},95,8},
+    {{TEXT("Ice splinters"),TEXT("110 base cold damage in 6 m. Double if slowed or frozen."),0x83F3FF,600},110,8},
+    {{TEXT("Stranglethorn"),TEXT("Poison foes within 6 m. Stop them moving for 2 s."),0xABF345,600},95,8},
     {{TEXT("Undertow"),TEXT("Pull enemies within 8 m toward the blast."),0x9F81FF,800},85,8},
-    {{TEXT("Rift tap"),TEXT("Hit 5 foes in 7 m. Cut ability cooldown by 1 s per hit."),0xF29CFF,700},100,5},
-    {{TEXT("Sanctuary"),TEXT("Heal your squad in 12 m by 24 HP. Guard them for 2 s."),0x72FFC0,1200},0,8},
+    {{TEXT("Rift tap"),TEXT("Up to 5 foes in 7 m. Each hit cuts skill cooldown by 1 s."),0xF29CFF,700},100,5},
+    {{TEXT("Sanctuary"),TEXT("Heal allies within 12 m for 24+ HP. Guard them for 2 s."),0x72FFC0,1200},0,8},
     {{TEXT("Whiteout"),TEXT("Freeze enemies within 7 m for 2 s."),0x75B7FF,700},75,8},
     {{TEXT("Repulsor"),TEXT("Scatter enemies within 7 m and stun them for 0.8 s."),0xCA84FF,700},100,8},
-    {{TEXT("Storm nail"),TEXT("Strike one foe within 10 m for 390 shock. Shields first."),0xFFCE50,1000},390,1},
-    {{TEXT("Flashpoint"),TEXT("Deal 120 fire in 7 m. Double vs burning foes."),0xFF9442,700},120,8}
+    {{TEXT("Storm nail"),TEXT("390 base shock damage to 1 foe in 10 m. Shields first."),0xFFCE50,1000},390,1},
+    {{TEXT("Flashpoint"),TEXT("120 base fire damage in 7 m. Double if already burning."),0xFF9442,700},120,8}
 };
 static_assert(UE_ARRAY_COUNT(Powers)==UE_ARRAY_COUNT(VM::Powers));
 

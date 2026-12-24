@@ -169,6 +169,7 @@ void VMCore::Review(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bool 
     }
     if(Beat==6) P.Act(3,0,D);
     if(Beat==10) Check(P.Grenade>0 && (Id==7 || !Live(P)),TEXT("impact timing"));
+    if(Beat==14 && !Id) Photo(TEXT("Flight"));
     if(Beat==101)
     {
         Check(Live(P) && P.OrdnanceCore.Id==Id && P.OrdnanceCore.Life>3 && S.Thrown.IsEmpty(),TEXT("impact created core"));
