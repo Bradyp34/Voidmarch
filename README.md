@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Gun traits · VOID-71
+
+The first cache of each planet offers a gun. Read its colored line to see what you can do with it. With the **Moonshot DMR**, two eye shots put up to four rounds back in the magazine and make your dash ready again. With **Parallax**, alternate between two enemies for three hits to deal an extra 100 damage on the third. The [gun guide](Verification/VOID-71.md) lists all 24 effects.
+
+The meter above your ammunition counts qualifying shots. Each blast counts once, even if a dozen pellets hit. A fresh room or a gun swap resets the meter. Starting weapons are plain. In **Weapon range.cmd**, press **Inventory** (default **I** or **D-pad up**) to compare the same gun with and without its trait. Toggling resets the targets and counters.
+
 ## Weapon range and hit feedback · VOID-70
 
 Open **Weapon range.cmd** and choose **Weapon range** to [try all 24 guns](Verification/VOID-70.md) without spending points or changing your expedition. Switch with the wheel, left and right arrow keys or D-pad. Press **Use** to return to the firing line, refill and reset the targets.

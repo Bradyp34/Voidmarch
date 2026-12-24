@@ -54,6 +54,6 @@ $Rows=foreach($Seed in $Seeds){
     $Plain
     $Trait
 }
-$Rows | Export-Csv -LiteralPath "$Run\Pairs.csv" -NoTypeInformation
-$Rows | Format-Table -AutoSize | Out-String -Width 180
+$Rows | Export-Csv -LiteralPath "$Run\Pairs.csv"
+$Rows | Format-Table Mode,Seed,Gun,Mod,Tier,Pulses,Kills,Taken,Shots,Seconds,Damage,Room,Clear -AutoSize | Out-String -Width 180
 "Results saved to $Run\Pairs.csv"
