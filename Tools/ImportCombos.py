@@ -8,6 +8,7 @@ NAMES = {
     'Combos': ('Solar', 'Icebreaker', 'Starfall', 'Lifeline', 'WinterRot', 'Thunderhead'),
     'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis'),
     'ClassMoves': ('Drive', 'Ward'),
+    'Field': ('Pounce', 'Crush', 'Lock', 'Shatter', 'Plate', 'Low'),
     'Crowns': ('Charge', 'Crack', 'Claim')
 }[group]
 src = Path(ue.Paths.project_saved_dir()).resolve() / group

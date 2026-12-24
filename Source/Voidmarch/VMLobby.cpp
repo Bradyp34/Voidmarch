@@ -1,4 +1,5 @@
 #include "VMLobby.h"
+#include "VMRange.h"
 #include "VMGame.h"
 #include "VMLanAddress.h"
 #include "VMLobbyLayout.h"
@@ -164,7 +165,7 @@ void FVMLobby::Start(AVMPilot& P)
     const FURL& URL=P.GetWorld()->URL;
     const bool Lost=URL.HasOption(TEXT("closed")) || URL.HasOption(TEXT("failed"));
     const bool Left=URL.HasOption(TEXT("VMLeft"));
-    const bool Launch=!Lost && !Left && !P.State->Test;
+    const bool Launch=!Lost && !Left && !P.State->Test && !VMRange::Enabled(*P.State);
     const bool Shortcut=Launch && FParse::Param(FCommandLine::Get(),TEXT("VMHostLAN"));
     if(Shortcut && SetMode(P,Public)) return;
     P.Menu(VM::Title);

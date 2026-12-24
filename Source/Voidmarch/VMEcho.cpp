@@ -177,6 +177,58 @@ FString FStep::Key(const AVMPilot& P) const
     return P.Button(Keys[Action]);
 }
 
+FString FStep::Prompt(const AVMPilot& P,FString& Button) const
+{
+    using namespace VMEchoPower;
+    Button.Reset();
+    FString Move=NextMove(P.Kit);
+    const float Hands=FMath::Max3(P.ThrowTime,P.TacticalTime,P.Swing);
+    float Wait=0;
+    switch(Action)
+    {
+    case Dash:
+        Wait=P.DashCooldown;
+        if(Wait<=0 && !P.CanDash()) return TEXT("Land first, then dash.");
+        break;
+    case Melee: Wait=Hands; break;
+    case Ordnance: Wait=FMath::Max(Hands,P.Grenade); break;
+    case Tactical: Wait=FMath::Max(Hands,P.Skill); break;
+    case Empty:
+        if(P.Reload>0 && !P.Kit.Ammo) return TEXT("Finish reloading to start the timer.");
+        if(P.Kit.Ammo>0)
+        {
+            if(P.Reload>0) return TEXT("After reloading, fire until empty.");
+            Wait=P.Swing;
+            Move=TEXT("Fire until your magazine is empty");
+        }
+        else
+        {
+            Wait=Hands;
+            Move=TEXT("Reload to start the timer");
+        }
+        break;
+    case Weak:
+        if(!P.Kit.Ammo && P.Reload<=0)
+        {
+            Wait=Hands;
+            Move=TEXT("Reload before aiming for the eye");
+        }
+        else Wait=FMath::Max(P.Swing,P.Reload);
+        break;
+    }
+    if(Wait>0 && Action==Melee)
+    {
+        const int Left=Hits-FMath::Clamp(P.Kit.EchoProgress-Start,0,Hits);
+        return FString::Printf(TEXT("Melee ready in %.1f s    /    %d %s left"),FMath::Max(.1f,Wait),
+            Left,Left==1?TEXT("hit"):TEXT("hits"));
+    }
+    if(Wait>0) return FString::Printf(TEXT("Ready in %.1f s    /    %s"),FMath::Max(.1f,Wait),*Move);
+    if(Action==Empty && P.Kit.Ammo>0) Button=P.Button(VM::FireKey);
+    else if(Action==Weak && !P.Kit.Ammo) Button=P.Button(VM::ReloadKey);
+    else Button=Key(P);
+    return Move;
+}
+
 FString Tracker(const FVMRun& R,const FVMKit& K)
 {
     const auto List=Instructions(R,K.EchoTrial);
@@ -268,6 +320,22 @@ bool Valid(const FVMKit& K)
 bool Test(AVMPilot& P)
 {
     if(!P.State || !P.State->Test || P.GetNetMode()!=NM_Standalone) return false;
+    {
+        TGuardValue<float> Throw(P.ThrowTime,.54f),Cast(P.TacticalTime,0),Swing(P.Swing,0),Reload(P.Reload,0);
+        TGuardValue<int32> Ammo(P.Kit.Ammo,4);
+        FString Button;
+        const FStep MeleeStep{VMEchoPower::Melee,3,1},ReloadStep{VMEchoPower::Empty,1,0};
+        if(MeleeStep.Prompt(P,Button).IsEmpty() || !Button.IsEmpty()) return false;
+        P.ThrowTime=0;
+        if(MeleeStep.Prompt(P,Button)!=MeleeStep.NextMove(P.Kit) || Button!=P.Button(VM::MeleeKey)) return false;
+        ReloadStep.Prompt(P,Button);
+        if(Button!=P.Button(VM::FireKey)) return false;
+        P.Kit.Ammo=0;
+        ReloadStep.Prompt(P,Button);
+        if(Button!=P.Button(VM::ReloadKey)) return false;
+        P.Reload=.5f;
+        if(ReloadStep.Prompt(P,Button).IsEmpty() || !Button.IsEmpty()) return false;
+    }
     for(int Seed=100000;Seed<101000;++Seed)
     {
         FVMRun R;

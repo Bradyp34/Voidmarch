@@ -14,7 +14,7 @@ constexpr FInfo Library[]={
 
     {TEXT("Pinpoint"),TEXT("Eye shot"),TEXT("Root the target for 1.6 s. Shock it for 45."),0xFFCE5C},
     {TEXT("Cryo Relay"),TEXT("Eye shot"),TEXT("Chill 3 other foes within 5 m for 48 cold."),0x70DAFF},
-    {TEXT("Clock Thief"),TEXT("Eye shot"),TEXT("Cut dash cooldown by 0.6 s and grenade or spell by 1 s."),0xB59BFF},
+    {TEXT("Clock Thief"),TEXT("Eye shot"),TEXT("Dash is ready 0.6 s sooner. Grenades and spells, 1 s sooner."),0xB59BFF},
 
     {TEXT("Siphon Edge"),TEXT("Melee hit"),TEXT("Heal 4 HP. Heal 10 instead from burning or toxic foes."),0xFF6F95},
     {TEXT("Glass Hammer"),TEXT("Melee hit"),TEXT("Shatter slowed or rooted foes for 120 shock in 3 m."),0x8AFCFF},
@@ -26,7 +26,7 @@ constexpr FInfo Library[]={
 
     {TEXT("Thorn Cage"),TEXT("Grenade or spell"),TEXT("Root 4 foes near your aim for 1.8 s and deal 70 toxin."),0xBCF84F},
     {TEXT("Static Field"),TEXT("Grenade or spell"),TEXT("Shock 4 foes near aim for 90. Gain guard vs shields."),0xFFDF4C},
-    {TEXT("Backblast"),TEXT("Grenade or spell"),TEXT("Push back up to 5 enemies within 5 m for 70 fire damage."),0xFF8953},
+    {TEXT("Backblast"),TEXT("Grenade or spell"),TEXT("Push back up to 5 foes within 5 m of you for 70 fire damage."),0xFF8953},
 
     {TEXT("Aurora"),TEXT("Active ability"),TEXT("Chill 6 foes in 16 m. Freeze burning or toxic foes."),0x70EEFA},
     {TEXT("Flashover"),TEXT("Active ability"),TEXT("Strike 5 foes for 60 fire. Triple vs afflicted foes."),0xFF6181},

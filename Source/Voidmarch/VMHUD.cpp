@@ -13,6 +13,8 @@
 #include "VMReactionPanel.h"
 #include "VMFollowPanel.h"
 #include "VMCrownPanel.h"
+#include "VMRange.h"
+#include "VMHitPanel.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
 #include "VMEchoPanel.h"
@@ -174,21 +176,26 @@ void AVMHUD::DrawHUD()
         using FCanvasTextStringViewItem::FCanvasTextStringViewItem;
         float Width() const {return float(GetTextSize(1.f).X);}
     };
-    auto Label=[&](const FString& Text,float L,float T,float Size,uint32 C=Paper,float Align=0,float MaxWidth=0){
+    auto Label=[&](const FString& Text,float L,float T,float Size,uint32 C=Paper,float Align=0,float MaxWidth=0,float Opacity=1,bool Outline=false){
         if(Text.IsEmpty()) return;
         if(!Playing && Size<=23) Size*=P->HudScale;
         if(Contrast && (C==Muted || C==0x8695A4 || C==0x768999 || C==0xC9D9E5)) C=Paper;
-        const auto Face=FCoreStyle::GetDefaultFontStyle(Size>=22?TEXT("Bold"):TEXT("Regular"),FMath::Max(7,FMath::RoundToInt(Size*U*.625f)));
+        auto Face=FCoreStyle::GetDefaultFontStyle(Size>=22?TEXT("Bold"):TEXT("Regular"),FMath::Max(7,FMath::RoundToInt(Size*U*.625f)));
+        if(Outline)
+        {
+            Face.OutlineSettings.OutlineSize=FMath::Max(1,FMath::RoundToInt(U*1.55f));
+            Face.OutlineSettings.OutlineColor=Color(0x020713,Opacity);
+        }
         // The canvas still asks UFont for cache and blend mode when Slate
         // supplies a composite typeface. Keep the runtime UFont on the item.
         UFont* Font=GEngine->GetLargeFont();
         if(!Font) return;
-        FLabelItem Item(FVector2D::ZeroVector,FStringView(Text),Font,Color(C));
+        FLabelItem Item(FVector2D::ZeroVector,FStringView(Text),Font,Color(C,Opacity));
         Item.SlateFontInfo=Face;
         float A=Item.Width();
         if(MaxWidth>0 && A>MaxWidth*U){Item.Scale=FVector2D(MaxWidth*U/A); A=MaxWidth*U;}
         Item.Position=FVector2D(FMath::RoundToFloat(L*U-Align*A),FMath::RoundToFloat(T*U));
-        Item.EnableShadow(Color(0x020713,Contrast?1.f:.7f),FVector2D(0,FMath::Max(1.f,U)));
+        Item.EnableShadow(Color(0x020713,Opacity*(Contrast?1.f:.7f)),FVector2D(0,FMath::Max(1.f,U)));
         Canvas->DrawItem(Item);
     };
     auto Bar=[&](float A,float B,float Length,float Frac,uint32 C,float Depth=6){
@@ -525,6 +532,7 @@ void AVMHUD::DrawHUD()
                     Label(Defense,Q.X+88,Q.Y-25,14,Tone,1);
                     Bar(Q.X-94,Q.Y-2,188,F.HP/F.MaxHP,Red,4);
                     if(F.Shield>0) Bar(Q.X-94,Q.Y+3,188,F.Shield/F.MaxShield,Ice,3);
+                    Labels.Add(FVector2D(Q.X,Q.Y-40));
                     if(Q.Y>200) VMReactionPanel::Hint(*P,F,Q.X,Q.Y-76,Rect,Label);
                 }
             }
@@ -614,6 +622,7 @@ void AVMHUD::DrawHUD()
             float Range=FVector::Dist2D(P->GetActorLocation(),D.Pos);
             if(Pickup==D.ID && K.HP>0)
             {
+                for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+157));
                 Rect(X-258,Y+131,516,CacheItem?69:92,Ink,.94f);
                 Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+VMRelic::Label(D,K),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
                 if(D.Upgrade>=0)
@@ -642,6 +651,7 @@ void AVMHUD::DrawHUD()
             Diamond(Q.X,Q.Y,6,CacheItem?Gold:Mint);
             if(Range<380)
             {
+                Labels.Add(FVector2D(Q.X,Q.Y-43));
                 Rect(Q.X-111,Q.Y-39,222,24,Ink,.79f);
                 Label(VMRelic::Label(D,K),Q.X,Q.Y-36,16,Paper,.5f,209);
             }
@@ -663,10 +673,13 @@ void AVMHUD::DrawHUD()
             }
             Rect(X-1,Y-1,2,2,Paper);
         }
-        if(P->HitMark>0)
+        if(!Large)
         {
-            for(int A:{-1,1}) for(int B:{-1,1}) Line(X+10*A,Y+10*B,X+17*A,Y+17*B,P->Crit?Gold:Paper,2.1f);
-            Label(N(FMath::CeilToInt(P->ShownDamage)),X+28,Y-48,19,P->Crit?Gold:Paper);
+            for(const auto& Arc:Incoming.Arcs)
+                Labels.Add(FVector2D(X,Y)+Arc.Dir*100.-FVector2D(0,16));
+            if(P->MessageTime>0 && !P->Notice.IsEmpty())
+                for(float Side:{-122.f,0.f,122.f}) Labels.Add(FVector2D(X+Side,H-175));
+            VMHitPanel::Draw(*P,W,H,X,Y,Rect,Line,Label,Point,Labels);
         }
         if(Mission)
         {
@@ -713,34 +726,25 @@ void AVMHUD::DrawHUD()
                 const bool Started=K.EchoProgress>0;
                 const bool Waiting=VaultHere || !R.WaveBand || R.Countdown>0;
                 const TCHAR* Title=VaultHere?TEXT("Next fight"):Waiting?TEXT("Trial on hold"):VMEchoPower::Info(K.EchoTrial).Name;
+                // Read top to bottom. The live action always comes before its preview.
+                FString Button;
+                const FString Move=!Waiting?Step.Prompt(*P,Button):VaultHere?TEXT("First step    /    ")+Step.Text(K):
+                    R.Countdown>0?FString(TEXT("Wait for combat to start.")):FString(TEXT("Leave the starting area to begin combat."));
+                if(Button.IsEmpty()) Label(Move,48,Top+6,19,Waiting?Paper:Gold,0,385);
+                else
+                {
+                    Rect(48,Top+6,75,26,0x294155);
+                    Label(Button,85,Top+8,16,Paper,.5f,69);
+                    Label(Move,134,Top+6,19,Paper,0,Step.Hits>1?230:299);
+                    if(Step.Hits>1)
+                        Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+6,19,VaultColor,1,66);
+                }
                 const FString Heading=Started && At+1<List.Count?
                     FString::Printf(TEXT("Step %d of %d    /    Then %s"),At+1,List.Count,*List.Steps[At+1].Text(K).ToLower()):
                     FString::Printf(TEXT("%s    /    Step %d of %d"),Title,At+1,List.Count);
-                Label(Heading,48,Top+5,17,VaultColor,0,283);
+                Label(Heading,48,Top+37,17,Muted,0,283);
                 Label(FString::Printf(TEXT("%d s %s"),Started?K.EchoSeconds:List.Seconds,Started?TEXT("left"):TEXT("total")),
-                    433,Top+5,17,Started?Gold:Muted,1,94);
-                // A throw on the pad consumes a charge but cannot start the trial.
-                // Show an input only when the server can count the action.
-                const float Wait=Step.Action==VMEchoPower::Ordnance?P->Grenade:
-                    Step.Action==VMEchoPower::Tactical?P->Skill:Step.Action==VMEchoPower::Dash?P->DashCooldown:0.f;
-                if(Waiting)
-                {
-                    const FString Hint=VaultHere?TEXT("First step    /    ")+Step.Text(K):R.Countdown>0?
-                        FString(TEXT("Wait for combat to start.")):FString(TEXT("Leave the starting area to begin combat."));
-                    Label(Hint,48,Top+31,19,Paper,0,385);
-                }
-                else if(Wait>0)
-                {
-                    Label(FString::Printf(TEXT("In %.1f s    /    %s"),FMath::Max(.1f,Wait),*Step.Text(K)),48,Top+31,19,Gold,0,385);
-                }
-                else
-                {
-                    Rect(48,Top+31,75,26,0x294155);
-                    Label(Step.Key(*P),85,Top+33,16,Paper,.5f,69);
-                    Label(Step.NextMove(K),134,Top+31,19,Paper,0,Step.Hits>1?230:299);
-                    if(Step.Hits>1)
-                        Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+31,19,VaultColor,1,66);
-                }
+                    433,Top+37,17,Started?Gold:Muted,1,94);
             }
         }
         if(JunctionHere && Fade<.45f && !Large)
@@ -818,68 +822,72 @@ void AVMHUD::DrawHUD()
         }
         if(Fade<.98f || BaseNow || P->Reload>0)
         {
-            Rect(32,31,291,71,Ink,.81f);
-            Rect(32,31,3,71,Ice);
-            Mark(65,66,.88f);
-            Label(BaseNow?TEXT("V O I D M A R C H"):FString(Worlds[R.World]).ToUpper(),99,41,23);
-            FString Sub=BaseNow?TEXT("ORBITAL BASE   /   01"):FString::Printf(TEXT("%s   /   %02d   +   %d threat"),R.Cache()?TEXT("CACHE"):R.Boss()?TEXT("BOSS"):TEXT("ROOM"),R.Depth(),R.Threat());
-            if(!BaseNow && VMPressure::Hard(R)) Sub=TEXT("HARD    /    ")+Sub;
-            Label(Sub,99,73,15,!BaseNow && VMPressure::Hard(R)?Gold:Ice,0,232);
-            if(BaseNow)
-            {
-                Rect(W-291,31,259,71,Ink,.79f);
-                Label(TEXT("Mission launch ahead"),W-47,38,21,Paper,1);
-                if(!S->SaveNotice.IsEmpty())
-                {
-                    Rect(32,108,575,36,Ink,.9f);
-                    Label(S->SaveNotice,46,115,17,Gold,0,545);
-                }
-                Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+(PadInput?TEXT("   Map     Menu   Pause"):TEXT("   Map     P   Menu")),W-47,71,16,Ice,1,228);
-            }
+            if(VMRange::Active(*S)) VMRange::Panel(*P,W,Rect,Line,Label);
             else
             {
-                FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
-                if(!Mission) Label(Objective,37,115,20,Paper);
-                if(R.Stage==Gate && R.Cache() && !Ship)
+                Rect(32,31,291,71,Ink,.81f);
+                Rect(32,31,3,71,Ice);
+                Mark(65,66,.88f);
+                Label(BaseNow?TEXT("V O I D M A R C H"):FString(Worlds[R.World]).ToUpper(),99,41,23);
+                FString Sub=BaseNow?TEXT("ORBITAL BASE   /   01"):FString::Printf(TEXT("%s   /   %02d   +   %d threat"),R.Cache()?TEXT("CACHE"):R.Boss()?TEXT("BOSS"):TEXT("ROOM"),R.Depth(),R.Threat());
+                if(!BaseNow && VMPressure::Hard(R)) Sub=TEXT("HARD    /    ")+Sub;
+                Label(Sub,99,73,15,!BaseNow && VMPressure::Hard(R)?Gold:Ice,0,232);
+                if(BaseNow)
                 {
-                    Rect(32,149,340,62,Ink,.87f);
-                    Rect(32,149,3,62,Mint);
-                    Label(TEXT("Fabricator    /    Free conversions"),46,155,18,Mint,0,310);
-                    Label(TEXT("Change how your shots work."),46,182,16,Paper,0,310);
-                }
-                if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
-                {
-                    auto Next=R;
-                    ++Next.Leg;
-                    const FString Ahead=Next.Hold()?VMObjective::Title(Next):FString(VMArena::AttackTitle(Next));
-                    Label((Next.Hold()?TEXT("Next   /   "):TEXT("Boss hazard   /   "))+Ahead,37,144,17,Gold,0,310);
-                    if(Next.Hold() && R.VisitVersion) Label(TEXT("Locks 3 rooms   /   Objective, boss and depot"),37,168,16,Paper,0,355);
-                }
-                if(R.Stage==Fight && !Mission)
-                {
-                    for(int Route:{1,2})
+                    Rect(W-291,31,259,71,Ink,.79f);
+                    Label(TEXT("Mission launch ahead"),W-47,38,21,Paper,1);
+                    if(!S->SaveNotice.IsEmpty())
                     {
-                        if(Route!=R.Route) continue;
-                        const auto Patrol=VMVisit::Patrol(R);
-                        if(Patrol==VMVisit::EPatrol::None) continue;
-                        Rect(32,149,334,62,Ink,.87f);
-                        Rect(32,149,3,62,Gold);
-                        Label(FString::Printf(TEXT("%s   /   %s"),Paths[Route],VMVisit::Name(Patrol)),46,155,18,Gold,0,310);
-                        Label(FString::Printf(TEXT("+%d %s    /    +%d salvage each"),VMVisit::Escorts,
-                            Patrol==VMVisit::EPatrol::IronGuard?TEXT("bulwarks"):TEXT("casters"),VMVisit::Bounty),46,182,16,Paper,0,310);
+                        Rect(32,108,575,36,Ink,.9f);
+                        Label(S->SaveNotice,46,115,17,Gold,0,545);
                     }
+                    Label(P->Button(UseKey)+TEXT("   Use      ")+P->Button(MapKey)+(PadInput?TEXT("   Map     Menu   Pause"):TEXT("   Map     P   Menu")),W-47,71,16,Ice,1,228);
                 }
-                if(Ship && !Tour)
+                else
                 {
-                    Rect(32,149,340,65,Ink,.85f);
-                    Label(FString::Printf(TEXT("Extract    /    Bank +%d points"),R.Payout()),46,155,18,Mint,0,312);
-                    Label(CanPush?FString::Printf(TEXT("Push to %s    /    Risk %d"),Worlds[R.World+1],R.AtRisk()):
-                        FString(TEXT("Last stop    /    Return to base")),46,182,18,Gold,0,312);
+                    FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
+                    if(!Mission) Label(Objective,37,115,20,Paper);
+                    if(R.Stage==Gate && R.Cache() && !Ship)
+                    {
+                        Rect(32,149,340,62,Ink,.87f);
+                        Rect(32,149,3,62,Mint);
+                        Label(TEXT("Fabricator    /    Free conversions"),46,155,18,Mint,0,310);
+                        Label(TEXT("Change how your shots work."),46,182,16,Paper,0,310);
+                    }
+                    if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
+                    {
+                        auto Next=R;
+                        ++Next.Leg;
+                        const FString Ahead=Next.Hold()?VMObjective::Title(Next):FString(VMArena::AttackTitle(Next));
+                        Label((Next.Hold()?TEXT("Next   /   "):TEXT("Boss hazard   /   "))+Ahead,37,144,17,Gold,0,310);
+                        if(Next.Hold() && R.VisitVersion) Label(TEXT("Locks 3 rooms   /   Objective, boss and depot"),37,168,16,Paper,0,355);
+                    }
+                    if(R.Stage==Fight && !Mission)
+                    {
+                        for(int Route:{1,2})
+                        {
+                            if(Route!=R.Route) continue;
+                            const auto Patrol=VMVisit::Patrol(R);
+                            if(Patrol==VMVisit::EPatrol::None) continue;
+                            Rect(32,149,334,62,Ink,.87f);
+                            Rect(32,149,3,62,Gold);
+                            Label(FString::Printf(TEXT("%s   /   %s"),Paths[Route],VMVisit::Name(Patrol)),46,155,18,Gold,0,310);
+                            Label(FString::Printf(TEXT("+%d %s    /    +%d salvage each"),VMVisit::Escorts,
+                                Patrol==VMVisit::EPatrol::IronGuard?TEXT("bulwarks"):TEXT("casters"),VMVisit::Bounty),46,182,16,Paper,0,310);
+                        }
+                    }
+                    if(Ship && !Tour)
+                    {
+                        Rect(32,149,340,65,Ink,.85f);
+                        Label(FString::Printf(TEXT("Extract    /    Bank +%d points"),R.Payout()),46,155,18,Mint,0,312);
+                        Label(CanPush?FString::Printf(TEXT("Push to %s    /    Risk %d"),Worlds[R.World+1],R.AtRisk()):
+                            FString(TEXT("Last stop    /    Return to base")),46,182,18,Gold,0,312);
+                    }
+                    Rect(W-253,24,228,71,Ink,.78f);
+                    const int RunTime=R.PriorSeconds+R.Elapsed;
+                    Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),RunTime/60,RunTime%60,K.Money),W-36,34,21,Gold,1,205);
+                    Label(P->Button(MapKey)+TEXT("  Map    ")+P->Button(PackKey)+(PadInput?TEXT("  Bag    Menu  Pause"):TEXT("  Bag    P  Menu")),W-36,66,16,Paper,1,205);
                 }
-                Rect(W-253,24,228,71,Ink,.78f);
-                const int RunTime=R.PriorSeconds+R.Elapsed;
-                Label(FString::Printf(TEXT("%02d:%02d     /     %d salvage"),RunTime/60,RunTime%60,K.Money),W-36,34,21,Gold,1,205);
-                Label(P->Button(MapKey)+TEXT("  Map    ")+P->Button(PackKey)+(PadInput?TEXT("  Bag    Menu  Pause"):TEXT("  Bag    P  Menu")),W-36,66,16,Paper,1,205);
             }
             Rect(32,H-113,269,81,Ink,.83f);
             Rect(32,H-113,4,81,K.HP<40?Red:Mint);
@@ -959,7 +967,7 @@ void AVMHUD::DrawHUD()
                 Bar(W-319,H-48,181,1-P->Reload/K.ReloadTime(),Gold,4);
             }
             else Label(FString::Printf(TEXT("%s   /   %s"),Elements[K.Arm().Element],K.Mod?Prefix[K.Mod]:Families[K.Arm().Family]),W-319,H-66,16,Tints[K.Arm().Element],0,188);
-            Label(N(K.Ammo),W-58,H-110,39,K.Ammo<1?Red:Paper,1);
+            Label(N(K.Ammo),W-58,H-110,39,K.Ammo<1?Red:K.Ammo<=FMath::Max(1,K.MaxAmmo()/5)?Gold:Paper,1);
             Label(FString::Printf(TEXT("/ %d"),K.MaxAmmo()),W-58,H-63,17,Muted,1);
         }
         if(Focus>=0)
@@ -1573,7 +1581,7 @@ void AVMHUD::DrawHUD()
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
             TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
-        if(Page==Pause) Hint=S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
+        if(Page==Pause) Hint=VMRange::Enabled(*S)?TEXT("Weapon range paused"):S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
             R.Points,R.Points==1?TEXT("point"):TEXT("points"),R.Victories,R.Victories==1?TEXT("extraction"):TEXT("extractions"));
         if(Page==Backpack)
@@ -1805,7 +1813,13 @@ void AVMHUD::DrawHUD()
             bool Locked=false,Equipped=false;
             uint32 Tint=Ice;
             float MainSpace=264;
-            if(Splash)
+            const bool RangeMenu=(Splash || Page==Pause) && VMRange::Enabled(*S);
+            if(RangeMenu)
+            {
+                Main=I==0?(Splash?TEXT("Weapon range"):TEXT("Resume")):I==1?TEXT("Settings"):TEXT("Quit");
+                Detail=I==0?TEXT("Try all 24 guns"):I==1?TEXT("Video, sound & controls"):TEXT("Exit to desktop");
+            }
+            else if(Splash)
             {
                 constexpr const TCHAR* Options[]={TEXT("Play"),TEXT("Settings"),TEXT("Join game"),TEXT("Host game"),TEXT("Quit")};
                 Main=Options[I];
@@ -2442,7 +2456,7 @@ void AVMHUD::DrawHUD()
                 Main=S->History.IsValidIndex(I)?S->History[I].Summary:FString(TEXT("No completed runs yet"));
                 MainSpace=495;
             }
-            if(Page==Pause)
+            if(Page==Pause && !RangeMenu)
             {
                 const TCHAR* Options[]={TEXT("Resume"),TEXT("Squad"),TEXT("Settings"),TEXT("Lobby settings"),
                     !P->HasAuthority()?TEXT("Leave lobby"):BaseNow?TEXT("Main menu"):TEXT("Return to lobby"),TEXT("Quit")};
@@ -2762,7 +2776,7 @@ void AVMHUD::DrawHUD()
             }
             if(!Tour && !BaseNow && R.Stake>0)
                 Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,660,19,Gold,0,590);
-            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
+            else Label(VMRange::Enabled(*S)?TEXT("Switch weapons with the wheel or D-pad. Press Use to reset."):BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
         }
         if(Page==ReviewCrew && S->Profile)
         {
@@ -2835,7 +2849,7 @@ void AVMHUD::DrawHUD()
             Label(PadInput?TEXT("Right stick    Rotate"):TEXT("A  /  D     Rotate"),Mid,H-65,17,Paper,.5f,220);
         }
     }
-    if(P->MessageTime>0 && !P->Notice.IsEmpty())
+    if(P->Screen!=EchoVault && P->MessageTime>0 && !P->Notice.IsEmpty())
     {
         float MX=P->Screen?W-264:X, MY=P->Screen?H-90:H-175;
         Rect(MX-226,MY,452,37,Ink,.91f);

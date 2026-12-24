@@ -6,6 +6,7 @@
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMCrown.h"
+#include "VMRange.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
@@ -85,12 +86,24 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     if(P)
     {
         float Applied=Initial-F.Shield-F.HP;
-        P->Confirm(Applied,Critical,F.HP<=0);
-        P->Kit.DamageDone+=FMath::RoundToInt(Applied);
-        if(Critical){++P->Kit.WeakHits;VMArchive::OnWeakHit(*P);}
+        const uint8 Flags=(Critical?VMHit::Weak:0)|(F.HP<=0?VMHit::Kill:0)|
+            (Shielded?VMHit::Shield:0)|(Shielded && F.Shield<=0?VMHit::Broken:0)|
+            (F.Type==1 && !Shielded && !Critical?VMHit::Armor:0)|
+            (Periodic?VMHit::Periodic:0)|(P->Proc?VMHit::Secondary:0);
+        const FVector Anchor=F.Pos+FVector(0,0,(F.Type==0?44:F.Type==1?105:125)*F.Size());
+        VMHit::Record(*P,I,Anchor,Applied,SourceElement,Flags);
+        if(VMRange::Active(*this))
+        {
+            P->RangeDamage+=Applied;
+            P->Kit.DamageDone=FMath::RoundToInt(P->RangeDamage);
+        }
+        else P->Kit.DamageDone+=FMath::RoundToInt(Applied);
+        if(Critical){++P->Kit.WeakHits;if(!VMRange::Active(*this)) VMArchive::OnWeakHit(*P);}
     }
     bool Detonate=false;
-    if(F.HP<=0)
+    if(F.HP<=0 && VMRange::Active(*this))
+        FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
+    else if(F.HP<=0)
     {
         if(P)
         {

@@ -19,6 +19,7 @@
 #include "VMMelee.h"
 #include "VMWeaponPose.h"
 #include "VMReloadAudio.h"
+#include "VMRange.h"
 #include "VMesh.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
@@ -112,6 +113,7 @@ void AVMPilot::FaceStart_Implementation()
     StopJumping();
     BlockTrigger=true;
     Harm=MessageTime=HitMark=0;
+    VMHit::Reset(*this);
     UnCrouch();
     Menu(VM::None);
 }
@@ -140,6 +142,7 @@ void AVMPilot::Tick(float Dt)
     if(HasAuthority() && !bFreeze) Drive(Dt);
     if(!HasAuthority() && IsLocallyControlled()) DashCooldown=FMath::Max(0.f,DashCooldown-Dt);
     if(DashCooldown>0 && (Kit.HP<=0 || State->Run.Stage>=VM::Lost)) CancelDash();
+    VMHit::Tick(*this,bFreeze?0.f:Dt);
     if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);
@@ -663,7 +666,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         return;
     }
     if(Kit.HP<=0){Modes.Reset(); View(Dt,0,0);return;}
-    if(Pressed(VM::UseKey)){Interact(); if(LastRoom!=State->Run.Serial) return;}
+    if(VMRange::Active(*State) && VMRange::Input(*this,*PC)) return;
+    if(Pressed(VM::UseKey) && !VMRange::Active(*State)){Interact(); if(LastRoom!=State->Run.Serial) return;}
     if(Screen) return;
     bool Hub=State->Run.Stage==VM::Base;
     if(Hub && Tap(EKeys::Enter) && Near(3)) {Menu(VM::Launch);return;}
@@ -743,13 +747,12 @@ void AVMPilot::Tell_Implementation(const FString& Text,int32 Cue)
     if(Cue==8) Harm=1;
     if(State) State->Sound(Cue,.58f);
 }
-void AVMPilot::Confirm_Implementation(float Amount,bool Critical,bool Kill)
+void AVMPilot::Confirm(float Amount,bool Critical,bool Kill)
 {
-    // Combine a Fork or Thunderhead hit with its secondary contacts.
-    const bool SameBurst=HitMark==1 && (Kit.Conversion==VMConversion::Fork || VMPair::Charged(*this));
+    // Local response starts immediately. The damage receipts play one
+    // sound per batch instead of one overlapping sound for each pellet.
+    const bool SameBurst=HitMark==1;
     ShownDamage=SameBurst?ShownDamage+Amount:Amount;
     Crit=Critical || Kill || (SameBurst && Crit);
     HitMark=1;
-    if(SameBurst && !Kill) return;
-    if(State) State->Sound(Kill?10:9,Kill?.51f:.22f,Critical?1.35f:1);
 }

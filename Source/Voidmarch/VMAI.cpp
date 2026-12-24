@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMFieldAudio.h"
+#include "VMRange.h"
 #include "VMCrown.h"
 #include "VMVisit.h"
 #include "VMPressure.h"
@@ -740,7 +742,7 @@ void AVMState::SpawnFoe(bool Boss)
             Run.World,Run.Leg,Run.Route,Foes.Num(),Casters,Health);
     }
 #endif
-    FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Accent(F),73*F.Size(),Boss?15:-1);
+    FX(F.Pos,F.Pos+FVector(0,0,42),VMNav::Accent(F),73*F.Size(),Boss?VMFieldAudio::Roar:-1);
 }
 
 void AVMState::Simulate(float Dt)
@@ -819,6 +821,7 @@ void AVMState::Simulate(float Dt)
             if (F.HP<=0) continue;
         }
 
+        if(VMRange::Active(*this)) continue;
         if(F.Crown>=0)
         {
             VMCrown::Tick(*this,F,Dt);
@@ -854,7 +857,7 @@ void AVMState::Simulate(float Dt)
             F.Sequence=0;
             F.Wait=FMath::Min(F.Wait,.18f);
             WaveClock=FMath::Min(WaveClock,.32f);
-            FX(Muzzle,Muzzle,0xFF401F,177,15);
+            FX(Muzzle,Muzzle,0xFF401F,177,VMFieldAudio::Roar);
         }
         const float Tempo=(F.CrownHaste>0?1.35f:1.f)*(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
         const bool Visible=Clear(Muzzle,Aim,2);
@@ -871,7 +874,7 @@ void AVMState::Simulate(float Dt)
             F.Attack=.001f;
             F.Duration=1.33f;
             F.Spent=0;
-            FX(Muzzle,Muzzle,Tint,32*Scale,15);
+            FX(Muzzle,Muzzle,Tint,32*Scale,VMFieldAudio::Pounce);
         }
         if (F.Attack<=0 && F.Wait<=0 && F.Arrival>=1 && CanStrike && Support==F.Perch)
         {
@@ -922,7 +925,12 @@ void AVMState::Simulate(float Dt)
                     F.Duration=FMath::Clamp(Distance/(1160.f*SpeedFactor),1.11f,2.32f);
                 }
                 ++F.Sequence;
-                FX(Muzzle,Muzzle,Tint,27*Scale,T==2 ? 8 : 15);
+                // The warning communicates the move, even for a boss using a
+                // ranged attack outside its normal archetype.
+                const bool Ranged=Shoots(Move) || Move==Rail || Move==Stitch;
+                const bool Pouncing=Move==Leap || Move==Bite || Move==WingCut || Move==Scissor;
+                FX(Muzzle,Muzzle,Tint,27*Scale,Ranged?VMFieldAudio::LockOn:
+                    Pouncing?VMFieldAudio::Pounce:VMFieldAudio::Crush);
             }
         }
 
@@ -1007,7 +1015,7 @@ void AVMState::Simulate(float Dt)
                 // Keep ordinary impacts as sparks and leave damage unchanged.
                 const bool Highlight=GroundCue(F);
                 if(Highlight && Zone.A!=Zone.B) FX(Zone.A+FVector(0,0,14),Impact,Tint,0,-1);
-                FX(Impact,Impact,Tint,Highlight?Zone.Radius:0.f,T==0 || J>0 ? -1 : 11);
+                FX(Impact,Impact,Tint,Highlight?Zone.Radius:0.f,T==0 || J>0 ? -1 : VMFieldAudio::Blast);
                 for (AVMPilot* P : Party)
                 {
                     if (P->Kit.HP<=0) continue;

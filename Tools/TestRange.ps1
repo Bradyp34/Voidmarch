@@ -1,0 +1,41 @@
+# Run in a disposable profile. -Audio also checks positions and attenuation
+# with the Unreal audio mixer enabled and application output muted.
+param([switch]$Capture,[switch]$Audio,[string]$Game,
+    [ValidateRange(960,3840)][int]$Width=1440,[ValidateRange(600,2160)][int]$Height=810)
+$ErrorActionPreference='Stop'
+$Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+if(!$Game){$Game="$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe"}
+$Game=(Get-Item -LiteralPath $Game).FullName
+$Out=Join-Path $Root ("Saved\Range\"+[guid]::NewGuid().ToString('N'))
+function Invoke-RangeReview([string]$Case,[string]$Flags,[string]$Expected){
+    $Log="$Out\$Case.log"
+    $Profile="$Out\$Case"
+    [IO.Directory]::CreateDirectory($Profile)|Out-Null
+    $ArgsLine="-game -unattended -NoSplash -NoP4 -VMVerify -UseFixedTimeStep -FPS=60 $Flags -UserDir=""$Profile"" -abslog=""$Log"""
+    $GameProcess=Start-Process -FilePath $Game -ArgumentList $ArgsLine -WindowStyle Hidden -PassThru
+    if(!$GameProcess.WaitForExit(480000)){
+        $GameProcess.Kill()
+        throw "Range replay timed out. Inspect $Log"
+    }
+    if(!(Test-Path -LiteralPath $Log)){throw "Missing $Log"}
+    if($GameProcess.ExitCode -or !(Select-String -LiteralPath $Log -SimpleMatch $Expected -Quiet) -or
+        (Select-String -LiteralPath $Log -Pattern 'VM .*FAIL|VM TIMEOUT|Fatal error|Assertion failed' -Quiet)){
+        throw "Replay failed. Inspect $Log"
+    }
+    Select-String -LiteralPath $Log -Pattern 'VM RANGE (VOLLEY|COMPLETE)|VM FIELD AUDIO checks=|VM HIT checks=' |
+        ForEach-Object {$_.Line}
+}
+$Display=if($Capture){"-RenderOffscreen -ForceRes -windowed -ResX=$Width -ResY=$Height -VMPictures"}else{'-nullrhi'}
+Invoke-RangeReview 'Range' "-nosound -VMPlanetTour -VMRange -VMSeed=100002 $Display" 'VM RANGE COMPLETE guns=24 errors=0'
+$Saves=@(Get-ChildItem -LiteralPath "$Out\Range" -Recurse -Filter '*.sav' -File)
+if($Saves.Count){throw "Range wrote a save under $Out"}
+if($Capture){
+    foreach($Name in 'Range','Plate','Shield','Volley','Cluster'){
+        if(!(Test-Path -LiteralPath "$Out\Range\Saved\Review\70-$Name.png")){throw "Missing capture $Name in $Out"}
+    }
+}
+if($Audio){
+    Invoke-RangeReview 'Sound' '-nullrhi -VMSeed=481537 -VMFieldReview -AudioMixer -muteaudio' 'VM VERIFY COMPLETE errors=0'
+    if(!(Select-String -LiteralPath "$Out\Sound.log" -SimpleMatch 'live=1 errors=0' -Quiet)){throw "Missing mixer result in $Out"}
+}
+"Range verification passed. Logs in $Out"

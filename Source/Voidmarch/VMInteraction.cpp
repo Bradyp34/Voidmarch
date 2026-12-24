@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMRange.h"
 #include "VMReaction.h"
 #include "VMArchive.h"
 #include "VMEcho.h"
@@ -77,7 +78,7 @@ void AVMPilot::Menu(int32 Id)
     }
     if(Id==VM::Settings && Previous==VM::Keys) Selected=VMControls::Bindings;
     if(Id==VM::Pause && Previous==VM::Squad) Selected=VM::InspectSquad;
-    if(Id==VM::Pause && Previous==VM::Settings) Selected=VM::PauseSettings;
+    if(Id==VM::Pause && Previous==VM::Settings) Selected=State && VMRange::Enabled(*State)?1:int(VM::PauseSettings);
     if(Id==VM::Launch && State)
     {
         const auto& R=State->Run;
@@ -121,9 +122,9 @@ int32 AVMPilot::Count() const
         case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?int(VMReaction::Count):
             Panel==PageTabs()-1?FMath::Max(1,int(FMath::CountBits(uint64(Kit.EchoBank)))):
             Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
-        case VM::Pause:return VM::PauseRows;
+        case VM::Pause:return State && VMRange::Enabled(*State)?3:int(VM::PauseRows);
         case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
-        case VM::Title:return 5;
+        case VM::Title:return State && VMRange::Enabled(*State)?3:5;
         case VM::JoinLan:return VMLobbyLayout::Room+(State?State->Lobby.Rooms.Num():0);
         case VM::HostLobby:return State && State->Lobby.Mode==FVMLobby::Private?7:5;
         default:return 1;
@@ -222,6 +223,17 @@ void AVMPilot::Choose(int32 Slot)
     if(Screen==VM::Title || Screen==VM::Pause)
     {
         const bool Paused=Screen==VM::Pause;
+        if(VMRange::Enabled(*State))
+        {
+            if(Slot==0)
+            {
+                Menu(VM::None);
+                if(!Paused) State->Launch(0,false);
+            }
+            else if(Slot==1) Menu(VM::Settings);
+            else if(Slot==2) UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(Controller),EQuitPreference::Quit,false);
+            return;
+        }
         if(Slot==0) Menu(VM::None);
         else if(Paused && Slot==VM::InspectSquad) Menu(VM::Squad);
         else if(Slot==(Paused?int(VM::PauseSettings):1)) Menu(VM::Settings);

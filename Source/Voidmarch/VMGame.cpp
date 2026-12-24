@@ -3,6 +3,8 @@
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMCrown.h"
+#include "VMFieldAudio.h"
+#include "VMRange.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -219,6 +221,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Pounce"),TEXT("Crush"),TEXT("Lock"),TEXT("Shatter"),TEXT("Plate"),TEXT("Low")})
+            FieldSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Field/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Charge"),TEXT("Crack"),TEXT("Claim")})
             CrownSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Crowns/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -260,6 +265,7 @@ void AVMState::BeginPlay()
 }
 void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
+    VMFieldAudio::Reset(*this);
     VMScore::Stop(*this);
     Lobby.Stop(*this);
     Super::EndPlay(Reason);
@@ -303,6 +309,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Combo={};
     P->Follow={};
     P->FollowReceipt=INDEX_NONE;
+    VMHit::Reset(*P);
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -404,7 +411,8 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        if(VMCrown::Practice(*this))
+        if(VMRange::Enabled(*this)) VMRange::Start(*this);
+        else if(VMCrown::Practice(*this))
         {
             Run.VisitVersion=FVMRun::CurrentVisit;
             Run.ChoiceBits=2<<8;
@@ -481,6 +489,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
 }
 void AVMState::Rebuild()
 {
+    VMFieldAudio::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
     VMObjective::Clear(this);
@@ -653,7 +662,8 @@ void AVMState::Tick(float Dt)
     }
     VMEchoArt::Tick(*this,Dt);
     VMJunctionArt::Tick(*this,Dt);
-    if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
+    if(VMRange::Active(*this)) VMRange::Tick(*this,Dt);
+    else if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)
     {
         bool Paused=false,Alive=false,Claimed=true,Discovered=false;
         auto T=Team();
@@ -992,7 +1002,7 @@ void AVMState::Tick(float Dt)
 }
 void AVMState::FX_Implementation(FVector_NetQuantize10 A,FVector_NetQuantize10 B,int32 Tint,float Radius,int32 Cue)
 {
-    if(Cue>=0) Sound(Cue,.44f,FMath::FRandRange(.89f,1.08f));
+    if(Cue>=0 && !VMFieldAudio::Effect(*this,B,Cue)) Sound(Cue,.44f,FMath::FRandRange(.89f,1.08f));
     FVMesh M;
     const uint32 C=uint32(Tint)|0xff000000u;
     if(Radius>0)

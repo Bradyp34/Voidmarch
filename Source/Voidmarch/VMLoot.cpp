@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMFieldAudio.h"
 #include "VMReward.h"
 #include "VMConversion.h"
 #include "VMArchive.h"
@@ -293,7 +294,10 @@ void AVMState::Trail_Implementation(AVMPilot* Shooter,uint8 Element,int32 Room,c
     const bool Local=Shooter->IsLocallyControlled() && (!Viewer || Viewer->GetViewTarget()==Shooter);
     FVector From=Local?Shooter->Origin()+VMHandling::DepthScale*(Shooter->Weapon.Muzzle()-Shooter->Origin()):Shooter->Body.Muzzle();
     if(!Local && FVector::Dist(From,Shooter->GetActorLocation())>260) From=Shooter->GetActorLocation()+FVector(0,0,58);
-    bool Heard=false,Blast=false,ContactCue=false;
+    // A near teammate can fire at a wall 100 m away. The report belongs
+    // at their barrel, independent of pellet count and where the shot ends.
+    if(!Contacts.IsEmpty()) VMFieldAudio::Muzzle(*this,*Shooter,From);
+    bool Blast=false,ContactCue=false;
     for(const FVMContact& C:Contacts)
     {
         if(!C.Normal.IsNearlyZero())
@@ -311,14 +315,9 @@ void AVMState::Trail_Implementation(AVMPilot* Shooter,uint8 Element,int32 Room,c
         if(C.Pierced) continue;
         const FVector Segment=C.End-From;
         const float Dist=Segment.Size();
-        if(!Local && !Heard && Dist<2600)
-        {
-            Sound(Shooter->Kit.Arm().Family,.25f);
-            Heard=true;
-        }
         if(C.Blast && !Blast)
         {
-            Sound(11,.44f);
+            VMFieldAudio::Effect(*this,C.End,VMFieldAudio::Blast);
             Blast=true;
         }
         if(Dist<=120) continue;
