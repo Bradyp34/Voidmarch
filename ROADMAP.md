@@ -51,6 +51,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-73 · Grenade and spell cores | [Practice and squad checks](Verification/VOID-73.md). Compare each found item with the starter version. Check whether a teammate can recognize the crystal and time the shot during a fight. |
 | VOID-74 · Echo trial cards | [Trial examples and checks](Verification/VOID-74.md). Compare two offers in plain language. The next fight shows only completion status. |
 | VOID-75 · Blade parries | [Practice and squad checks](Verification/VOID-75.md). Check whether a player can spot a bolt in a crowd, learn the return timing and choose between healing, control and damage on a blade drop. |
+| VOID-76 · Interface overhaul | [Capture gallery and verification](Verification/VOID-76.md). Can players spot a tradeoff before equipping a drop, find their squad and read the HUD during a fight? |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

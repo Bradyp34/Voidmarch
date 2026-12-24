@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Compare two items · VOID-76
+
+The left card shows your current gear. The right card shows what you would equip. Green up arrows mark improvements, including shorter cooldowns. Red down arrows flag tradeoffs. Check the bonus chips for effects like root or stun before you swap.
+
+[Compare two Shatter grenades](Verification/VOID-76-Shatter.png) · [Interface tour and playtest checks](Verification/VOID-76.md)
+
 ## Return a bolt · VOID-75
 
 Face an incoming bolt and press **F** just before impact. Every blade can send one shot back per swing. Found blades also release a special attack when you parry or land three melee swings in the same room. A parry keeps the hits you already earned.

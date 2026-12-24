@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Interface overhaul
+
+- [VOID-76](Verification/VOID-76.md) puts your equipped item beside the offer at drops, caches and fabricators. Matching bonuses line up so you can see what changes when you swap.
+- New skill icons, health and ammo displays, objective markers and an illustrated map key make combat easier to read.
+- Updated menus, gear, squad, lobby, expedition choices and end-of-run reports use consistent selection outlines, button prompts and status symbols.
+
 ### Development playtest · Blade parries
 
 - [VOID-75](Verification/VOID-75.md) lets you send an incoming bolt back to its caster with a timed melee swing. Every found blade has a special attack. You can trigger it with a parry or three connected swings.
