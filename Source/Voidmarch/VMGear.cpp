@@ -76,11 +76,11 @@ bool FVMRoll::Valid(VMGear::ESlot Slot,int32 Id) const
 FString FVMRoll::Stats() const
 {
     if(!Level) return TEXT("Base kit");
-    return VMGear::Explain(First)+TEXT("   /   ")+VMGear::Explain(Second);
+    return VMGear::Explain(First)+TEXT("     ")+VMGear::Explain(Second);
 }
 FString FVMRoll::Summary() const
 {
-    return Level?FString::Printf(TEXT("Lv %d   /   %s"),Level,*Stats()):Stats();
+    return Level?FString::Printf(TEXT("Lv %d     %s"),Level,*Stats()):Stats();
 }
 void FVMRoll::Affect(FVMFoe& Foe) const
 {

@@ -1,44 +1,16 @@
 #pragma once
 #include "VMCore.h"
 #include "VMBladePanel.h"
+#include "VMComparePanel.h"
 #include "VMGame.h"
 #include "VMWeaponTrait.h"
 #include "Camera/CameraComponent.h"
 
 namespace VMCorePanel
 {
-inline constexpr const TCHAR* Rule=TEXT("Anyone can shoot the floating core within 6 s of impact.");
-
 inline FString CoreName(const VMCore::FInfo& Info)
 {
     return FString(Info.Name)+TEXT(" core");
-}
-
-template<class R,class T>
-void Offer(const AVMPilot& P,const FVMDrop& Drop,float X,float Y,const R& Rect,const T& Label)
-{
-    using namespace VM;
-    const auto& Info=VMCore::Info(Drop.Power);
-    const float L=X-258;
-    Rect(L,Y,516,134,Ink,.96f);
-    Rect(L,Y,4,134,Info.Color);
-    Label(TEXT("[ ")+P.Button(UseKey)+TEXT(" ]    ")+Drop.Label(),L+18,Y+5,21,Gold,0,302);
-    Label(CoreName(Info),X+240,Y+8,17,Info.Color,1,169);
-    Label(Drop.Roll.Summary(),L+18,Y+33,18,Mint,0,480);
-    Label(Rule,L+18,Y+57,17,Info.Color,0,480);
-    Label(Info.Effect,L+18,Y+80,18,Paper,0,480);
-    Label(FString::Printf(TEXT("Equipped    /    %s    /    %s"),Powers[P.Kit.Power],*P.Kit.PowerRoll.Summary()),
-        L+18,Y+106,16,Muted,0,480);
-}
-
-template<class R,class T>
-void Stock(const VMCore::FInfo& Info,float L,float Top,float Span,const R& Rect,const T& Label)
-{
-    Rect(L,Top-104,Span,97,VM::Ink,.96f);
-    Rect(L,Top-104,4,97,Info.Color);
-    Label(CoreName(Info),L+23,Top-97,22,Info.Color,0,Span-46);
-    Label(Rule,L+23,Top-66,18,VM::Muted,0,Span-46);
-    Label(Info.Effect,L+23,Top-40,19,VM::Paper,0,Span-46);
 }
 
 // Shift the lower panels only when both two-line bonuses are present.
@@ -47,51 +19,85 @@ inline float BagOffset(const FVMKit& K)
     return K.PowerRoll.Level>0 && K.BladeRoll.Level>0?44.f:0.f;
 }
 
-// Show each bonus directly under the item that grants it.
-template<class R,class T>
-void Equipment(const FVMKit& K,float L,float Top,const R& Rect,const T& Label)
+// Leave the same room for the class path and records beneath the inventory
+// regardless of which slots have picked up their unique effects.
+template<class R,class S,class T>
+void Equipment(const FVMKit& K,float L,float Top,const VMUI::FBrush& UI,
+    const R& Rect,const S& Line,const T& Label)
 {
     using namespace VM;
+    using VMReward::EKind;
     const bool HasTrait=K.GunRoll.Level>0,HasCrystal=K.PowerRoll.Level>0,HasArt=K.BladeRoll.Level>0;
-    const int Rows=3+int(HasTrait)+2*int(HasCrystal)+2*int(HasArt);
     const float Height=HasCrystal || HasArt?134+BagOffset(K):111;
-    const float Start=Top-Height-8;
-    const float Step=(Height-6)/Rows;
-    Rect(L,Start,610,Height,Ink,.96f);
-    Rect(L,Start,4,Height,Ice);
-    float Y=Start+3+(Step-19)*.5f;
-    auto Item=[&](const TCHAR* Name,const FVMRoll& Roll){
-        Label(Name,L+18,Y,17,Paper,0,185);
-        Label(Roll.Summary(),L+588,Y,17,Roll.Level?Mint:Muted,1,375);
-        Y+=Step;
+    const int Extra=int(HasTrait)+2*int(HasArt)+2*int(HasCrystal);
+    const float Detail=19.f;
+    const float Row=(Height-6-Detail*Extra)/3.f;
+    float Y=Top-Height-8;
+
+    // Without a roll, show useful base numbers in place of the bonus chips.
+    auto Item=[&](EKind Slot,uint32 Accent,int Lines)
+    {
+        const auto Part=VMComparePanel::Read(K,Slot);
+        const float Center=Y+.5f*Row;
+        const float H=Row+Lines*Detail;
+        UI.Plate(L,Y,610,H,UI.Contrast?0:VMUI::Slate,UI.Contrast?0:VMUI::Deep,7);
+        Line(L,Y+7,L+7,Y,Accent,2);
+        Line(L+7,Y,L+36,Y,Accent,2);
+        if(Slot==EKind::Gun || Slot==EKind::Melee)
+            VMComparePanel::Glyph(Slot,L+22,Center,Accent,Line);
+        else VMFieldPanel::Glyph(VMAbility::PowerId(K.Power),L+22,Center,Accent,Line);
+        Label(Part.Name,L+44,Center-11,Row>=28?20:18,Paper,0,204);
+
+        const FString Level=Part.Level?FString::Printf(TEXT("Lv %d"),Part.Level):FString(TEXT("Base"));
+        Rect(L+254,Center-10,51,20,Accent,.16f);
+        Label(Level,L+279.5f,Center-10,16,Accent,.5f,47);
+        const float Chip=FMath::Min(26.f,Row-2);
+        if(Part.Roll.Level)
+            VMComparePanel::Bonuses(Part.Roll,Part.Roll,false,L+315,Center-.5f*Chip,283,Chip,Rect,Line,Label);
+        else for(int I=0;I<2;++I)
+        {
+            const auto& Value=Part.Values[I];
+            const float Left=L+315+144*I;
+            Rect(Left,Center-.5f*Chip,139,Chip,Paper,.06f);
+            Label(Value.Name(),Left+8,Center-10,16,Muted,0,71);
+            Label(Value.Value(),Left+131,Center-10,16,Paper,1,49);
+        }
+        Y+=Row;
     };
-    Item(K.Arm().Name,K.GunRoll);
+    auto Bonus=[&](uint32 Tint,const FString& Name,const TCHAR* Trigger,const TCHAR* Effect=nullptr)
+    {
+        const float Center=Y+Detail*.5f;
+        Line(L+22,Y,L+22,Center,Tint,1.4f,.6f);
+        UI.Gem(L+22,Center,4,Tint,true);
+        Label(Name,L+44,Y-1,16,Tint,0,Effect?150:131);
+        Label(Trigger,L+597,Y-1,16,Effect?Muted:Paper,1,Effect?397:413);
+        Y+=Detail;
+        if(Effect)
+        {
+            Label(Effect,L+44,Y-1,16,Paper,0,553);
+            Y+=Detail;
+        }
+    };
+
+    Item(EKind::Gun,Ice,int(HasTrait));
     if(HasTrait)
     {
         const auto& Trait=VMWeaponTrait::Info(K.Gun);
-        Rect(L+4,Y-(Step-19)*.5f,606,Step,Trait.Color,.09f);
-        Label(Trait.Name,L+18,Y,16,Trait.Color,0,137);
-        Label(Trait.Rule,L+588,Y,16,Paper,1,421);
-        Y+=Step;
+        Bonus(Trait.Color,Trait.Name,Trait.Rule);
     }
-    Item(Blades[K.Blade],K.BladeRoll);
+    Y+=3;
+    Item(EKind::Melee,0xC0A5FF,2*int(HasArt));
     if(HasArt)
     {
         const auto& Art=VMBlade::Info(K.Blade);
-        Rect(L+4,Y-(Step-19)*.5f,606,Step*2,Art.Color,.09f);
-        Label(Art.Name,L+18,Y,16,Art.Color,0,125);
-        Label(VMBladePanel::Rule,L+588,Y,16,Paper,1,430);
-        Label(Art.Effect,L+18,Y+Step,16,Paper,0,561);
-        Y+=Step*2;
+        Bonus(Art.Color,Art.Name,VMBladePanel::Rule,Art.Effect);
     }
-    Item(Powers[K.Power],K.PowerRoll);
+    Y+=3;
+    Item(IsGrenade(K.Power)?EKind::Grenade:EKind::Spell,Gold,2*int(HasCrystal));
     if(HasCrystal)
     {
-        const auto& Info=VMCore::Info(K.Power);
-        Rect(L+4,Y-(Step-19)*.5f,606,Step*2,Info.Color,.09f);
-        Label(CoreName(Info),L+18,Y,16,Info.Color,0,159);
-        Label(TEXT("Anyone can shoot it once within 6 s of impact."),L+588,Y,16,Paper,1,392);
-        Label(Info.Effect,L+18,Y+Step,16,Paper,0,561);
+        const auto& Core=VMCore::Info(K.Power);
+        Bonus(Core.Color,CoreName(Core),TEXT("Anyone can shoot it once within 6 s of impact."),Core.Effect);
     }
 }
 

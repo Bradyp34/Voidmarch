@@ -6,7 +6,7 @@ enum EStage : int32 { Base, Fight, Reward, Gate, Lost, Extracted };
 enum EScreen : int32 { None, Roster, Bench, Archive, Launch, Records, Settings, Loot, Pause, Shop, Title, Keys, Backpack, JoinLan, ReviewCrew, Departure, Restart, Squad, RouteMap, HostLobby, EchoVault, Junction };
 enum EPauseRow { ResumePlay, InspectSquad, PauseSettings, LobbySettings, ReturnToBase, QuitToDesktop, PauseRows };
 enum EElement : int32 { Kinetic, Shock, Heat, Cold, Toxic, Void };
-inline constexpr uint32 Ink=0x07121E, Paper=0xEFF6FF, Ice=0x70ECFF, Muted=0xA0B8CA, Gold=0xFFCC67, Red=0xFF695B, Mint=0x79F8BE;
+inline constexpr uint32 Ink=0x101326, Paper=0xFFF5DC, Ice=0x66E3D3, Muted=0xB5B6CF, Gold=0xFFBF59, Red=0xFF766D, Mint=0x87F2B4;
 inline constexpr uint32 Tints[]={0x65CCFF,0xF9DC73,0xFF8547,0x8CFAF9,0xB0F255,0xD293FF};
 inline constexpr const TCHAR* Worlds[]={TEXT("Earth"),TEXT("Luna"),TEXT("Mars"),TEXT("Europa"),TEXT("Asteroid Belt"),TEXT("Outer Ruins")};
 inline constexpr const TCHAR* Stations[]={TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),TEXT("Records"),TEXT("Settings")};

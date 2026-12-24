@@ -2,6 +2,7 @@
 #include "VMGame.h"
 #include "VMPair.h"
 #include "VMSurge.h"
+#include "VMChoiceUI.h"
 
 namespace VMPairPanel
 {
@@ -41,8 +42,9 @@ struct FNotice
         const float Y=Height-315;
         const bool Done=Next<0;
         const uint32 Tint=Done?Gold:VMSurge::Info(Next).Color;
-        Rect(32,Y,322,54,Ink,.92f);
-        Rect(32,Y,4,54,Tint);
+        const VMChoiceUI::TPaint UI(Rect,Line,Label,0.f);
+        UI.Tile(32,Y,322,54,VMChoiceUI::Panel,7,.97f);
+        Rect(32,Y,4,47,Tint);
         if(Done)
         {
             VMSurge::Glyph(Pair*2,false,54,Y+15,.46f,Line,Diamond);
@@ -57,7 +59,7 @@ struct FNotice
             Label(Combo.Name,95,Y+4,16,Tint,0,172);
             Label(Action(Next,K),95,Y+24,20,Paper,0,247);
             Label(FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Seconds)),342,Y+4,16,Gold,1,64);
-            Rect(36,Y+51,318*FMath::Clamp(Seconds/Combo.Window,0.f,1.f),3,Tint);
+            Rect(39,Y+51,315*FMath::Clamp(Seconds/Combo.Window,0.f,1.f),3,Tint);
         }
     }
 };
@@ -69,7 +71,9 @@ void Preview(int Pair,float X,float Y,const L& Line,const T& Label,const D& Diam
 {
     using namespace VM;
     const auto& Combo=VMPair::Info(Pair);
-    Label(FString(TEXT("COMBO    /    "))+FString(Combo.Name).ToUpper(),X,Y-117,25,Gold,.5f,536);
+    Label(TEXT("COMBO"),X-271,Y-112,17,Gold,0,103);
+    Label(Combo.Name,X,Y-120,26,Paper,.5f,290);
+    Label(FString::Printf(TEXT("%.0f s recharge"),VMPair::Rest),X+271,Y-112,17,Muted,1,117);
     const float Mid=Y-25;
     for(int I=0;I<2;++I)
     {
@@ -92,7 +96,7 @@ void Preview(int Pair,float X,float Y,const L& Line,const T& Label,const D& Diam
     Label(FString::Printf(TEXT("Within %.0f s"),Combo.Window),X,Mid-25,20,Paper,.5f,118);
     Label(TEXT("Either order"),X,Mid+4,17,Muted,.5f,118);
     Line(X-276,Y+72,X+276,Y+72,Gold,1,.35f);
-    Label(FString::Printf(TEXT("%s    /    %.0f s recharge"),Combo.Effect,VMPair::Rest),X,Y+84,21,Paper,.5f,566);
+    Label(Combo.Effect,X,Y+84,21,Paper,.5f,566);
 }
 
 // Three sockets fit one pair. Show the matched powers together even
@@ -107,25 +111,31 @@ void Bag(const FVMKit& K,float X,float Y,const R& Rect,const L& Line,const T& La
         if(VMSurge::Evolved(K,I)) First=I&~1;
         else Single=I;
     }
-    Rect(X,Y,610,138,Ink,.96f);
-    Rect(X,Y,4,138,First>=0?Gold:Mint);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,0.f);
+    UI.Tile(X,Y,610,138,VMChoiceUI::Panel,9,.98f);
+    Rect(X,Y,4,129,First>=0?Gold:Mint);
+    auto SurgeRow=[&](int Id,float Top){
+        const auto& Surge=VMSurge::Info(Id);
+        VMSurge::Glyph(Id,false,X+31,Top+10,.43f,Line,Diamond);
+        Label(Surge.Name,X+51,Top,17,Surge.Color,0,117);
+        Label(VMPair::Follow(Id),X+176,Top,17,Paper,0,146);
+        Label(Surge.Effect,X+333,Top,16,Muted,0,255);
+    };
     if(First<0)
     {
-        Label(TEXT("RUN SURGES"),X+26,Y+11,17,Mint);
+        Label(TEXT("RUN SURGES"),X+26,Y+11,17,Mint,0,147);
         Label(TEXT("Open a surge tab to grow it or Exchange to swap"),X+581,Y+11,16,Muted,1,396);
         int Socket=0;
         for(int I=0;I<VMSurge::Count;++I) if(VMSurge::Owned(K,I))
         {
-            const auto& Surge=VMSurge::Info(I);
-            const float Top=Y+42+Socket++*30;
-            Label(Surge.Name,X+26,Top,18,Surge.Color,0,145);
-            Label(FString(Surge.Trigger)+TEXT("   /   ")+Surge.Effect,X+184,Top,17,Paper,0,403);
+            SurgeRow(I,Y+42+Socket++*30);
         }
         if(!Socket) Label(TEXT("Take a surge at a cache. Pair two to evolve both."),X+26,Y+62,19,Muted,0,555);
         return;
     }
     const auto& Combo=VMPair::Info(First/2);
-    Label(FString(TEXT("COMBO   /   "))+FString(Combo.Name).ToUpper(),X+22,Y+6,18,Gold,0,238);
+    Label(TEXT("COMBO"),X+22,Y+7,16,Gold,0,68);
+    Label(Combo.Name,X+99,Y+5,18,Paper,0,157);
     Label(FString::Printf(TEXT("Trigger both within %.0f s in either order"),Combo.Window),X+588,Y+7,16,Paper,1,319);
     for(int I=0;I<2;++I)
     {
@@ -140,13 +150,7 @@ void Bag(const FVMKit& K,float X,float Y,const R& Rect,const L& Line,const T& La
     Rect(X+4,Y+80,606,27,Gold,.10f);
     Label(Combo.Effect,X+22,Y+83,18,Gold,0,400);
     Label(FString::Printf(TEXT("%.0f s recharge"),VMPair::Rest),X+588,Y+84,16,Muted,1,140);
-    if(Single>=0)
-    {
-        const auto& Surge=VMSurge::Info(Single);
-        VMSurge::Glyph(Single,false,X+31,Y+122,.43f,Line,Diamond);
-        Label(Surge.Name,X+51,Y+112,17,Surge.Color,0,117);
-        Label(FString(Surge.Trigger)+TEXT("   /   ")+Surge.Effect,X+176,Y+112,17,Paper,0,412);
-    }
+    if(Single>=0) SurgeRow(Single,Y+112);
     else Label(TEXT("Open a surge tab to grow it or Exchange to swap"),X+22,Y+112,16,Muted,0,566);
 }
 }

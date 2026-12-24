@@ -5,6 +5,9 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+READING GEAR
+Your current gear is on the left. A drop or offer is on the right. The arrows show which stats improve or get worse, including shorter cooldowns. Compare the bonus chips too. A grenade can trade stun for root even if its blast is larger. Taking the item replaces the gear in that slot.
+
 WEAPON RANGE
 Open Weapon range.cmd and select Weapon range. This practice mode uses a separate profile. Use the mouse wheel, arrow keys or D-pad left and right to switch guns. Press Use to reset the range and return to the firing line.
 Try body shots on the left target to see armor reduce damage. Aim at the middle target's eye to break its shield. Shoot into the group on the right to test explosions. Changing guns refills the magazine and resets damage and shots.

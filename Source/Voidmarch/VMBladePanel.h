@@ -13,34 +13,6 @@ inline FString ParryTip(const AVMPilot& P)
     return FString::Printf(TEXT("Face the shot and press [%s] just before impact to send it back."),*P.Button(VM::MeleeKey));
 }
 
-template<class R,class T>
-void Offer(const AVMPilot& P,const FVMDrop& Drop,float X,float Y,const R& Rect,const T& Label)
-{
-    using namespace VM;
-    const auto& Art=VMBlade::Info(Drop.Blade);
-    const float L=X-258;
-    Rect(L,Y,516,134,Ink,.96f);
-    Rect(L,Y,4,134,Art.Color);
-    Label(TEXT("[ ")+P.Button(UseKey)+TEXT(" ]    ")+Drop.Label(),L+18,Y+5,21,Gold,0,302);
-    Label(Art.Name,X+240,Y+8,17,Art.Color,1,169);
-    Label(Drop.Roll.Summary(),L+18,Y+33,18,Mint,0,480);
-    Label(Rule,L+18,Y+57,17,Art.Color,0,480);
-    Label(Art.Effect,L+18,Y+80,18,Paper,0,480);
-    Label(FString::Printf(TEXT("Equipped    /    %s    /    %s"),Blades[P.Kit.Blade],*P.Kit.BladeRoll.Summary()),
-        L+18,Y+106,16,Muted,0,480);
-}
-
-template<class R,class T>
-void Stock(const VMBlade::FInfo& Art,float L,float Top,float Span,const R& Rect,const T& Label)
-{
-    Rect(L,Top-104,Span,97,VM::Ink,.96f);
-    Rect(L,Top-104,4,97,Art.Color);
-    Label(TEXT("BLADE ART"),L+23,Top-94,16,Art.Color,0,104);
-    Label(Art.Name,L+136,Top-97,22,VM::Paper,0,Span-159);
-    Label(Rule,L+23,Top-66,18,VM::Muted,0,Span-46);
-    Label(Art.Effect,L+23,Top-40,19,VM::Paper,0,Span-46);
-}
-
 // A brief prompt in the free space between the sight and the warning arcs.
 template<class R,class T>
 void Prompt(const AVMPilot& P,float X,float Top,const R& Rect,const T& Label)

@@ -1,11 +1,12 @@
 #pragma once
+#include "VMChoiceUI.h"
 #include "VMJunction.h"
 #include "VMJunctionLayout.h"
 #include <initializer_list>
 
 namespace VMJunctionPanel
 {
-constexpr uint32 Shield=0x65F8DC, Storm=0xFF896B, Wire=0xFFD37E;
+constexpr uint32 Shield=0x6CE6CC, Storm=0xFF9173, Wire=VM::Gold;
 inline uint32 Tint(int Mode){return Mode==1?Shield:Mode==2?Storm:Wire;}
 inline const TCHAR* Name(int Mode){return Mode==1?TEXT("Shelter"):Mode==2?TEXT("Overload"):TEXT("Power junction");}
 
@@ -15,8 +16,8 @@ template<class TRect,class TLine>
 void Scene(bool Hot,float X,float Y,float Time,TRect& Rect,TLine& Line)
 {
     const uint32 Beam=Hot?Storm:Shield;
-    const uint32 Edge=Hot?0xAD4D4B:0x257B87, Back=Hot?0x301F2C:0x0A303D;
-    const uint32 Dark=0x061421;
+    const uint32 Edge=Hot?0xC65D55:0x2B8A92, Back=Hot?0x361D38:0x162842;
+    const uint32 Dark=VMChoiceUI::Deep;
     const float Pulse=.5f+.5f*FMath::Sin(Time*2);
     auto Box=[&](float A,float B,float W,float H,uint32 Color,float Alpha=1.f)
     {
@@ -161,59 +162,75 @@ void Draw(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLin
     {
         Label(S,X+A,Y+B,Size,Color,Align,Max);
     };
-    Rect(0,0,Width,Height,Ink,.95f);
-    Mark(X+70,Y+38,.8f);
-    Text(TEXT("V O I D M A R C H    /    EARTH    /    POWER JUNCTION"),103,27,17,Wire,0,745);
-    Text(Set?TEXT("Charge routed"):Party?TEXT("Vote on a circuit"):TEXT("Route the charge"),50,51,50);
-    Text(Set?TEXT("This decision is locked for the next boss."):Party?
-        TEXT("Change your vote here until a majority agrees. No majority means a standard fight."):
-        TEXT("Choose a circuit for the next boss. You cannot undo it."),54,113,20,Paper,0,813);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,P.Shake>0?Time:0.f);
+    Rect(0,0,Width,Height,Ink,.965f);
+    Mark(X+70,Y+36,.8f);
+    UI.Header(TEXT("EARTH    POWER JUNCTION"),
+        Set?TEXT("Charge routed"):Party?TEXT("Vote on a circuit"):TEXT("Route the charge"),
+        Set?TEXT("The circuit is locked in for the next boss."):Party?
+        TEXT("You can change your vote. Without a majority the boss fight stays unchanged."):
+        TEXT("Choose a circuit for the next boss. You cannot undo it."),X+52,Y);
     if(Party && !Set)
-        Text(FString::Printf(TEXT("SQUAD VOTE    /    %d OF %d TO LOCK"),Votes.Needed(),Votes.Crew),1386,36,17,Ice,1,455);
-    else Text(Set?TEXT("POWER LINKED"):TEXT("SOLO"),1386,36,17,Ice,1,455);
+    {
+        Text(TEXT("SQUAD VOTE"),1386,27,17,Ice,1,455);
+        Text(FString::Printf(TEXT("%d of %d votes needed"),Votes.Needed(),Votes.Crew),1386,51,25,Paper,1,455);
+    }
+    else Text(Set?TEXT("POWER LINKED"):TEXT("SOLO"),1386,33,19,Ice,1,455);
     Text(Live?TEXT("Combat continues while this screen is open"):
-        CanChoose?(P.PadActive?TEXT("D-pad    /    Select a circuit"):TEXT("1 or 2    /    Select a circuit")):TEXT("EARTH    /    FIRST BOSS"),
-        1386,110,20,Live?Red:Muted,1,474);
+        CanChoose?(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Press 1 or 2, or click a circuit.")):TEXT("First boss on Earth"),
+        1386,110,19,Live?Red:Muted,1,466);
     for(int I=0;I<2;++I)
     {
         const auto& C=VMJunctionLayout::Cards[I];
         const float L=C.X,T=C.Y;
         const bool Hot=I==1,On=Selected==I;
         const uint32 Accent=Tint(I+1);
-        Box(L,T,C.W,C.H,On?Accent:0x365164);
-        Box(L+2,T+(On?5:2),C.W-4,C.H-(On?7:4),On?(Hot?0x281B28:0x0B2431):0x0F1E2C);
-        Text(Hot?TEXT("02"):TEXT("01"),L+29,T+26,19,Accent);
-        Text(Name(I+1),L+79,T+11,36,Paper,0,296);
+        UI.Frame(X+L,Y+T,C.W,C.H,Accent,On);
+        if(CanChoose && !P.PadActive) UI.Cap(FString::FromInt(I+1),X+L+27,Y+T+20,33,Accent,On);
+        else UI.Spark(X+L+42,Y+T+35,12,Accent);
+        Text(Name(I+1),L+74,T+12,35,Paper,0,260);
         if(Party && !Set)
         {
             const int Count=Hot?Votes.Storm:Votes.Shield;
-            if(MyVote==I+1) Text(TEXT("YOUR VOTE"),L+C.W-166,T+25,16,Accent,1,129);
+            Text(MyVote==I+1?TEXT("YOUR VOTE"):On?TEXT("SELECTED"):TEXT(""),L+C.W-167,T+25,16,Accent,1,120);
             for(int J=0;J<Votes.Crew;++J)
-                Box(L+C.W-28-(Votes.Crew-J)*29,T+29,23,10,J<Count?Accent:0x405664);
+                UI.Tile(X+L+C.W-28-(Votes.Crew-J)*30,Y+T+28,23,13,J<Count?Accent:VMChoiceUI::Edge,5);
         }
-        else Text(Set?(On?TEXT("ROUTED"):TEXT("OFFLINE")):On?TEXT("SELECTED"):TEXT("AVAILABLE"),L+C.W-27,T+25,18,On?Accent:Muted,1,213);
+        else
+        {
+            if(On) UI.Tile(X+L+C.W-159,Y+T+19,132,31,Accent,7);
+            Text(Set?(On?TEXT("ROUTED"):TEXT("OFFLINE")):On?TEXT("SELECTED"):TEXT("AVAILABLE"),L+C.W-93,T+24,17,On?Ink:Muted,.5f,112);
+        }
         Scene(Hot,X+L+C.W*.5f,Y+T+68,On && P.Shake>0?Time:0,Rect,Line);
-        Text(Hot?TEXT("Repeated lightning strikes"):TEXT("50% less damage inside"),L+28,T+293,30,Accent,0,596);
-        Text(Hot?TEXT("Get everyone out of the red ring in 2.6 seconds."):TEXT("Stand inside the fixed 4.8 m shield. It lasts"),L+29,T+336,21,Paper,0,593);
-        Text(Hot?TEXT("A clean dodge stuns enemies caught inside."):TEXT("18 seconds from the moment the boss arrives."),L+29,T+366,21,Paper,0,593);
-        Box(L+26,T+414,C.W-52,83,Ink,.89f);
-        Box(L+26,T+414,4,83,Accent);
-        Text(TEXT("BOSS CACHE    /    CHOOSE ONE OF THREE"),L+45,T+425,16,Muted,0,557);
-        Text(Hot?TEXT("One standard card becomes gear with +2 levels."):TEXT("Keep the standard boss rewards."),L+45,T+454,21,Paper,0,557);
+        Text(Hot?TEXT("Dodge repeated strikes"):TEXT("Take half damage"),L+28,T+292,30,Accent,0,436);
+        const uint32 Cost=Hot?Storm:Shield;
+        UI.Tile(X+L+C.W-174,Y+T+298,147,32,Cost,7,.14f);
+        Text(Hot?TEXT("HIGH RISK"):TEXT("DEFENSE"),L+C.W-101,T+303,17,Cost,.5f,124);
+        Text(Hot?TEXT("Get everyone out of the red ring in 2.6 seconds."):TEXT("Fight inside the shield when the boss arrives."),L+29,T+337,21,Paper,0,593);
+        Text(Hot?TEXT("A clean dodge stuns enemies caught inside."):TEXT("It has a 4.8 m radius and lasts 18 seconds."),L+29,T+367,21,Paper,0,593);
+        UI.Tile(X+L+26,Y+T+411,C.W-52,84,VMChoiceUI::Deep,10,.92f);
+        UI.Spark(X+L+49,Y+T+435,8,Gold);
+        Text(TEXT("BOSS CACHE"),L+69,T+424,17,Gold,0,230);
+        Text(TEXT("Pick one of three"),L+C.W-44,T+424,17,Muted,1,260);
+        Text(Hot?TEXT("One reward becomes gear with 2 extra levels."):TEXT("Standard boss rewards."),L+45,T+453,21,Paper,0,557);
         if(Set && !On) Box(L,T,C.W,C.H,Ink,.54f);
     }
     const auto& Exit=VMJunctionLayout::Back;
     const auto& Accept=VMJunctionLayout::Accept;
-    Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x20384C);
-    Text(P.PadActive?TEXT("B     Back"):TEXT("ESC     Back"),Exit.X+Exit.W*.5f,Exit.Y+15,21,Paper,.5f,Exit.W-24);
+    UI.Button(P.PadActive?TEXT("B"):TEXT("ESC"),TEXT("Back"),X+Exit.X,Y+Exit.Y,Exit.W,Exit.H,Ice,false);
     if(Party && !Set)
-        Text(FString::Printf(TEXT("Shelter   %d     /     Overload   %d     /     Undecided   %d"),
-            Votes.Shield,Votes.Storm,Votes.Crew-Votes.Shield-Votes.Storm),618,724,19,Paper,.5f,645);
+    {
+        for(int J=0;J<3;++J)
+        {
+            const int Value=J==0?Votes.Shield:J==1?Votes.Storm:Votes.Crew-Votes.Shield-Votes.Storm;
+            const float Mid=423+J*194;
+            Text(J==0?TEXT("SHELTER"):J==1?TEXT("OVERLOAD"):TEXT("UNDECIDED"),Mid,709,16,J==0?Shield:J==1?Storm:Muted,.5f,179);
+            Text(FString::FromInt(Value),Mid,731,24,Paper,.5f,179);
+        }
+    }
     else Text(Set?TEXT("Meet at the exit gate when the room is clear."):TEXT("Leave the junction untouched for the standard fight."),618,724,19,Muted,.5f,645);
-    const uint32 Color=CanChoose?Tint(Selected+1):Ice;
-    Box(Accept.X,Accept.Y,Accept.W,Accept.H,Color);
     const FString Action=CanChoose?FString(Party?(MyVote==Selected+1?TEXT("Keep "):TEXT("Vote for ")):TEXT("Confirm "))+Name(Selected+1):FString(TEXT("Return"));
-    Text(FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+Action,Accept.X+Accept.W*.5f,Accept.Y+14,23,Ink,.5f,Accept.W-36);
+    UI.Button(P.PadActive?TEXT("A"):TEXT("ENTER"),Action,X+Accept.X,Y+Accept.Y,Accept.W,Accept.H,CanChoose?Tint(Selected+1):Gold,true);
 }
 
 // In the single-route view the two unused path slots leave room below the
@@ -233,13 +250,13 @@ void Forecast(const AVMState& S,float Width,float Height,TRect& Rect,TLabel& Lab
         const auto Votes=VMJunction::CountVotes(S);
         if(Votes.Crew>1)
         {
-            Label(FString::Printf(TEXT("Shelter  %d    /    Overload  %d    /    %d votes to lock"),
+            Label(FString::Printf(TEXT("Shelter  %d       Overload  %d       %d votes to lock"),
                 Votes.Shield,Votes.Storm,Votes.Needed()),X+18,Y+11,18,Accent,0,451);
             Label(TEXT("Travel now for the standard fight or return to vote."),X+18,Y+42,19,VM::Paper,0,450);
             return;
         }
     }
-    Label(Safe?TEXT("SHELTER   /   18s"):Hot?TEXT("OVERLOAD   /   EXTRA HAZARD"):TEXT("JUNCTION   /   STANDARD FIGHT"),
+    Label(Safe?TEXT("SHELTER ACTIVE FOR 18 SECONDS"):Hot?TEXT("OVERLOAD ADDS LIGHTNING"):TEXT("STANDARD BOSS FIGHT"),
         X+18,Y+11,18,Accent,0,451);
     Label(Safe?TEXT("Take half damage inside the field. Normal cache."):
         Hot?TEXT("Lightning strikes. One gear choice gains 2 levels."):
@@ -268,7 +285,7 @@ void Battle(const AVMPilot& P,float X,float Y,TRect& Rect,TLabel& Label)
     }
     const uint32 Accent=Protected?VM::Mint:Shield;
     const TCHAR* Advice=Waiting?TEXT("A shield activates when the boss arrives."):
-        Protected?TEXT("Inside shield    /    50% less damage"):TEXT("Enter the teal field for 50% less damage");
+        Protected?TEXT("Shielded. Take 50% less damage."):TEXT("Enter the teal field for 50% less damage");
     Rect(X,Y,365,66,VM::Ink,.92f);
     Rect(X,Y,4,66,Accent);
     Label(TEXT("SHELTER"),X+14,Y+5,18,Accent,0,222);

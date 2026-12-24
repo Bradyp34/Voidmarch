@@ -1,6 +1,7 @@
 #pragma once
 #include "VMGame.h"
 #include "VMReaction.h"
+#include "VMChoiceUI.h"
 #include "Engine/World.h"
 
 namespace VMReactionPanel
@@ -86,8 +87,9 @@ void Compare(const FVMKit& Before,const FVMKit& After,float X,float Y,const R& R
         if(!List.IsEmpty()) List+=TEXT(", ");
         List+=VMReaction::Name(I);
     }
-    Rect(X-296,Y,592,32,VM::Ink,.95f);
-    Label(TEXT("SOLO REACTIONS"),X-282,Y+7,16,VM::Muted,0,125);
+    Rect(X-296,Y,592,32,VMChoiceUI::Deep,.96f);
+    Rect(X-296,Y,143,32,VMChoiceUI::Well);
+    Label(TEXT("SOLO REACTIONS"),X-224,Y+6,16,VM::Paper,.5f,130);
     const bool Both=!Gains.IsEmpty() && !Losses.IsEmpty();
     if(!Gains.IsEmpty()) Label(TEXT("Gain   ")+Gains,X-138,Y+5,18,VM::Mint,0,Both?203:416);
     if(!Losses.IsEmpty()) Label(TEXT("Lose   ")+Losses,X+282,Y+5,18,VM::Gold,1,Both?202:416);
@@ -116,8 +118,10 @@ void Hint(const AVMPilot& P,const FVMFoe& F,float X,float Top,const R& Rect,cons
     const uint32 C=Color(Kind);
     const TCHAR* Verb=Slot==0?TEXT("Shoot"):Slot==2?TEXT("Melee"):Slot==3?TEXT("Active"):
         VM::IsGrenade(K.Power)?TEXT("Grenade"):TEXT("Cast");
-    Rect(X-112,Top+12,224,30,VM::Ink,.91f);
-    Label(FString::Printf(TEXT("[%s] %s"),*P.Button(VMReaction::Button(Slot)),Verb),X-104,Top+16,16,VM::Paper,0,112);
+    Rect(X-112,Top+12,224,30,VMChoiceUI::Deep,.94f);
+    Rect(X-108,Top+15,46,22,VMChoiceUI::Well);
+    Label(P.Button(VMReaction::Button(Slot)),X-85,Top+16,16,VM::Paper,.5f,40);
+    Label(Verb,X-56,Top+16,16,VM::Paper,0,61);
     Label(VMReaction::Name(Kind),X+104,Top+16,16,C,1,93);
     Rect(X-112,Top+40,224*Left/VMReaction::Window,2,C);
 }
@@ -131,11 +135,13 @@ void Notice(const AVMPilot& P,float W,float H,const R& Rect,const T& Label)
     if(Left<=0) return;
     const uint32 C=Color(Id);
     const float Top=H-211;
-    Rect(W-339,Top,307,59,VM::Ink,.9f);
+    Rect(W-339,Top,307,59,VMChoiceUI::Panel,.96f);
     Rect(W-339,Top,4,59,C);
     Label(P.SharedReaction?TEXT("SQUAD REACTION"):TEXT("REACTION"),W-322,Top+6,15,C);
-    Label(VMReaction::Name(Id),W-322,Top+24,23,VM::Paper,0,178);
-    Label(FString::Printf(TEXT("[%s] Bag / Reactions"),*P.Button(VM::PackKey)),W-46,Top+29,16,VM::Muted,1,140);
+    Label(VMReaction::Name(Id),W-322,Top+24,23,VM::Paper,0,162);
+    Rect(W-147,Top+24,54,25,VMChoiceUI::Well);
+    Label(P.Button(VM::PackKey),W-120,Top+26,16,VM::Paper,.5f,47);
+    Label(TEXT("Bag"),W-46,Top+26,17,VM::Muted,1,39);
     Rect(W-335,Top+57,303*FMath::Clamp(Left/1.65f,0.f,1.f),2,C);
 }
 
@@ -148,17 +154,20 @@ void Guide(const AVMPilot& P,float W,int Id,const R& Rect,const L& Line,const T&
     const FPlan Plan(K,Id);
     const float X=W-680;
     const uint32 C=Color(Id);
-    Rect(48,542,595,129,Ink,.92f);
+    const VMChoiceUI::TPaint UI(Rect,Line,Label,0.f);
+    UI.Tile(48,542,595,129,VMChoiceUI::Panel,12,.97f);
     Dot(74,569,6,Mint);
     Label(TEXT("Green dots mark reactions you can trigger on your own."),94,557,19,Mint,0,530);
-    Label(TEXT("A teammate can land either hit."),69,595,19,Paper);
-    Label(TEXT("Fire is listed as Incendiary on guns."),69,627,18,Muted);
+    Label(TEXT("A teammate can land either hit."),69,595,19,Paper,0,552);
+    Label(TEXT("Fire is listed as Incendiary on guns."),69,627,18,Muted,0,552);
 
-    Rect(X,53,620,653,Ink,.97f);
-    Rect(X,53,620,4,C);
-    Label(TEXT("ELEMENTAL REACTION"),X+29,79,17,C);
-    Label(Plan.Ready()?TEXT("GEAR READY"):TEXT("FIND GEAR OR TEAM UP"),X+590,79,16,Plan.Ready()?Mint:Gold,1);
-    Label(VMReaction::Name(Id),X+28,111,40,Paper);
+    UI.Frame(X,53,620,653,C,false);
+    Rect(X,53,184,4,C);
+    UI.Spark(X+184,55,8,C);
+    Label(TEXT("ELEMENTAL REACTION"),X+29,79,17,C,0,292);
+    const float StatusW=Plan.Ready()?123.f:211.f;
+    UI.Cap(Plan.Ready()?TEXT("GEAR READY"):TEXT("FIND GEAR OR TEAM UP"),X+590-StatusW,74,StatusW,Plan.Ready()?Mint:Gold,true);
+    Label(VMReaction::Name(Id),X+28,111,40,Paper,0,558);
     Label(VMReaction::Effect(Id),X+30,169,20,Paper,0,558);
     Line(X+30,213,X+590,213,C,1,.48f);
     Label(TEXT("Hit the same enemy twice within 3 seconds."),X+30,236,21,Paper,0,558);
@@ -168,19 +177,19 @@ void Guide(const AVMPilot& P,float W,int Id,const R& Rect,const L& Line,const T&
     {
         const int Slot=Plan.Slots[I],Type=Plan.Types[I];
         const float Y=315+I*83;
-        Rect(X+30,Y,560,72,0x122839);
-        Rect(X+30,Y,4,72,Tints[Type]);
-        Label(FString::FromInt(I+1),X+60,Y+22,22,Tints[Type],.5f);
+        UI.Tile(X+30,Y,560,72,VMChoiceUI::Well,9);
+        Rect(X+30,Y,4,63,Tints[Type]);
+        UI.Cap(FString::FromInt(I+1),X+44,Y+20,34,Tints[Type],true);
         Label(ElementName(Type),X+93,Y+8,17,Tints[Type],0,472);
         const FString Action=Slot<0?FString::Printf(TEXT("Find a %s weapon or ask a teammate"),ElementName(Type)):Move(P,K,Slot);
         Label(Action,X+93,Y+34,21,Slot<0?Gold:Paper,0,472);
     }
-    Label(TEXT("YOUR CURRENT GEAR AND ACTIVE ABILITY"),X+30,499,16,Ice);
+    Label(TEXT("YOUR LOADOUT"),X+30,499,16,Ice,0,549);
     for(int I=0;I<4;++I)
     {
         const int Type=VMReaction::Element(K,I);
         const float Y=538+38*I;
-        Label(P.Button(VMReaction::Button(I)),X+32,Y,17,Muted,0,92);
+        UI.Cap(P.Button(VMReaction::Button(I)),X+30,Y-5,86);
         Label(VMReaction::Item(K,I),X+138,Y-2,20,Paper,0,280);
         Label(ElementName(Type),X+588,Y-1,18,Type<0?Mint:Tints[Type],1,143);
     }
