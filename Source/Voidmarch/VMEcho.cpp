@@ -1,5 +1,6 @@
 #include "VMEcho.h"
 #include "VMVisit.h"
+#include "VMTactics.h"
 #include "VMEchoLayout.h"
 
 namespace VMEcho
@@ -113,39 +114,68 @@ int Offer(const FVMRun& R,const FVMKit& K,int Slot)
     return Group*3+Start;
 }
 
-namespace
+FInstructions Instructions(const FVMRun& R,int Id)
 {
-const TCHAR* ActionName(int Group)
-{
-    constexpr const TCHAR* Names[]={TEXT("Dash"),TEXT("Weak hit"),TEXT("Melee hit"),
-        TEXT("Reload from empty"),TEXT("Ordnance"),TEXT("Active ability")};
-    return Names[Group];
-}
+    FInstructions Out;
+    if(!IsId(Id)) return Out;
+    const auto T=Trial(R,Id);
+    Out.Seconds=T.Seconds;
+    // Group consecutive hits from the same sequence the host checks. A trial
+    // like eight eye shots starts counting with the first shot, not the second.
+    for(int I=0;I<T.Target();++I)
+    {
+        const int Action=T.Next(I);
+        if(!Out.Count || Out.Steps[Out.Count-1].Action!=Action)
+        {
+            check(Out.Count<3);
+            Out.Steps[Out.Count++]={Action,0,I};
+        }
+        ++Out.Steps[Out.Count-1].Hits;
+    }
+    return Out;
 }
 
-FString Task(const FVMRun& R,int Id)
+int FInstructions::Current(int Progress) const
 {
-    if(!IsId(Id)) return {};
-    const auto T=Trial(R,Id);
-    FString Steps;
-    if(T.First!=T.Strike) Steps=FString(ActionName(T.First))+TEXT(" > ");
-    Steps+=FString::Printf(TEXT("%d %s"),T.Hits,T.Strike==VMEchoPower::Weak?TEXT("weak hits"):TEXT("melee hits"));
-    if(T.Combo()) Steps+=FString(TEXT(" > "))+ActionName(T.Last);
-    return FString::Printf(TEXT("%s   /   %ds"),*Steps,T.Seconds);
+    for(int I=0;I<Count;++I) if(Progress<Steps[I].Start+Steps[I].Hits) return I;
+    return Count;
+}
+
+FString FStep::Text(const FVMKit& K) const
+{
+    using namespace VMEchoPower;
+    switch(Action)
+    {
+    case Dash: return TEXT("Dash");
+    case Weak: return Hits==1?FString(TEXT("Shoot an enemy in the eye")):
+        FString::Printf(TEXT("Land %d shots on enemy eyes"),Hits);
+    case Melee: return Hits==1?FString(TEXT("Land a melee hit")):FString::Printf(TEXT("Land %d melee hits"),Hits);
+    case Empty: return TEXT("Empty your gun and finish reloading");
+    case Ordnance: return FString(VM::IsGrenade(K.Power)?TEXT("Throw your "):TEXT("Cast "))+VM::Powers[K.Power];
+    case Tactical: return FString::Printf(TEXT("Use %s"),K.Alt?VMTactics::Name(K.Op):VM::Ops[K.Op].Skill);
+    default: return {};
+    }
+}
+
+FString FStep::Key(const AVMPilot& P) const
+{
+    constexpr int Keys[]={VM::DashKey,VM::FireKey,VM::MeleeKey,VM::ReloadKey,VM::CastKey,VM::SkillKey};
+    if(Action<0 || Action>=int(UE_ARRAY_COUNT(Keys))) return {};
+    if(Action==VMEchoPower::Dash && P.PadActive && !P.PadBinds[VM::DashKey].IsValid() &&
+       P.Modes.DoubleTapDash && P.PadBinds[VM::CrouchKey].IsValid())
+        return P.Button(VM::CrouchKey)+TEXT(" twice");
+    return P.Button(Keys[Action]);
 }
 
 FString Tracker(const FVMRun& R,const FVMKit& K)
 {
-    if(!IsId(K.EchoTrial)) return {};
-    const auto T=Trial(R,K.EchoTrial);
-    if(K.EchoProgress>=T.Target()) return TEXT("Trial met   /   Clear the room to claim");
-    if(!K.EchoProgress) return Task(R,K.EchoTrial);
-    if(T.Combo() && K.EchoProgress==T.Target()-1)
-        return FString::Printf(TEXT("Finish with  %s   /   %ds left"),ActionName(T.Last),K.EchoSeconds);
-    FString Status=FString::Printf(TEXT("%s  %d/%d"),T.Strike==VMEchoPower::Weak?TEXT("Weak hits"):TEXT("Melee hits"),
-        K.EchoProgress-int(T.First!=T.Strike),T.Hits);
-    if(T.Combo()) Status+=FString(TEXT(" > "))+ActionName(T.Last);
-    return FString::Printf(TEXT("%s   /   %ds left"),*Status,K.EchoSeconds);
+    const auto List=Instructions(R,K.EchoTrial);
+    if(!List.Count) return {};
+    const int I=List.Current(K.EchoProgress);
+    if(I==List.Count) return TEXT("Trial complete. Clear the room to claim your reward.");
+    const auto& Step=List.Steps[I];
+    return FString::Printf(TEXT("Step %d of %d    %s    %d s %s"),I+1,List.Count,*Step.Text(K),
+        K.EchoProgress?K.EchoSeconds:List.Seconds,K.EchoProgress?TEXT("left"):TEXT("total"));
 }
 
 void Accept(AVMPilot& P,int Id)
@@ -161,7 +191,7 @@ void Accept(AVMPilot& P,int Id)
     K.EchoSeconds=0;
     P.ForceNetUpdate();
     P.Show(VM::None);
-    P.Tell(FString(TEXT("Next room   /   "))+Task(S.Run,Id),13);
+    P.Tell(FString::Printf(TEXT("Next room    /    %s"),*Instructions(S.Run,Id).Steps[0].Text(K)),13);
     Flash(P,Id,S.Level.Stations[1]+FVector(0,0,152));
     S.Save(true);
 }
@@ -174,7 +204,7 @@ void Event(AVMPilot& P,int Group)
     if(R.Stage!=VM::Fight || !R.Hold() || R.WaveBand==0 || R.Countdown>0) return;
     if(!Advance(K,Trial(R,K.EchoTrial),Group,P.State->RunClock)) return;
     P.ForceNetUpdate();
-    P.Tell(TEXT("Trial met   /   Finish the room to claim"),13);
+    P.Tell(TEXT("Trial complete. Clear the room to claim your reward."),13);
     Flash(P,K.EchoTrial,P.GetActorLocation());
 }
 
@@ -247,11 +277,20 @@ bool Test(AVMPilot& P)
                 Groups|=(1<<(A/3))|(1<<(B/3));
                 const int Id=(Seed+R.Leg+R.World)%3?A:B;
                 K.EchoTrial=Id;
-                const auto Goal=Task(R,Id);
+                const auto Goal=Instructions(R,Id);
                 if(Offer(R,K,0)!=A || Offer(R,K,1)!=B || !Valid(K)) return false;
                 R.Stage=VM::Fight; ++R.Leg; R.Route=2;
-                if(Site(R) || Offer(R,K,0)!=INDEX_NONE || Task(R,Id)!=Goal) return false;
+                if(Site(R) || Offer(R,K,0)!=INDEX_NONE) return false;
                 const auto T=Trial(R,Id);
+                const auto Shown=Instructions(R,Id);
+                if(Goal.Count<1 || Goal.Count>3 || Shown.Count!=Goal.Count || Goal.Seconds!=T.Seconds ||
+                   Shown.Seconds!=T.Seconds || Shown.Current(T.Target())!=Shown.Count) return false;
+                for(int I=0;I<Shown.Count;++I)
+                {
+                    const auto& Step=Shown.Steps[I];
+                    if(Step.Action!=Goal.Steps[I].Action || Step.Hits!=Goal.Steps[I].Hits ||
+                       Step.Start!=Goal.Steps[I].Start || Step.Hits<1 || Step.Text(K).IsEmpty() || Step.Key(P).IsEmpty()) return false;
+                }
                 if(T.Hits<2 || T.Target()<4 || T.Seconds<7 || T.First!=Id/3 ||
                     (T.Strike!=VMEchoPower::Weak && T.Strike!=VMEchoPower::Melee)) return false;
                 if(T.Combo() && (T.First==T.Last || T.Strike==T.Last || T.First==T.Strike)) return false;
@@ -263,6 +302,8 @@ bool Test(AVMPilot& P)
                 {
                     const int Action=I==0?T.First:(T.Combo() && I==T.Target()-1)?T.Last:T.Strike;
                     const float Clock=20.f+(T.Seconds-.01f)*I/(T.Target()-1);
+                    const int Current=Shown.Current(K.EchoProgress);
+                    if(Current>=Shown.Count || Shown.Steps[Current].Action!=Action) return false;
                     if(Advance(K,T,Action,Clock)!=(I==T.Target()-1) || K.EchoProgress!=I+1) return false;
                     if(Tracker(R,K).IsEmpty()) return false;
                 }

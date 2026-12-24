@@ -667,7 +667,12 @@ void AVMState::Tick(float Dt)
                 {
                     auto& K=P->Kit;
                     K.EchoSeconds=FMath::Max(0,FMath::CeilToInt(K.EchoUntil-RunClock));
-                    if(!K.EchoSeconds){K.EchoProgress=0;K.EchoUntil=0;}
+                    if(!K.EchoSeconds)
+                    {
+                        K.EchoProgress=0;
+                        K.EchoUntil=0;
+                        P->Tell(TEXT("Time's up. Repeat step 1 to try again."),-1);
+                    }
                 }
                 if(Run.Countdown>0) Run.Countdown=FMath::Max(0.f,Run.Countdown-FMath::Min(Dt,.1f));
                 else if(Run.WaveBand>0)
