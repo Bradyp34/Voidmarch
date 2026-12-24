@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Surge combos
+
+- [VOID-65](Verification/VOID-65.md) adds six timed combos to the 12 existing Surges. Match a pair, trigger both actions in either order and watch for the follow-up above your abilities. Nearby teammates see the effect and hear a quieter cue.
+- Try a pair immediately with **Surge practice.cmd**. Each planet offers a different pair and a separate practice profile keeps your campaign intact.
+- Earned operator challenges now save at boss clear, even when you leave before the squad claims its rewards.
+
 ### Development playtest · Expedition music
 
 - [VOID-64](Verification/VOID-64.md) adds nine original stereo tracks. Travel from the hangar to six distinct planetary themes, face the guardians and hear a separate score for the final boss on each planet.
