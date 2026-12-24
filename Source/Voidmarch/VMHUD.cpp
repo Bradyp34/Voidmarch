@@ -502,7 +502,8 @@ void AVMHUD::DrawHUD()
                 if(Point(F.Pos+FVector(0,0,Head),Q) && (Crowned || Q.Y>150) && Q.Y<H-98)
                 {
                     if(Crowned) Q.Y=FMath::Max(108.,Q.Y);
-                    if(FMath::Abs(Q.X-X)<111 && Q.Y>Y-40 && Q.Y<Y+74) Q.Y=Y-53;
+                    if(BladeRange && F.Type==2 && FMath::Abs(Q.X-X)<115 && Q.Y>Y-128 && Q.Y<Y+74) Q.Y=Y-132;
+                    else if(FMath::Abs(Q.X-X)<111 && Q.Y>Y-40 && Q.Y<Y+74) Q.Y=Y-53;
                     const TCHAR* Defense=F.Shield>0 ? TEXT("SHIELD") : F.Type==1 ? TEXT("ARMOR") : TEXT("FLESH");
                     const uint32 Tone=F.Shield>0 ? Ice : F.Type==1 ? Gold : Red;
                     Rect(Q.X-94,Q.Y-29,188,27,Ink,.84f);

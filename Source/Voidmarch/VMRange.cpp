@@ -28,8 +28,8 @@ constexpr FLane Lanes[]={
 constexpr int32 Targets=UE_ARRAY_COUNT(Lanes);
 constexpr float RespawnSeconds=1.4f;
 constexpr FLane BladeLanes[]={
-    {1100,0,2,1280,0}, {245,-212,1,2600,0},
-    {875,167,0,630,0}, {870,-164,0,630,0}, {1150,248,0,630,0}
+    {1100,0,2,1280,0}, {390,-445,1,2600,0},
+    {875,167,0,630,0}, {870,-164,0,630,0}, {1090,437,0,630,0}
 };
 static_assert(UE_ARRAY_COUNT(BladeLanes)==Targets);
 const FLane& LaneFor(const AVMState& S,int32 Id)

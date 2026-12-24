@@ -1283,10 +1283,17 @@ void AVMState::Verify(float Dt)
                 }
             }
             P->Interact();
+            P->Panel=1;
             Check(Choice>=0 && P->Screen==VM::Shop,TEXT("inspect found blade at fabricator"));
             P->Selected=FMath::Max(0,Choice);
         }
-        if(Step==EndCrowns+446) Photo(TEXT("75-Shop"));
+        if(Step==EndCrowns+446)
+        {
+            const auto Stock=VMFabricator::Offer(P->ViewRun(),P->Kit,P->Selected);
+            Check(P->Panel==1 && Stock.Card.Kind==VMReward::EKind::Melee && Stock.Card.Roll.Level>0,
+                TEXT("fabricator preview shows a found blade"));
+            Photo(TEXT("75-Shop"));
+        }
         if(Step==EndCrowns+454){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }

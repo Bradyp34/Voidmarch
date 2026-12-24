@@ -144,7 +144,9 @@ void VMBlade::Review(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bool
         if(!Beat)
         {
             Check(VMRange::Select(P,0),TEXT("reset for melee"));
-            PC.SetControlRotation(Aim.Rotation());
+            const FVector Spot=S.Foes[1].Pos+(S.Level.Start-S.Foes[1].Pos).GetSafeNormal2D()*218.+FVector(0,0,92);
+            P.SetActorLocation(Spot,false,nullptr,ETeleportType::TeleportPhysics);
+            PC.SetControlRotation((S.Foes[1].Pos+FVector(0,0,100)-P.Origin()).Rotation());
         }
         if(Beat==5 || Beat==56 || Beat==107) P.Act(2,0,Aim);
         if(Beat==70){Check(P.BladeHits==2 && P.RangeArts==0,TEXT("two swings"));Photo(TEXT("Charge"));}
