@@ -8,8 +8,27 @@ namespace VMEchoPanel
 {
 inline FString Trigger(int Id)
 {
-    return FString::Printf(TEXT("Trigger    /    %s      /      %.1f s cooldown"),
-        VMEchoPower::Info(Id).Trigger,VMEchoPower::Cooldown(Id));
+    constexpr const TCHAR* When[]={TEXT("When you dash"),TEXT("When you shoot an enemy in the eye"),
+        TEXT("When you land a melee hit"),TEXT("When you reload an empty gun"),
+        TEXT("When you use a grenade or spell"),TEXT("When you use your active ability")};
+    static_assert(UE_ARRAY_COUNT(When)*3==VMEchoPower::Count);
+    return FString::Printf(TEXT("%s    /    %.1f s cooldown"),When[Id/3],VMEchoPower::Cooldown(Id));
+}
+
+inline FString ClockRule(const VMEcho::FInstructions& List,const FVMKit& K)
+{
+    using namespace VMEchoPower;
+    switch(List.Steps[0].Action)
+    {
+    case Dash: return TEXT("The timer starts when you dash.");
+    case Weak: return TEXT("The first eye shot starts the timer and counts.");
+    case Melee: return TEXT("The first melee hit starts the timer and counts.");
+    case Empty: return TEXT("The timer starts when the reload finishes.");
+    case Ordnance: return VM::IsGrenade(K.Power)?
+        TEXT("The timer starts on the throw. No grenade hit needed."):
+        TEXT("The timer starts when you cast. No spell hit needed.");
+    default: return TEXT("The timer starts when you use your ability.");
+    }
 }
 
 inline int Total(int Mask)
@@ -208,7 +227,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Mark(X+70,Y+38,.8f);
     Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
     Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(TEXT("Follow the steps in order. Your first action starts the clock. Retry if time runs out."),54,113,21,Paper,0,812);
+    Text(TEXT("In the next room, follow the steps in order. Clear the room to earn the reward."),54,113,21,Paper,0,812);
     Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
     for(int I=0;I<3;++I)
     {
@@ -243,7 +262,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             Box(L,T,3,Card.H,Tint);
             Box(L+Card.W-3,T,3,Card.H,Tint);
         }
-        Text(FString::Printf(TEXT("0%d    /    %s"),I+1,Repeat?TEXT("OWNED"):Seen?TEXT("DISCOVERED"):TEXT("NEW ECHO")),L+26,T+20,17,Accent,0,288);
+        Text(FString::Printf(TEXT("TRIAL   0%d"),I+1),L+30,T+21,18,Accent,0,220);
         Text(Focus?(Pending?TEXT("ACCEPTED"):TEXT("SELECTED")):(Pending?TEXT("PASSED"):TEXT("AVAILABLE")),L+Card.W-26,T+20,17,Accent,1);
         if(Focus)
         {
@@ -251,16 +270,40 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             Line(X+L+Card.W-161,Y+T+36,X+L+Card.W-151,Y+T+24,Tint,3);
         }
 
-        Glyph(Id,X+Mid,Y+T+147,1.46f,Focus && P.Shake>0?Time:0,Tint,Line);
-        Text(Power.Name,Mid,T+253,37,Paper,.5f,565);
-        Text(Trigger(Id),Mid,T+303,20,Tint,.5f,570);
-        Effect(Power.Effect,X+Mid,Y+T+339,580,Label);
-
-        Box(L+22,T+415,Card.W-44,85,Ink,.94f);
-        Box(L+22,T+415,4,85,Gold);
-        Text(TEXT("NEXT ROOM"),L+44,T+424,16,Gold);
-        Text(Repeat?TEXT("+2 INSIGHT"):TEXT("EARN THIS POWER"),L+Card.W-44,T+424,16,Mint,1);
-        Text(VMEcho::Task(R,Id),L+44,T+453,24,Paper,0,Card.W-88);
+        const auto List=VMEcho::Instructions(R,Id);
+        Text(FString::Printf(TEXT("Finish in %d seconds"),List.Seconds),L+30,T+54,34,Paper,0,Card.W-60);
+        Text(ClockRule(List,K),L+31,T+100,19,Gold,0,Card.W-62);
+        for(int J=0;J<List.Count;++J)
+        {
+            const auto& Step=List.Steps[J];
+            const float Row=T+143+J*55;
+            Box(L+26,Row,Card.W-52,49,Ink,.78f);
+            Box(L+36,Row+8,33,33,Tint,.17f);
+            Text(FString::FromInt(J+1),L+52,Row+10,22,Tint,.5f);
+            Text(Step.Text(K),L+84,Row+9,23,Paper,0,Card.W-235);
+            Box(L+Card.W-137,Row+8,100,32,0x294155);
+            Text(Step.Key(P),L+Card.W-87,Row+11,19,Paper,.5f,92);
+        }
+        if(List.Count<3)
+        {
+            const bool Swing=List.Steps[List.Count-1].Action==VMEchoPower::Melee;
+            Text(Swing?TEXT("Each swing counts once. You can hit the same enemy again."):
+                TEXT("Each shot counts once. You can shoot the same eye again."),L+32,T+146+List.Count*55,19,Muted,0,Card.W-64);
+        }
+        Box(L+26,T+322,Card.W-52,1,Tint,.54f);
+        Text(Repeat?TEXT("REWARD    /    +2 INSIGHT"):Seen?TEXT("REWARD    /    ECHO"):TEXT("REWARD    /    NEW ECHO"),L+31,T+341,16,Mint,0,320);
+        Text(Power.Name,L+30,T+365,30,Paper,0,365);
+        Glyph(Id,X+L+Card.W-119,Y+T+382,.55f,Focus && P.Shake>0?Time:0,Tint,Line);
+        if(Repeat)
+        {
+            Text(TEXT("You already own this Echo."),L+31,T+423,20,Muted,0,540);
+            Text(TEXT("Earn 2 insight to spend on your upgrade trees."),L+31,T+458,20,Paper,0,Card.W-62);
+        }
+        else
+        {
+            Text(Trigger(Id),L+31,T+416,18,Tint,0,Card.W-62);
+            Effect(Power.Effect,X+Mid,Y+T+448,Card.W-66,Label);
+        }
         if(Pending && !Focus) Box(L,T,Card.W,Card.H,Ink,.5f);
     }
 
@@ -268,9 +311,12 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     const auto& Confirm=VMEchoLayout::Accept;
     Box(Exit.X,Exit.Y,Exit.W,Exit.H,0x213B50);
     Text(P.PadActive?TEXT("B     Back"):TEXT("RMB     Back"),Exit.X+Exit.W*.5f,Exit.Y+16,21,Paper,.5f,Exit.W-22);
-    if(Pending) Text(TEXT("Complete your trial and clear the next room to earn the Echo."),615,724,20,Muted,.5f,660);
-    else Text(P.PadActive?TEXT("D-pad to choose. Missing the goal costs nothing."):
-        TEXT("Choose a card with 1 / 2. Missing the goal costs nothing."),615,724,20,Muted,.5f,660);
+    if(Pending) Text(TEXT("Time ran out? Start again at step 1 in the same room."),615,724,20,Muted,.5f,660);
+    else
+    {
+        Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
+        Text(TEXT("Out of time? Start again at step 1 in the same room."),615,737,19,Paper,.5f,640);
+    }
     Box(Confirm.X,Confirm.Y,Confirm.W,Confirm.H,0x153E50);
     Box(Confirm.X,Confirm.Y,5,Confirm.H,Ice);
     Text(FString(P.PadActive?TEXT("A     "):TEXT("ENTER     "))+(Pending?TEXT("Return to gate"):TEXT("Accept trial")),

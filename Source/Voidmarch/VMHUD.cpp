@@ -323,7 +323,7 @@ void AVMHUD::DrawHUD()
                         B-=39;
                     }
                     B=FMath::Max(10.f,B);
-                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?278.f:240.f):198.f);
+                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?309.f:240.f):K.EchoTrial>=0?269.f:198.f);
                     if(Q.X>W-328 && B<316) B=316;
                     Labels.Add(FVector2D(Q.X,B));
                     Rect(Q.X-73,B,146,23,Ink,.86f);
@@ -663,17 +663,41 @@ void AVMHUD::DrawHUD()
         {
             const bool HiddenHud=Fade>=.98f && P->Reload<=0;
             const float Top=HiddenHud?(Mission?119:31):Mission || VaultHere?196:218;
-            const FString Status=K.EchoTrial<0?FString(TEXT("Optional trial    /    Visit the Echo vault by the exit")):
-                VaultHere?TEXT("Next room    /    ")+VMEcho::Task(R,K.EchoTrial):VMEcho::Tracker(R,K);
-            Rect(32,Top,416,36,Ink,.88f);
-            Rect(32,Top,3,36,VaultColor);
-            Diamond(52,Top+18,7,VaultColor);
-            Diamond(52,Top+18,3,VaultColor);
-            Label(Status,70,Top+7,17,VaultColor,0,364);
+            const auto List=VMEcho::Instructions(R,K.EchoTrial);
+            const int At=List.Current(K.EchoProgress);
+            const float Height=List.Count?65.f:36.f;
+            Rect(32,Top,416,Height,Ink,.9f);
+            Rect(32,Top,3,Height,VaultColor);
+            if(!List.Count)
+            {
+                Diamond(52,Top+18,7,VaultColor);
+                Diamond(52,Top+18,3,VaultColor);
+                Label(TEXT("Optional trial    /    Visit the Echo vault by the exit"),70,Top+7,17,VaultColor,0,364);
+            }
+            else if(At==List.Count)
+            {
+                Label(TEXT("Trial complete"),48,Top+6,18,Mint);
+                Label(TEXT("Clear the room to claim your reward."),48,Top+32,19,Paper,0,384);
+            }
+            else
+            {
+                const auto& Step=List.Steps[At];
+                const bool Started=K.EchoProgress>0;
+                const TCHAR* Title=VaultHere?TEXT("Next room"):!R.WaveBand || R.Countdown>0?
+                    TEXT("When combat starts"):VMEchoPower::Info(K.EchoTrial).Name;
+                Label(FString::Printf(TEXT("%s    /    Step %d of %d"),Title,At+1,List.Count),48,Top+5,17,VaultColor,0,283);
+                Label(FString::Printf(TEXT("%d s %s"),Started?K.EchoSeconds:List.Seconds,Started?TEXT("left"):TEXT("total")),
+                    433,Top+5,17,Started?Gold:Muted,1,94);
+                Rect(48,Top+31,75,26,0x294155);
+                Label(Step.Key(*P),85,Top+33,16,Paper,.5f,69);
+                Label(Step.Text(K),134,Top+31,19,Paper,0,Step.Hits>1?230:299);
+                if(Step.Hits>1)
+                    Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+31,19,VaultColor,1,66);
+            }
         }
         if(JunctionHere && Fade<.45f && !Large)
         {
-            const float Top=Mission?(K.EchoTrial>=0?239.f:196.f):R.Stage==Gate?177.f:149.f;
+            const float Top=Mission?(K.EchoTrial>=0?268.f:196.f):R.Stage==Gate?177.f:149.f;
             Rect(32,Top,416,36,Ink,.89f);
             Rect(32,Top,3,36,GridTint);
             Line(56,Top+7,47,Top+19,GridTint,3);

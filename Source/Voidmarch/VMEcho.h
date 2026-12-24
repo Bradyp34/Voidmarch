@@ -6,7 +6,19 @@ namespace VMEcho
 {
     bool Site(const FVMRun& R);
     int Offer(const FVMRun& R,const FVMKit& K,int Slot);
-    FString Task(const FVMRun& R,int Id);
+    struct FStep
+    {
+        int Action=INDEX_NONE,Hits=0,Start=0;
+        FString Text(const FVMKit& K) const;
+        FString Key(const AVMPilot& P) const;
+    };
+    struct FInstructions
+    {
+        FStep Steps[3];
+        int Count=0,Seconds=0;
+        int Current(int Progress) const;
+    };
+    FInstructions Instructions(const FVMRun& R,int Id);
     FString Tracker(const FVMRun& R,const FVMKit& K);
     void Flash(AVMPilot& P,int Id,FVector At);
     void Event(AVMPilot& P,int Group);

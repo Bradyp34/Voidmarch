@@ -29,8 +29,10 @@ Start a fresh Earth expedition. In room 2, follow the gold cables near the landi
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
 
 ECHO VAULTS
+For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Backblast and Clock Thief. This launcher uses a separate profile.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
-Each player chooses independently. Leave the spawn area in the next room to start. Complete the task before the room clears. Choose a timed burst or a three-part sequence. Check the goal and timer on the card. Repeat the opener to retry after time runs out. Missing a trial leaves normal rewards intact.
+Each player chooses independently. The numbered steps are your trial. The reward below describes what the power does after you earn it.
+In the next room, leave spawn and wait for combat. Step 1 starts the timer. Follow the button prompt and hit counter on the left. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. If time runs out, try step 1 again during the fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
 DISCOVERIES

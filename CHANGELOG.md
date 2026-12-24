@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Development playtest · Echo trial instructions
+
+- [VOID-66](Verification/VOID-66.md) puts numbered actions, current controls and the timer start above each Echo reward. During combat the tracker shows the next move, hits and time left. Expired attempts explain how to retry. Trial requirements and rewards are unchanged.
+
 ### Development playtest · Surge combos
 
 - [VOID-65](Verification/VOID-65.md) adds six timed combos to the 12 existing Surges. Match a pair, trigger both actions in either order and watch for the follow-up above your abilities. Nearby teammates see the effect and hear a quieter cue.

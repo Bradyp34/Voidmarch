@@ -547,7 +547,67 @@ void AVMState::Verify(float Dt)
                 Photo(FString::Printf(TEXT("65-Combo-%d"),Pair));
             }
         }
-        if(Step==1932){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        // Reproduce the reported Backblast and Clock Thief cards with a
+        // normal Vanguard draw, then follow the second trial into combat.
+        if(Step==1932)
+        {
+            P->Kit=FVMKit();
+            P->PadActive=false;
+            Run.Seed=100746;
+            Run.SeenEchoes=0;
+            Scene(0,1,1);
+        }
+        if(Step==1948) Approach(1);
+        if(Step==1956) P->Interact();
+        if(Step==1970)
+        {
+            const int Left=VMEcho::Offer(Run,P->Kit,0),Right=VMEcho::Offer(Run,P->Kit,1);
+            Check(Run.Stage==VM::Gate && P->Screen==VM::EchoVault && !P->PadActive &&
+                Left==14 && Right==5,TEXT("Echo vault offers Backblast and Clock Thief"));
+            const auto A=VMEcho::Instructions(Run,Left);
+            const auto B=VMEcho::Instructions(Run,Right);
+            Check(A.Count==2 && A.Seconds==8 && A.Steps[0].Action==VMEchoPower::Ordnance &&
+                A.Steps[1].Action==VMEchoPower::Melee && A.Steps[1].Hits==3,TEXT("Backblast steps and time"));
+            Check(B.Count==3 && B.Seconds==7 && B.Steps[0].Action==VMEchoPower::Weak &&
+                B.Steps[1].Action==VMEchoPower::Melee && B.Steps[1].Hits==2 &&
+                B.Steps[2].Action==VMEchoPower::Dash,TEXT("Clock Thief steps and time"));
+            Photo(TEXT("66-Vault"));
+        }
+        if(Step==1974){P->PadActive=true;P->Selected=1;}
+        if(Step==1984)
+        {
+            Check(P->PadActive && P->Screen==VM::EchoVault && P->Selected==1,TEXT("controller trial choice"));
+            Photo(TEXT("66-Pad"));
+        }
+        if(Step==1988) P->Choose(1);
+        if(Step==1995)
+        {
+            Check(P->Screen==VM::None && P->Kit.EchoTrial==5,TEXT("accept Clock Thief"));
+            P->PadActive=false;
+            SetRoom(2,2,false);
+            P->Guard=8;
+            Run.WaveBand=3;
+        }
+        if(Step>=2020 && Step<=2160)
+        {
+            auto TrialFrame=[&](int Progress,const TCHAR* Name)
+            {
+                const auto& K=P->Kit;
+                Check(Run.Stage==VM::Fight && Run.Leg==2 && P->Screen==VM::None &&
+                    K.EchoTrial==5 && K.EchoProgress==Progress &&
+                    ((Progress>0 && Progress<4)?K.EchoSeconds>0 && K.EchoSeconds<=7:K.EchoSeconds==0),Name);
+                Photo(Name);
+            };
+            if(Step==2020) VMEcho::Event(*P,VMEchoPower::Melee);
+            if(Step==2030) TrialFrame(0,TEXT("66-Start"));
+            if(Step==2035) VMEcho::Event(*P,VMEchoPower::Weak);
+            if(Step==2055 || Step==2100) VMEcho::Event(*P,VMEchoPower::Melee);
+            if(Step==2080) TrialFrame(2,TEXT("66-Progress"));
+            if(Step==2120) TrialFrame(3,TEXT("66-Dash"));
+            if(Step==2140) VMEcho::Event(*P,VMEchoPower::Dash);
+            if(Step==2160) TrialFrame(4,TEXT("66-Clear"));
+        }
+        if(Step==2164){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
