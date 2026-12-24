@@ -1718,7 +1718,7 @@ void AVMHUD::DrawHUD()
             const uint32 Glow=VMSpecies::Palette[Kit.Op].Glow;
             const bool Online=Crew.Num()>1 || !P->HasAuthority();
             Label(TEXT("Squad"),46,80,51);
-            Label(FString::Printf(TEXT("%d / 4   PLAYERS"),Crew.Num()),643,44,17,Muted,1);
+            Label(FString::Printf(TEXT("%d of 4 players"),Crew.Num()),643,44,17,Muted,1);
             Label(BaseNow?TEXT("Orbital base"):Online?TEXT("Combat continues while you inspect the squad"):
                 TEXT("Expedition paused"),49,154,20,Online && !BaseNow?Gold:Muted,0,595);
             for(int I=0;I<Crew.Num();++I)
@@ -1736,7 +1736,7 @@ void AVMHUD::DrawHUD()
                 if(Load.HP>0)
                 {
                     const float Ratio=Load.HP/Load.MaxHP();
-                    Label(FString::Printf(TEXT("%d / %.0f HP"),FMath::CeilToInt(Load.HP),Load.MaxHP()),
+                    Label(FString::Printf(TEXT("%d of %.0f HP"),FMath::CeilToInt(Load.HP),Load.MaxHP()),
                         624,Top+6,16,Paper,1,132);
                     Bar(496,Top+32,128,Ratio,Ratio<.3f?Red:Mint,4);
                 }
@@ -1811,7 +1811,7 @@ void AVMHUD::DrawHUD()
                 }
                 else Label(Item.Detail,L+88,Top+47,18,0xC9D9E5,0,528);
                 if(Part==VMArmory::Gun)
-                    Label(FString::Printf(TEXT("%d / %d"),Kit.Ammo,Kit.MaxAmmo()),L+617,Top+14,17,Muted,1,99);
+                    Label(FString::Printf(TEXT("%d of %d"),Kit.Ammo,Kit.MaxAmmo()),L+617,Top+14,17,Muted,1,99);
                 if(!BaseNow && Kit.HP>0 && (Part==VMArmory::Ordnance || Part==VMArmory::Active))
                 {
                     const float Delay=Part==VMArmory::Active?Pilot.Skill:Pilot.Grenade;
@@ -1841,7 +1841,7 @@ void AVMHUD::DrawHUD()
             }
             if(!EchoSlot) Label(TEXT("None"),L+122,T+574,18,Muted);
             Label(TEXT("RELICS"),L+24,T+610,16,Glow);
-            Label(FString::Printf(TEXT("%d / %d"),VMRelic::Active(Kit),VMRelic::Count),L+626,T+610,17,Muted,1);
+            Label(FString::Printf(TEXT("%d of %d"),VMRelic::Active(Kit),VMRelic::Count),L+626,T+610,17,Muted,1);
             int Shown=0;
             for(int I=0;I<VMRelic::Count;++I) if(Kit.Has(I))
             {
@@ -2350,7 +2350,7 @@ void AVMHUD::DrawHUD()
                 switch(I)
                 {
                     case VMControls::MouseRate: Detail=FString::Printf(TEXT("%.3f"),P->Sens); break;
-                    case VMControls::StickSpeed: Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees / sec"); break;
+                    case VMControls::StickSpeed: Detail=N(FMath::RoundToInt(P->StickRate))+TEXT(" degrees per second"); break;
                     case VMControls::ADSSpeed: Detail=N(FMath::RoundToInt(P->ADSSens*100))+TEXT("%"); break;
                     case VMControls::Invert: Detail=M.InvertY?TEXT("On"):TEXT("Off"); break;
                     case VMControls::SprintMode: Detail=Mode(M.SprintToggle); break;
@@ -2395,7 +2395,7 @@ void AVMHUD::DrawHUD()
                         Line1=Detail==TEXT("Toggle")?TEXT("Press once to start. Press again to stop."):TEXT("Release the button to stop.");
                         Line2=I==VMControls::SprintMode?TEXT("Move forward to sprint."):I==VMControls::CrouchMode?
                             TEXT("Crouch while on the ground."):TEXT("Raise the weapon to use its sights.");
-                        Line3=TEXT("Keyboard / pad    ")+P->KeyLabel(Action,false)+TEXT("   /   ")+P->KeyLabel(Action,true);
+                        Line3=TEXT("Keyboard    ")+P->KeyLabel(Action,false)+TEXT("    /    Controller    ")+P->KeyLabel(Action,true);
                     }
                 }
             }
@@ -2419,7 +2419,7 @@ void AVMHUD::DrawHUD()
                         Heading=Main;
                         Line1=Master?TEXT("Controls all music and sound effects."):
                             P->Volume==0?TEXT("Master volume is muted."):TEXT("Set the score relative to sound effects.");
-                        Line2=PadInput?TEXT("D-pad left / right adjusts by 5%."):TEXT("Use left / right for 5% steps.");
+                        Line2=PadInput?TEXT("Press left or right on the D-pad for 5% steps."):TEXT("Use the arrow keys for 5% steps.");
                         Line3=PadInput?TEXT("A cycles through levels and mute."):TEXT("Click the bar to set an exact level.");
                     }
                 }
@@ -2448,7 +2448,7 @@ void AVMHUD::DrawHUD()
             if(Page==Keys)
             {
                 const int Action=P->BindAction(I);
-                Main=Action==BindCount?TEXT("Restore defaults"):Action==MeleeKey?TEXT("Melee / parry"):BindLabels[Action];
+                Main=Action==BindCount?TEXT("Restore defaults"):Action==MeleeKey?TEXT("Melee & parry"):BindLabels[Action];
                 if(Action<BindCount) Detail=P->Rebinding==Action?
                     FString(P->SwapWith>=0?TEXT("Confirm swap"):TEXT("Listening...")):P->KeyLabel(Action,Section==1);
                 else Detail=Section?TEXT("Controller only"):TEXT("Keyboard & mouse only");
@@ -2561,6 +2561,39 @@ void AVMHUD::DrawHUD()
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-(EchoArchive || (Page==Backpack && Section)?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+(Splash?7:10),Splash?26:22,On?Paper:Locked?Muted:0xE3E3F3,0,MainSpace);
+            if(Page==Keys && P->BindAction(I)<BindCount)
+            {
+                const float Cap=FMath::Clamp(Detail.Len()*9.f+24,46.f,193.f);
+                UI.Plate(624-Cap,Top+10,Cap,27,On?Gold:VMUI::Edge,On?Gold:VMUI::Edge,5);
+                UI.Plate(624-Cap,Top+8,Cap,26,On?Paper:0x373853,On?0xE6DFCD:0x2B2D49,5);
+                Label(Detail,624-.5f*Cap,Top+11,18,On?VMUI::Deep:Paper,.5f,Cap-12);
+                continue;
+            }
+            if(Page==Settings && ((!Section && I>=VMControls::Invert && I<=VMControls::DoubleTap)
+                || (Section && I==VMControls::Contrast)))
+            {
+                const bool Enabled=Detail==TEXT("Toggle") || Detail==TEXT("On");
+                const uint32 Cue=Enabled?Mint:Muted;
+                UI.Plate(571,Top+11,53,24,Enabled?0x21645B:0x42435D,Enabled?0x19514E:0x32334F,7);
+                UI.Gem(Enabled?609:586,Top+23,10,Cue);
+                Label(Detail,555,Top+12,19,On?Paper:Cue,1,132);
+                continue;
+            }
+            if(Page==Settings && ((!Section && I<=VMControls::ADSSpeed)
+                || (Section && (I==VMControls::FieldOfView || I==VMControls::Motion || I==VMControls::HudSize))))
+            {
+                // Discrete ticks for settings that cycle. Only volume has a draggable track.
+                float Fraction;
+                if(!Section) Fraction=I==VMControls::MouseRate?(P->Sens-.035f)/.165f:
+                    I==VMControls::StickSpeed?(P->StickRate-90)/270:(P->ADSSens-.4f)/1.2f;
+                else Fraction=I==VMControls::FieldOfView?(P->FOV-80)/30:
+                    I==VMControls::Motion?P->Shake:(P->HudScale-.85f)/.30f;
+                const int Lit=FMath::RoundToInt(10*FMath::Clamp(Fraction,0.f,1.f));
+                for(int Nth=0;Nth<10;Nth++)
+                    Rect(348+Nth*10,Top+18,7,10,Nth<Lit?(On?Gold:Ice):VMUI::Edge);
+                Label(Detail,624,Top+13,17,On?Paper:Muted,1,161);
+                continue;
+            }
             if(Page==Settings && Section && VMControls::IsVolume(I))
             {
                 const float Left=VMControls::TrackLeft,Width=VMControls::TrackRight-Left;
@@ -2582,7 +2615,7 @@ void AVMHUD::DrawHUD()
             Label(Section?TEXT("One of each per pilot. New stock at the next depot."):
                 TEXT("Each upgrade raises future prices. Service prices stay fixed."),49,209+Rows*52+8,18,Muted,0,590);
             Label(Section?TEXT("Replaced equipment drops beside you."):
-                PadInput?TEXT("LB / RB    Browse stock and free conversions"):TEXT("TAB    Browse stock and free conversions"),
+                PadInput?TEXT("LB or RB    Browse stock and free conversions"):TEXT("TAB    Browse stock and free conversions"),
                 49,209+Rows*52+36,18,Ice,0,590);
         }
         if(Rows>9)
@@ -2704,7 +2737,7 @@ void AVMHUD::DrawHUD()
             else
             {
                 Label(VMTalents::Name(K.Op,K.Path),L+26,T+38,23,Paper,0,415);
-                Label(FString::Printf(TEXT("RANK   %d / 3"),K.Rank),L+581,T+42,18,Gold,1);
+                Label(FString::Printf(TEXT("RANK   %d of 3"),K.Rank),L+581,T+42,18,Gold,1);
                 const int Move=VMFollow::IdFor(K);
                 Label(VMTalents::Benefit(K.Op,K.Path,K.Rank),L+26,T+72,18,Paper,0,555);
                 if(Move!=INDEX_NONE)
@@ -2843,9 +2876,10 @@ void AVMHUD::DrawHUD()
             {
                 const float L=51+I%3*201,T=558+I/3*24;
                 const bool ToggleTrait=Order[I]==PackKey && VMRange::Enabled(*S);
-                Label(ToggleTrait?VMRange::ToggleLabel(*P):P->Button(Order[I]),L,T,17,Ice,0,70);
-                const TCHAR* Action=Order[I]==MeleeKey?TEXT("Melee / parry"):BindLabels[Order[I]];
-                Label(ToggleTrait?(CoreRange || BladeRange?TEXT("Found / starter"):TEXT("Gun trait")):Action,L+76,T,17,Paper,0,112);
+                UI.Plate(L,T,64,21,0x333451,0x252944,4);
+                Label(ToggleTrait?VMRange::ToggleLabel(*P):P->Button(Order[I]),L+32,T+1,16,Ice,.5f,58);
+                const TCHAR* Action=Order[I]==MeleeKey?TEXT("Melee & parry"):BindLabels[Order[I]];
+                Label(ToggleTrait?(CoreRange || BladeRange?TEXT("Switch gear"):TEXT("Gun trait")):Action,L+76,T,17,Paper,0,112);
             }
             if(!Tour && !BaseNow && R.Stake>0)
                 Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,660,19,Gold,0,590);
