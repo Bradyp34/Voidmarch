@@ -5,6 +5,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMEcho.h"
+#include "VMCrown.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
 #include "VMObjective.h"
@@ -121,6 +122,7 @@ struct FTest
     int Trial=INDEX_NONE;
     // Optional balance probe. Keep the same automated pilot and gear policy as
     // the Easy combat run and report defeat separately from a broken assertion.
+    const bool HuntProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHuntProbe"));
     const bool HardProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHardProbe"));
     int Seed=0,Plan=0,World=0,Leg=1,Rooms=0,Reloads=0;
     EStep Step=EStep::Roster;
@@ -130,7 +132,7 @@ struct FTest
     bool ShieldRelic=false;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
-    const TCHAR* Gates() const { return Plans[HardProbe?1:Plan]; }
+    const TCHAR* Gates() const { return HuntProbe?TEXT("EMEME"):Plans[HardProbe?1:Plan]; }
     bool Boss() const { return Leg==3 || Leg==7 || Leg==11; }
     bool Depot() const { return Leg==4 || Leg==8 || Leg==12; }
     int Exit(int At) const
@@ -164,6 +166,7 @@ struct FTest
         if(!Loaded || Loaded->Kits.Num()!=1 || Loaded->Crew.Num()!=1) return false;
         const auto& C=Loaded->Checkpoint;
         const FVMRun Old=S.Run;
+        const int ExpectedCrown=Pushed?INDEX_NONE:VMCrown::Active(S);
         const int Destination=World+int(Pushed),Stop=Pushed?1:Leg;
         const int Stage=Pushed?VM::Fight:Old.Stage;
         if(!Loaded->Account.CanResume || Loaded->Account.SavedWorld!=Destination || Loaded->Account.SavedLeg!=Stop ||
@@ -180,6 +183,7 @@ struct FTest
         S.EnterBase();
         S.Launch(0,true);
         ++Reloads;
+        if(VMCrown::Active(S)!=ExpectedCrown) return false;
         auto& R=S.Run;
         if(R.World!=Destination || R.Leg!=Stop || R.Stage!=Stage || R.Route!=(Pushed?1:Path()) || R.Seed!=Seed ||
             R.XP!=XP || R.Points!=Points || R.Victories!=Old.Victories || R.TotalKills!=Old.TotalKills ||
@@ -226,6 +230,10 @@ struct FTest
             R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() || R.Countdown!=0 || R.WaveBand!=0 ||
             R.Kills!=Kills || R.XP!=XP || R.Points!=Points || P.Kit.Claimed || P.Kit.Money!=Credits)
             return TEXT("wrong destination, starting kit or account");
+        // Before a kill on stops 5 and 9 the previous sector must be gone.
+        const int First=Leg<9?5:9;
+        const int Inherited=Leg>First?VMCrown::Offer(R,First,Exit(First-1)):INDEX_NONE;
+        if(VMCrown::Active(S)!=Inherited) return TEXT("wrong crown at room entry");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
             return TEXT("missing entry checkpoint");
         if(Conversion.Enabled() && !Conversion.Entry(S,P)) return TEXT("conversion on room entry");
@@ -322,6 +330,18 @@ struct FTest
                 if(BossMask&Bit) return TEXT("duplicate planetary boss");
                 BossMask|=Bit;
             }
+        }
+        if(Leg==5 || Leg==9)
+        {
+            const int Id=VMCrown::Offer(R,Leg,Path());
+            int Seen=0;
+            for(const auto& F:S.Foes) if(F.Crown>=0)
+            {
+                if(F.Crown!=Id) return TEXT("unexpected crown type");
+                ++Seen;
+            }
+            if(Seen!=int(Path()>0) || VMCrown::Active(S)!=Id) return TEXT("wrong elite count or stolen power");
+            if(HuntProbe) UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN HUNT leg=%d crown=%s"),Leg,VMCrown::Info(Id).Name);
         }
         Kills+=S.SpawnIndex;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
@@ -623,7 +643,15 @@ struct FTest
             if(!R.WaveBand && (S.SpawnIndex || !S.Foes.IsEmpty()))
                 return TEXT("hostiles before leaving spawn");
             if(Frames*Dt>2.f && P.Guard>(ShieldRelic?3.f:.35f))
-                return TEXT("unexpected protection");
+            {
+                // The reload and campaign ticks can run one frame apart. Only
+                // accept the remaining guard from a real Bastion activation.
+                const float Age=S.RunClock-(P.CrownUntil-VMCrown::Info(VMCrown::Bastion).Cooldown);
+                if(VMCrown::Active(S)!=VMCrown::Bastion || P.CrownSerial!=R.Serial ||
+                    P.CrownReceipt!=VMCrown::Bastion || !P.CrownBursts || Age< -Dt ||
+                    P.Guard>1.6f || P.Guard+Age>1.6f+Dt+.001f)
+                    return TEXT("unexpected protection");
+            }
             if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
                 return TEXT("opening wave never wounded the pilot");
             if(S.SpawnIndex!=Arrivals)

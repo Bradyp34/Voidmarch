@@ -7,7 +7,8 @@ group = os.getenv('VOIDMARCH_CUE_GROUP', 'Combos')
 NAMES = {
     'Combos': ('Solar', 'Icebreaker', 'Starfall', 'Lifeline', 'WinterRot', 'Thunderhead'),
     'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis'),
-    'ClassMoves': ('Drive', 'Ward')
+    'ClassMoves': ('Drive', 'Ward'),
+    'Crowns': ('Charge', 'Crack', 'Claim')
 }[group]
 src = Path(ue.Paths.project_saved_dir()).resolve() / group
 dest = '/Game/Audio/' + group

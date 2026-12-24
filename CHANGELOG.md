@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Crown hunts and clearer trials
+
+- The Echo tracker previews the next move. Check **Inventory → Echoes** for every step, your controls and time left, even if you have already earned an Echo.
+- [VOID-69](Verification/VOID-69.md) adds six crowned elites. After either of the first two depots, choose which enemy to face and which power to steal. The whole squad earns the effect, with an independent cooldown for each pilot.
+- Use **Crown hunts.cmd** for practice or start a new expedition. Existing checkpoints retain their route rules. All LAN players need this build.
+
 ### Development playtest · Class paths and trial prompts
 
 - Echo trials now wait to show the action button until combat starts. The cards explain grounded dashes and repeated hits. The tracker shows when to retry an action on cooldown.

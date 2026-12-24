@@ -22,6 +22,7 @@ class UCameraComponent;
 class UProceduralMeshComponent;
 class USoundWave;
 class AVMPilot;
+namespace VMCrown { struct FVisual; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
 namespace VMArena { struct FVisual; }
@@ -210,7 +211,7 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
-    static constexpr int32 CurrentVisit=4;
+    static constexpr int32 CurrentVisit=5;
     UPROPERTY() int32 Junction=0;
     UPROPERTY() float GridTime=-1;
     UPROPERTY() FVector GridPoint=FVector::ZeroVector;
@@ -346,6 +347,11 @@ struct FVMFoe
     UPROPERTY() int32 Type=0;
     UPROPERTY() int32 Variant=0;
     UPROPERTY() uint8 Breed=0;
+    UPROPERTY() int32 Crown=INDEX_NONE;
+    UPROPERTY() float CrownCast=0;
+    UPROPERTY() FVector_NetQuantize10 CrownPoint=FVector::ZeroVector;
+    float CrownRest=1.1f,CrownHaste=0;
+    bool CrownRepeat=false;
     UPROPERTY() int32 AidTarget=INDEX_NONE;
     UPROPERTY() int32 AidGeneration=0;
     UPROPERTY() bool Boss=false;
@@ -370,6 +376,7 @@ struct FVMFoe
     bool Vaulting() const {return VaultRise>0;}
     void Interrupt()
     {
+        if(CrownCast>0){CrownCast=0;CrownRepeat=false;CrownRest=5.f;}
         if(Vaulting() && Attack>.27f){Spent|=1;return;} // Complete the flight without hitting.
         VaultRise=0;
         Attack=0;
@@ -403,6 +410,7 @@ struct FVMPuppet
     int32 Reinforcement=0;
     TWeakObjectPtr<AActor> Actor;
     FVMCreature Model;
+    TSharedPtr<VMCrown::FVisual> CrownArt;
     TWeakObjectPtr<UProceduralMeshComponent> Gate;
     TWeakObjectPtr<UProceduralMeshComponent> Orbs[5];
 };
@@ -479,6 +487,7 @@ public:
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ComboSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ReactionSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> FollowSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> CrownSounds;
     FVMLevel Level;
     TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
@@ -529,6 +538,7 @@ public:
     UFUNCTION(NetMulticast,Reliable) void ComboFX(AVMPilot* Pilot,int32 Pair,FVector_NetQuantize10 At,int32 Room);
     UFUNCTION(NetMulticast,Unreliable) void ReactionFX(AVMPilot* Pilot,AVMPilot* Partner,int32 Kind,FVector_NetQuantize10 At,int32 Room);
     float ReactionSoundAt=0;
+    UFUNCTION(NetMulticast,Reliable) void CrownFX(int32 Id,int32 Event,FVector_NetQuantize10 At,AVMPilot* Pilot,int32 Room);
     UFUNCTION(NetMulticast,Reliable) void FollowFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room);
     void Verify(float Dt);
 };
@@ -569,6 +579,9 @@ public:
     UPROPERTY(Replicated) FVMKit Kit;
     UPROPERTY(Replicated) FVMCombo Combo;
     UPROPERTY(Replicated) FVMFollow Follow;
+    UPROPERTY(Replicated) float CrownUntil=0;
+    int32 CrownReceipt=INDEX_NONE,CrownSerial=INDEX_NONE;
+    float CrownFlash=0;
     int32 FollowReceipt=INDEX_NONE,FollowRoom=INDEX_NONE;
     float FollowFlash=0;
     // Cosmetic feedback is local and never part of a save or loadout.
@@ -580,6 +593,7 @@ public:
     int32 ComboBursts=0;
     int32 ReactionBursts=0;
     int32 FollowBursts=0;
+    int32 CrownBursts=0;
 #endif
     // Combat-only state. A pending pair belongs to one pilot, room and spawn.
     UPROPERTY(Replicated) int32 PrimeFoe=INDEX_NONE;

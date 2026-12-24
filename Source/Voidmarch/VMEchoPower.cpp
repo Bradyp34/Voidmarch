@@ -12,25 +12,25 @@ constexpr FInfo Library[]={
     {TEXT("Ghost Step"),TEXT("Dash"),TEXT("Gain 0.4 s of guard and +27% move speed for 1.5 s."),0x97FFF7},
     {TEXT("Clip Shift"),TEXT("Dash"),TEXT("Load 25% of your mag. Double within 4 m of a foe."),0xFFE372},
 
-    {TEXT("Pinpoint"),TEXT("Weak hit"),TEXT("Root the target for 1.6 s. Shock it for 45."),0xFFCE5C},
-    {TEXT("Cryo Relay"),TEXT("Weak hit"),TEXT("Chill 3 other foes within 5 m for 48 cold."),0x70DAFF},
-    {TEXT("Clock Thief"),TEXT("Weak hit"),TEXT("Cut dash cooldown by 0.6 s and grenade or spell by 1 s."),0xB59BFF},
+    {TEXT("Pinpoint"),TEXT("Eye shot"),TEXT("Root the target for 1.6 s. Shock it for 45."),0xFFCE5C},
+    {TEXT("Cryo Relay"),TEXT("Eye shot"),TEXT("Chill 3 other foes within 5 m for 48 cold."),0x70DAFF},
+    {TEXT("Clock Thief"),TEXT("Eye shot"),TEXT("Cut dash cooldown by 0.6 s and grenade or spell by 1 s."),0xB59BFF},
 
     {TEXT("Siphon Edge"),TEXT("Melee hit"),TEXT("Heal 4 HP. Heal 10 instead from burning or toxic foes."),0xFF6F95},
     {TEXT("Glass Hammer"),TEXT("Melee hit"),TEXT("Shatter slowed or rooted foes for 120 shock in 3 m."),0x8AFCFF},
     {TEXT("Fault Line"),TEXT("Melee hit"),TEXT("Pierce up to 4 foes in an 8 m line for 80 void."),0xCD93FF},
 
-    {TEXT("Redline"),TEXT("Empty reload"),TEXT("Gain +35% damage and faster fire for 2.4 s."),0xFF6B50},
-    {TEXT("Black Magnet"),TEXT("Empty reload"),TEXT("Drag up to 4 foes within 7 m toward you for 65 void."),0xAF89FF},
-    {TEXT("Split Second"),TEXT("Empty reload"),TEXT("Reset dash and cut active cooldown by 3 s."),0x77F6C5},
+    {TEXT("Redline"),TEXT("Reload from empty"),TEXT("Gain +35% damage and faster fire for 2.4 s."),0xFF6B50},
+    {TEXT("Black Magnet"),TEXT("Reload from empty"),TEXT("Drag up to 4 foes within 7 m toward you for 65 void."),0xAF89FF},
+    {TEXT("Split Second"),TEXT("Reload from empty"),TEXT("Reset dash and cut active cooldown by 3 s."),0x77F6C5},
 
-    {TEXT("Thorn Cage"),TEXT("Ordnance"),TEXT("Root 4 foes near your aim for 1.8 s and deal 70 toxin."),0xBCF84F},
-    {TEXT("Static Field"),TEXT("Ordnance"),TEXT("Shock 4 foes near aim for 90. Gain guard vs shields."),0xFFDF4C},
-    {TEXT("Backblast"),TEXT("Ordnance"),TEXT("Push back up to 5 enemies within 5 m for 70 fire damage."),0xFF8953},
+    {TEXT("Thorn Cage"),TEXT("Grenade or spell"),TEXT("Root 4 foes near your aim for 1.8 s and deal 70 toxin."),0xBCF84F},
+    {TEXT("Static Field"),TEXT("Grenade or spell"),TEXT("Shock 4 foes near aim for 90. Gain guard vs shields."),0xFFDF4C},
+    {TEXT("Backblast"),TEXT("Grenade or spell"),TEXT("Push back up to 5 enemies within 5 m for 70 fire damage."),0xFF8953},
 
-    {TEXT("Aurora"),TEXT("Active"),TEXT("Chill 6 foes in 16 m. Freeze burning or toxic foes."),0x70EEFA},
-    {TEXT("Flashover"),TEXT("Active"),TEXT("Strike 5 foes for 60 fire. Triple vs afflicted foes."),0xFF6181},
-    {TEXT("Double Down"),TEXT("Active"),TEXT("Fill your magazine and cut ordnance cooldown by 6 s."),0xFFDB76}
+    {TEXT("Aurora"),TEXT("Active ability"),TEXT("Chill 6 foes in 16 m. Freeze burning or toxic foes."),0x70EEFA},
+    {TEXT("Flashover"),TEXT("Active ability"),TEXT("Strike 5 foes for 60 fire. Triple vs afflicted foes."),0xFF6181},
+    {TEXT("Double Down"),TEXT("Active ability"),TEXT("Refill your gun. Reduce grenade or spell cooldown by 6 s."),0xFFDB76}
 };
 static_assert(UE_ARRAY_COUNT(Library)==Count);
 

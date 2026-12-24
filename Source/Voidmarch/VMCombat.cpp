@@ -5,6 +5,7 @@
 #include "VMPair.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
+#include "VMCrown.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
@@ -33,6 +34,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     // Keep the original element for kill credit. Ticks deal neutral damage so they cannot refresh themselves.
     const int32 Element=Periodic?VM::Kinetic:SourceElement;
     FVMFoe& F=Foes[I];
+    if(F.CrownCast>0 && P && Amount>0 && !Periodic && !P->Proc && (Critical || P->IsMelee))
+        VMCrown::Break(*this,F,*P);
     const int32 Reaction=P && !Periodic && !P->Proc && Amount>0?
         VMReaction::Prime(*this,*P,F,Element):INDEX_NONE;
     const auto Setter=F.PrimedBy;
@@ -100,7 +103,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
                 if(BaseTrait==10) K.Heal(3);
                 if(K.Has(0)) K.Heal(5);
                 if(K.Has(2)) P->Grenade=FMath::Max(0.f,P->Grenade-1.2f);
-                if(K.Has(4)) P->Rush=2.5f;
+                if(K.Has(4)) P->Rush=FMath::Max(P->Rush,2.5f);
                 if(BaseTrait==8 && Element==VM::Void) P->Guard=FMath::Max(1.8f,P->Guard);
                 if(BaseTrait==12) P->Energy=1;
                 if(P->IsMelee && !P->Proc)
@@ -115,6 +118,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         Run.Kills++;
         if(F.Boss && Run.Leg==11) SecureWorld();
         if(!F.Reinforcement) RollDrop(F);
+        if(F.Crown>=0) CrownFX(F.Crown,VMCrown::Taken,Core,P,Run.Serial);
+        else if(P && !Periodic && !P->Proc) VMCrown::Use(*P,VMCrown::Kill,I);
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
     if(!P || P->Proc) return;
@@ -181,7 +186,11 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
         const float Falloff=Blade?VMMelee::Contact(Dist,Radius):1-.35f*FMath::Min(1.f,Dist/Radius);
         DamageFoe(I,Damage*Falloff,Element,P);
     }
-    if(BladeContact!=INDEX_NONE) VMFollow::Try(*P,VMFollow::Melee,BladeContact);
+    if(BladeContact!=INDEX_NONE)
+    {
+        VMFollow::Try(*P,VMFollow::Melee,BladeContact);
+        VMCrown::Use(*P,VMCrown::Melee,BladeContact);
+    }
     if(BladeContact!=INDEX_NONE)
         VMEchoPower::Fire(*P,VMEchoPower::Melee,Point,BladeContact,
             (Point-P->Origin()+FVector(0,0,38)).GetSafeNormal(UE_SMALL_NUMBER,P->GetActorForwardVector()));
@@ -347,7 +356,11 @@ void AVMPilot::Shoot(FVector D)
         if(Reflected) break;
     }
     Shot.Resolve(*this);
-    if(WeakContact!=INDEX_NONE) VMFollow::Try(*this,VMFollow::Eye,WeakContact);
+    if(WeakContact!=INDEX_NONE)
+    {
+        VMFollow::Try(*this,VMFollow::Eye,WeakContact);
+        VMCrown::Use(*this,VMCrown::Eye,WeakContact);
+    }
     else if(Shot.Foe!=INDEX_NONE) VMFollow::Try(*this,VMFollow::Shot,Shot.Foe);
     State->Trail(this,Storm?int32(VM::Shock):int32(Arm.Element),State->Run.Serial,Contacts);
 #if !UE_BUILD_SHIPPING
@@ -415,6 +428,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         Grenade=(I==7?18.f:9.f)*Kit.PowerRoll.Recharge()/(1.f+.01f*Kit.OrdnanceRate);
         VMTalents::Ordnance(*this);
         VMFollow::Try(*this,VMFollow::Ordnance);
+        VMCrown::Use(*this,VMCrown::Cast);
         VMSurge::Trigger(*this,VMSurge::Meteor,Here);
         if(I==7)
         {
