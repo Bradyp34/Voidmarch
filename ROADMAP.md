@@ -43,6 +43,7 @@ Start every fresh run on Earth. Luna and Mars are already on the route. Reaching
 | VOID-65 · Surge combos | [Combo playtest](Verification/VOID-65.md). Compare six pairs in practice and in ordinary expeditions. Check whether the follow-up prompts change combat decisions, how often players find a pair, and whether one combination dominates. |
 | VOID-66 · Echo trial instructions | [Trial walkthrough](Verification/VOID-66.md). Check that players can tell what starts the timer, which hits count, how to retry and when the reward arrives. |
 | VOID-67 · Elemental reactions | [Combat test](Verification/VOID-67.md). Compare build choices, reaction visibility and group damage in solo runs and with a teammate finishing the setup. |
+| VOID-68 · Class follow-ups | [Practice guide](Verification/VOID-68.md). Compare the two paths for each operator. Check that the move, timer start and payoff are clear at the boss cache and during the fight. Test Echo trials from the landing pad. |
 | VOID-40 · Ship decisions and campaign progression | [Route, point values, scaling and save upgrades](Verification/VOID-40.md) |
 | VOID-41 · Expedition recovery | [Host decisions, kit identity, full restarts and settled bonuses](Verification/VOID-41.md) |
 | VOID-42 · Repeated visits and pacing | [Alternate missions, bosses, patrols and matched seed measurements](Verification/VOID-42.md). Compare human solo and squad times with the 52–65 minute target. |

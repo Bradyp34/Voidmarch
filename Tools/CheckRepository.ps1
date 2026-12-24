@@ -39,6 +39,9 @@ foreach ($Loop in 'Hangar Earth Luna Mars Europa Belt Ruins Guardian Finale'.Spl
 foreach ($Effect in 'Solar Icebreaker Starfall Lifeline WinterRot Thunderhead'.Split(' ')) {
     $Required += "Content/Audio/Combos/$Effect.uasset"
 }
+foreach ($Effect in 'Drive Ward'.Split(' ')) {
+    $Required += "Content/Audio/ClassMoves/$Effect.uasset"
+}
 foreach ($Effect in 'Shatter Wildfire Conduction Collapse Steam Stasis'.Split(' ')) {
     $Required += "Content/Audio/Reactions/$Effect.uasset"
 }

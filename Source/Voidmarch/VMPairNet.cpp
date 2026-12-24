@@ -2,13 +2,14 @@
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "VMReaction.h"
+#include "VMFollow.h"
 #include "VMSurge.h"
 
 // Continue the two-process test after the depot and conversion shot. The guest
 // waits for the actual follow-up prompt before using the normal melee RPC.
 void VMPair::NetCheck(AVMState& S)
 {
-    enum EPhase { Start,Dash,Melee,Burst,WaitAgain,DashBack,CheckReset,PrepareMark,WaitMark,CheckReaction,Done };
+    enum EPhase { Start,Dash,Melee,Burst,WaitAgain,DashBack,CheckReset,PrepareMark,WaitMark,CheckReaction,FollowCheck,Done };
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -27,6 +28,7 @@ void VMPair::NetCheck(AVMState& S)
     if(!Local->IsLocallyControlled() || !Local->State || !Remote->State) return;
     auto* Captain=Host?Local:Remote;
     auto* Guest=Host?Remote:Local;
+    if(T.Phase==FollowCheck){VMFollow::NetCheck(S,*Captain,*Guest);return;}
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     const auto& R=S.Run;
     constexpr int SunMask=(1<<VMSurge::Sun)|(1<<VMSurge::Spool);
@@ -109,7 +111,7 @@ void VMPair::NetCheck(AVMState& S)
             return ReactionFail(TEXT("reaction type, room or cleared mark"));
         UE_LOG(LogTemp,Display,TEXT("VM REACTION PASS %s room=%d source=host finisher=guest kind=Wildfire bursts=%d/%d damage=%d"),
             Peer,R.Serial,CaptainCount,GuestCount,FMath::RoundToInt(Life-F.HP));
-        T.Phase=Done;
+        T.Phase=FollowCheck;
         return;
     }
     if(T.Phase==Start)

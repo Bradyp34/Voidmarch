@@ -231,7 +231,7 @@ FOption Option(const FVMRun& R,const FVMKit& K,int32 Panel,int32 Row)
         {
             const int Path=Row==3?K.Path:1-K.Path;
             const int Rank=Row==3?K.Rank+1:1;
-            O.Name=FString(Row==3?TEXT("Master   /   "):TEXT("Learn   /   "))+VMTalents::Name(K.Op,Path);
+            O.Name=FString(Row==3?TEXT("Master   /   "):TEXT("Learn passive   /   "))+VMTalents::Name(K.Op,Path);
             O.Detail=FString::Printf(TEXT("Rank %d   /   %s"),Rank,*VMTalents::Benefit(K.Op,Path,Rank));
         }
         if(!Row && Id==Class) O.Detail=TEXT("Your active releases a 130 damage shock burst.");

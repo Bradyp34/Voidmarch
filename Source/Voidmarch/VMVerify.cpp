@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMReaction.h"
+#include "VMFollow.h"
 #include "VMReactionPanel.h"
 #include "VMScore.h"
 #include "VMArmory.h"
@@ -180,7 +181,7 @@ void AVMState::Verify(float Dt)
     };
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?2900:2400;
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?4950:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
@@ -712,7 +713,154 @@ void AVMState::Verify(float Dt)
             Check(P->Screen==VM::Loot && (A&~B) && (B&~A),TEXT("visible reaction trade at capture"));
             Photo(TEXT("67-Cache"));
         }
-        if(Step==2823){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==2824)
+        {
+            P->Kit=FVMKit();
+            P->PadActive=false;
+            Run.Seed=100746;
+            Scene(0,3,3);
+            Run.Stage=VM::Reward;
+        }
+        if(Step==2836)
+        {
+            Approach(0);
+            P->Interact();
+            const auto Hand=VMReward::Deal(Run,P->Kit);
+            for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Id==0) P->Selected=I;
+        }
+        if(Step==2854)
+        {
+            Check(P->Screen==VM::Loot,TEXT("class path choice in boss cache"));
+            Photo(TEXT("68-Choice"));
+        }
+        if(Step==2858) P->Choose(P->Selected);
+        if(Step==2870)
+        {
+            Check(VMFollow::IdFor(P->Kit)==0,TEXT("Ramjet from boss cache"));
+            P->Menu(VM::Backpack);
+            P->Panel=0;
+        }
+        if(Step==2886) Photo(TEXT("68-Kit"));
+
+        // Exercise the six inputs through the real combat handlers. Enemy
+        // positions and kit are controlled, but no trigger events are injected.
+        constexpr int Paths[]={0,1,2,6,8,15,12,18};
+        constexpr int EndMoves=2900+185*UE_ARRAY_COUNT(Paths);
+        if(Step>=2900 && Step<EndMoves)
+        {
+            const int Id=Paths[(Step-2900)/185],Beat=(Step-2900)%185;
+            const auto Need=VMFollow::Info(Id).Action;
+            if(!Beat)
+            {
+                P->Kit=FVMKit();
+                auto& K=P->Kit;
+                K.Op=Id/2;
+                K.Path=Id%2;
+                K.Rank=1;
+                K.Alt=Id==6;
+                K.Power=3;
+                Scene(0,1,1);
+                Run.Stage=VM::Fight;
+                Run.WaveBand=3;
+                Run.Remaining=3;
+                P->FollowBursts=0;
+                P->Guard=6;
+                Foes.SetNum(3);
+                for(int I=0;I<3;++I)
+                {
+                    auto& F=Foes[I];
+                    F.Pos=Level.Start+FVector(I?737:554,I==0?0:I==1?185:-185,0);
+                    F.Pos.Z=Level.Floor(F.Pos);
+                    F.HP=F.MaxHP=5000;
+                    F.Yaw=180;
+                    F.Wait=9;
+                    F.Arrival=1;
+                    F.Freeze=5;
+                }
+            }
+            if(Foes.IsEmpty()){Check(false,TEXT("class move target"));return;}
+            if(Beat==42 && Need==VMFollow::Melee)
+            {
+                Foes[0].Pos=P->GetActorLocation()+FVector(205,0,0);
+                Foes[0].Pos.Z=Level.Floor(Foes[0].Pos);
+                Foes[0].RecoilTravel=FVector::ZeroVector;
+            }
+            const FVector Point=Need==VMFollow::Eye && Puppets.Num()?Puppets[0].Model.WeakSpot():Foes[0].Pos+FVector(0,0,42);
+            const FVector Aim=(Point-P->Origin()).GetSafeNormal();
+            PC->SetControlRotation(Aim.Rotation());
+            if(Beat==8 && Need==VMFollow::Reload) P->Act(0,0,Aim);
+            if(Beat==15) P->Act(4,0,Aim);
+            if(Beat==62)
+            {
+                Check(P->Follow.Id==Id && VMFollow::Remaining(*P)>0,TEXT("active arms class follow-up"));
+                if(!Id) Photo(TEXT("68-Ready"));
+            }
+            if(Beat==70)
+            {
+                switch(Need)
+                {
+                case VMFollow::Melee: P->Act(2,0,Aim); break;
+                case VMFollow::Reload: P->Act(1,0,Aim); break;
+                case VMFollow::Ordnance: P->Act(3,0,Aim); break;
+                case VMFollow::Dash: P->TryDash(1,0); break;
+                case VMFollow::Shot:
+                case VMFollow::Eye: P->Scoped=true;P->Act(0,0,Aim);break;
+                }
+            }
+            if(Beat==(Need==VMFollow::Reload?168:83))
+            {
+                Check(P->FollowBursts==1 && P->FollowReceipt==Id && !VMFollow::Remaining(*P),TEXT("one class move on confirmed input"));
+                Photo(FString::Printf(TEXT("68-Move-%d"),Id));
+            }
+        }
+        // Replay both trials using the real hit, grenade and dash paths.
+        // Leave the pilot on the landing pad first to check the waiting hint.
+        if(Step>=EndMoves && Step<EndMoves+500)
+        {
+            const bool Clock=Step>=EndMoves+250;
+            const int Beat=(Step-EndMoves)%250;
+            if(!Beat)
+            {
+                P->Kit=FVMKit();
+                P->Kit.EchoTrial=Clock?5:14;
+                P->Skill=P->Grenade=0;
+                Run.Seed=100746;
+                SetRoom(2,2,false);
+                P->Guard=10;
+            }
+            if(Beat==19 && !Clock)
+            {
+                Check(!Run.WaveBand && !P->Kit.EchoProgress,TEXT("Echo waits on the landing pad"));
+                Photo(TEXT("68-Wait"));
+            }
+            if(Beat==25)
+            {
+                Run.WaveBand=3;
+                Foes.SetNum(1);
+                auto& F=Foes[0];
+                F.Pos=Level.Start+FVector(221,0,0);
+                F.Pos.Z=Level.Floor(F.Pos);
+                F.HP=F.MaxHP=5000;
+                F.Arrival=1;
+                F.Yaw=180;
+                F.Freeze=6;
+                F.Wait=9;
+            }
+            if(Beat>=25 && !Foes.IsEmpty() && Puppets.Num())
+            {
+                const FVector Point=Clock && Beat<=51?Puppets[0].Model.WeakSpot():Foes[0].Pos+FVector(0,0,42);
+                const FVector Aim=(Point-P->Origin()).GetSafeNormal();
+                PC->SetControlRotation(Aim.Rotation());
+                if(Beat==50){P->Scoped=Clock;P->Act(Clock?0:3,0,Aim);}
+                if(Beat==61) Check(P->Kit.EchoProgress==1,TEXT("first Echo move starts timer"));
+                if(Beat==100 || Beat==150 || (Beat==200 && !Clock)) P->Act(2,0,Aim);
+                if(Beat==170 && !Clock) Photo(TEXT("68-Backblast"));
+                if(Beat==200 && Clock) P->TryDash(1,0);
+            }
+            if(Beat==225) Check(P->Kit.EchoProgress==4 && !P->Kit.EchoSeconds,Clock?
+                TEXT("Clock Thief with an eye shot, two swings and a dash"):TEXT("Backblast with a throw and three swings"));
+        }
+        if(Step==EndMoves+500){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1297,6 +1445,7 @@ void AVMState::Verify(float Dt)
             Check(VMGuide::Test(),TEXT("Archive descriptions fit and map to inventory"));
             Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
+            Check(FollowSounds.Num()==2 && !FollowSounds.Contains(nullptr),TEXT("two class follow-up sound assets"));
             Check(ReactionSounds.Num()==VMReaction::Count && !ReactionSounds.Contains(nullptr),TEXT("six reaction sound assets"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(FVMInputModes::Test(),TEXT("controller direction, repeat, toggles, hold and dash shortcut"));
@@ -1346,6 +1495,9 @@ void AVMState::Verify(float Dt)
                     StandAt(VM::Launch-1);
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
                     const bool Practice=VMPair::Practice(*this);
+                    if(VMFollow::Practice(*this))
+                        Check(P->Kit.Path==World%2 && P->Kit.Rank==1 && VMFollow::IdFor(P->Kit)==2*P->Kit.Op+World%2 &&
+                            VMFollow::Remaining(*P)<=0,TEXT("practice grants exactly one selected class path"));
                     if(VMReaction::Practice(*this))
                     {
                         const int Expected=VMReaction::Match(VMReaction::Element(P->Kit,1),P->Kit.Arm().Element);
@@ -1631,6 +1783,9 @@ void AVMState::Verify(float Dt)
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
             Check(VMPair::Test(*P),TEXT("six pair effects, covers, order, expiry, cooldown and ownership"));
+            Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
+            Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
+            Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
             Check(VMReaction::Test(*P),TEXT("element pair matrix, cover, target limits and boss resistance"));
             Check(VMReaction::TestChain(*P),TEXT("primary reaction windows, co-op credit and chain guards"));
             Check(VMReaction::TestArt(*this),TEXT("reaction visual lifetimes and reduced motion"));

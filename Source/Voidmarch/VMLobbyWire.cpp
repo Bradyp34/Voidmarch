@@ -18,7 +18,7 @@ THIRD_PARTY_INCLUDES_END
 namespace VMLobbyProtocol
 {
 constexpr int32 DiscoveryPort=47837;
-constexpr uint32 Local=0x7f000001u;
+constexpr uint32 LoopbackIPv4=0x7f000001u;
 enum EMessage : uint8 { BrowseRequest=1, Advert, InviteRequest, Challenge, Proof, Admission };
 
 // All fields have byte alignment. Upper byte first for the gameplay port.
@@ -40,9 +40,8 @@ struct FNonce
 };
 struct FPacket
 {
-    // FVMFoe now replicates reaction state. Keep earlier game builds out
-    // of both the lobby list and the invite flow.
-    uint8 Tag[6]={'V','M','L','A','N',2};
+    // The pilot channel includes a private class timer and new follow-up RPC.
+    uint8 Tag[6]={'V','M','L','A','N',3};
     uint8 Kind=0,Players=0,High=0,Low=0;
     FNonce Client,Host,Lobby,Ticket;
     uint8 Signature[32]={};
@@ -109,7 +108,7 @@ FString DisplayName(const FNonce& Id)
 TArray<uint32> Targets(bool bLocal)
 {
     TArray<uint32> Result;
-    Result.Add(Local);
+    Result.Add(LoopbackIPv4);
     if(bLocal) return Result;
 #if PLATFORM_WINDOWS
     const ULONG Flags=GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER|GAA_FLAG_SKIP_FRIENDLY_NAME;
@@ -326,7 +325,7 @@ bool FVMLobbyWire::Open(bool bHost)
         return false;
     }
     auto Bind=W.System->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
-    Bind->SetIp(W.bLocal?Local:0u);
+    Bind->SetIp(W.bLocal?LoopbackIPv4:0u);
     Bind->SetPort(bHost?W.Channel():0);
     if(!W.Socket->Bind(*Bind))
     {

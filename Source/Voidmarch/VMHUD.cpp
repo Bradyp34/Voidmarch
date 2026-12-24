@@ -11,6 +11,7 @@
 #include "VMSurge.h"
 #include "VMPairPanel.h"
 #include "VMReactionPanel.h"
+#include "VMFollowPanel.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
 #include "VMEchoPanel.h"
@@ -136,6 +137,7 @@ void AVMHUD::DrawHUD()
     const bool Tour=VMObjective::Tour(S);
     const bool ComboTour=VMPair::Practice(*S);
     const bool ReactionTour=VMReaction::Practice(*S);
+    const bool ClassTour=VMFollow::Practice(*S);
     const bool Ship=R.Stage==Gate && R.Leg==12;
     const bool CanPush=Ship && !Tour && R.World>=0 && R.World<5 && R.World<R.Furthest;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
@@ -285,6 +287,8 @@ void AVMHUD::DrawHUD()
                 VMConversionPanel::Guidance(*P,W,H,Point,Rect,Label,Line,Diamond);
             // Keep markers above the actual interactable so the sight never
             // covers a target with its own name. Stack off-screen directions.
+            const bool FollowVisible=!Large && K.HP>0 && (VMFollow::Remaining(*P)>0 ||
+                (P->FollowRoom==R.Serial && P->FollowFlash>GetWorld()->GetTimeSeconds()));
             int Left=0,Right=0;
             for(const auto& Node:Nodes)
             {
@@ -327,6 +331,8 @@ void AVMHUD::DrawHUD()
                     B=FMath::Max(10.f,B);
                     if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?309.f:240.f):K.EchoTrial>=0?269.f:198.f);
                     if(Q.X>W-328 && B<316) B=316;
+                    if(FollowVisible && Q.X>W-418 && B>H-325 && B<H-207)
+                        Q.X=W-420;
                     Labels.Add(FVector2D(Q.X,B));
                     Rect(Q.X-73,B,146,23,Ink,.86f);
                     Label(Caption,Q.X,B+1,16,Tint,.5f,136);
@@ -350,7 +356,8 @@ void AVMHUD::DrawHUD()
                 else
                 {
                     const bool East=((Anchor-P->Origin())|P->Eye->GetRightVector())>=0;
-                    const float A=East?W-37:37, B=Y-26+32*(East?Right++:Left++);
+                    const float B=Y-26+32*(East?Right++:Left++);
+                    const float A=East?(FollowVisible && B>H-305 && B<H-205?W-361:W-37):37;
                     const int Sign=East?1:-1;
                     Rect(East?A-156:A-12,B-13,168,27,Ink,.9f);
                     Label(Caption,A-83*Sign,B-10,16,Tint,.5f,138);
@@ -687,16 +694,33 @@ void AVMHUD::DrawHUD()
             {
                 const auto& Step=List.Steps[At];
                 const bool Started=K.EchoProgress>0;
-                const TCHAR* Title=VaultHere?TEXT("Next room"):!R.WaveBand || R.Countdown>0?
-                    TEXT("When combat starts"):VMEchoPower::Info(K.EchoTrial).Name;
+                const bool Waiting=VaultHere || !R.WaveBand || R.Countdown>0;
+                const TCHAR* Title=VaultHere?TEXT("Next fight"):Waiting?TEXT("Trial on hold"):VMEchoPower::Info(K.EchoTrial).Name;
                 Label(FString::Printf(TEXT("%s    /    Step %d of %d"),Title,At+1,List.Count),48,Top+5,17,VaultColor,0,283);
                 Label(FString::Printf(TEXT("%d s %s"),Started?K.EchoSeconds:List.Seconds,Started?TEXT("left"):TEXT("total")),
                     433,Top+5,17,Started?Gold:Muted,1,94);
-                Rect(48,Top+31,75,26,0x294155);
-                Label(Step.Key(*P),85,Top+33,16,Paper,.5f,69);
-                Label(Step.NextMove(K),134,Top+31,19,Paper,0,Step.Hits>1?230:299);
-                if(Step.Hits>1)
-                    Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+31,19,VaultColor,1,66);
+                // A throw on the pad consumes a charge but cannot start the trial.
+                // Show an input only when the server can count the action.
+                const float Wait=Step.Action==VMEchoPower::Ordnance?P->Grenade:
+                    Step.Action==VMEchoPower::Tactical?P->Skill:Step.Action==VMEchoPower::Dash?P->DashCooldown:0.f;
+                if(Waiting)
+                {
+                    const FString Hint=VaultHere?TEXT("First step    /    ")+Step.Text(K):R.Countdown>0?
+                        FString(TEXT("Wait for combat to start.")):FString(TEXT("Leave the starting area to begin combat."));
+                    Label(Hint,48,Top+31,19,Paper,0,385);
+                }
+                else if(Wait>0)
+                {
+                    Label(FString::Printf(TEXT("In %.1f s    /    %s"),FMath::Max(.1f,Wait),*Step.Text(K)),48,Top+31,19,Gold,0,385);
+                }
+                else
+                {
+                    Rect(48,Top+31,75,26,0x294155);
+                    Label(Step.Key(*P),85,Top+33,16,Paper,.5f,69);
+                    Label(Step.NextMove(K),134,Top+31,19,Paper,0,Step.Hits>1?230:299);
+                    if(Step.Hits>1)
+                        Label(FString::Printf(TEXT("%d / %d"),K.EchoProgress-Step.Start,Step.Hits),433,Top+31,19,VaultColor,1,66);
+                }
             }
         }
         if(JunctionHere && Fade<.45f && !Large)
@@ -729,7 +753,10 @@ void AVMHUD::DrawHUD()
         if(ChargedBoss && K.HP>0 && !Large) VMJunctionPanel::Battle(*P,32,149,Rect,Label);
         const VMPairPanel::FNotice Combo(*P);
         if(!Large && R.Stage==Fight && K.HP>0)
+        {
             VMReactionPanel::Notice(*P,W,H,Rect,Label);
+            VMFollowPanel::Notice(*P,W,H,Rect,Label);
+        }
         const bool ComboShown=!Large && Combo.Pair>=0;
         const bool SurgeShown=!Large && !BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
             P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds();
@@ -1304,6 +1331,11 @@ void AVMHUD::DrawHUD()
                 Label(Surge.Trigger,A,B+87,17,C,0,478);
                 Label(Surge.Effect,A,B+110,18,On?Paper:Muted,0,478);
             }
+            else if(Card.Kind==EKind::Path)
+            {
+                Label(VMReward::Detail(Card,K),A,B+85,18,On?Paper:Muted,0,478);
+                Label(TEXT("After your active    ")+VMFollow::Step(*P,2*K.Op+Card.Id),A,B+110,17,C,0,478);
+            }
             else Label(VMReward::Detail(Card,K),A,B+96,20,On?Paper:Muted,0,478);
             Rect(Left+L-54,B+13,34,30,On?C:0x203649);
             Label(N(I+1),Left+L-37,B+16,22,On?Ink:Paper,.5);
@@ -1349,14 +1381,9 @@ void AVMHUD::DrawHUD()
         {
             Rect(A+8,B+82,233,32,Ink,.93f);
             Label(FString::Printf(TEXT("BRACER    /    RANK %d"),Pick.Tier),A+124,B+87,17,Accent,.5f,212);
-            TitleLine(K.Path<0?TEXT("Locks in this path for the run. Boss caches offer later ranks."):TEXT("Advance this path for the rest of the run."));
-            for(int Rank=1;Rank<=3;++Rank)
-            {
-                const uint32 C=Rank==Pick.Tier?Accent:Rank<Pick.Tier?Mint:Muted;
-                const float T=Info+67+(Rank-1)*39;
-                Label(N(Rank),Pad+12,T-2,22,C,.5f);
-                Label(VMTalents::Benefit(K.Op,Pick.Id,Rank),Pad+40,T,20,C,0,537);
-            }
+            VMFollowPanel::Reward(*P,Pick.Id,Pick.Tier,Right,Info,Rect,Label);
+            if(Pick.Tier<3)
+                Label(TEXT("Next rank    /    ")+VMTalents::Benefit(K.Op,Pick.Id,Pick.Tier+1),Pad,Bottom+9,17,Muted,0,578);
         }
         else if(Pick.Kind==EKind::Gun)
         {
@@ -1514,7 +1541,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+        if(Page==Launch) Hint=ClassTour?TEXT("Class practice    /    Pick a path to try in room 2"):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Start on Earth. Preview the route below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting on Earth ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
@@ -2073,7 +2100,7 @@ void AVMHUD::DrawHUD()
                 else
                 {
                     Main=Worlds[I]; Locked=I>R.Furthest; Tint=Orbits[I];
-                    Detail=ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Tour?Terrain[I]:I==0?TEXT("Start expedition"):
+                    Detail=ClassTour?VMTalents::Name(K.Op,I%2):ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Tour?Terrain[I]:I==0?TEXT("Start expedition"):
                         (R.ClearMask&(1<<I))?TEXT("Cleared    /    Preview"):TEXT("On route    /    Preview");
                 }
                 if(On)
@@ -2086,7 +2113,16 @@ void AVMHUD::DrawHUD()
                         I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Objective"):TEXT("Featured objective"),*VMObjective::Title(I));
                     Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Boss hazard"):TEXT("Featured hazard"),VMArena::AttackTitle(I));
-                    if(ReactionTour && I<6)
+                    if(ClassTour && I<6)
+                    {
+                        const int Id=2*K.Op+I%2;
+                        Caption=TEXT("CLASS PRACTICE    /    ")+FString(Op.Name).ToUpper();
+                        Heading=VMTalents::Name(K.Op,I%2);
+                        Line1=TEXT("1    ")+VMFollow::Start(*P);
+                        Line2=TEXT("2    ")+VMFollow::Step(*P,Id)+TEXT(" within 6 seconds");
+                        Line3=VMFollow::Info(Id).Effect;
+                    }
+                    else if(ReactionTour && I<6)
                     {
                         Caption=TEXT("REACTION PRACTICE");
                         Heading=VMReaction::Name(I);
@@ -2498,7 +2534,7 @@ void AVMHUD::DrawHUD()
             const float A=77;
             const float Span=103;
             const float Mid=Splash?548:608;
-            Label(ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            Label(ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("OPEN THROUGH   /   %s"),Worlds[FMath::Clamp(R.Furthest,0,5)]),
                 643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
@@ -2518,7 +2554,7 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    /    %s    /    Leg %d"),Worlds[R.SavedWorld],R.SavedLeg),49,614,19,Mint);
-            else Label(ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
+            else Label(ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Start on Earth. After each planet, extract or push deeper."),49,614,19,Paper,0,578);
         }
         if(EchoArchive || EchoPack)
@@ -2553,12 +2589,12 @@ void AVMHUD::DrawHUD()
             {
                 Label(VMTalents::Name(K.Op,K.Path),L+26,T+38,23,Paper,0,415);
                 Label(FString::Printf(TEXT("RANK   %d / 3"),K.Rank),L+581,T+42,18,Gold,1);
-                for(int Rank=1;Rank<=3;++Rank)
+                const int Move=VMFollow::IdFor(K);
+                Label(VMTalents::Benefit(K.Op,K.Path,K.Rank),L+26,T+72,18,Paper,0,555);
+                if(Move!=INDEX_NONE)
                 {
-                    const float Top=T+74+(Rank-1)*30;
-                    const uint32 C=Rank==K.Rank?Gold:Rank<K.Rank?Mint:Muted;
-                    Label(N(Rank),L+35,Top-1,19,C,.5f);
-                    Label(VMTalents::Benefit(K.Op,K.Path,Rank),L+69,Top,18,C,0,517);
+                    Label(VMFollow::Start(*P)+TEXT("    then    ")+VMFollow::Step(*P,Move)+TEXT(" within 6 s"),L+26,T+105,18,Gold,0,555);
+                    Label(VMFollow::Info(Move).Effect,L+26,T+134,18,Paper,0,555);
                 }
             }
             VMPairPanel::Bag(K,L,T+185,Rect,Line,Label,Diamond);
@@ -2715,7 +2751,12 @@ void AVMHUD::DrawHUD()
         }
         else if(Page==Launch)
         {
-            if(ReactionTour && Selected<VMReaction::Count)
+            if(ClassTour && Selected<6)
+            {
+                Label(VMTalents::Benefit(K.Op,Selected%2,1),51,619,19,Paper,0,590);
+                Label(TEXT("Practice only    /    7 s active cooldown    /    No saves"),51,659,17,Ice,0,590);
+            }
+            else if(ReactionTour && Selected<VMReaction::Count)
             {
                 FVMKit Sample;
                 VMReaction::Equip(Sample,Selected);

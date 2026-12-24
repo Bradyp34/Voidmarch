@@ -2,6 +2,7 @@
 #include "VMGame.h"
 #include "VMSurge.h"
 #include "VMEchoPower.h"
+#include "VMFollow.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 
@@ -29,6 +30,7 @@ namespace VMDash
         if(Id==uint16(ERootMotionSourceID::Invalid)) return false;
         P.DashCooldown=Cooldown/(1.f+.01f*P.Kit.DashRate);
         VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
+        VMFollow::Try(P,VMFollow::Dash);
         VMEchoPower::Fire(P,VMEchoPower::Dash,P.GetActorLocation(),INDEX_NONE,Source->Force.GetSafeNormal());
         return true;
     }

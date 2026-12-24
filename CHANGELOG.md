@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Class paths and trial prompts
+
+- Echo trials now wait to show the action button until combat starts. The cards explain grounded dashes and repeated hits. The tracker shows when to retry an action on cooldown.
+- [VOID-68](Verification/VOID-68.md) adds two different follow-ups for each of 14 operators. The boss cache previews the steps and effect. Your active gives you six seconds to trigger the move once.
+- **Class practice.cmd** lets you compare both paths in room 2 with a shorter active cooldown and a separate profile. Use the same build on all LAN machines.
+
 ### Development playtest · Elemental reactions
 
 - Echo trials now show how many more hits you need after each swing or eye shot. Both cards explain when repeated hits count.
