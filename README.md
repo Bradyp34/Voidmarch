@@ -2,11 +2,26 @@
 
 **A first-person roguelite for Windows · Unreal Engine 5.7.4 · 0.2.0-rc.1**
 
-Choose an operator at the orbital base and start on Earth. After each planet, decide whether to extract for points or push deeper with your build. A squad wipe ends the expedition. [Expedition rules and payouts](Verification/VOID-40.md)
+Choose an operator at the orbital base. Launch on Earth or Luna, then decide after each destination whether to extract for points or take your build deeper. A squad wipe ends the expedition. [Expedition rules and payouts](Verification/VOID-40.md)
 
 [Roadmap](ROADMAP.md) · [Development workflow](CONTRIBUTING.md) · [Test evidence](Verification/) · [Change log](CHANGELOG.md)
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
+
+## Ten destinations · VOID-78
+
+The game picks one destination at each stop. Inspect the atlas at **Mission launch** and select **Start expedition**. The next destination appears when you reach the ship. You decide whether to push on and which risks to take along the way.
+
+| Stop | Possible destinations | Access |
+| --- | --- | --- |
+| 1 | Earth or Luna | Open |
+| 2 | Mars or Deimos | Open |
+| 3 | Europa or Io | Open |
+| 4 | Asteroid Belt or Titan | Clear stop 3 |
+| 5 | Neptune | Clear stop 4 |
+| 6 | Outer Ruins | Clear stop 5 |
+
+A full expedition takes 36 rooms. Each destination has its own enemy family, two bosses, objectives and music. [Playtest notes and checks](Verification/VOID-78.md)
 
 ## Six rooms per planet · VOID-77
 
@@ -222,7 +237,7 @@ Each pilot has a species silhouette, armor, gloves, facial movement and casting 
 
 ## Repeat expeditions · VOID-42
 
-Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
+A new expedition changes the opening terrain. Its seed determines the route, opening squad, objective variant and boss order. The two bosses at each destination bring different attacks. The route chart keeps their identities hidden.
 
 The room after the depot can include a patrol. The squad earns extra salvage for clearing it. Discover the composition in combat.
 
@@ -321,12 +336,12 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Hip fir
 ## Start playing
 
 1. Choose **Play** from the title screen. If you have already packaged the project, you can launch **Play/Windows/Voidmarch.exe** directly.
-2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
+2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Start expedition** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. Look around at spawn and pick a path. Moving out starts contact immediately. Aim at bright cores, dodge attack indicators and follow the objective beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a stat upgrade and either a Surge or a piece of gear. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep your equipment. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
 5. Press **E** at the central gate to open the chart. Select a route and confirm travel. The bosses appear in rooms **3 and 6**. Defend the depot in room **4** to reach its cache and fabricator.
 6. Claim the final boss cache and gather at the center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
-7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
+7. **The first three stops are open from the start.** Clear stops 3, 4 and 5 to unlock the next stop. Your first clear of each destination earns two points, even if you already cleared its alternative. Unlocks and first-clear points survive a later wipe. **Continue expedition** resumes the original route. Starting over asks for confirmation and settles the carried bonus like a wipe.
 
 ## Lobby and progression
 
@@ -335,7 +350,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Hip fir
 | Operators | Choose your pilot. The second tab equips a permanent augment and suit finish. |
 | Armory | Change gun, melee, ordnance, active and passive independently. Choose the operator first, since this resets the starting kit. |
 | Archive | Spend points to add operators, equipment, augments or finishes. Every 150 XP gives one point, and bosses and extraction also award points. Each player owns their unlocks. |
-| Mission launch | Choose a visited world for a new expedition or resume the stored room with the saved inventory. |
+| Mission launch | Inspect the atlas, start a new expedition or resume the saved route with your gear. |
 | Records | View lifetime totals and the seven most recent debriefs. |
 | Settings | Change look sensitivity, field of view, volume, motion, graphics, frame cap and bindings. Also available at the title and pause screens. |
 
@@ -431,9 +446,9 @@ After the editor target builds, run the following from the project root in Power
 - **Package** writes `Play/Windows/Voidmarch.exe`. **Bundle** adds the LAN launcher and produces `Play/Voidmarch-Windows.zip` without local IDs, saves or logs. Extract the whole folder to play on another PC.
 - **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
-- **TestPlanets** checks six objectives, eighteen boss warnings, checkpoint restore, wipes and extraction on a solo run and two loopback peers. It compares all three logs in `Saved/Planets`. [Test scope](Verification/VOID-28.md)
+- **TestPlanets** checks each stop on a seeded route in solo and on two loopback peers. Run with seeds 481537 and 100004 to visit all ten destinations. **TestDestinations** captures a landing, skyline and both bosses at every destination. [Test scope](Verification/VOID-78.md)
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
-- **TestCampaign** pushes through all six worlds on Easy, Hard and mixed paths. Add `-Combat` for one Earth extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
+- **TestCampaign** pushes through all six stops on Easy, Hard and mixed paths. Add `-Combat` for one opening stop and extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
 - **TestExpedition** runs a host and a guest through three sessions with full process restarts. [Check the expected balances and older save formats](Verification/VOID-41.md).
 - **TestVisits** uses actual combat and the same solo Hard purchase policy for three seeds. Pass `-BaselineGame` with the inner Windows executable to compare two builds. Its private CSV goes under Saved/Visits.
 - The baseline, extra routes and fast campaign checks accelerate waves and reposition the pilot. Read the [verification limits](ROADMAP.md#verification-and-limits) before interpreting these results.

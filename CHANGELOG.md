@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Destination atlas
+
+- [VOID-78](Verification/VOID-78.md) adds Deimos, Io, Titan and Neptune. The game chooses one of 16 routes at launch. Six stops keep a full expedition at 36 rooms.
+- Ten regional enemy families and twenty bosses bring different attacks. The four new destinations each have their own objectives, scenery and music.
+- The launch atlas tracks visits and first clears. New saves preserve the squad’s itinerary. Older checkpoints keep their original routes and room counts. Use the same build on every PC.
+
 ### Development playtest · Expedition difficulty
 
 - [VOID-77](Verification/VOID-77.md) shortens new planets to six rooms with bosses in rooms 3 and 6. Existing saves keep their schedule.

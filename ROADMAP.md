@@ -2,14 +2,14 @@
 
 ## Goal · VOID-6
 
-Take a returning four-player squad from Earth through the Outer Ruins. Aim through the physical sight, survive a different layout each run, build distinct kits and resume together after quitting. The campaign test requires four separate PCs, no wave skips, a restart at a checkpoint and a record of the route, gear, revives and final extraction.
+Take a returning four-player squad from Earth or Luna through the Outer Ruins. Aim through the physical sight, survive a different layout each run, build distinct kits and resume together after quitting. The campaign test requires four separate PCs, no wave skips, a restart at a checkpoint and a record of the route, gear, revives and final extraction.
 
 [Playable prototype](README.md) · [Release history](CHANGELOG.md) · [How changes land](CONTRIBUTING.md)
 
 ## Expedition pacing and future destinations
 
-- [VOID-77](Verification/VOID-77.md) tests six rooms per planet across the six current worlds. Compare the danger, time to clear and value of the reward on each route with the same squad.
-- [VOID-78](https://bradypprivate.atlassian.net/browse/VOID-78) proposes at least nine destinations with alternatives at the same depth. The host would roll the itinerary from the expedition seed and preserve it across checkpoints for the whole squad. Example pools include Earth or Luna at the start and Mars or Deimos next. Give each destination a distinct roster, two bosses and an elemental identity. Players decide whether to push deeper. The game picks the destination.
+- [VOID-77](Verification/VOID-77.md) tests six rooms per planet across six stops. Compare the danger, time to clear and value of the reward on each route with the same squad.
+- [VOID-78](Verification/VOID-78.md) rolls six stops from ten destinations. Test whether the new encounters change your tactics, whether first clears are clear in the atlas, and whether each squad member resumes on the same route. Compare repeat visits on different difficulties.
 
 ## Delivery plan
 
