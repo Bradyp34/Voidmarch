@@ -131,24 +131,65 @@ namespace VMNav
     constexpr int32 Signature[]={
         Leap, Quake, Volley, Rush, Gravity, Gravity, Trail, Rush, Star, Gravity, Trail, Scatter
     };
-    // The six habitats have different boss pools. The next boss in the
-    // sector advances through the pool so a run never repeats a boss.
-
-    // Each group starts with one shooter and one closing threat, in
-    // seeded order. Easy and Hard add three more slots, including one
-    // or two casters respectively. The leader keeps its own role. Apply
-    // the objective's mix to the escorts and subsequent depot raid.
+    // Keep one shooter and one closer in the opening pair, even on boss
+    // adds. The total ranged share then varies with the chosen difficulty.
     static bool CasterSlot(const FVMRun& Run,int32 Index)
     {
-        const bool LegacyDepot=Run.Cache() && !Run.VisitVersion;
         const int32 Rank=VMPressure::Difficulty(Run);
-        const int32 Size=LegacyDepot?3:Rank==1?2:5;
+        const bool OneInThree=(Run.Cache() && !Run.VisitVersion) || (Run.ShortVisit() && Rank==0);
+        const int32 Size=OneInThree?3:Rank==1?2:5;
         const int32 Offset=Index-int32(Run.Boss());
         const int32 Slot=Offset%Size;
         FRandomStream Group(int32(uint32(Run.Layout())^((uint32(Offset/Size)+1u)*0x914ac3b7u)));
         if (Slot<2) return Slot==Group.RandRange(0,1);
-        if (LegacyDepot) return false;
+        if (OneInThree) return false;
         return (Slot==Group.RandRange(2,4))!=(Rank==2);
+    }
+
+    // Authored opening pairs make a habitat recognizable. The mobile or
+    // heavy lead and their partner enter in seeded order. Later arrivals
+    // mix in visitors, without granting a second healer to a looping wave.
+    static void SetBreed(FVMFoe& F,const FVMRun& Run,int32 Slot,bool Escort,int32 Pick)
+    {
+        using namespace VMBeast;
+        struct FPack { EBreed Light,Heavy,Rear,Flanker,Crusher,Support; };
+        constexpr FPack Habitat[]={
+            {Stinger, Bellmaw,Seedmother, Razorwing,Ironhorn,Lifebloom}, // Earth
+            {Hookjaw, Borer,  Glassray,   Razorwing,Ironhorn,Loom},      // Luna
+            {Firepod, Borer,  Seedmother, Ironhorn, Kilnback,Loom},     // Mars
+            {Stinger, Bellmaw,Glassray,   Razorwing,Kilnback,Lifebloom}, // Europa
+            {Firepod, Borer,  Glassray,   Ironhorn, Razorwing,Loom},     // Belt
+            {Hookjaw, Bellmaw,Seedmother, Kilnback, Ironhorn,Lifebloom}  // Ruins
+        };
+        static_assert(UE_ARRAY_COUNT(Habitat)==UE_ARRAY_COUNT(VM::Worlds));
+        const auto& Local=Habitat[FMath::Clamp(Run.World,0,int32(UE_ARRAY_COUNT(Habitat))-1)];
+        const int32 Rank=VMPressure::Difficulty(Run);
+        const int32 Arrival=Slot-int32(Run.Boss());
+        if(Rank==0)
+        {
+            // Basic attacks and pincer sweeps. No healers or area denial.
+            if(F.Type==0 && Pick<40) F.Breed=Hookjaw;
+            return;
+        }
+        if(!Escort && Arrival<2 && Run.Leg>1)
+        {
+            if(F.Type==2) F.Breed=Rank==2?Local.Support:Local.Rear;
+            else if(Rank==2) F.Breed=Pick<50?Local.Flanker:Local.Crusher;
+            else F.Breed=Pick<50?Local.Light:Local.Heavy;
+            F.Type=(F.Breed-1)/4;
+            return;
+        }
+        if(Run.World==0 && Run.Leg==1 && !Slot) return;
+        // Keep the role the patrol contract or caster quota assigned.
+        // Use a separate stream so the mix cannot shift spawn locations.
+        FRandomStream Deck(int32(uint32(Run.Layout())^((uint32(Slot)+1u)*0x9701fa27u)));
+        const auto& Visitor=Habitat[Deck.RandRange(0,int32(UE_ARRAY_COUNT(Habitat))-1)];
+        const auto& Pack=Deck.RandRange(0,2)==0?Visitor:Local;
+        if(Rank==2 && Deck.RandRange(0,1))
+        {
+            F.Breed=F.Type==2?Loom:F.Type==0?Razorwing:Pick<50?Kilnback:Ironhorn;
+        }
+        else F.Breed=F.Type==2?Pack.Rear:F.Type==0?Pack.Light:Pack.Heavy;
     }
 
     FVMFoe MakeFoe(const FVMRun& Run,int32 Index,int32 Allies,bool Boss,FRandomStream& Roll,bool Tour)
@@ -187,7 +228,8 @@ namespace VMNav
 
         // Planet tour uses the legacy objective schedule. It still previews
         // new breeds without changing the schedule of a saved expedition.
-        if(!Boss && (Run.VisitVersion>=3 || Tour) && !(Run.Leg==1 && Run.World==0 && Index==0))
+        if(!Boss && Run.ShortVisit()) SetBreed(F,Run,Slot,Escort,Pick);
+        else if(!Boss && (Run.VisitVersion>=3 || Tour) && !(Run.Leg==1 && Run.World==0 && Index==0))
         {
             // Independent deck per role. Each pair of arrival slots advances
             // by one in a seeded direction. A patrol gets all four specialists.
@@ -255,6 +297,15 @@ namespace VMNav
         if (Run.Leg==1 && Spawned==1) return 1.30f;
         if (Run.Boss() && Spawned==1) return 1.46f;
         if (Run.Cache() && !Run.VisitVersion) return .85f;
+        if(Run.ShortVisit())
+        {
+            // Different breathing room between packs even during the boss.
+            // The attack telegraph itself still has the full reaction window.
+            struct FWave { int32 Group; float Spacing, RestTime; };
+            constexpr FWave Waves[]={{3,.76f,1.64f},{4,.56f,1.12f},{5,.36f,.68f}};
+            const auto& Wave=Waves[VMPressure::Difficulty(Run)];
+            return FMath::Max(.31f,(Spawned%Wave.Group?Wave.Spacing:Wave.RestTime)/VMPressure::Pace(Run,Allies));
+        }
         const bool Hard=VMPressure::Hard(Run);
         const bool Assault=Hard || Run.Boss();
         const bool Easy=VMPressure::Difficulty(Run)==0;
@@ -708,7 +759,7 @@ void AVMState::SpawnFoe(bool Boss)
             if (FVector::DistSquared2D(Other.Pos,P)<420*420) { SpawnScore-=2600; Crowded=true; }
             Overlap=FMath::Max(Overlap,Lane|(Other.Pos-Target).GetSafeNormal2D());
         }
-        SpawnScore-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
+        SpawnScore-=float(Overlap-.5)*((Run.ShortVisit()?Run.Danger():Run.Route)==0?880.f:1560.f);
         // Let foes approach a live Earth pad on foot if there is a safe
         // open portal outside it. Never trade away squad clearance or skip
         // a spawn when all eligible portals are occupied or inside the ring.

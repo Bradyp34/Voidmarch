@@ -30,24 +30,20 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     const auto N=Next(R,Slot);
     const auto& L=Pilot.RoutePreviews[Slot];
     const auto Party=Pilot.State->Team();
-    const int Allies=FMath::Max(0,Party.Num()-1),Rank=VMPressure::Difficulty(N);
+    const int Rank=VMPressure::Difficulty(N);
     const uint32 C=PathColors[Rank];
     constexpr uint32 Water[]={0x12629B,0x686899,0xBD4535,0x2673AF,0x854227,0x693488};
     constexpr uint32 Land[]={0x47BF93,0xB1ADCB,0xFF9659,0x73DEFF,0xF8B454,0xD77BFF};
     const uint32 Sea=Water[N.World],Rock=Land[N.World];
-    const auto Patrol=VMVisit::Patrol(N);
-    const int Hunt=VMCrown::Offer(N,N.Leg,N.Route);
-    const bool Contract=Patrol!=VMVisit::EPatrol::None;
+    // The chart describes the commitment. Keep the seed's occupants,
+    // exact payout and every personal draft private until the room is played.
     const FString Job=N.Hold()?VMObjective::Title(N):N.Cache()?TEXT("Depot raid"):
-        N.Boss()?VM::Bosses[VMVisit::BossIndex(N)]:TEXT("Break the blockade");
-    auto Intel=[](const FVMRun& Room)
-    {
-        const auto Kind=VMVisit::Patrol(Room);
-        if(Kind!=VMVisit::EPatrol::None) return FString::Printf(TEXT("%s  +%d escorts"),VMVisit::Name(Kind),VMVisit::Escorts);
-        if(Room.Boss()) return FString(VMArena::AttackTitle(Room));
-        if(Room.Cache()) return FString(TEXT("Fabricator"));
-        return FString(Room.Hold()?TEXT("Objective"):TEXT("Assault"));
-    };
+        N.FinalBoss()?TEXT("Final showdown"):N.Boss()?TEXT("Boss encounter"):TEXT("Break the blockade");
+    constexpr const TCHAR* Pressure[]={TEXT("Low pressure"),TEXT("Mixed threats"),TEXT("High pressure")};
+    constexpr const TCHAR* Prize[]={TEXT("Standard reward"),TEXT("Enhanced reward available"),TEXT("Elite reward available")};
+    constexpr const TCHAR* Risk[]={TEXT("More time to recover between attacks."),TEXT("Specialists fight alongside regular troops."),
+        TEXT("Expect coordinated attacks from multiple angles.")};
+    constexpr const TCHAR* Income[]={TEXT("Standard salvage and XP"),TEXT("More salvage and XP"),TEXT("Most salvage and XP")};
     auto Box=[&](float A,float B,float W,float H,uint32 Color,float Alpha=1){Rect(X+A,Y+B,W,H,Color,Alpha);};
     // The canvas line pass on DX11 can ignore alpha. Pre-blend thin chart lines.
     auto Stroke=[&](float A,float B,float D,float E,uint32 Color,float Size=2,float Alpha=1)
@@ -176,9 +172,6 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(TEXT("DIFFICULTY LOCK"),615,49,16,Muted,221);
     Print(FString::Printf(TEXT("%d room%s"),Rooms,Rooms==1?TEXT(""):TEXT("s")),614,69,25,Gold,221);
     Stroke(50,127,868,127,Muted,1,.35f);
-    auto PreviewPower=[&](const FVMRun& Room){
-        return VMSurge::Forecast(Room,Pilot.Kit).Replace(TEXT(" / "),TEXT("   "));
-    };
     for(int I=0;I<Num;++I)
     {
         const auto Room=Next(R,I);
@@ -195,30 +188,26 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
             UI.Cap(FString::FromInt(I+1),X+358,Y+B-46,31,Tint,Active);
         const float Heading=!Pilot.PadActive && Num>1?402.f:361.f;
         Print(FString(Paths[Danger]).ToUpper(),Heading,B-47,25,Tint,Num>1?118:180);
-        const int Id=VMCrown::Offer(Room,Room.Leg,Room.Route);
-        if(Id>=0)
-        {
-            const auto& Elite=VMCrown::Info(Id);
-            VMCrownPanel::Mark(X+531,Y+B-31,10,Elite.Tint,Line);
-            Print(Elite.Name,548,B-43,19,Elite.Tint,103);
-        }
-        Print(Room.Hold()?FString::Printf(TEXT("Waves of up to %d"),VMPressure::ActiveLimit(Room,Allies)):
-            FString::Printf(TEXT("%d hostiles"),VMPressure::EnemyCount(Room,Allies)),795,B-44,21,Paper,Id>=0?136:221,1);
+        Print(Pressure[Danger],795,B-44,21,Paper,246,1);
         Print(Terrain(Pilot.RoutePreviews[I].Plan),361,B-8,18,Muted,114);
         Box(484,B-5,1,16,VMChoiceUI::Edge);
-        Print(Intel(Room),499,B-8,18,Paper,294);
-        const FString Power=PreviewPower(Room);
-        Print(FString::Printf(TEXT("+%d salvage"),VMEconomy::ClearPay(Room)),361,B+22,18,Gold,122);
-        Print(FString::Printf(TEXT("+%d XP"),Room.ClearXP()),492,B+22,18,Ice,79);
-        Print(Power.IsEmpty()?TEXT("Reward cache"):Power,795,B+22,17,Power.IsEmpty()?Muted:Mint,213,1);
+        Print(Room.Boss()?TEXT("Boss encounter"):Room.Cache()?TEXT("Depot raid"):
+            Room.Hold()?TEXT("Objective"):TEXT("Assault"),499,B-8,18,Paper,294);
+        if(R.ShortVisit())
+        {
+            Print(Income[Danger],361,B+22,17,Muted,191);
+            if(Danger==2) VMCrownPanel::Mark(X+580,Y+B+32,9,Gold,Line);
+            Print(Prize[Danger],795,B+21,18,Danger==2?Gold:Danger?Ice:Paper,200,1);
+        }
+        else Print(TEXT("Reward cache"),361,B+22,17,Gold,228);
     }
     Star(892,365,9,C);
-    const bool Locked=N.Boss() || N.Cache();
+    const bool Locked=Num==1;
     if(Locked)
     {
         Print(TEXT("ROUTE COMMITTED"),580,210,19,C,375,.5f);
-        Print(TEXT("Difficulty set at the objective gate"),580,241,21,Paper,459,.5f);
-        Print(N.Boss()?TEXT("Next stop is the depot raid."):N.Leg==12?TEXT("Depart after this room."):TEXT("Pick a new route after this room."),
+        Print(TEXT("Your last difficulty choice still applies."),580,241,21,Paper,459,.5f);
+        Print(N.Departure()?TEXT("Collect your reward, then depart."):N.Boss()?TEXT("Next stop is the depot raid."):TEXT("Pick a new route after this room."),
             580,464,19,Muted,448,.5f);
     }
     UI.Tile(X+48,Y+609,819,62,Ink,11,.96f);
@@ -230,18 +219,8 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     // Tactical inset uses the same generated footprint as the playable room.
     UI.Tile(X+914,Y+35,484,550,VMChoiceUI::Panel,15,.98f);
     Box(914,35,469,4,C);
-    if(Hunt>=0)
-    {
-        const auto& Elite=VMCrown::Info(Hunt);
-        Print(TEXT("CROWN HUNT"),938,56,17,Elite.Tint,395);
-        VMCrownPanel::Mark(X+1347,Y+94,23,Elite.Tint,Line);
-        Print(FString(TEXT("Hunt the "))+Elite.Name+TEXT(" elite"),936,82,32,Paper,380);
-    }
-    else
-    {
-        Print(N.Boss()?TEXT("BOSS CONTACT"):N.Cache()?TEXT("DEPOT RAID"):N.Hold()?TEXT("PLANETARY OBJECTIVE"):TEXT("ASSAULT"),938,56,17,C,387);
-        Print(Job,936,82,33,Paper,440);
-    }
+    Print(N.Boss()?TEXT("BOSS CONTACT"):N.Cache()?TEXT("DEPOT RAID"):N.Hold()?TEXT("PLANETARY OBJECTIVE"):TEXT("ASSAULT"),938,56,17,C,387);
+    Print(Job,936,82,33,Paper,440);
     Box(936,138,440,203,VMChoiceUI::Deep);
     for(int I=1;I<15;++I) Stroke(936+I*30,138,936+I*30,341,Ice,1,.12f);
     for(int I=1;I<7;++I) Stroke(936,138+I*30,1376,138+I*30,Ice,1,.12f);
@@ -283,36 +262,18 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(TEXT("Exit"),1150,350,16,Gold,67);
     Print(Terrain(L.Plan),1374,348,19,Paper,127,1);
     Stroke(936,387,1376,387,Muted,1,.38f);
-    if(Hunt>=0)
-    {
-        const auto& Elite=VMCrown::Info(Hunt);
-        Print(Elite.Danger,938,395,21,Paper,437);
-        Print(TEXT("Interrupt the cast with an eye shot or melee hit."),938,426,17,Muted,437);
-        Print(TEXT("DEFEAT IT TO GIVE YOUR SQUAD ITS POWER"),938,466,16,Elite.Tint,438);
-        Print(Elite.Power,938,493,20,Paper,436);
-        Print(TEXT("Keep it through the next depot."),938,522,17,Elite.Tint,437);
-        const FString Stake=Contract?FString::Printf(TEXT("     +%d patrol pay included"),VMVisit::Bounty):FString();
-        Print(TEXT("Difficulty locks for 1 room")+Stake,938,551,17,Gold,437);
-    }
-    else
-    {
-        Print(N.Boss()?TEXT("ARENA HAZARD"):N.Cache()?TEXT("AFTER CLEAR"):Contract?TEXT("PATROL BOUNTY"):TEXT("AFTER THIS ROOM"),938,403,16,C,420);
-        auto BossRoom=N;
-        ++BossRoom.Leg;
-        const FString Outlook=N.Hold()?FString::Printf(TEXT("%s uses %s"),Bosses[VMVisit::BossIndex(BossRoom)],VMArena::AttackTitle(BossRoom)):
-            N.Boss()?FString(VMArena::AttackTitle(N)):N.Cache()?FString(TEXT("Spend salvage at the fabricator")):
-            Contract?FString::Printf(TEXT("%d extra salvage included in pay"),VMVisit::Bounty):VMObjective::Title(BossRoom);
-        Print(Outlook,938,427,22,Paper,436);
-        Print(Rooms==3?TEXT("Locked for the objective, boss and depot raid."):
-            Rooms==2?TEXT("Locked for the boss and depot raid."):
-            N.Cache()?TEXT("Locked for the depot raid."):TEXT("Choose again at the next gate."),938,461,18,Gold,436);
-        Print(TEXT("YOUR CACHE"),938,505,16,C,430);
-        const FString Forecast=PreviewPower(N);
-        const FString LootNote=N.Boss() && Pilot.Kit.Rank<3?
-            (Pilot.Kit.Path<0?TEXT("Choose your class path"):TEXT("Class path rank available")):
-            Forecast.IsEmpty()?FString(TEXT("Choose one of three rewards")):TEXT("Surge offered    ")+Forecast;
-        Print(LootNote,938,531,22,Gold,436);
-    }
+    Print(TEXT("THREAT"),938,401,16,C,420);
+    Print(R.ShortVisit()?Risk[Rank]:TEXT("Enemy forces are unknown."),938,424,20,Paper,436);
+    Print(TEXT("ROUTE COMMITMENT"),938,471,16,C,420);
+    const FString Outlook=N.Departure()?TEXT("Depart after this room."):
+        N.Hold() && Rooms==3?TEXT("Objective, boss, then depot raid."):
+        N.Boss() && Rooms==2?TEXT("Boss, then depot raid."):
+        N.ShortVisit() && N.Leg==5?TEXT("Assault, then the final boss."):
+        N.Cache()?TEXT("The fabricator opens after the raid."):TEXT("Choose again at the next gate.");
+    Print(Outlook,938,494,21,Paper,436);
+    Print(FString::Printf(TEXT("Room %d of %d"),N.Leg,N.RoomCount()),938,543,17,Muted,154);
+    Print(Rooms==1?FString(TEXT("Locked for this room")):
+        FString::Printf(TEXT("Locked through room %d"),N.Leg+Rooms-1),1375,542,18,Gold,272,1);
     const bool Ready=!Party.ContainsByPredicate([&](const AVMPilot* Member){
         return Member->Kit.HP>0 && FVector::Dist2D(Member->GetActorLocation(),Pilot.State->Level.Stations[2])>520;
     });
@@ -332,14 +293,18 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Stroke(48,699,1398,699,Muted,1,.38f);
     Print(TEXT("PLANET ROUTE"),49,720,17,Muted,151);
     Print(TEXT("Gold marks a lock"),49,750,16,Gold,146);
-    for(int I=1;I<=12;++I)
+    for(int I=1;I<=R.RoomCount();++I)
     {
-        const float A=160+I*57;
+        const float Gap=R.ShortVisit()?119.f:57.f;
+        const float A=217+(I-1)*Gap;
+        auto Stop=R;
+        Stop.Leg=I;
         if(I>=N.Leg && I<N.Leg+Rooms) Box(A-20,776,40,3,Gold);
         const uint32 Tone=I<=R.Leg?Rock:I==N.Leg?C:0x7489A7;
-        if(I>1) Stroke(A-45,748,A-12,748,Tone,2,I<=N.Leg?.9f:.42f);
+        if(I>1) Stroke(A-Gap+19,748,A-19,748,Tone,2,I<=N.Leg?.9f:.42f);
         if(I==N.Leg) Star(A,748,20,C);
-        else if(I%4==3) Star(A,748,16,Gold);
+        else if(Stop.Boss()) Star(A,748,16,Gold);
+        if(R.ShortVisit() && Stop.Boss()) Print(TEXT("BOSS"),A,707,15,Gold,70,.5f);
         Print(FString::FromInt(I),A,739,16,I==N.Leg?Paper:Tone,28,.5f);
     }
     if(Num>1) UI.Key(Pilot.PadActive?TEXT("D-pad"):TEXT("1  2  3"),TEXT("Select"),X+914,Y+732,68,176);

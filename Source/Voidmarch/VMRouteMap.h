@@ -6,7 +6,7 @@ namespace VMRouteMap
 {
     inline int32 Count(const FVMRun& R)
     {
-        if(R.Stage!=VM::Gate || R.Leg<1 || R.Leg>=12) return 0;
+        if(R.Stage!=VM::Gate || R.Leg<1 || R.Leg>=R.RoomCount()) return 0;
         return R.Path(1)<3?3:1;
     }
 
@@ -15,7 +15,7 @@ namespace VMRouteMap
     inline FVMRun Next(FVMRun R,int32 Slot)
     {
         const int32 Route=R.Path(Slot);
-        if(R.Boss()) R.Points+=R.Leg==11?2:1;
+        if(R.Boss() && !R.Departure()) R.Points+=R.FinalBoss()?2:1;
         if(Route<=2) R.ChoiceBits|=(Route+1)<<(2*R.Leg);
         R.Route=Route;
         ++R.Leg;

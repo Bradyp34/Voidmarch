@@ -151,7 +151,7 @@ void AVMHUD::DrawHUD()
     const bool HuntTour=VMCrown::Practice(*S);
     const bool CoreRange=VMCore::Practice(*S);
     const bool BladeRange=VMBlade::Practice(*S);
-    const bool Ship=R.Stage==Gate && R.Leg==12;
+    const bool Ship=R.Stage==Gate && R.Departure();
     const bool CanPush=Ship && !Tour && R.World>=0 && R.World<5 && R.World<R.Furthest;
     float U=FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f);
     if(U<.05f) return;
@@ -254,7 +254,7 @@ void AVMHUD::DrawHUD()
         Mark(X,Y-62,1.15f);
         Label(FString(Worlds[R.World]).ToUpper(),X,Y-17,32,Paper,.5f);
         UI.Arc(X,Y-62,41,GetWorld()->GetRealTimeSeconds()*2.f*(P->Shake>0),4.6f,Gold,2,.93f,Line);
-        Label(FString::Printf(TEXT("Arriving at room %02d"),R.Depth()),X,Y+36,19,Ice,.5f);
+        Label(FString::Printf(TEXT("Arriving at room %02d"),R.ShortVisit()?R.Leg:R.Depth()),X,Y+36,19,Ice,.5f);
         return;
     }
     auto Point=[&](FVector V,FVector2D& Q){
@@ -713,7 +713,7 @@ void AVMHUD::DrawHUD()
             Field.Plate(32,Top,416,81,Accent,10);
             UI.Gem(55,Top+19,11,Accent,true);
             Label(VMObjective::Title(R),75,Top+6,20,Paper,0,208);
-            Label(R.Charge<1?FString(TEXT("Waves")):FString::Printf(TEXT("%d hostile%s"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s")),433,Top+8,16,Muted,1,78);
+            Label(R.Charge>=1?TEXT("Secure"):Race?TEXT("Time left"):TEXT("Progress"),433,Top+8,16,Muted,1,78);
             Label(Value,348,Top+7,18,Race && R.ObjectiveTime<4?Red:Accent,1,62);
             Label(VMObjective::Instruction(S,P),46,Top+33,18,Paper,0,388);
             Bar(46,Top+65,387,R.Charge,Accent,7);
@@ -765,7 +765,7 @@ void AVMHUD::DrawHUD()
                     432,Top+7,17,Paper,1,126);
             }
             else Label(R.Junction==VMJunction::Shelter?TEXT("Shelter grants a squad shield for 18 seconds."):
-                TEXT("Overload adds lightning and +2 gear levels."),70,Top+7,17,GridTint,0,365);
+                TEXT("Overload adds lightning and better loot."),70,Top+7,17,GridTint,0,365);
         }
         if(ChargedBoss && K.HP>0 && !Large) VMJunctionPanel::Battle(*P,32,149,Rect,Label);
         const VMPairPanel::FNotice Combo(*P);
@@ -833,7 +833,7 @@ void AVMHUD::DrawHUD()
                 {
                     const FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):
                         R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):
-                        FString::Printf(TEXT("%d hostile%s remaining"),R.Remaining,R.Remaining==1?TEXT(""):TEXT("s"));
+                        R.Boss()?FString(TEXT("Clear the arena")):R.Cache()?FString(TEXT("Secure the depot")):FString(TEXT("Clear the area"));
                     const uint32 Task=R.Stage==Reward?Gold:R.Stage==Gate?Mint:Ice;
                     Field.Plate(32,105,334,38,Task,7);
                     UI.Gem(54,124,9,Task,true);
@@ -845,24 +845,18 @@ void AVMHUD::DrawHUD()
                         if(!Note.IsEmpty()) Label(Note,47,179,17,Paper,0,304);
                     };
                     if(R.Stage==Gate && R.Cache() && !Ship)
-                        Brief(TEXT("Free conversions at the fabricator"),TEXT("Change how your shots work."),Mint);
-                    if(R.Stage==Gate && !Ship && (R.Leg%4==1 || R.Leg%4==2))
+                        Brief(TEXT("Free conversions at the fabricator"),
+                            R.ShortVisit()?TEXT("Next choice locks rooms 5 and 6."):TEXT("Change how your shots work."),Mint);
+                    if(R.Stage==Gate && !Ship && !R.Cache())
                     {
-                        auto Next=R;
-                        ++Next.Leg;
-                        const FString Ahead=Next.Hold()?VMObjective::Title(Next):FString(VMArena::AttackTitle(Next));
-                        const FString Note=Next.Hold() && R.VisitVersion?
-                            TEXT("Locks 3 rooms including the boss and depot."):TEXT("");
-                        Brief((Next.Hold()?TEXT("Up next   "):TEXT("Boss hazard   "))+Ahead,Note,Gold);
+                        const auto Next=VMRouteMap::Next(R,1);
+                        const int Span=VMEncounter::Commitment(Next);
+                        const bool Choose=VMRouteMap::Count(R)>1;
+                        Brief(Next.Hold()?VMObjective::Title(Next):Next.Boss()?FString(TEXT("Boss ahead")):FString(TEXT("Depot raid ahead")),
+                            Choose && Span>1?FString::Printf(TEXT("Difficulty locks for %d rooms."),Span):FString(),Gold);
                     }
-                    if(R.Stage==Fight && (R.Route==1 || R.Route==2))
-                    {
-                        const auto Patrol=VMVisit::Patrol(R);
-                        if(Patrol!=VMVisit::EPatrol::None)
-                            Brief(FString::Printf(TEXT("%s patrol   %s"),Paths[R.Route],VMVisit::Name(Patrol)),
-                                FString::Printf(TEXT("Clear %d extra %s. Each pilot gets +%d salvage."),VMVisit::Escorts,
-                                    Patrol==VMVisit::EPatrol::IronGuard?TEXT("bulwarks"):TEXT("casters"),VMVisit::Bounty),Gold);
-                    }
+                    if(R.Stage==Fight && VMVisit::Patrol(R)!=VMVisit::EPatrol::None)
+                        Brief(TEXT("Extra patrol"),TEXT("Clear the room for bonus salvage."),Gold);
                     if(Ship && !Tour)
                         Brief(FString::Printf(TEXT("Extract to bank %d points"),R.Payout()),
                             CanPush?FString::Printf(TEXT("Risk %d to push to %s"),R.AtRisk(),Worlds[R.World+1]):
@@ -1349,7 +1343,13 @@ void AVMHUD::DrawHUD()
             if(Equipment)
             {
                 const bool Charged=I==ChargedSlot;
-                if(Charged) Label(TEXT("OVERLOAD  +2"),Badge-108,B+11,17,VMJunctionPanel::Storm,1,135);
+                const bool Boosted=I==VMReward::BonusSlot(R,Hand);
+                if(Charged || Boosted)
+                {
+                    const FString Quality=Boosted?(R.Danger()==2?TEXT("ELITE"):TEXT("ENHANCED")):TEXT("");
+                    Label(Charged?Quality+(Boosted?TEXT(" + OVERLOAD"):TEXT("OVERLOAD  +2")):Quality,
+                        Badge-108,B+11,17,Charged?VMJunctionPanel::Storm:Gold,1,148);
+                }
                 Choice.Tile(Badge-96,B+9,79,25,Charged?VMJunctionPanel::Storm:C,5,.18f);
                 Label(FString::Printf(TEXT("LV %d"),Card.Roll.Level),Badge-56,B+10,17,Charged?VMJunctionPanel::Storm:C,.5f,69);
             }
@@ -2196,8 +2196,7 @@ void AVMHUD::DrawHUD()
                         ++Next.World;
                         Next.Leg=2;
                         Line1=FString::Printf(TEXT("First objective    /    %s"),*VMObjective::Title(Next));
-                        Next.Leg=3;
-                        Line2=FString::Printf(TEXT("First hazard    /    %s"),VMArena::AttackTitle(Next));
+                        Line2=R.ShortVisit()?TEXT("Six rooms. Bosses in rooms 3 and 6."):TEXT("Difficulty resets at landing.");
                         Line3=TEXT("Keep your gear, upgrades and salvage.");
                     }
                     else
@@ -2232,7 +2231,7 @@ void AVMHUD::DrawHUD()
                         Locked && I>0?FString::Printf(TEXT("Defeat the final boss on %s."),Worlds[I-1]):
                         I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Objective"):TEXT("Featured objective"),*VMObjective::Title(I));
-                    Line3=I==6?TEXT("The host resumes the saved loadouts."):FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Boss hazard"):TEXT("Featured hazard"),VMArena::AttackTitle(I));
+                    Line3=I==6?FString(TEXT("The host resumes the saved loadouts.")):Tour?FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I)):FString(TEXT("Six rooms. Bosses in rooms 3 and 6."));
                     if(HuntTour && I<6)
                     {
                         const auto& Elite=VMCrown::Info(I);
@@ -2612,7 +2611,7 @@ void AVMHUD::DrawHUD()
                 ModArchive,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
         else if(Page==Shop)
         {
-            Label(Section?TEXT("One of each per pilot. New stock at the next depot."):
+            Label(Section?TEXT("Each pilot can buy each item once."):
                 TEXT("Each upgrade raises future prices. Service prices stay fixed."),49,209+Rows*52+8,18,Muted,0,590);
             Label(Section?TEXT("Replaced equipment drops beside you."):
                 PadInput?TEXT("LB or RB    Browse stock and free conversions"):TEXT("TAB    Browse stock and free conversions"),
@@ -2889,7 +2888,9 @@ void AVMHUD::DrawHUD()
                     *P->Button(UseKey)),51,660,19,Muted,0,590);
             else if(VMRange::Enabled(*S))
                 Label(FString::Printf(TEXT("[%s] Toggle gun trait      [%s] Reset the range"),*VMRange::ToggleLabel(*P),*P->Button(UseKey)),51,660,19,Muted,0,590);
-            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
+            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):
+                R.ShortVisit()?TEXT("Choose difficulty after rooms 1 and 4. Depart after room 6."):
+                TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
         }
         if(Page==ReviewCrew && S->Profile)
         {

@@ -43,7 +43,7 @@ FMix Scene(const FVMRun& R,int32 Screen,bool Down)
         const auto Planet=ETrack(int(ETrack::Earth)+R.World);
         if(R.Stage==VM::Lost) Mix={Planet,.15f,630};
         else if(!Active) Mix={Planet,.28f,2500};
-        else if(R.Boss()) Mix={R.Leg==11?ETrack::Finale:ETrack::Guardian,.51f,20000};
+        else if(R.Boss()) Mix={R.FinalBoss()?ETrack::Finale:ETrack::Guardian,.51f,20000};
         else Mix={Planet,.46f,20000};
 
         if(Down){Mix.Gain*=.55f;Mix.Cutoff=930;}
@@ -204,7 +204,7 @@ bool Verify()
     FVMRun Run;
     for(Run.World=0;Run.World<6;++Run.World)
     {
-        for(Run.Leg=1;Run.Leg<=12;++Run.Leg)
+        for(Run.Leg=1;Run.Leg<=Run.RoomCount();++Run.Leg)
         {
             const auto Planet=ETrack(int(ETrack::Earth)+Run.World);
             Run.Stage=VM::Fight; Run.WaveBand=0; Run.Countdown=0;
@@ -213,7 +213,7 @@ bool Verify()
             const auto Live=Scene(Run,VM::None,false);
             const auto Map=Scene(Run,VM::RouteMap,false);
             const auto Down=Scene(Run,VM::None,true);
-            const auto Expected=Run.Leg==11?ETrack::Finale:Run.Boss()?ETrack::Guardian:Planet;
+            const auto Expected=Run.FinalBoss()?ETrack::Finale:Run.Boss()?ETrack::Guardian:Planet;
             if(Wait.Track!=Planet || Live.Track!=Expected || Wait.Gain>=Live.Gain ||
                 Map.Track!=Expected || Map.Gain>=Live.Gain || Down.Gain>=Live.Gain) return false;
             for(int Stage:{VM::Gate,VM::Reward,VM::Lost})

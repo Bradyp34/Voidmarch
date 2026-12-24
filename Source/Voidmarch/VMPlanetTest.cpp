@@ -10,9 +10,10 @@
 // No test-only RPC or client permission is added to a normal game.
 void VMPlanetTest(AVMState* S,float Dt)
 {
-    enum ECheck { Blocked, Restored, Wiped, Objective, First, Second, Final, Extract };
+    enum ECheck { Blocked, Restored, Wiped, Objective, First, Depot, Hunt, Final, Extract };
     static const TCHAR* Names[]={TEXT("blocked"),TEXT("restored"),TEXT("wiped"),TEXT("objective"),
-        TEXT("boss3"),TEXT("boss7"),TEXT("boss11"),TEXT("extracted")};
+        TEXT("boss3"),TEXT("depot4"),TEXT("hunt5"),TEXT("boss6"),TEXT("extracted")};
+    static_assert(UE_ARRAY_COUNT(Names)==Extract+1);
     struct FProgress
     {
         TWeakObjectPtr<AVMState> State;
@@ -70,12 +71,12 @@ void VMPlanetTest(AVMState* S,float Dt)
         S->Launch(0,false);
         if(R.Stage!=VM::Fight || R.World!=0 || R.Leg!=1 || R.Furthest<T.World){Fail(TEXT("launch"));return;}
         R.World=T.World;
+        R.ChoiceBits=1<<2; // Easy at the first exit, carried through room 4.
         S->SetRoom(2,0);
     };
     if(Host && R.Stage==VM::Base && T.Step==Blocked){Launch();return;}
     if(R.World!=T.World) return;
-    const int32 BossLeg=3+4*(T.Step-First);
-    const bool WaitingBoss=T.Step>=First && T.Step<=Final && R.Leg==BossLeg;
+    const bool WaitingBoss=(T.Step==First && R.Leg==3) || (T.Step==Final && R.Leg==6);
     if(Host && R.Stage==VM::Fight && T.Step!=Restored && T.Step!=Wiped)
     {
         // Keep real spawning, damage, wave accounting and grants. Skip downtime
@@ -95,8 +96,9 @@ void VMPlanetTest(AVMState* S,float Dt)
     {Fail(TEXT("premature objective clear"));return;}
 
     // After a confirmed clear, take a real card and gather at the middle gate.
-    // Skip ordinary rooms between the three mandatory boss encounters.
-    if(Host && T.Step>=First && (R.Stage==VM::Reward || R.Stage==VM::Gate))
+    // Wait for both peers to observe the depot and hunt before claiming.
+    const bool WaitingReward=(T.Step==Depot && R.Leg==4) || (T.Step==Hunt && R.Leg==5);
+    if(Host && T.Step>=First && !WaitingReward && (R.Stage==VM::Reward || R.Stage==VM::Gate))
     {
         const bool Reward=R.Stage==VM::Reward;
         for(int32 I=0;I<Crew.Num();++I)
@@ -107,16 +109,13 @@ void VMPlanetTest(AVMState* S,float Dt)
         }
         if(!Reward)
         {
-            if(R.Leg==3 || R.Leg==7) S->SetRoom(R.Leg+4,3);
-            else
+            // The middle exit commits to Medium for room 5 and its final boss.
+            const bool Ship=R.Leg==6;
+            Local->Act(6,2,FVector::ForwardVector);
+            if(Ship)
             {
-                const bool Ship=R.Leg==12;
-                Local->Act(6,2,FVector::ForwardVector);
-                if(Ship)
-                {
-                    if(Local->Screen!=VM::Departure || R.Stage!=VM::Gate){Fail(TEXT("ship decision"));return;}
-                    Local->Choose(0);
-                }
+                if(Local->Screen!=VM::Departure || R.Stage!=VM::Gate){Fail(TEXT("ship decision"));return;}
+                Local->Choose(0);
             }
         }
         return;
@@ -140,12 +139,20 @@ void VMPlanetTest(AVMState* S,float Dt)
     case Objective:
         Reached=R.Leg==2 && R.Stage==VM::Reward && R.Charge>=1 && R.Remaining==0;
         break;
-    case First: case Second: case Final:
-        Reached=WaitingBoss && R.Stage==VM::Fight && R.ArenaTime>0 && R.ArenaCycle>0 && R.ArenaPhase==0 &&
+    case Depot:
+        Reached=WaitingReward && R.Cache() && R.Danger()==0 && R.Stage==VM::Reward && R.Remaining==0;
+        break;
+    case Hunt:
+        Reached=WaitingReward && !R.Cache() && !R.Hold() && !R.Boss() && R.Danger()==1 &&
+            R.Stage==VM::Reward && R.Remaining==0;
+        break;
+    case First: case Final:
+        Reached=WaitingBoss && R.Boss() && R.Danger()==int(T.Step==Final) &&
+            R.Stage==VM::Fight && R.ArenaTime>0 && R.ArenaCycle>0 && R.ArenaPhase==0 &&
             !R.ArenaPoint.ContainsNaN() && VMArena::WarningVisible(S) && !VMArena::Hint(S,Local).IsEmpty();
         break;
     case Extract:
-        Reached=R.Leg==12 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&
+        Reached=R.Leg==6 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&
             R.NextWorld==0 && !R.CanResume && R.Furthest==FMath::Clamp(T.World+1,2,5) &&
             R.ClearMask==(1<<(T.World+1))-1 && R.Stake==0 && R.Settled==3 && R.Forfeit==0;
         break;
@@ -174,7 +181,7 @@ void VMPlanetTest(AVMState* S,float Dt)
     if(++T.Step>Extract)
     {
         T.Step=Blocked;
-        if(++T.World==6) UE_LOG(LogTemp,Display,TEXT("VM PLANET PASS %s worlds=6 checks=48"),Role);
+        if(++T.World==6) UE_LOG(LogTemp,Display,TEXT("VM PLANET PASS %s worlds=6 checks=%d"),Role,6*int(UE_ARRAY_COUNT(Names)));
     }
 }
 #endif // !UE_BUILD_SHIPPING

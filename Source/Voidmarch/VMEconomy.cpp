@@ -32,6 +32,14 @@ int32 VMEconomy::Crate(const FVMRun& R)
 
 int32 VMEconomy::ClearPay(const FVMRun& R)
 {
+    if(R.ShortVisit())
+    {
+        // Difficulty carries through the mandatory boss and depot. A patrol
+        // can bring Medium close to Hard without overtaking the Hard payout.
+        constexpr int Pay[]={14,26,52};
+        const int Extra=R.Boss()?24:R.Cache()?4:VMVisit::Patrol(R)!=VMVisit::EPatrol::None?VMVisit::Bounty:0;
+        return Pay[R.Danger()]+Extra;
+    }
     if(R.Cache()) return 12;
     if(R.Boss()) return 37;
     const int32 Bonus=VMVisit::Patrol(R)==VMVisit::EPatrol::None?0:VMVisit::Bounty;

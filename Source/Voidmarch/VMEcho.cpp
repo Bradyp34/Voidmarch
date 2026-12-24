@@ -88,7 +88,7 @@ EResult Resolve(FVMKit& K,bool Success)
 
 bool Site(const FVMRun& R)
 {
-    return R.Stage==VM::Gate && R.World>=0 && R.World<6 && R.Leg>=1 && R.Leg<=9 && R.Leg%4==1;
+    return R.Stage==VM::Gate && R.World>=0 && R.World<6 && R.Leg>=1 && R.Leg<R.RoomCount() && R.Leg%4==1;
 }
 
 int Offer(const FVMRun& R,const FVMKit& K,int Slot)
@@ -215,7 +215,7 @@ void Event(AVMPilot& P,int Group)
     auto& K=P.Kit;
     if(!IsId(K.EchoTrial) || !P.HasAuthority() || !P.State || K.HP<=0) return;
     const auto& R=P.State->Run;
-    if(R.Stage!=VM::Fight || !R.Hold() || R.WaveBand==0 || R.Countdown>0) return;
+    if(R.Stage!=VM::Fight || !R.TrialRoom() || R.WaveBand==0 || R.Countdown>0) return;
     if(!Advance(K,Trial(R,K.EchoTrial),Group,P.State->RunClock)) return;
     P.ForceNetUpdate();
     P.Tell(FString(),13); // The status row and the flash confirm completion.
@@ -228,7 +228,7 @@ bool Settle(AVMPilot& P)
     const int Id=K.EchoTrial;
     if(!P.State || !P.HasAuthority() || !IsId(Id)) return false;
     const auto& R=P.State->Run;
-    if(R.Stage!=VM::Reward || !R.Hold()) return false;
+    if(R.Stage!=VM::Reward || !R.TrialRoom()) return false;
     const auto Result=Resolve(K,Complete(R,K));
     const TCHAR* Status=Result==EResult::Missed?TEXT("Trial missed"):
         Result==EResult::Repeat?TEXT("+2 Insight"):Result==EResult::Equipped?TEXT("Echo equipped"):TEXT("Echo stored in Inventory");

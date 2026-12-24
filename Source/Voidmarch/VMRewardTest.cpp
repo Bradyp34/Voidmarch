@@ -3,11 +3,112 @@
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMJunction.h"
+#include "VMEconomy.h"
 #include "VMPressure.h"
 #include "VMSurge.h"
 
 namespace
 {
+bool TestRouteRewards()
+{
+    using namespace VMReward;
+    // Minimum top-quarter values for power, radius, root, stun, cooldown,
+    // speed, stability, loading and capacity, in their serialized units.
+    constexpr int Floor[]={0,15,27,16,8,20,10,22,22,27};
+    auto HighRoll=[&](int32 Code)
+    {
+        const int Stat=Code/100;
+        return Stat>0 && Stat<int(UE_ARRAY_COUNT(Floor)) && Code%100>=Floor[Stat];
+    };
+    int Hands=0,Elite=0,Stacked=0,Slots=0,Kinds=0,Surges[3]={},Pairs[3]={};
+    for(int Sample=0;Sample<192;++Sample)
+    {
+        FVMRun R;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        R.Stage=VM::Reward;
+        R.World=Sample%6;
+        R.Seed=173391+Sample*137;
+        R.XP=450;
+        R.ClearMask=1;
+        FVMKit K;
+        K.Op=Sample%int(UE_ARRAY_COUNT(VM::Ops));
+        K.Gun=VM::Ops[K.Op].Gun;
+        K.Power=VM::Ops[K.Op].Power;
+        K.Rank=(Sample/3)%4;
+        K.Path=K.Rank?Sample%2:INDEX_NONE;
+        K.Relics=Sample%2?4095:0;
+        K.Surges=Sample%5==0?7:Sample%5==1?0:1;
+        for(R.Leg=1;R.Leg<=R.RoomCount();++R.Leg)
+        {
+            int PreviousPay=0;
+            for(int Rank=0;Rank<3;++Rank)
+            {
+                if(R.Leg==1 && Rank!=1) continue;
+                R.Route=R.Boss()?3:R.Cache()?4:Rank;
+                // Force opposite choices so a stale lock on the last boss fails.
+                R.ChoiceBits=((1+(R.Leg>=5?2-Rank:Rank))<<2) | (R.Leg>=5?((Rank+1)<<8):0);
+                const int Pay=VMEconomy::ClearPay(R);
+                if(R.Danger()!=Rank || Pay<=PreviousPay) return false;
+                PreviousPay=Pay;
+                const auto A=Deal(R,K),B=Deal(R,K);
+                const int Bonus=R.Leg==1?0:Rank,Slot=BonusSlot(R,A);
+                if((Slot>=0)!=(Bonus>0) || Slot>2 || ChargedSlot(R,A)>=0) return false;
+                if(Slot>=0 && !A[Slot].Roll.Level) return false;
+                const int Tier=VMPressure::GunTier(R);
+                int Paths=0;
+                bool Gun=false,Keep=false;
+                for(int I=0;I<3;++I)
+                {
+                    const auto& Card=A[I];
+                    auto Copy=K;
+                    if(Card!=B[I] || Card==A[(I+1)%3] || !Apply(Card,Copy)) return false;
+                    if(Card.Kind==EKind::Path) ++Paths;
+                    if(Card.Kind==EKind::Gun) Gun=true;
+                    if(Card.Kind==EKind::Upgrade || Card.Kind==EKind::Artifact ||
+                       (Card.Kind==EKind::Surge && Card.Mod==0)) Keep=true;
+                    if(!Card.Roll.Level) continue;
+                    if(Card.Roll.Level!=Tier+(I==Slot?Bonus:0)) return false;
+                    const int Book=Card.Kind==EKind::Gun?1:Card.Kind==EKind::Melee?3:2;
+                    if(!VMArchive::MayDrop(R,Book,Card.Id)) return false;
+                    if(I==Slot && Rank==2)
+                    {
+                        if(!HighRoll(Card.Roll.First) || !HighRoll(Card.Roll.Second)) return false;
+                        ++Elite;
+                        Slots|=1<<I;
+                        Kinds|=1<<int(Card.Kind);
+                    }
+                }
+                if((R.Leg==1 && !Gun) || (!Paths && !Keep) ||
+                   Paths!=(R.Boss() && K.Rank<3?(K.Path<0?2:1):0)) return false;
+                if(R.World==0 && R.Leg==3)
+                {
+                    auto Over=R;
+                    Over.Junction=VMJunction::Overload;
+                    const auto Boosted=Deal(Over,K);
+                    const int Charged=ChargedSlot(Over,Boosted);
+                    if(Charged<0 || Boosted[Charged].Roll.Level!=Tier+Bonus+2) return false;
+                    if(Bonus)
+                    {
+                        auto Promoted=A[Slot];
+                        Promoted.Tier+=2;
+                        Promoted.Roll.Level+=2;
+                        if(Charged!=Slot || Boosted[Slot]!=Promoted) return false;
+                        ++Stacked;
+                    }
+                }
+                if(R.Leg==5 && K.Surges!=7) Surges[Rank]+=int(VMSurge::Offer(R,K)>=0);
+                if(R.Cache() && K.Surges==1) Pairs[Rank]+=int(VMSurge::Offer(R,K)==VMSurge::Sun);
+                ++Hands;
+            }
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM ROUTE REWARDS hands=%d elite=%d stacked=%d surges=%d,%d,%d pairs=%d,%d,%d"),
+        Hands,Elite,Stacked,Surges[0],Surges[1],Surges[2],Pairs[0],Pairs[1],Pairs[2]);
+    constexpr int All=(1<<int(EKind::Gun))|(1<<int(EKind::Melee))|(1<<int(EKind::Grenade))|(1<<int(EKind::Spell));
+    return Hands==192*16 && Elite==192*5 && Stacked==64 && Slots==7 && Kinds==All &&
+        Surges[0]<Surges[1] && Surges[1]<Surges[2] && Pairs[0]<Pairs[1] && Pairs[1]<Pairs[2];
+}
+
 bool TestOverloadCache()
 {
     using namespace VMReward;
@@ -16,7 +117,8 @@ bool TestOverloadCache()
     for(int I=0;I<Samples;++I)
     {
         FVMRun R;
-        R.Stage=VM::Reward; R.VisitVersion=FVMRun::CurrentVisit;
+        // Pre-expedition saves keep the exact old hand and +2 Overload.
+        R.Stage=VM::Reward; R.VisitVersion=5;
         R.World=0; R.Leg=3; R.Route=3; R.ChoiceBits=(1+I%3)<<2;
         R.Seed=100103+I*337;
         if(I%4<2)
@@ -88,7 +190,7 @@ bool TestOverloadCache()
 
 bool VMReward::Test()
 {
-    if(!TestOverloadCache()) return false;
+    if(!TestOverloadCache() || !TestRouteRewards()) return false;
     int SlotMasks[int(EKind::Surge)+1]={};
     int Hands=0,NoGuns=0;
     for(int Op=0;Op<int(UE_ARRAY_COUNT(VM::Ops));++Op)

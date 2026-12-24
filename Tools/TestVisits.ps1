@@ -66,12 +66,17 @@ function Read-VisitRun([string]$Log,[string]$Build,[int]$Seed){
     $Ledger=@($Lines -match 'VM LEDGER ')
     if($Ledger.Count -ne $Worlds -or ($Victory -and $Worlds -ne 6)){throw "Incomplete ledger in $Log"}
     $Total=[ordered]@{Build=$Build;Seed=$Seed;Planet='Total';Outcome=if($Victory){'Extracted'}else{'Defeat'}}
+    # An archived baseline may predate the six-room format. Infer its length
+    # once from the first clear and reject mixed schedules within a run.
+    $FinalRoom=6
     foreach($World in 0..($Worlds-1)){
         $Fields=ConvertFrom-StringData -StringData (($Ledger[$World] -replace '^.*VM LEDGER ') -replace '\s+', [Environment]::NewLine)
         $Won=$World -lt $Worlds-1 -or $Victory
+        if($Build -eq 'Baseline' -and $World -eq 0 -and (!$Won -or $Fields.stop -eq '12')){$FinalRoom=12}
         if($Fields.seed -ne "$Seed" -or $Fields.world -ne "$World" -or $Fields.pushes -ne "$World" -or
             $Fields.original -ne '0' -or $Fields.crew -ne '1' -or $Fields.seat -ne '0' -or
-            $Fields.win -ne [string][int]$Won -or ($Won -and $Fields.stop -ne '12')){
+            $Fields.stop -notmatch '^[1-9]\d*$' -or [int]$Fields.stop -gt $FinalRoom -or
+            $Fields.win -ne [string][int]$Won -or ($Won -and [int]$Fields.stop -ne $FinalRoom)){
             throw "Unexpected row for world $World in $Log"
         }
         $Row=[ordered]@{Build=$Build;Seed=$Seed;Planet=$Planets[$World];Outcome=if($Won){'Cleared'}else{'Defeat'}}

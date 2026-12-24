@@ -22,7 +22,7 @@ The number beside a target adds up the pellets that hit it. A gold spark marks a
 Listen for attacks from the sides and behind you. Cover muffles distant sounds. A short click warns you when your magazine runs low.
 
 CROWN HUNTS
-Start a new expedition on this build. At the first two depot exits, check Medium and Hard for two different crowned enemies. Easy skips the hunt. When the crown lights up, shoot the enemy in the eye or land a melee hit to interrupt its attack. Kill it to give everyone its power through the next depot. Hold Tab to review the effect. Each player has a separate cooldown.
+On Medium and Hard, watch for a crown after the depot. When it lights up, shoot the enemy in the eye or land a melee hit to interrupt its attack. Kill it to give everyone its power for the rest of the planet. Hold Tab to review the effect. Each player has a separate cooldown.
 
 To try a hunt now, open Crown hunts.cmd, choose Play and use the gold globe at Mission launch. This practice mode keeps your campaign separate.
 
@@ -68,12 +68,12 @@ Outer Ruins     Thunderhead      Hit with your last round and score a melee kill
 In a regular expedition, find both Surges at caches or use Exchange. Check the bag with I to see the two actions, time limit and payoff. Either order works. Landing the same action again keeps the original deadline. A combo recharges in eight seconds. Both evolved powers still work during recharge.
 
 REPEAT EXPEDITIONS
-A new Earth departure changes the opening terrain. Each planet mixes two objective types and two boss hazards. Records keeps your seed, time and crew damage for each planet. Continuing an earlier save preserves its route schedule.
+A new Earth departure changes the opening terrain. Each planet rolls an objective and two different boss hazards. Records keeps your seed, time and crew damage for each planet. Continuing an earlier save preserves its route schedule.
 
 ROUTE MAP
 After claiming the reward, use the glowing central gate. Inspect a route with the D-pad, arrows, W/S, 1-3 or a click. Press A or Enter, or click Travel, to commit. Back out with B, Esc or right click. The host confirms once the squad gathers.
-The chart counts all 12 stops, including three depots. Compare terrain, opponents, clear pay and your next cache. A boss and its depot keep the objective route's difficulty. The last ship still offers extraction or a deeper run.
-After a depot, check Medium and Hard for a patrol. Iron guard adds four bulwarks. Spellguard adds four casters. Pay includes 24 bonus salvage per player for clearing the patrol.
+Each planet has six rooms. After landing, choose the difficulty for rooms 2 to 4. Complete the objective, defeat a boss and fight through the depot. Use the fabricator before choosing the difficulty for rooms 5 and 6. Survive the assault and the final boss, then collect your reward and meet at the gate to extract or push deeper.
+Easy gives you more breathing room. Medium adds specialists and enhanced gear. Hard brings the most dangerous combinations and an elite reward. The chart shows the terrain and how long the choice lasts. Discover the enemies in combat and inspect the actual rewards at the cache.
 
 BLADE PARRIES
 Face an incoming bolt and swing with F just before it hits. Your blade sends it back to the caster. You can catch one bolt per swing. Dodge ground attacks and beams.
@@ -93,13 +93,13 @@ Use the same build on every PC. Your squad can see your leading damage source an
 
 EARTH POWER JUNCTION
 Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
-Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win to find one gear offer with two extra levels among the three boss rewards.
+Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win for a stronger boss cache.
 
 ECHO VAULTS
 For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Aurora and Trailblaze. This launcher uses a separate profile.
 Aurora        Land 3 melee hits within 8 seconds of using Breach pulse.
 Trailblaze    Dash on the ground, land 3 eye shots, and finish with a melee hit, all within 7 seconds.
-After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
+After everyone claims the cache in rooms 1 and 5, look for a floating crystal beside the exit. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
 Each player chooses independently. You can reread your trial at the vault before leaving. In the next fight your trial shows Incomplete or Complete. The first action starts the clock. You can hit the same enemy repeatedly and you can retry until combat ends. Clear the room to collect your reward.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
@@ -107,10 +107,10 @@ DISCOVERIES
 Take gear, powers and upgrades during an expedition to record them in your Archive. Run finds shows collected Surges, relics and upgrades. The Gear tab records grenades and spells. Seeing a card alone keeps its entry hidden. Secret operators join the roster when their challenge is complete, free at any account level.
 
 SURGES AND CLASS TREES
-Claim a cache to gain 1 insight, or 2 after a boss. Once everyone has claimed a reward, press I to open your bag. Use Tab, LB/RB or a tab title to inspect each equipped Surge and your chosen class path. Spend insight between fights. Choose one side of each fork. The last row resets that tree for 30 salvage and returns the points.
+Claim a cache to gain 2 insight, or 3 after a boss. Hard grants 1 extra insight. Once everyone has claimed a reward, press I to open your bag. Use Tab, LB/RB or a tab title to inspect each equipped Surge and your chosen class path. Spend insight between fights. Choose one side of each fork. The last row resets that tree for 30 salvage and returns the points.
 
 Use Exchange to equip a missed or newly rolled Surge for 45 salvage. Check the outgoing Surge and any broken pair. Its insight returns to you. You can pick it again later for the same cost. Try dashing near enemies with Ice wake, then pulling them into a melee strike with Rift edge. Both evolve when paired.
-Your second slot opens after the first depot raid. The third opens on Luna. From Mars onward, the first two depots can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
+Your second slot opens after the first depot raid. The third opens on Luna. From Mars onward, the depot can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
 
 PLANET TOUR
 Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell. This solo mode keeps separate settings and discards progress on exit. Choose Play, hold Tab to find Operators and Armory, then choose any planet at the globe. Start in room 2 for the objective and first boss.
@@ -169,15 +169,15 @@ Press F once per swing. The Chainblade recovers quickly. Swing the Grav hammer i
 CLEARING A SECTOR
 The squad can look around safely until one living player leaves spawn. Enemies arrive as you move forward. Hold the map button to see the icon key. Watch for melee attackers leaping onto cover. In objective rooms, moving starts the waves. Secure the objective to stop reinforcements, then finish the survivors.
 
-Before you travel, check the gold lock duration. An assault locks one room. An objective locks three, including its boss and depot raid. Boss and depot charts show the remaining commitment.
+Before you travel, check the gold lock duration. Your first choice lasts three rooms. The second lasts two, including the final boss. The chart shows how many rooms are left.
 
 At a cleared depot, open the fabricator. Upgrades & services shows the effect of each purchase. Switch to Rotating stock for six offers. Each player gets one purchase per offer at that depot. Replaced equipment drops nearby. Damage and fire rate upgrades cost more each time you repeat them.
 
 GUN CONVERSIONS
-Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit either offer for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends. The next depot offers a different pair.
+Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit any of the three patterns for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends.
 Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
 
-The HUD counts combat rooms. The route map also counts depots. Complete the marked objective in rooms 2, 5 and 8 (stops 2, 6 and 10). Hold Tab for locations. In rooms 3, 6 and 9 (stops 3, 7 and 11) the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
+Complete the marked objective in room 2. Hold Tab for locations. In rooms 3 and 6 the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
 Luna            Shoot the gold dish cores. Jump at impact or escape the quake.
@@ -195,7 +195,7 @@ Pick a class path from a boss chest to lock it in for this expedition. Further b
 AT THE SHIP
 New expeditions start on Earth. Luna and Mars are already on the route. The last boss on Mars unlocks Europa. Clear Europa to open the Asteroid Belt and clear the Belt to reach the Outer Ruins. Each first clear banks two points. These unlocks survive a wipe.
 
-After the last depot, gather at the center gate. The host presses E to choose.
+After everyone takes their final boss reward, gather at the center gate. The host presses E to choose.
 Extract banks the displayed ship bonus and ends this run. A new run starts with your base loadout.
 Push deeper takes the squad to the next planet with gear, salvage, relics and upgrades intact. Health and magazines refill. Enemies get stronger and arrive faster. The bonus grows, but a wipe costs half the carried bonus rounded up. Outer Ruins ends with extraction.
 

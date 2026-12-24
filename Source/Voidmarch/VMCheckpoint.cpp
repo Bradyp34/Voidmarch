@@ -119,7 +119,7 @@ bool Valid(const UVMProfile& P)
     if(!Progress(C) || C.VisitVersion!=A.VisitVersion ||
         C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
         C.Stake!=A.Stake || C.Pushes!=A.Pushes) return false;
-    if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>12 || C.Route<0 || C.Route>4 ||
+    if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>C.RoomCount() || C.Route<0 || C.Route>4 ||
         (C.Stage!=VM::Gate && C.Stage!=VM::Fight) || C.Kills<0 || C.Kills>1000000000 ||
         C.Elapsed<0 || C.Elapsed>1000000000 || !FMath::IsFinite(C.Charge) ||
         C.ObjectiveStep<0 || C.ObjectiveStep>32) return false;
@@ -222,7 +222,7 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
             auto& C=Candidate->Checkpoint;
             if(C.World<0 || C.World>5) return EStatus::Damaged;
             Account.Furthest=FMath::Max(Account.Furthest,C.World);
-            if(C.Leg==12 || (C.Leg==11 && C.Stage==VM::Gate))
+            if((C.Departure() && !C.ShortVisit()) || (C.FinalBoss() && C.Stage==VM::Gate))
             {
                 Account.Furthest=FMath::Max(Account.Furthest,FMath::Min(5,C.World+1));
                 Account.ClearMask|=1<<C.World;

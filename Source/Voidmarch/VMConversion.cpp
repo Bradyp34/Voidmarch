@@ -18,6 +18,7 @@ int BonusHits(){return Confirmed;}
 #endif
 int Option(const FVMRun& R,int Row)
 {
+    if(R.ShortVisit()) return Row>=0 && Row<3?Row+1:Stock;
     if(Row<0 || Row>1) return Stock;
     // Every depot omits a different mode. Seeing two consecutive depots
     // guarantees a look at all three, even when choosing different routes.
@@ -81,7 +82,7 @@ void Equip(AVMPilot& P,int Value)
     auto& R=S.Run;
     const int Id=Value%4;
     if(!R.Cache() || R.Stage!=VM::Gate || R.Serial!=Value/4 ||
-        (Id!=Stock && Id!=Option(R,0) && Id!=Option(R,1))) return;
+        (Id!=Stock && Id!=Option(R,0) && Id!=Option(R,1) && Id!=Option(R,2))) return;
     if(P.Kit.Conversion==Id) return;
     Reset(P);
     P.Kit.Conversion=Id;

@@ -38,6 +38,12 @@ constexpr const TCHAR* PowerText[]={
 };
 int Value(const FCard& C) { return Amount[C.Id]*(C.Tier==2?3:2)/2; }
 
+int RouteBonus(const FVMRun& R)
+{
+    // No choice has been made on the introductory landing.
+    return R.ShortVisit() && R.Leg>1?R.Danger():0;
+}
+
 int FirstGear(const FHand& Cards)
 {
     for(int I=0;I<3;++I) if(Cards[I].Roll.Level>0) return I;
@@ -134,15 +140,18 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         Cards[R.Leg==1 || Old!=INDEX_NONE?2:0]={EKind::Surge,Surge,Old+1};
     }
     for(int I=2;I>0;--I) Swap(Cards[I],Cards[Roll.RandRange(0,I)]);
-    if(VMJunction::Enhanced(R))
+    const int Bonus=RouteBonus(R);
+    const int Overload=VMJunction::Enhanced(R)?2:0;
+    if(Bonus || Overload)
     {
-        // Finish the ordinary shuffle before spending any more random draws.
-        // Promote an existing item in place, preserving both rolled attributes.
+        // Wait for the ordinary shuffle so changes to power never reroll
+        // the other choices or move them between the UI and the host.
         int Slot=FirstGear(Cards);
         if(Slot==INDEX_NONE)
         {
-            // With both paths in the hand the only flexible card can be a
-            // stat or relic. Use the same drop eligibility as a regular cache.
+            // The third pick after two class paths may be a stat or relic.
+            // Without any paths, a gearless hand has both a stat and a relic,
+            // preserving a no-swap choice even during a surge exchange.
             for(int I=0;I<3;++I)
             {
                 if(Cards[I].Kind==EKind::Upgrade){Slot=I;break;}
@@ -153,9 +162,15 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
             Cards[Slot]=Draw(Gear[Roll.RandRange(0,int(UE_ARRAY_COUNT(Gear))-1)]);
         }
         auto& Item=Cards[Slot];
-        Item.Tier=Item.Roll.Level=FMath::Min(16,Item.Roll.Level+2);
+        Item.Tier=Item.Roll.Level=FMath::Min(16,Item.Roll.Level+Bonus+Overload);
+        if(Bonus==2) Item.Roll.PromoteAffixes();
     }
     return Cards;
+}
+
+int BonusSlot(const FVMRun& R,const FHand& Cards)
+{
+    return RouteBonus(R)?FirstGear(Cards):INDEX_NONE;
 }
 
 int ChargedSlot(const FVMRun& R,const FHand& Cards)

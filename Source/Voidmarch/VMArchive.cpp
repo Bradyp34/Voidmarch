@@ -306,7 +306,7 @@ void OnClear(AVMState& S)
         const int Before=A.Secrets,Bit=1<<K.Op;
         const int Active=A.Mastery,Passive=A.TraitMastery;
         const auto& F=Feats[K.Op];
-        if(R.Leg==11 && !K.Downs)
+        if(R.FinalBoss() && !K.Downs)
         {
             if(K.Frags>=30) A.Secrets|=NoDowns;
             if(R.World>=2 && VMPressure::Hard(R) && K.Frags>=40) A.Secrets|=Bastion;

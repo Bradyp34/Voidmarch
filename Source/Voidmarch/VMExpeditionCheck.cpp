@@ -5,7 +5,7 @@
 
 namespace VMExpeditionTest
 {
-// Enter at the last boss of each world. The two grants, gate interactions,
+// Enter at the depot exit. The route choice, two grants, gate interactions,
 // wallet, save path and host/guest identities are the normal gameplay ones.
 FVMKit Kit(bool Guest,int32 WorldsCleared)
 {
@@ -26,11 +26,14 @@ FVMKit Kit(bool Guest,int32 WorldsCleared)
     {
         FVMRun Room;
         Room.World=World;
-        Room.Leg=11;
-        Room.Route=3;
+        Room.Seed=481537;
+        Room.VisitVersion=FVMRun::CurrentVisit;
+        Room.Leg=5;
+        Room.Route=World%3;
+        Room.ChoiceBits=(2<<2)|((Room.Route+1)<<8);
         K.Money+=VMEconomy::ClearPay(Room);
-        Room.Leg=12;
-        Room.Route=4;
+        Room.Leg=6;
+        Room.Route=3;
         K.Money+=VMEconomy::ClearPay(Room);
     }
     return K;
@@ -96,7 +99,7 @@ struct FSession
     {
         const auto& R=S->Run;
         if(Guest->LastRoom!=R.Serial || Guest->LastStage!=R.Stage) return;
-        if(R.Stage==VM::Gate && R.Leg==12 && R.World!=Gate && Guest->Near(2))
+        if(R.Stage==VM::Gate && R.Departure() && R.World!=Gate && Guest->Near(2))
         {
             Gate=R.World;
             Guest->Notice.Reset();
@@ -142,13 +145,13 @@ struct FSession
     void ClearRoom(AVMState* S,AVMPilot* Host,AVMPilot* Guest)
     {
         auto& R=S->Run;
-        const int32 First=R.Boss() && !(R.ClearMask&(1<<R.World))?2:0;
+        const int32 First=R.FinalBoss() && !(R.ClearMask&(1<<R.World))?FVMRun::FirstClearPoints:0;
         const int32 Was=R.Points;
         R.Countdown=0;
         S->Pending=R.Remaining=0;
         S->Grant();
         if(R.Stage!=VM::Reward || R.Points!=Was+First ||
-            (R.Boss() && (!(R.ClearMask&(1<<R.World)) || R.Furthest<=R.World)))
+            (R.FinalBoss() && (!(R.ClearMask&(1<<R.World)) || R.Furthest<=R.World)))
             return Fail(TEXT("first-clear points or immediate world unlock"));
         // Keep fixture loadouts deterministic across varying cache cards.
         Host->Kit.Claimed=Guest->Kit.Claimed=true;
@@ -193,23 +196,36 @@ struct FSession
         }
         if(R.Stage==VM::Fight && R.Leg==1)
         {
-            S->SetRoom(11,3);
+            if(!R.ShortVisit()) return Fail(TEXT("expected six-room visit"));
+            R.ChoiceBits=2<<2;
+            S->SetRoom(4,4,false);
+            S->Pending=R.Remaining=0;
+            R.Stage=VM::Gate;
+            Gather(Host);
+            Gather(Guest);
+            Host->Menu(VM::RouteMap);
+            if(Host->Count()!=3 || Host->RoutePreviews.Num()!=3) return Fail(TEXT("depot exit choices"));
+            Host->Choose(R.World%3);
+            if(R.Leg!=5 || R.Stage!=VM::Fight || R.Route!=R.World%3)
+                return Fail(TEXT("missing assault choice"));
             return ClearRoom(S,Host,Guest);
         }
         if(R.Stage!=VM::Gate) return Fail(TEXT("expected gate"));
-        if(R.Leg==11)
+        if(R.Leg==5)
         {
             Gather(Host);
             Gather(Guest);
             Host->Menu(VM::RouteMap);
-            if(Host->Count()!=1 || Host->RoutePreviews.Num()!=1) return Fail(TEXT("host depot chart"));
+            if(Host->Count()!=1 || Host->RoutePreviews.Num()!=1) return Fail(TEXT("locked final boss chart"));
             Guest->Act(6,2,FVector::ForwardVector);
-            if(R.Leg!=11 || R.Stage!=VM::Gate) return Fail(TEXT("guest advanced the chart"));
+            if(R.Leg!=5 || R.Stage!=VM::Gate) return Fail(TEXT("guest advanced the chart"));
             Host->Choose(0);
-            if(R.Leg!=12 || R.Stage!=VM::Fight) return Fail(TEXT("missing final depot"));
+            if(R.Leg!=6 || R.Stage!=VM::Fight || !R.FinalBoss() || R.Route!=3 || R.Danger()!=R.World%3)
+                return Fail(TEXT("final boss difficulty changed"));
+            UE_LOG(LogTemp,Display,TEXT("VM EXPEDITION FINAL world=%d leg=%d danger=%d"),R.World,R.Leg,R.Danger());
             return ClearRoom(S,Host,Guest);
         }
-        if(R.Leg!=12) return Fail(TEXT("wrong gate"));
+        if(!R.Departure()) return Fail(TEXT("wrong gate"));
         if(Gate!=R.World)
         {
             Gate=R.World;

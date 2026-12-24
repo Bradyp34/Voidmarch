@@ -15,8 +15,14 @@ bool VMEncounterTest(AVMState* S,AVMPilot* P)
     for(int Leg=1;Leg<=12;++Leg)
     {
         R.Leg=Leg;
-        R.VisitVersion=FVMRun::CurrentVisit;
+        R.VisitVersion=5;
         if(VMEncounter::Commitment(R)!=(Leg%4==2?3:Leg%4==3?2:1)) return false;
+        if(Leg<=6)
+        {
+            R.VisitVersion=FVMRun::CurrentVisit;
+            constexpr int Span[]={1,3,2,1,2,1};
+            if(VMEncounter::Commitment(R)!=Span[Leg-1]) return false;
+        }
         R.VisitVersion=0;
         if(VMEncounter::Commitment(R)!=1) return false;
     }

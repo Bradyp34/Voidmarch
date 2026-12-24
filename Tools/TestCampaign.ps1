@@ -1,6 +1,6 @@
-# Fast runs cover three six-planet routes. -Combat runs one live Earth expedition.
+# Fast runs cover four six-planet routes. -Combat runs one live Earth expedition.
 # Repeat -Conversion Standard, Bank, Fork and Delay with the same seed. Compare
-# rooms 9-12 after both opportunities to equip, not time spent walking to shops.
+# rooms 5 and 6 after leaving the planet's sole depot.
 param([switch]$Packaged,[switch]$Combat,[switch]$Hunts,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes,
     [ValidateSet('Bypass','Shelter','Overload')][string]$Junction,[switch]$HoldShelter,
     [ValidateSet('Standard','Bank','Fork','Delay')][string]$Conversion)
@@ -12,12 +12,13 @@ $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Build=if($Packaged){'Package'}else{'Editor'}
 $Mode=if($Combat){'combat'}else{'fast'}
-$Plans=if($Hunts){'EMEME'}elseif($Combat){'EEEEE'}else{'EEEEE,HHHHH,EHMHE'}
-$Routes=if($Combat){1}else{3}
+$Plans=if($Hunts){'EM'}elseif($Combat){'EE'}else{'EE,MM,HH,HE'}
+$Routes=$Plans.Split(',').Count
 $Worlds=if($Combat){1}else{6}
 $DeparturesExpected=$Routes*$Worlds
-$Rooms=12*$DeparturesExpected
-$Reloads=if($Combat){0}else{159} # Eight per planet plus five transfers per plan
+$Rooms=6*$DeparturesExpected
+# Six gates, two fight checkpoints and the transfers between planets.
+$Reloads=if($Combat){0}else{$Routes*(8*$Worlds+$Worlds-1)}
 $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms errors=0"
 
 # Each invocation gets its own profile and log. Only publish a clean run.
@@ -81,12 +82,13 @@ try {
     }
     if($Hunts){
         $Hunted=@($Evidence -clike 'VM CAMPAIGN HUNT *')
-        if($Hunted.Count -ne 2){throw 'Expected both depot hunts.'}
+        if($Hunted.Count -ne 1 -or $Hunted[0] -cnotlike 'VM CAMPAIGN HUNT leg=5 *'){throw 'Missing the room 5 hunt.'}
         $Hunted
     }
     if($Echoes){
         $Trials=@($Evidence -clike 'VM CAMPAIGN TRIAL *')
-        if($Trials.Count -ne 3){throw "Expected three resolved Echo trials."}
+        if($Trials.Count -ne 2 -or $Trials[0] -cnotlike 'VM CAMPAIGN TRIAL leg=2 *' -or
+            $Trials[1] -cnotlike 'VM CAMPAIGN TRIAL leg=6 *'){throw "Expected resolved Echo trials in rooms 2 and 6."}
         $Trials
         if($Seed -eq 483404 -and !($Evidence -clike 'VM CAMPAIGN ACTIVATED *')){throw "Expected a live Echo activation."}
     }
@@ -94,30 +96,32 @@ try {
         $Measurements=@($Evidence -clike 'VM CAMPAIGN CONVERSION ROOM *')
         $Depots=@($Evidence -clike 'VM CAMPAIGN CONVERSION DEPOT *')
         $Final=@($Evidence -clike 'VM CAMPAIGN CONVERSION FINAL *')
-        if($Measurements.Count -ne 12 -or $Depots.Count -ne 3 -or $Final.Count -ne 1){
-            throw 'Expected twelve combat measurements, three conversion offers and a final comparison.'
+        if($Measurements.Count -ne 6 -or $Depots.Count -ne 1 -or $Final.Count -ne 1){
+            throw 'Expected six combat measurements, one conversion offer and a final comparison.'
         }
         $Equipped=0
-        foreach($Leg in 1..12){
+        foreach($Leg in 1..6){
             $Number=$Leg.ToString('00')
             $Active=if($Equipped){$ModeId}else{0}
             if($Measurements[$Leg-1] -cnotlike "VM CAMPAIGN CONVERSION ROOM leg=$Number mode=$Active *"){
                 throw "Unexpected conversion in room $Number."
             }
-            if($Leg%4 -eq 0){
-                $Offer=$Depots[$Leg/4-1]
-                if($Offer -cnotmatch "^VM CAMPAIGN CONVERSION DEPOT leg=$Number offered=([1-3])/([1-3]) active=([0-3]) "){
+            if($Leg -eq 4){
+                $Offer=$Depots[0]
+                if($Offer -cnotmatch "^VM CAMPAIGN CONVERSION DEPOT leg=$Number offered=([1-3])/([1-3])/([1-3]) active=([0-3]) "){
                     throw "Missing depot offer at $Number."
                 }
-                if(!$Equipped -and $Leg -lt 12 -and $ModeId -in [int]$Matches[1],[int]$Matches[2]){
+                $Options=@([int]$Matches[1],[int]$Matches[2],[int]$Matches[3])
+                if(($Options | Sort-Object) -join ',' -ne '1,2,3'){throw 'Missing conversion in room 4.'}
+                if($ModeId -in $Options){
                     $Equipped=$Leg
                     $Active=$ModeId
                 }
-                if([int]$Matches[3] -ne $Active){throw "Unexpected depot choice at $Number."}
+                if([int]$Matches[4] -ne $Active){throw "Unexpected depot choice at $Number."}
             }
         }
         $Seen=if($ModeId){1 -shl $ModeId}else{0}
-        if(($ModeId -and !$Equipped) -or $Final[0] -cnotlike "VM CAMPAIGN CONVERSION FINAL seed=$Seed request=$ModeId equipped=$Equipped seen=$Seen legs=9-12 *"){
+        if(($ModeId -and !$Equipped) -or $Final[0] -cnotlike "VM CAMPAIGN CONVERSION FINAL seed=$Seed request=$ModeId equipped=$Equipped seen=$Seen legs=5-6 *"){
             throw 'Conversion discovery or final comparison was not confirmed.'
         }
         $Depots
@@ -129,9 +133,9 @@ try {
             $Route="seed=$Seed gates=$Plan world=$World"
             $Choice=if($World -eq $Worlds-1){'EXTRACT'}else{'PUSH'}
             if($Departures[$Index] -cnotlike "VM CAMPAIGN $Choice $Route *"){throw "Missing $Choice for $Route."}
-            foreach($Leg in 1..12){
+            foreach($Leg in 1..6){
                 $Room="$Route leg=$($Leg.ToString('00'))"
-                if($Stops[$Index*12+$Leg-1] -cnotlike "VM CAMPAIGN ROOM $Room *"){throw "Missing or out of order $Room."}
+                if($Stops[$Index*6+$Leg-1] -cnotlike "VM CAMPAIGN ROOM $Room *"){throw "Missing or out of order $Room."}
             }
             $Index++
         }

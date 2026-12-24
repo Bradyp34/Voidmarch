@@ -284,7 +284,7 @@ void VMEconomyTest(AVMState* S,float Dt)
     if(R.Stage==VM::Lost || R.Stage==VM::Extracted)
     {
         Quit(!R.CanResume && R.Stake==0 && (R.Stage==VM::Lost ||
-            (Trial ? R.World==0 && R.Leg==12 : R.World==5 && R.Victories==1 && R.Settled==48 && R.ClearMask==63)));
+            (Trial ? R.World==0 && R.Departure() : R.World==5 && R.Victories==1 && R.Settled==48 && R.ClearMask==63)));
         return;
     }
     const int Door=R.Path(1)>2?2:Hard?3:1;
@@ -303,7 +303,7 @@ void VMEconomyTest(AVMState* S,float Dt)
     if(R.Stage==VM::Gate && Gathered)
     {
         const int World=R.World;
-        const bool Ship=R.Leg==12;
+        const bool Ship=R.Departure();
         Crew[0]->Act(6,Door,FVector::ForwardVector);
         if(!Ship) return;
         if(Crew[0]->Screen!=VM::Departure){Quit(false);return;}

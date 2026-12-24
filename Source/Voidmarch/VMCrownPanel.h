@@ -49,7 +49,7 @@ void Notice(const AVMPilot& P,float W,float H,bool Large,bool Aim,const R& Rect,
     const float Charging=Elite?Elite->CrownCast:0;
     const float Left=FMath::Max(0.f,P.CrownUntil-VMCrown::Now(S));
     const float Flash=P.CrownSerial==Run.Serial && P.CrownReceipt==Id?P.CrownFlash-S.GetWorld()->GetTimeSeconds():0;
-    if(!Large && Earned<0 && !Elite && !VMCrown::Practice(S)) return;
+    if(Earned<0 && !Elite && !VMCrown::Practice(S)) return;
     if(Aim && !Large && Charging<=0 && Flash<=0) return;
     const uint32 C=Item.Tint;
     const bool Detailed=Large || (Earned>=0 && Flash>1.45f);
@@ -57,7 +57,7 @@ void Notice(const AVMPilot& P,float W,float H,bool Large,bool Aim,const R& Rect,
     // short lines so the effect stays readable at the largest HUD scale.
     const float Width=Large?FMath::Min(332.f,W*.5f-441.f):Detailed?342:288;
     const float X=W-Width-(Large?14:25),Y=Large?H*.5f-100.f:Aim?111.f:313.f;
-    const float Height=Large?200:Detailed?100:68;
+    const float Height=Large?(Earned<0?139:200):Detailed?100:68;
     Rect(X,Y,Width,Height,Ink,.95f);
     Rect(X,Y,3,Height,C);
     Mark(X+23,Y+18,11,C,Line);
@@ -68,7 +68,14 @@ void Notice(const AVMPilot& P,float W,float H,bool Large,bool Aim,const R& Rect,
     Label(Status,X+Width-12,Y+8,15,Charging>0?Gold:Earned<0?Paper:Mint,1,Large?65:83);
     if(Large)
     {
-        Label(Earned<0?TEXT("Kill the elite to steal its power"):TEXT("SQUAD POWER"),X+14,Y+37,17,Paper,0,Width-27);
+        if(Earned<0)
+        {
+            Label(TEXT("Kill the elite to steal its power."),X+14,Y+37,17,Gold,0,Width-27);
+            Label(Item.Danger,X+14,Y+69,17,C,0,Width-27);
+            Label(TEXT("Interrupt with an eye shot or melee hit."),X+14,Y+99,16,Paper,0,Width-27);
+            return;
+        }
+        Label(TEXT("SQUAD POWER"),X+14,Y+37,17,Paper,0,Width-27);
         Label(Action(P,Id),X+14,Y+65,17,C,0,Width-27);
         const FString Body=Item.Power;
         int Split=0;
@@ -78,7 +85,7 @@ void Notice(const AVMPilot& P,float W,float H,bool Large,bool Aim,const R& Rect,
         Label(Body.Left(Split),X+14,Y+91,17,Paper,0,Width-27);
         Label(Body.Mid(Split+1),X+14,Y+113,17,Paper,0,Width-27);
         Label(FString::Printf(TEXT("%.0f s cooldown per player"),Item.Cooldown),X+14,Y+143,16,Muted,0,Width-27);
-        Label(TEXT("Ends at the depot exit."),X+14,Y+167,16,Gold,0,Width-27);
+        Label(Run.ShortVisit()?TEXT("Ends on departure."):TEXT("Ends at the depot exit."),X+14,Y+167,16,Gold,0,Width-27);
         return;
     }
     const FString Next=Earned>=0?Action(P,Id):Charging>0?FString(TEXT("Interrupt with an eye shot or melee hit")):

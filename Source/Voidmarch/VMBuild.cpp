@@ -151,7 +151,7 @@ void Release(FVMKit& K,int32 Id)
 }
 void Earn(const FVMRun& R,FVMKit& K,int32 Seen)
 {
-    K.Insights+=R.Boss()?2:1;
+    K.Insights+=R.InsightPay();
     K.SurgeBank|=K.Surges;
     if(Seen>=0 && Seen<Class) K.SurgeBank|=1<<Seen;
     // Offer an extra alternative at depots, and sometimes after a dry

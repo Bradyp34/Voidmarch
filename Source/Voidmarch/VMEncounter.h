@@ -41,6 +41,7 @@ namespace VMEncounter
     inline int32 Commitment(const FVMRun& Destination)
     {
         if(!Destination.VisitVersion) return 1;
+        if(Destination.ShortVisit()) return Destination.Leg==2?3:Destination.Leg==3 || Destination.Leg==5?2:1;
         return Destination.Hold()?3:Destination.Boss()?2:1;
     }
 

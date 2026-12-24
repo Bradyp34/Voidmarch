@@ -94,7 +94,7 @@ void Recount(AVMState& S)
     for(auto* Pilot:S.Team())
     {
         Pilot->Tell(Route==Shelter?TEXT("Shelter linked   /   18s field at the boss"):
-            TEXT("Overload linked   /   Dodge strikes for a +2 gear offer"),13);
+            TEXT("Overload linked. Dodge strikes for a stronger cache."),13);
     }
     S.ForceNetUpdate();
     S.Save(R.Stage==VM::Gate);

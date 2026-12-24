@@ -42,8 +42,8 @@ function Invoke-TraitPilot([int]$Seed,[string]$Mode){
         if($Fields[$Metric] -notmatch '^\d+$'){throw "Missing $Metric in $Log"}
         $Row[$Metric]=[int]$Fields[$Metric]
     }
-    if($Row.Seed -ne $Seed -or $Row.Room -lt 2 -or $Row.Tier -lt 1 -or
-        ($Mode -eq 'Plain' -and $Row.Pulses) -or ($Row.Clear -and $Row.Room -ne 12)){
+    if($Row.Seed -ne $Seed -or $Row.Room -lt 2 -or $Row.Room -gt 6 -or $Row.Tier -lt 1 -or
+        ($Mode -eq 'Plain' -and $Row.Pulses) -or ($Row.Clear -and $Row.Room -ne 6)){
         throw "Unexpected run. Inspect $Log"
     }
     [pscustomobject]$Row

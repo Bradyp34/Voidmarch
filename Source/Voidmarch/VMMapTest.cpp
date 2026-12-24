@@ -246,7 +246,7 @@ namespace VMMapValidation
         const FVector FirstGate=L.Spawns[0];
         for(int Step=0;Step<=20;Step++)
             if(!Open(L,FMath::Lerp(L.Start,FirstGate,Step/20.),286)) return false;
-        if(L.Leg%4==3 && !Open(L,FirstGate,L.Plan==EVMPlan::Pit?999:644)) return false;
+        if((L.Plan==EVMPlan::Pit || L.Plan==EVMPlan::Colonnade) && !Open(L,FirstGate,L.Plan==EVMPlan::Pit?999:644)) return false;
         if(L.Plan==EVMPlan::Redoubt && !Open(L,L.Stations[0],453)) return false;
         for(int Mask:{1,2,4,7})
         {
@@ -318,7 +318,7 @@ bool VMMapTest()
     TSet<int32> Plans;
     int MinCover=MAX_int32,MaxCover=0,Covered=0,Repeat=0,Similar=0;
     const int Expeditions=FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest"))?140:17;
-    const int Layouts=Expeditions*6*12;
+    const int Layouts=Expeditions*6*(12+6);
     uint32 Previous=0;
     EVMPlan LastPlan=EVMPlan::Dock;
     Original.Generate(0,-1,nullptr);
@@ -328,15 +328,16 @@ bool VMMapTest()
         return false;
     }
     for(int World=0;World<6;World++) for(int N=0;N<Expeditions;N++)
-    for(int Leg=1;Leg<=12;++Leg)
+    for(int Format:{5,FVMRun::CurrentVisit})
+    for(int Leg=1;Leg<=(Format==5?12:6);++Leg)
     {
         FVMRun Run;
-        Run.Seed=481537+N*1867;
-        Run.VisitVersion=FVMRun::CurrentVisit;
+        Run.VisitVersion=Format;
+        Run.Seed=481537+(N+(Run.ShortVisit()?Expeditions:0))*1867;
         Run.Leg=Original.Leg=Replay.Leg=Leg;
         Run.World=World;
         // Use legal route IDs, including mandatory boss and depot gates.
-        Run.Route=Original.Route=Replay.Route=Leg==1?1:Leg%4==3?3:Leg%4==0?4:(N+Leg/4+Leg%4)%3;
+        Run.Route=Original.Route=Replay.Route=Leg==1?1:Run.Boss()?3:Run.Cache()?4:(N+Leg/4+Leg%4)%3;
         const int32 Seed=Run.Layout();
         Original.VisitPlan=Replay.VisitPlan=VMVisit::Plan(Run);
         Original.LongRoute=Replay.LongRoute=Run.VisitVersion>=3;
@@ -381,7 +382,7 @@ bool VMMapTest()
         MaxCover=FMath::Max(MaxCover,Original.Solids.Num()-4);
     }
     UE_LOG(LogTemp,Display,TEXT("VMMapTest %d layouts, deterministic and connected. Unique=%d dimensions=%d cover=%d..%d plans=%d covered=%d consecutive repeats=%d same plan=%d pairs=%d"),
-        Layouts,Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num(),Covered,Repeat,Similar,Expeditions*6*11);
+        Layouts,Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num(),Covered,Repeat,Similar,Expeditions*6*(11+5));
     return !Repeat && Covered>0 && Signatures.Num()>=Layouts-5 && Dimensions.Num()>=96 &&
         Plans.Num()==8 && MinCover>=6 && MaxCover>MinCover;
 }

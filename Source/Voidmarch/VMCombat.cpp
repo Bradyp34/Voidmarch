@@ -141,7 +141,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         }
         Run.Remaining--;
         Run.Kills++;
-        if(F.Boss && Run.Leg==11) SecureWorld();
+        if(F.Boss && Run.FinalBoss()) SecureWorld();
         if(!F.Reinforcement) RollDrop(F);
         if(F.Crown>=0) CrownFX(F.Crown,VMCrown::Taken,Core,P,Run.Serial);
         else if(P && !Periodic && !P->Proc) VMCrown::Use(*P,VMCrown::Kill,I);

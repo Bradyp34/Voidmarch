@@ -22,6 +22,11 @@ bool VMConversion::Test(AVMState& S,AVMPilot& P)
     };
     if(S.Puppets.Num()!=3 || S.Foes.Num()!=3) return false;
     FVMRun R;
+    R.VisitVersion=FVMRun::CurrentVisit;
+    R.Leg=4;
+    Check(R.Cache() && Option(R,0)==Bank && Option(R,1)==Fork && Option(R,2)==Delay &&
+        Option(R,3)==Stock,TEXT("one depot offers every conversion and a reset"));
+    R.VisitVersion=5; // Resumed itineraries still rotate two offers per depot.
     for(int Seed=1;Seed<=512;++Seed)
     {
         R.Seed=Seed;
@@ -217,7 +222,7 @@ void VMConversionTest(AVMState& S,AVMPilot& P,APlayerController& PC,int Frame,bo
     Key(34,EKeys::Gamepad_RightShoulder);
     if(Frame==40)
     {
-        Check(P.Screen==VM::Shop && P.Panel==2 && P.PageTabs()==3 && P.Count()==3,TEXT("three fabricator tabs"));
+        Check(P.Screen==VM::Shop && P.Panel==2 && P.PageTabs()==3 && P.Count()==4,TEXT("three fabricator tabs and four conversion rows"));
         Check(!K.Conversion && !R.SeenConversions,TEXT("menu does not discover or equip"));
         Photo(TEXT("62-Depot"));
     }
@@ -227,6 +232,8 @@ void VMConversionTest(AVMState& S,AVMPilot& P,APlayerController& PC,int Frame,bo
         Check(K.Conversion==Choice && Hidden(R,Choice) && S.Profile && !S.Profile->Kits.IsEmpty() &&
             S.Profile->Kits[0].Conversion==Choice,TEXT("pad installs without revealing"));
         P.Choose(2);
+        Check(K.Conversion==Delay && !R.SeenConversions,TEXT("third conversion available immediately"));
+        P.Choose(3);
         Check(!K.Conversion,TEXT("remove conversion"));
         P.Choose(0);
         P.Menu(VM::None);
@@ -247,6 +254,7 @@ void VMConversionTest(AVMState& S,AVMPilot& P,APlayerController& PC,int Frame,bo
     if(Frame==76)
     {
         P.Menu(VM::None);
+        R.ChoiceBits|=2<<8;
         S.SetRoom(5,1);
         Check(K.Conversion==Choice && !P.PrimeTime,TEXT("equipped into next encounter"));
         R.WaveBand=3; R.Remaining=3;

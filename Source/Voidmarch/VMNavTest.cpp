@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "VMBeast.h"
+#include "VMPressure.h"
 #include "VMMantle.h"
 #include "GameFramework/Controller.h"
 #include "Engine/World.h"
@@ -20,7 +21,8 @@ namespace VMNav
     static bool BreedTest(AVMState& State)
     {
         FVMRun Run;
-        Run.VisitVersion=FVMRun::CurrentVisit;
+        // The old format dealt every specialist on all difficulties.
+        Run.VisitVersion=5;
         FRandomStream Roll;
         int32 Seen=0;
         for(int Seed=0;Seed<16;++Seed)
@@ -114,6 +116,65 @@ namespace VMNav
         if(Medic.AidTarget!=1) return false;
         UE_LOG(LogTemp,Display,TEXT("VMNavTest breeds=12 signature attacks=12 seeded rooms=96, healing and stale slot rejection passed"));
         return true;
+    }
+
+    static bool DifficultyTest()
+    {
+        using namespace VMBeast;
+        constexpr int32 Elite=(1<<Razorwing)|(1<<Ironhorn)|(1<<Kilnback)|(1<<Loom)|(1<<Lifebloom);
+        int32 Seen[3]={},Cases=0;
+        FVMRun R;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        FRandomStream Roll;
+        for(int32 Seed=0;Seed<16;++Seed)
+        for(R.World=0;R.World<6;++R.World)
+        for(R.Leg=2;R.Leg<=6;++R.Leg)
+        {
+            R.Seed=95231+Seed*9283;
+            float PriorHealth=0,PriorHit=0,Delay=100;
+            int32 Cap=0,Budget=0;
+            for(int32 Rank=0;Rank<3;++Rank)
+            {
+                R.Route=R.Boss()?3:R.Cache()?4:Rank;
+                // Deliberately set the earlier gate to the opposite risk.
+                R.ChoiceBits=(R.Leg==6?3-Rank:Rank+1)<<2;
+                if(R.Leg>=5) R.ChoiceBits|=(Rank+1)<<8;
+                const int32 Patrol=VMVisit::Patrol(R)!=VMVisit::EPatrol::None?VMVisit::Escorts:0;
+                const int32 CountNow=VMPressure::EnemyCount(R,0)-Patrol;
+                const int32 Limit=VMPressure::ActiveLimit(R,0);
+                const float Health=VMPressure::HealthScale(R,0,R.Boss());
+                const float Hit=VMPressure::DamageScale(R,0);
+                float Time=0;
+                for(int32 I=1;I<=6;++I) Time+=SpawnDelay(R,I,0);
+                if(VMPressure::Difficulty(R)!=Rank || CountNow<=Budget || Limit<=Cap ||
+                    Health<=PriorHealth || Hit<=PriorHit || Time>=Delay || VMPressure::ActiveLimit(R,3)>9 ||
+                    VMPressure::GunTier(R)!=1+R.World+int32(R.Leg==6)) return false;
+                PriorHealth=Health; PriorHit=Hit; Delay=Time; Cap=Limit; Budget=CountNow;
+                if(R.Boss() && MakeFoe(R,0,0,true,Roll).Breed) return false;
+                int32 Medics=0,Shots=0;
+                for(int32 I=0;I<12;++I)
+                {
+                    const int32 Slot=I+int32(R.Boss());
+                    const auto F=MakeFoe(R,Slot,0,false,Roll),Other=MakeFoe(R,Slot,3,false,Roll);
+                    if(F.Breed>=Count || F.Breed!=Other.Breed || F.Type!=Other.Type ||
+                        F.Variant!=Other.Variant || F.HP>=Other.HP ||
+                        (F.Breed && (F.Breed-1)/4!=F.Type)) return false;
+                    const int32 Bit=1<<F.Breed;
+                    Seen[Rank]|=Bit;
+                    if(I<2 && (bool(Bit&Elite)!=(Rank==2) || (Rank==1 && !F.Breed))) return false;
+                    Medics+=int32(F.Breed==Lifebloom);
+                    Shots+=int32(F.Type==2);
+                    if((I==1 && Shots!=1) || (I==2 && !Rank && Shots!=1) ||
+                        (I==4 && Rank==2 && !Patrol && Shots!=3)) return false;
+                }
+                if(Medics>1) return false;
+                ++Cases;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM RISK formations=%d easy=%x medium=%x hard=%x"),
+            Cases,uint32(Seen[0]),uint32(Seen[1]),uint32(Seen[2]));
+        return Seen[0]==((1<<Native)|(1<<Hookjaw)) && !(Seen[1]&Elite) &&
+            (Seen[2]&Elite)==Elite && (Seen[0]|Seen[1]|Seen[2])==(1<<Count)-1;
     }
 
     static bool RosterTest()
@@ -525,6 +586,11 @@ bool VMNavTest(AVMState* State)
     if (!VMNav::BreedTest(*State))
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest breed roster, signature or healing mismatch"));
+        return false;
+    }
+    if (!VMNav::DifficultyTest())
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest route formations or difficulty scaling mismatch"));
         return false;
     }
     if (!VMNav::RosterTest())

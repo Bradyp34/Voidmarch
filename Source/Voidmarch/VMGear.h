@@ -31,6 +31,7 @@ struct FVMRoll
     float Strength() const {return (1+.09f*Level)*Bonus(VMGear::Power);}
     float Radius() const {return Bonus(VMGear::Radius);}
     float Recharge() const {return 1.f-Value(VMGear::Cooldown)*.01f;}
+    void PromoteAffixes();
     FString Stats() const;
     FString Summary() const;
     bool Valid(VMGear::ESlot Slot,int32 Id) const;
