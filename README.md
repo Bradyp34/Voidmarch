@@ -8,6 +8,18 @@ Choose an operator at the orbital base and start on Earth. After each planet, de
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Six rooms per planet · VOID-77
+
+Start a **new expedition** to play the shorter format. Existing checkpoints finish on the previous schedule. Use the same build on every PC.
+
+| Rooms | What happens | Decision |
+| --- | --- | --- |
+| 1 | Land and claim the first cache | Choose the difficulty for rooms 2–4 |
+| 2–4 | Complete an objective, beat the first boss and raid the depot | Shop, then choose the difficulty for rooms 5–6 |
+| 5–6 | Survive the assault and defeat the final boss | Claim the last reward and extract or push deeper |
+
+Easy leaves more time to react. Medium mixes in specialists and offers enhanced gear. Hard brings more dangerous combinations and an elite reward. The route map shows terrain, risk and commitment. Enemies reveal themselves in combat and the cache reveals your personal offers. [Playtest guide and checks](Verification/VOID-77.md)
+
 ## Build from source
 
 Use Windows x64, Unreal Engine 5.7.4, Visual Studio 2022 with **Game development with C++**, MSVC v143, a Windows SDK, PowerShell 7 and a Git client with SHA-256 repository support. This checkout was tested with Git for Windows 2.54. The engine, compiled binaries and player profiles are excluded. Native content is checked in directly and needs no separate asset download.
@@ -77,7 +89,7 @@ Try a shotgun against the armored target on the left. Pellets hitting one target
 
 ## Crown hunts · VOID-69
 
-On a new expedition, inspect **Medium** and **Hard** at the first two depot exits. Each offers a different crowned enemy. Interrupt its attack with an eye shot or melee hit. Kill it to give everyone its power through the next depot. Easy bypasses the hunt. Open **Crown hunts.cmd** to [try any of the six powers](Verification/VOID-69.md) in a separate practice profile.
+Watch for a crowned enemy after the depot on **Medium** and **Hard**. Interrupt its attack with an eye shot or melee hit. Kill it to give everyone its power through the final boss. Open **Crown hunts.cmd** to [try any of the six powers](Verification/VOID-69.md) in a separate practice profile.
 
 ## Class paths · VOID-68
 
@@ -115,7 +127,7 @@ At **Operators → Augments & finishes**, preview a suit and equip it after you 
 
 ## Weapon conversions · VOID-62
 
-Clear the first depot after Earth's opening boss. Open the Fabricator with **E / Y**, press **Tab / RB** twice and confirm with **Enter / A**. Try banking shots into weak points, splitting a round through a group or setting up delayed shocks. Each depot offers two patterns. Keep the current setup by closing the menu or restore Standard for free. [Illustrated guide and comparison runs](Verification/VOID-62.md)
+Clear the first depot after Earth's opening boss. Open the Fabricator with **E / Y**, press **Tab / RB** twice and confirm with **Enter / A**. Try banking shots into weak points, splitting a round through a group or setting up delayed shocks. Each depot offers all three patterns. Keep the current setup by closing the menu or restore Standard for free. [Illustrated guide and comparison runs](Verification/VOID-62.md)
 
 ## Earth power junction · VOID-61
 
@@ -123,7 +135,7 @@ In room 2 of a new Earth run, follow the cables from the landing area to the tur
 
 ## Echo vaults · VOID-66
 
-After claiming the reward in rooms **1, 4 and 7** on each planet, visit the crystal by the exit. Each pilot can choose one of two trials or walk past.
+After claiming the reward in rooms **1 and 5** on each planet, visit the crystal by the exit. Each pilot can choose one of two trials or walk past.
 
 Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. Your own Archive remembers the powers you earned. Extracting or wiping ends the build.
 
@@ -131,7 +143,7 @@ Press **I → Echoes** to inspect your collection or swap your three active powe
 
 ## Discoveries and builds · VOID-54–57
 
-**Open your bag with I after a clear.** Each cache grants one insight, or two after a boss. Once everyone has claimed a reward, spend insight in the tab for any equipped Surge or your class path. Each tree has 21 nodes in three branches. Start at the top of a column. Choose one side at each fork. The class tree lets you master your chosen specialization or learn the first rank of the other one.
+**Open your bag with I after a clear.** Each cache grants two insight, or three after a boss. Hard adds one more. Once everyone has claimed a reward, spend insight in the tab for any equipped Surge or your class path. Each tree has 21 nodes in three branches. Start at the top of a column. Choose one side at each fork. The class tree lets you master your chosen specialization or learn the first rank of the other one.
 
 **Change your build mid-run.** The last row resets one tree for 30 salvage. The Exchange tab offers skipped and randomly rolled Surges for 45 salvage. Choosing a replacement can break an evolved pair. It refunds the outgoing tree's insight and keeps the removed Surge available for later.
 
@@ -143,7 +155,7 @@ Your Archive remembers actual finds across expeditions. Discover a power to see 
 
 ## Encounters, handling and depots · VOID-51–53
 
-**Read the gold bars before you travel.** An assault commits you for one stop. An objective commits you for three stops including its boss and depot raid. The next two charts count down that commitment.
+**Read the gold bars before you travel.** The first decision lasts three rooms through the depot raid. The second lasts two rooms through the final boss. Check the chart at the next gate to see how many rooms remain.
 
 Leave spawn to start a fight. Enemy groups engage as you move deeper. The map shows active enemies and items. In objective rooms, start moving to engage, complete the objective to stop reinforcements and clear the survivors. Melee enemies can follow you onto cover. Check the red directional arc when a threat approaches.
 
@@ -153,9 +165,9 @@ At a cleared depot, compare values under **Upgrades & services**. Switch to **Ro
 
 ## Route map, Surges and world art · VOID-48–50
 
-![A Hard route offering a Surge evolution](Verification/VOID-48-Map.png)
+![Choose a route at the depot](Verification/VOID-77-Risk.png)
 
-After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. **Travel** with the button, Enter or gamepad A. Esc, right click or B closes the chart. Guests can inspect their own rewards. The host confirms when the crew gathers. The chart counts all twelve stops, including the three depot raids.
+After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. **Travel** with the button, Enter or gamepad A. Esc, right click or B closes the chart. Guests can inspect the chart. The host confirms when the crew gathers. Each planet has six rooms including the depot.
 
 **Try a dash and melee build.** Take Ice wake for a freezing dash, then look for Rift edge. Once paired, the freeze reaches farther and your melee pull deals bonus damage to frozen enemies. Collected Surges and their discovered partners appear under **Archive → Run finds**. The second slot opens at Earth's first depot and the third on Luna. Your build carries across planets until extraction or defeat.
 
@@ -186,7 +198,7 @@ Press **F** once per swing. Close hits deal full damage and glancing hits retain
 
 ## Hard routes, equipment and mastery · VOID-45
 
-**Hard persists through an objective, its boss and the depot raid that follows.** Expect faster pursuit, more ranged fire and less time between waves. On Earth with one player and no extra threat, the three Hard depot fights now have 10, 14 and 17 enemies. The boss clear still gives you a chance to pick a reward before the raid.
+**Hard changes the opposition and the rewards.** Expect faster pursuit, overlapping threats and less time between attacks. After the first boss, claim your reward before raiding the depot. Shop there before deciding how much risk to take into the final boss.
 
 On a new profile, choose **Vanguard** or **Mender**. Each 150 XP earns a level and one Archive point. Buy **Strider** for 3 points or **Pyre** for 4 without a planet clear. Later gear and characters require account levels, planet clears or specific combat feats. Secret entries give hints. Existing profiles keep their previous roster and equipment.
 
@@ -212,7 +224,7 @@ Each pilot has a species silhouette, armor, gloves, facial movement and casting 
 
 Each fresh expedition starts on a different Earth layout from the previous new-format run. The seed selects the opening squad and the order of missions and hazards. A full planet includes **both versions** of its mission and its boss hazard. Check the gate preview to plan your next encounter.
 
-After the first or second depot raid, a route can offer an optional patrol. Iron guard brings four additional bulwarks. Spellguard brings four casters. The chart includes 24 bonus salvage per player in that route's clear pay.
+The room after the depot can include a patrol. The squad earns extra salvage for clearing it. Discover the composition in combat.
 
 The **Records** panel shows the seed, first clear, elapsed expedition time and crew damage taken on each planet. Version 3 checkpoints retain their seed and choices and use the new difficulty tuning. Back up Saved before upgrading. Earlier games cannot read a version 4 profile.
 
@@ -231,7 +243,7 @@ The **Records** panel shows the seed, first clear, elapsed expedition time and c
 
 For quick solo testing, open **Planet tour.cmd** in the extracted Development build. Choose Play and use **E** at the gold globe. Pick any destination to start in room 2 with the lobby kit. The tour keeps its own settings and discards expedition progress when you quit. **Voidmarch.exe** starts the regular campaign.
 
-Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3, 6 and 9**, watch for the red directional warning and ground markers on special attacks. Faster casts and shorter recovery windows start with the next attack after a health threshold.
+Room **2** has a shared objective on every route. Follow the markers on the HUD or hold **Tab** for the map. The reward cache unlocks when the objective is complete and the last enemy dies. In boss rooms **3 and 6**, watch for the red directional warning and ground markers on special attacks. Faster casts and shorter recovery windows start with the next attack after a health threshold.
 
 | Destination | Squad objective | Boss counter |
 | --- | --- | --- |
@@ -250,7 +262,7 @@ Rooms **2, 5 and 8** have a shared objective on every route. Follow the markers 
 
 In the orbital base, use **left mouse** to practice with the equipped weapon. Hold **right mouse** to aim and press **R** to reload. Shots show elemental impacts and use the normal magazine and shot pattern. Everyone in the base is safe. Deployment starts you with a full magazine.
 
-On a mission, look for three ranged enemies in the first six arrivals. Watch for burning, acid, ice or void effects on living enemies. When you have all twelve relics, field crates offer a **Vital shard** for the price shown. Each shard adds 4 current and maximum HP for the expedition.
+Compare the attack patterns on different routes. Watch for burning, acid, ice or void effects on living enemies. When you have all twelve relics, field crates offer a **Vital shard** for the price shown. Each shard adds 4 current and maximum HP for the expedition.
 
 [Watch six weapon and ordnance effects in 18 seconds](Verification/VOID-37-Impacts.mp4) · [Playtest guide and verification](Verification/VOID-37.md)
 
@@ -312,8 +324,8 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Hip fir
 2. Face the gold orbital globe straight ahead. Hold **W** to walk to it, press **E**, select **Earth** and press **Enter**. To customize first, walk to an operator or equipment terminal and press **E**. Hold **Tab** to see all six stations.
 3. Look around at spawn and pick a path. Moving out starts contact immediately. Aim at bright cores, dodge attack indicators and follow the objective beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a stat upgrade and either a Surge or a piece of gear. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep your equipment. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
-5. Press **E** at the central gate to open the chart. Select a route and confirm travel. Hard adds enemies and salvage, boosts stat cards and improves your chance of a Surge partner. Mandatory bosses appear at stops **3, 7 and 11**. Defend the next depot to reach its cache and fabricator.
-6. Gather at the last depot's center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
+5. Press **E** at the central gate to open the chart. Select a route and confirm travel. The bosses appear in rooms **3 and 6**. Defend the depot in room **4** to reach its cache and fabricator.
+6. Claim the final boss cache and gather at the center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
 7. **Earth → Luna → Mars** is open from the start. Other planets at the globe are route previews. Defeat the last boss on Mars to secure Europa, then do the same on Europa and in the Asteroid Belt. Unlocks and first-clear points survive a later wipe. Every fresh campaign starts on Earth. **Continue expedition** resumes a checkpoint. Starting over asks for confirmation and settles the carried bonus like a wipe.
 
 ## Lobby and progression
