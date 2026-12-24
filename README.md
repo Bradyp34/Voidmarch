@@ -33,6 +33,12 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Class paths and trial prompts · VOID-68
+
+Try **Echo trials.cmd** as Vanguard on Earth. After the first room, take a trial at the crystal near the exit. In the next room, leave the starting area before spending your ability. The first correct action starts the timer. You can retry until the fight ends.
+
+Each boss path adds a second move to your active. In combat, press **V**, then follow the prompt above your ammo within six seconds. Open **Class practice.cmd** to try [all 28 moves](Verification/VOID-68.md) in a separate profile. For LAN, everyone needs the same build.
+
 ## Elemental reactions · VOID-67
 
 To revisit Backblast and Clock Thief, open **Echo trials.cmd**, play as Vanguard on Earth and check the first vault. The [trial walkthrough](Verification/VOID-67.md) shows the live counter after the first melee hit.
