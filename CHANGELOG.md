@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Gun traits
+
+- [VOID-71](Verification/VOID-71.md) gives all 24 found guns a special effect. See the rule before taking a gun, track the hits beside your ammo and review the effect in your inventory. Starting guns keep their base behavior.
+- The practice range lets you toggle the effect on the same gun. Targets now move when a trait pulls or pushes them.
+- Echo trials clarify that you can switch enemies or keep hitting the same one. Each swing or shot counts once.
+- Hosts and guests need matching builds. The squad sees the effects and each shooter sees their own progress.
+
 ### Development playtest · Weapon range and hit feedback
 
 - Echo trials put your current move above the preview. Prompts now account for a grenade mid-throw, an empty magazine, a reload in progress and whether you can dash. The Archive shows your own Echo discoveries as a guest.

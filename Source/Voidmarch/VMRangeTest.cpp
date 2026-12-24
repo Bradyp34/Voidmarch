@@ -1,4 +1,5 @@
 #include "VMRange.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #if !UE_BUILD_SHIPPING
 #include "GameFramework/PlayerController.h"
 #include "Engine/GameViewportClient.h"
@@ -74,6 +75,14 @@ void VMRange::Test(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bool S
     }
     if(Step==51) Check(S.RunClock>PausedAt && P.Screen==VM::None,TEXT("resume"));
     if(Step==56) PC.SetControlRotation(FRotator(-4,0,0));
+    Press(56,P.Binds[VM::PackKey]);
+    if(Step==63)
+    {
+        Check(!VMWeaponTrait::Enabled(P) && P.Screen==VM::None,TEXT("toggle to plain gun"));
+        Picture(TEXT("71-Plain"));
+    }
+    Press(66,P.Binds[VM::PackKey]);
+    if(Step==73) Check(VMWeaponTrait::Practice(P) && !K.Shots,TEXT("toggle restores trait"));
     if(Step==81) Picture(TEXT("70-Range"));
 
     if(Step>=StartFrame && Step<EndFrame)
@@ -164,7 +173,93 @@ void VMRange::Test(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bool S
         Check(S.Profile && FVMRun::StaticStruct()->CompareScriptStruct(&S.Profile->Account,&Account,0),
             TEXT("range changed account"));
         Check(Verified==Count,TEXT("incomplete gun coverage"));
+    }
+
+    // Fire naturally paced strings through the same action as the player.
+    // Durable test doubles prevent low-HP deaths from breaking streaks.
+    if(Step<EndFrame+120) return;
+    using namespace VMWeaponTrait;
+    static int Id=0,First=0,Triggered=0,Pulses=0,Completed=0,Plain=-1;
+    if(Id>=Count)
+    {
+        Check(Completed==Count && !S.Run.Kills && !S.Run.CanResume && K.Money==0 &&
+            FVMRun::StaticStruct()->CompareScriptStruct(&S.Profile->Account,&Account,0),TEXT("trait practice isolation"));
+        UE_LOG(LogTemp,Display,TEXT("VM TRAIT RANGE guns=%d errors=%d"),Completed,Errors);
         Finish();
+        return;
+    }
+    const auto& Spec=Info(Id);
+    if(!First)
+    {
+        First=Step;
+        // A strafe on the previous gun can put the 8.7 m target outside
+        // the next gun's 9 m limit. Start each string on the firing mark.
+        S.Place(&P,0);
+        P.RangeTraits=Plain>=0;
+        Check(Select(P,Id),TEXT("trait switch"));
+        for(auto& F:S.Foes) F.HP=F.MaxHP=5000;
+        Pulses=P.TraitPulses;
+        P.Skill=8;
+        P.DashCooldown=3;
+        return;
+    }
+    const int Beat=Step-First;
+    if(Beat>290)
+    {
+        Check(false,TEXT("trait timeout"));
+        if(Plain<0) Plain=0;
+        ++Id; First=Triggered=0;
+        return;
+    }
+    if(Triggered)
+    {
+        if(Step-Triggered==7)
+        {
+            Check(Flash(P)>0 && Hits(P)==0 && P.TraitPulses==Pulses+1,TEXT("proc feedback"));
+            if(Id==9) Check(FVector::Dist2D(S.Foes[2].Pos,S.Level.Start+FVector(870,163,0))>10,
+                TEXT("gravity hook moves target"));
+            if(Id==7) Check(S.Foes[0].Freeze>0,TEXT("lance freezes target"));
+            if(Id==13) Check(P.DashCooldown<=0 && K.Ammo==K.MaxAmmo(),TEXT("eye shot dash and magazine"));
+            Picture(*FString::Printf(TEXT("71-Gun-%02d"),Id));
+            ++Completed;
+        }
+        if(Step-Triggered>=30){++Id; First=Triggered=0;}
+        return;
+    }
+    if(Beat<6) return;
+    const int Victim=Spec.Trigger==ETrigger::Close || (Spec.Trigger==ETrigger::Switch && (K.Shots%2))?1:0;
+    const auto& Model=S.Puppets[Victim].Model;
+    const FVector At=Spec.Trigger==ETrigger::Eye?Model.WeakSpot():Model.Core();
+    const FVector Dir=(At-P.Origin()).GetSafeNormal();
+    PC.SetControlRotation(Dir.Rotation());
+    if(Spec.Trigger==ETrigger::Air && Beat==6) P.Jump();
+    if(Spec.Trigger==ETrigger::Moving) P.AddMovementInput(FVector::RightVector,1,true);
+    if(Beat<11 || P.FireTimer>0) return;
+    if(Spec.Trigger==ETrigger::Air && !P.GetCharacterMovement()->IsFalling()) return;
+    if(Spec.Trigger==ETrigger::Moving && P.GetVelocity().SizeSquared2D()<=25.*25.) return;
+    P.Scoped=Spec.Trigger!=ETrigger::Hip;
+    P.Act(0,0,Dir);
+    P.Scoped=false;
+    if(Plain<0)
+    {
+        Check(P.TraitPulses==Pulses && !Hits(P),TEXT("plain rifle triggered"));
+        if(K.Shots==Spec.Need)
+        {
+            Plain=K.DamageDone;
+            First=0;
+        }
+        return;
+    }
+    if(P.TraitPulses!=Pulses)
+    {
+        Check(K.Shots==Spec.Need,TEXT("one credit per real shot"));
+        if(!Id)
+        {
+            Check(Plain>0 && K.DamageDone>Plain,TEXT("rifle payoff"));
+            UE_LOG(LogTemp,Display,TEXT("VM TRAIT COMPARE gun=0 shots=%d plain=%d trait=%d"),K.Shots,Plain,K.DamageDone);
+        }
+        Triggered=Step;
+        UE_LOG(LogTemp,Display,TEXT("VM TRAIT TRIGGER gun=%d shots=%d trait=%s damage=%d"),Id,K.Shots,Spec.Name,K.DamageDone);
     }
 }
 #endif

@@ -5,6 +5,7 @@
 #include "VMCrown.h"
 #include "VMFieldAudio.h"
 #include "VMRange.h"
+#include "VMWeaponTraitFX.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -266,6 +267,7 @@ void AVMState::BeginPlay()
 void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
     VMFieldAudio::Reset(*this);
+    VMWeaponTraitFX::Reset(*this);
     VMScore::Stop(*this);
     Lobby.Stop(*this);
     Super::EndPlay(Reason);
@@ -310,6 +312,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Follow={};
     P->FollowReceipt=INDEX_NONE;
     VMHit::Reset(*P);
+    VMWeaponTrait::Reset(*P);
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -490,6 +493,7 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
 void AVMState::Rebuild()
 {
     VMFieldAudio::Reset(*this);
+    VMWeaponTraitFX::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
     VMObjective::Clear(this);
@@ -661,6 +665,11 @@ void AVMState::Tick(float Dt)
         Displayed=Run.Stage;
     }
     VMEchoArt::Tick(*this,Dt);
+    if(TraitEffects)
+    {
+        const auto* Local=GetNetMode()==NM_Standalone?Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0)):nullptr;
+        VMWeaponTraitFX::Tick(*this,Local && Local->Screen!=VM::None?0.f:Dt);
+    }
     VMJunctionArt::Tick(*this,Dt);
     if(VMRange::Active(*this)) VMRange::Tick(*this,Dt);
     else if(HasAuthority() && Run.Stage>=VM::Fight && Run.Stage<=VM::Gate)

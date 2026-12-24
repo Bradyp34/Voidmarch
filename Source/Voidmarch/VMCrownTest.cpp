@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "VMHit.h"
+#include "VMWeaponTrait.h"
 #include "VMRouteMap.h"
 #include "Sound/SoundWave.h"
 
@@ -86,11 +87,12 @@ bool VMCrown::Test(AVMPilot& P)
 // the windup before the kill and receive the power before starting a reload.
 void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EPhase {Setup,Windup,Claim,Charged,ResetHits,ShieldReady,HitSent,Done};
+    enum EPhase {Setup,Windup,Claim,Charged,ResetHits,ShieldReady,HitSent,TraitCheck,Done};
     struct FCheck {TWeakObjectPtr<AVMState> World; EPhase Phase=Setup;};
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
     if(T.Phase==Done) return;
+    if(T.Phase==TraitCheck){VMWeaponTrait::NetCheck(S,Captain,Guest);return;}
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     auto& Local=Host?Captain:Guest;
@@ -166,7 +168,7 @@ void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         }
         UE_LOG(LogTemp,Display,TEXT("VM HIT PASS %s room=%d owner=guest contacts=2 applied=103 break=1 local=%d"),
             Peer,R.Serial,Local.HitNumbers.Num());
-        T.Phase=Done;
+        T.Phase=TraitCheck;
         return;
     }
     if(T.Phase==Setup)

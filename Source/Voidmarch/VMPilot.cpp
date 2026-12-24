@@ -78,6 +78,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
     DOREPLIFETIME_CONDITION(AVMPilot,Combo,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,Follow,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AVMPilot,TraitProgress,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,CrownUntil,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
     DOREPLIFETIME(AVMPilot,PrimeTime);
@@ -114,6 +115,7 @@ void AVMPilot::FaceStart_Implementation()
     BlockTrigger=true;
     Harm=MessageTime=HitMark=0;
     VMHit::Reset(*this);
+    TraitFlash=0;
     UnCrouch();
     Menu(VM::None);
 }
@@ -143,6 +145,7 @@ void AVMPilot::Tick(float Dt)
     if(!HasAuthority() && IsLocallyControlled()) DashCooldown=FMath::Max(0.f,DashCooldown-Dt);
     if(DashCooldown>0 && (Kit.HP<=0 || State->Run.Stage>=VM::Lost)) CancelDash();
     VMHit::Tick(*this,bFreeze?0.f:Dt);
+    VMWeaponTrait::Tick(*this,bFreeze?0.f:Dt);
     if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
     auto* PC=Cast<APlayerController>(Controller);
@@ -489,7 +492,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         else if(Screen!=VM::Title) Menu(Screen?VM::None:VM::Pause);
         return;
     }
-    if(Pressed(VM::PackKey) && Screen==VM::None && State->Run.Stage!=VM::Base)
+    if(Pressed(VM::PackKey) && Screen==VM::None && State->Run.Stage!=VM::Base && !VMRange::Active(*State))
     {Menu(VM::Backpack);return;}
     if(Screen==VM::Backpack && Tap(EKeys::I)) {Menu(VM::None);return;}
     if(Screen==VM::JoinLan || Screen==VM::HostLobby)

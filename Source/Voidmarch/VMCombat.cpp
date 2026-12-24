@@ -368,6 +368,10 @@ void AVMPilot::Shoot(FVector D)
         // must not also hit enemies along the original line of fire.
         if(Reflected) break;
     }
+    // Credit one primary contact per trigger, including a killing shot.
+    // Splash, burns and the follow-up projectiles never charge a trait.
+    if(Shot.Foe!=INDEX_NONE)
+        VMWeaponTrait::Record(*this,WeakContact!=INDEX_NONE?WeakContact:Shot.Foe,WeakContact!=INDEX_NONE);
     Shot.Resolve(*this);
     if(WeakContact!=INDEX_NONE)
     {

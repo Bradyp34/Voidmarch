@@ -14,6 +14,7 @@
 #include "VMFollowPanel.h"
 #include "VMCrownPanel.h"
 #include "VMRange.h"
+#include "VMWeaponTraitPanel.h"
 #include "VMHitPanel.h"
 #include "VMBuild.h"
 #include "VMBuildPanel.h"
@@ -269,6 +270,7 @@ void AVMHUD::DrawHUD()
         }
         return;
     }
+    float NoticeTop=P->Screen?H-90:H-175;
     if(P->Screen==None)
     {
         const float Fade=P->Aim;
@@ -615,7 +617,9 @@ void AVMHUD::DrawHUD()
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
             }
         }
-        int Pickup=Focus<0?P->NearestDrop():-1;
+        const int Pickup=Focus<0?P->NearestDrop():-1;
+        // Keep confirmations clear of the swap card at large HUD sizes.
+        if(Pickup>=0 || Focus>=0) NoticeTop=H-88;
         for(const auto& D:S->Drops)
         {
             bool CacheItem=D.Cost>0;
@@ -623,6 +627,12 @@ void AVMHUD::DrawHUD()
             if(Pickup==D.ID && K.HP>0)
             {
                 for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+157));
+                if(D.Gun>=0 && !CacheItem && D.Roll.Level>0)
+                {
+                    for(float Side:{-156.f,0.f,156.f}) Labels.Add(FVector2D(X+Side,Y+195));
+                    VMWeaponTraitPanel::Offer(*P,D,X,Y+116,Rect,Label);
+                    continue;
+                }
                 Rect(X-258,Y+131,516,CacheItem?69:92,Ink,.94f);
                 Label(TEXT("[ ")+P->Button(UseKey)+TEXT(" ]    ")+VMRelic::Label(D,K),X,Y+140,21,D.Cost>K.Money?Red:Gold,.5f,434);
                 if(D.Upgrade>=0)
@@ -678,7 +688,7 @@ void AVMHUD::DrawHUD()
             for(const auto& Arc:Incoming.Arcs)
                 Labels.Add(FVector2D(X,Y)+Arc.Dir*100.-FVector2D(0,16));
             if(P->MessageTime>0 && !P->Notice.IsEmpty())
-                for(float Side:{-122.f,0.f,122.f}) Labels.Add(FVector2D(X+Side,H-175));
+                for(float Side:{-122.f,0.f,122.f}) Labels.Add(FVector2D(X+Side,NoticeTop));
             VMHitPanel::Draw(*P,W,H,X,Y,Rect,Line,Label,Point,Labels);
         }
         if(Mission)
@@ -820,7 +830,13 @@ void AVMHUD::DrawHUD()
             Label(P->SurgeLinked?TEXT("EVOLVED"):TEXT("SURGE"),290,Top+8,15,Accent,1,72);
             Rect(36,Top+34,265*TimeLeft/1.25f,2,Accent);
         }
-        if(Fade<.98f || BaseNow || P->Reload>0)
+        const bool ShowAmmo=Fade<.98f || BaseNow || P->Reload>0;
+        const bool Converted=!BaseNow && K.Conversion!=VMConversion::Stock;
+        const bool TraitShown=!Large && K.HP>0 && VMWeaponTrait::Enabled(*P) &&
+            (ShowAmmo || VMWeaponTrait::Flash(*P)>0 || VMWeaponTrait::Hits(*P)>0);
+        if(TraitShown)
+            VMWeaponTraitPanel::Charge(*P,W-339,H-143,Converted?182.f:307.f,Rect,Label);
+        if(ShowAmmo)
         {
             if(VMRange::Active(*S)) VMRange::Panel(*P,W,Rect,Line,Label);
             else
@@ -950,12 +966,14 @@ void AVMHUD::DrawHUD()
                     Label(FString::Printf(TEXT("%s    %.1fs"),Effect,P->Buff>0?P->Buff:P->Guard),38,H-253,16,Gold);
                 }
             }
-            if(!BaseNow && K.Conversion!=VMConversion::Stock)
+            if(Converted)
             {
                 const uint32 Tint=VMConversion::Color(K.Conversion);
-                Rect(W-205,H-143,173,28,Ink,.83f);
-                VMConversionPanel::Glyph(K.Conversion,W-184,H-129,Tint,Line);
-                Label(VMConversion::Name(K.Conversion),W-163,H-140,17,Tint,0,123);
+                const float Width=TraitShown?122.f:173.f;
+                const float Left=W-32-Width;
+                Rect(Left,H-143,Width,28,Ink,.83f);
+                VMConversionPanel::Glyph(K.Conversion,Left+17,H-129,Tint,Line);
+                Label(VMConversion::Name(K.Conversion),Left+34,H-140,17,Tint,0,Width-41);
             }
             Rect(W-339,H-113,307,81,Ink,.83f);
             Rect(W-36,H-113,4,81,Tints[K.Arm().Element]);
@@ -1356,11 +1374,18 @@ void AVMHUD::DrawHUD()
             const float Center=Left+57;
             Diamond(Center,B+71,39,C);
             Glyph(Card,Center,B+71,.88f);
+            const auto* Trait=Card.Kind==EKind::Gun && Card.Roll.Level>0?&VMWeaponTrait::Info(Card.Id):nullptr;
             if(I==ChargedSlot)
-                Label(FString(TEXT("OVERLOAD   /   +2 LEVELS     ")) + KindOf(Card),A,B+17,18,VMJunctionPanel::Storm,0,411);
+                Label(FString(TEXT("OVERLOAD   /   +2 LEVELS     ")) + KindOf(Card),A,B+17,18,VMJunctionPanel::Storm,0,Trait?274:411);
             else Label(KindOf(Card),A,B+17,18,C,0,411);
             Label(VMReward::Name(Card,K),A,B+47,32,On?Paper:0xCFDFEB,0,468);
-            if(Card.Kind==EKind::Surge)
+            if(Trait)
+            {
+                Label(Trait->Name,Left+L-73,B+17,18,Trait->Color,1,155);
+                Label(VMReward::Detail(Card,K),A,B+85,18,On?Paper:Muted,0,478);
+                Label(Trait->Rule,A,B+110,18,Trait->Color,0,478);
+            }
+            else if(Card.Kind==EKind::Surge)
             {
                 const auto& Surge=VMSurge::Info(Card.Id);
                 Label(Surge.Trigger,A,B+87,17,C,0,478);
@@ -1435,6 +1460,15 @@ void AVMHUD::DrawHUD()
             Compare(0,TEXT("Damage per shot"),K.Arm().Impact*K.Strength()*K.Arm().Lanes,After.Arm().Impact*After.Strength()*After.Arm().Lanes);
             Compare(1,TEXT("Magazine"),K.MaxAmmo(),After.MaxAmmo());
             Compare(2,TEXT("Reload"),K.ReloadTime(),After.ReloadTime(),true);
+            if(Pick.Roll.Level>0)
+            {
+                const auto& Trait=VMWeaponTrait::Info(Pick.Id);
+                const bool Found=K.GunRoll.Level>0;
+                const FString Change=!Found?FString(TEXT("Gain gun trait    /    "))+Trait.Name:
+                    K.Gun==Pick.Id?FString(TEXT("Keep gun trait    /    "))+Trait.Name:
+                    FString::Printf(TEXT("Gun trait    /    %s   >   %s"),VMWeaponTrait::Info(K.Gun).Name,Trait.Name);
+                Label(Change,Pad,Bottom+9,18,Trait.Color,0,579);
+            }
         }
         else if(Pick.Kind==EKind::Melee)
         {
@@ -1797,6 +1831,7 @@ void AVMHUD::DrawHUD()
             return;
         }
         FString Caption,Heading,Line1,Line2,Line3,Status;
+        const VMWeaponTrait::FInfo* StockTrait=nullptr;
         uint32 Accent=Ice;
         UGameUserSettings* UserSettings=Page==Settings?UGameUserSettings::GetGameUserSettings():nullptr;
         // Resolve the selected item's detail even if the wheel has panned
@@ -2254,6 +2289,7 @@ void AVMHUD::DrawHUD()
                         if(C.Kind==EKind::Gun)
                         {
                             Caption=TEXT("FIREARM    /    EQUIP");
+                            if(C.Roll.Level>0) StockTrait=&VMWeaponTrait::Info(C.Id);
                             auto Next=K;
                             VMReward::Apply(C,Next);
                             Line2=FString::Printf(TEXT("Damage per shot   %.0f > %.0f    /    Magazine   %d > %d"),
@@ -2616,13 +2652,22 @@ void AVMHUD::DrawHUD()
             const float L=W-659,T=H-654;
             Rect(L,T-124,610,111,Ink,.96f);
             Rect(L,T-124,4,111,Ice);
+            const bool HasTrait=K.GunRoll.Level>0;
             auto Equipment=[&](int Index,const TCHAR* Item,const FVMRoll& Roll){
-                Label(Item,L+18,T-114+Index*33,17,Paper,0,185);
-                Label(Roll.Summary(),L+588,T-114+Index*33,17,Roll.Level?Mint:Muted,1,375);
+                const float Row=HasTrait?T-119+Index*26:T-114+Index*33;
+                Label(Item,L+18,Row,17,Paper,0,185);
+                Label(Roll.Summary(),L+588,Row,17,Roll.Level?Mint:Muted,1,375);
             };
             Equipment(0,K.Arm().Name,K.GunRoll);
-            Equipment(1,Blades[K.Blade],K.BladeRoll);
-            Equipment(2,Powers[K.Power],K.PowerRoll);
+            if(HasTrait)
+            {
+                const auto& Trait=VMWeaponTrait::Info(K.Gun);
+                Rect(L+4,T-94,606,25,Trait.Color,.09f);
+                Label(Trait.Name,L+18,T-92,16,Trait.Color,0,137);
+                Label(Trait.Rule,L+588,T-92,16,Paper,1,421);
+            }
+            Equipment(HasTrait?2:1,Blades[K.Blade],K.BladeRoll);
+            Equipment(HasTrait?3:2,Powers[K.Power],K.PowerRoll);
             Rect(L,T,610,174,Ink,.95f);
             Rect(L,T,4,174,Gold);
             Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+11,17,Gold);
@@ -2685,6 +2730,14 @@ void AVMHUD::DrawHUD()
         if(!Heading.IsEmpty() && (Page==Bench || Page==Archive || Page==Shop || HiddenPilot))
         {
             const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-323;
+            if(StockTrait)
+            {
+                Rect(L,T-76,Span,69,Ink,.96f);
+                Rect(L,T-76,4,69,StockTrait->Color);
+                Label(TEXT("GUN TRAIT"),L+23,T-66,16,StockTrait->Color,0,104);
+                Label(StockTrait->Name,L+136,T-69,22,Paper,0,Span-159);
+                Label(StockTrait->Rule,L+23,T-40,19,Paper,0,Span-46);
+            }
             Rect(L,T,Span,222,Ink,.96f);
             Rect(L,T,Span,3,Accent);
             Label(Caption,L+23,T+15,16,Accent,0,Span-46);
@@ -2771,12 +2824,15 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<int(UE_ARRAY_COUNT(Order));++I)
             {
                 const float L=51+I%3*201,T=558+I/3*24;
-                Label(P->Button(Order[I]),L,T,17,Ice,0,70);
-                Label(BindLabels[Order[I]],L+76,T,17,Paper,0,112);
+                const bool ToggleTrait=Order[I]==PackKey && VMRange::Enabled(*S);
+                Label(ToggleTrait?VMRange::ToggleLabel(*P):P->Button(Order[I]),L,T,17,Ice,0,70);
+                Label(ToggleTrait?TEXT("Gun trait"):BindLabels[Order[I]],L+76,T,17,Paper,0,112);
             }
             if(!Tour && !BaseNow && R.Stake>0)
                 Label(FString::Printf(TEXT("Ship bonus    /    %d carried    /    Lose %d on a wipe"),R.Stake,(R.Stake+1)/2),51,660,19,Gold,0,590);
-            else Label(VMRange::Enabled(*S)?TEXT("Switch weapons with the wheel or D-pad. Press Use to reset."):BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
+            else if(VMRange::Enabled(*S))
+                Label(FString::Printf(TEXT("[%s] Toggle gun trait      [%s] Reset the range"),*VMRange::ToggleLabel(*P),*P->Button(UseKey)),51,660,19,Muted,0,590);
+            else Label(BaseNow?TEXT("Choose an operator and loadout, then deploy from mission launch."):TEXT("Clear each room, claim the reward cache and choose your next route."),51,660,19,Muted,0,590);
         }
         if(Page==ReviewCrew && S->Profile)
         {
@@ -2851,7 +2907,7 @@ void AVMHUD::DrawHUD()
     }
     if(P->Screen!=EchoVault && P->MessageTime>0 && !P->Notice.IsEmpty())
     {
-        float MX=P->Screen?W-264:X, MY=P->Screen?H-90:H-175;
+        const float MX=P->Screen?W-264:X, MY=NoticeTop;
         Rect(MX-226,MY,452,37,Ink,.91f);
         Label(P->Notice,MX,MY+7,19,Gold,.5f,430);
     }
