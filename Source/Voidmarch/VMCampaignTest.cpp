@@ -643,7 +643,15 @@ struct FTest
             if(!R.WaveBand && (S.SpawnIndex || !S.Foes.IsEmpty()))
                 return TEXT("hostiles before leaving spawn");
             if(Frames*Dt>2.f && P.Guard>(ShieldRelic?3.f:.35f))
-                return TEXT("unexpected protection");
+            {
+                // The reload and campaign ticks can run one frame apart. Only
+                // accept the remaining guard from a real Bastion activation.
+                const float Age=S.RunClock-(P.CrownUntil-VMCrown::Info(VMCrown::Bastion).Cooldown);
+                if(VMCrown::Active(S)!=VMCrown::Bastion || P.CrownSerial!=R.Serial ||
+                    P.CrownReceipt!=VMCrown::Bastion || !P.CrownBursts || Age< -Dt ||
+                    P.Guard>1.6f || P.Guard+Age>1.6f+Dt+.001f)
+                    return TEXT("unexpected protection");
+            }
             if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
                 return TEXT("opening wave never wounded the pilot");
             if(S.SpawnIndex!=Arrivals)
