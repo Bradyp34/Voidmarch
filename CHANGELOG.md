@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Elemental reactions
+
+- Echo trials now show how many more hits you need after each swing or eye shot. Both cards explain when repeated hits count.
+- [VOID-67](Verification/VOID-67.md) adds Shatter, Wildfire, Conduction, Collapse, Steam and Stasis. Use two hits on one enemy to trigger a reaction solo or with a teammate. Each effect has its own visuals and sound.
+- Compare solo reactions in the reward cache, inspect your current controls in **Bag → Reactions** or use **Reaction practice.cmd** to try all six.
+
 ### Development playtest · Echo trial instructions
 
 - [VOID-66](Verification/VOID-66.md) puts numbered actions, current controls and the timer start above each Echo reward. During combat the tracker shows the next move, hits and time left. Expired attempts explain how to retry. Trial requirements and rewards are unchanged.

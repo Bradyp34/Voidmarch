@@ -45,6 +45,9 @@ Shelter halves damage inside a fixed turquoise field for the first 18 seconds. O
 
 ECHO VAULTS
 For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Backblast and Clock Thief. This launcher uses a separate profile.
+Backblast    Throw your grenade with Q. Land three separate melee hits with F within eight seconds of the throw. The grenade can miss.
+Clock Thief  Shoot an enemy in the eye. Land two melee hits with F, then dash with Left Alt. Finish within seven seconds of the eye shot.
+These examples use the default controls. The cards show your current buttons.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
 Each player chooses independently. The numbered steps are your trial. The reward below describes what the power does after you earn it.
 In the next room, leave spawn and wait for combat. Step 1 starts the timer. Follow the button prompt and hit counter on the left. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. If time runs out, try step 1 again during the fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.

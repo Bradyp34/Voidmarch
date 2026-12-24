@@ -33,6 +33,16 @@ The [Shipping candidate](Verification/VOID-32.md) is for testing. Keep the previ
 
 Choose **Settings → Gameplay → Controls** for separate controller and keyboard bindings. Use **Display & sound** for volume, HUD size, contrast and graphics. Press Y to interact and RT to shoot.
 
+## Elemental reactions · VOID-67
+
+To revisit Backblast and Clock Thief, open **Echo trials.cmd**, play as Vanguard on Earth and check the first vault. The [trial walkthrough](Verification/VOID-67.md) shows the live counter after the first melee hit.
+
+Hit the same enemy with two different elements within three seconds. One player can land both hits or a teammate can finish. For example, cast **Cryo prism** and follow up with a **Pulse rifle** shot to scatter ice shards. Swap the rifle for **Venom SMG** and that same spell can freeze and poison a pack.
+
+Look above a marked target for the follow-up button. Open **Bag → Reactions** to see which moves work together. Reward previews show which solo combinations you would gain or lose.
+
+Open **Reaction practice.cmd** in the Development build to try [all six reactions](Verification/VOID-67.md) with preset weapons and spells. Practice uses its own profile.
+
 ## Surge combos · VOID-65
 
 Take **Ice wake** and **Rift edge** on the same expedition. Dash near the pack, then swing your blade within six seconds. Icebreaker shatters frozen targets and gives you your dash back. Try the opposite order to pull enemies close before you dash away. Both evolved powers still work while the combo recharges.
