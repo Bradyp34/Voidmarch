@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Development playtest · Expedition music
+
+- [VOID-64](Verification/VOID-64.md) adds nine original stereo tracks. Travel from the hangar to six distinct planetary themes, face the guardians and hear a separate score for the final boss on each planet.
+- Music builds as the squad leaves spawn and recedes at rewards and menus. Each player can change music volume independently in Display & sound. The existing sound level becomes the master volume.
+
 ### Development playtest · Squad progression and combat
 
 - [VOID-63](Verification/VOID-63.md) gives each pilot a personal Archive and shows the number of available choices on all five Armory rows. Previous purchases stay unlocked. Earn alternate abilities by completing two different objectives with each operator. Completed secret entries explain the feat.

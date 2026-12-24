@@ -993,8 +993,10 @@ void AVMState::Verify(float Dt)
         Press(636,EKeys::Gamepad_DPad_Left,35);
         if(Step==676)
         {
-            Check(P->Screen==VM::Settings && P->Panel==1 && P->Selected==VMControls::MusicVolume &&
-                FMath::IsNearlyEqual(P->Music,.4f) && P->Volume==.72f,TEXT("held D-pad adjusts music independently and keeps display tab"));
+            Check(P->Screen==VM::Settings && P->Panel==1 && P->Selected==VMControls::MusicVolume,
+                TEXT("D-pad keeps music selected on the display tab"));
+            Check(FMath::IsNearlyEqual(P->Music,.4f,.00001f) && FMath::IsNearlyEqual(P->Volume,.72f,.00001f),
+                TEXT("held D-pad adjusts music independently"));
             Photo(TEXT("Controls-Music"));
         }
         Press(679,EKeys::Right);
@@ -1002,7 +1004,7 @@ void AVMState::Verify(float Dt)
         {
             P->Music=P->Volume=0;
             P->LoadControls();
-            Check(FMath::IsNearlyEqual(P->Music,.45f) && FMath::IsNearlyEqual(P->Volume,.72f) && P->Panel==1,
+            Check(FMath::IsNearlyEqual(P->Music,.45f,.00001f) && FMath::IsNearlyEqual(P->Volume,.72f,.00001f) && P->Panel==1,
                 TEXT("keyboard audio adjustment persists separately"));
         }
         Press(687,EKeys::Gamepad_LeftShoulder);

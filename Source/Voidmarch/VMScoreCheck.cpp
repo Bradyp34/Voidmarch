@@ -4,6 +4,7 @@
 #include "VMReloadAudio.h"
 #include "Audio.h"
 #include "AudioDevice.h"
+#include "ISubmixBufferListener.h"
 #include "Engine/World.h"
 #include "Misc/FileHelper.h"
 
@@ -45,8 +46,22 @@ constexpr FScene Scenes[]={
 constexpr int32 SceneCount=UE_ARRAY_COUNT(Scenes);
 constexpr double SecondsPerScene=3.25;
 
+// UE normally skips rendering an inactive submix, which removes the silent
+// intervals from recordings. Keep those frames for the two mute assertions.
+struct FContinuousCapture final : ISubmixBufferListener
+{
+    virtual void OnNewSubmixBuffer(const USoundSubmix*,float*,int32,int32,int32,double) override {}
+    virtual bool IsRenderingAudio() const override {return true;}
+    virtual const FString& GetListenerName() const override
+    {
+        static const FString Name=TEXT("Voidmarch score verification");
+        return Name;
+    }
+};
+
 struct FCapture
 {
+    TSharedRef<FContinuousCapture,ESPMode::ThreadSafe> Listener=MakeShared<FContinuousCapture,ESPMode::ThreadSafe>();
     double Start=0;
     double Offset[SceneCount+1]={};
     int32 Index=INDEX_NONE;
@@ -67,12 +82,12 @@ struct FCapture
         Done=true;
         float Channels=0,Rate=0;
         const auto& Samples=Device.StopRecording(nullptr,Channels,Rate);
+        Device.UnregisterSubmixBufferListener(Listener,Device.GetMainSubmixObject());
         const int32 Count=FMath::RoundToInt(Channels),Hz=FMath::RoundToInt(Rate);
         if(Count<1 || Hz<8000 || Samples.IsEmpty() || Samples.Num()%Count)
             return Fail(TEXT("Missing master output"));
         const int32 Frames=Samples.Num()/Count;
-        if(FMath::Abs(double(Frames)/Hz-Offset[SceneCount])>.4)
-            return Fail(TEXT("Mixer time and recorded duration disagree"));
+        UE_LOG(LogTemp,Display,TEXT("VM SCORE capture=%.4f clock=%.4f"),double(Frames)/Hz,Offset[SceneCount]);
 
         // Keep the complete stereo or surround recording for listening,
         // including the transitions outside the measurement windows.
@@ -89,6 +104,8 @@ struct FCapture
         SerializeWaveFile(Wav,reinterpret_cast<const uint8*>(PCM.GetData()),PCM.Num()*int32(sizeof(int16)),Count,Hz);
         if(!FFileHelper::SaveArrayToFile(Wav,*(FPaths::ProjectSavedDir()/TEXT("ScoreMix.wav"))))
             return Fail(TEXT("Cannot write ScoreMix.wav"));
+        if(FMath::Abs(double(Frames)/Hz-Offset[SceneCount])>.4)
+            return Fail(TEXT("Mixer time and recorded duration disagree"));
         if(Peak>=1.f) return Fail(TEXT("Mix clipped"));
         if(MaxVoices!=2) return Fail(TEXT("No overlapping tracks during transitions"));
 
@@ -142,6 +159,7 @@ void Check(AVMPilot& P,float Dt)
     {
         Capture.Start=Now;
         Capture.Index=0;
+        Device->RegisterSubmixBufferListener(Capture.Listener,Device->GetMainSubmixObject());
         Device->StartRecording(nullptr,float(SecondsPerScene*SceneCount));
     }
     const double Time=Now-Capture.Start;
