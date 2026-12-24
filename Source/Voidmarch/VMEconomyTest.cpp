@@ -88,7 +88,7 @@ struct FDriver
         // Keep the old behavior available for matched-seed diagnosis.
         // A solo player can look and shoot independently of movement.
         static const bool Legacy=FParse::Param(FCommandLine::Get(),TEXT("VMOriginalHolds"));
-        const bool Earth=R.Hold() && R.World==0 && R.Charge<1 && I==0;
+        const bool Earth=R.Hold() && R.Destination()==0 && R.Charge<1 && I==0;
         const auto Capture=Earth?VMObjective::Nodes(S):TArray<VMObjective::FNode>();
         const auto* Pad=Capture.FindByPredicate([](const VMObjective::FNode& N){return N.Active;});
         if(Pad)
@@ -139,18 +139,26 @@ struct FDriver
             if(!N.Active || !VMObjective::Relevant(P,N)) continue;
             const FVector C=VMObjective::Center(R,N);
             const double Distance=FVector::Dist2D(N.Pos,Here);
-            if((R.World==1 || R.World==5) && VMObjective::InRange(P,N) && S->Clear(Eye,C))
+            if(VMObjective::Shootable(R) && VMObjective::InRange(P,N) && S->Clear(Eye,C))
                 Shoot(P,C,Dt);
-            else if(R.World==3 && Distance<174 && S->Clear(Eye,C))
+            else if(R.Destination()==3 && Distance<174 && S->Clear(Eye,C))
             {
                 const FVector D=(C-Eye).GetSafeNormal();
                 Aim(P,D,false,Dt);
                 if((P->GetControlRotation().Vector()|D)>.99) P->Act(2,0,D);
             }
+            else if(R.Destination()==7 && R.ObjectiveStep%2)
+                Walk(S,P,S->Level.Stations[0],Dt);
             else
             {
                 Aim(P,N.Pos-Here,false,Dt);
-                if(Distance>55) Walk(S,P,N.Pos,Dt);
+                if(R.Destination()==6 && Distance<155) P->Jump();
+                else
+                {
+                    if(R.Destination()==6) P->StopJumping();
+                    if(Distance>55) Walk(S,P,N.Pos,Dt);
+                }
+                if(R.Destination()>=6 && Value<DBL_MAX) Shoot(P,Best,Dt);
             }
             break;
         }

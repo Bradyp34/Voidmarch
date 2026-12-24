@@ -39,6 +39,10 @@ constexpr FScene Scenes[]={
     {TEXT("Europa"),ETrack::Europa,3,1},
     {TEXT("Belt"),ETrack::Belt,4,1},
     {TEXT("Ruins"),ETrack::Ruins,5,1},
+    {TEXT("Deimos"),ETrack::Deimos,6,1},
+    {TEXT("Io"),ETrack::Io,7,1},
+    {TEXT("Titan"),ETrack::Titan,8,1},
+    {TEXT("Neptune"),ETrack::Neptune,9,1},
     {TEXT("Finale"),ETrack::Finale,5,11},
     {TEXT("Return"),ETrack::Hangar,-1,0}
 };
@@ -173,7 +177,10 @@ void Check(AVMPilot& P,float Dt)
     const auto& Scene=Scenes[Capture.Index];
     const double Elapsed=Time-Capture.Offset[Capture.Index];
     auto Input=P.State->Run;
-    Input.World=Scene.World;
+    const bool Expanded=Scene.World>=6;
+    Input.World=Expanded?Scene.World-5:Scene.World;
+    Input.VisitVersion=Expanded?7:0;
+    Input.Itinerary=Expanded?VMTravel::Roll(100004):0;
     Input.Leg=Scene.Leg;
     Input.Serial=100+(Scene.World+1)*16+Scene.Leg;
     Input.Stage=Scene.Leg?VM::Fight:VM::Base;

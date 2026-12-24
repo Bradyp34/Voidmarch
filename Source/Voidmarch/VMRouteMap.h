@@ -32,7 +32,7 @@ namespace VMRouteMap
         L.VisitPlan=VMVisit::Plan(R);
         L.LongRoute=R.VisitVersion>=3;
         L.JunctionPath=VMJunction::Eligible(R);
-        L.Generate(R.Layout(),R.World,nullptr);
+        L.Generate(R.Layout(),R.Destination(),nullptr);
     }
     // Positions in a centred 1440x810 canvas.
     inline float Center(int Slot,int CountNow){return CountNow==1?365.f:215.f+150.f*Slot;}

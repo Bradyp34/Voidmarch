@@ -9,6 +9,7 @@
 #include "VMNav.h"
 #include "VMMove.h"
 #include "VMBeast.h"
+#include "VMFamily.h"
 #include "VMObjective.h"
 #include "VMMantle.h"
 #include "Components/CapsuleComponent.h"
@@ -120,14 +121,22 @@ namespace VMNav
         TEXT("Starfall"),TEXT("Rupture"),TEXT("Javelin"),TEXT("Crossfire"),TEXT("Vault strike"),
         TEXT("Pincer sweep"),TEXT("Flare bloom"),TEXT("Twin sting"),TEXT("Wing slash"),
         TEXT("Bore line"),TEXT("Undertow"),TEXT("Stampede"),TEXT("Fire walk"),
-        TEXT("Prism ray"),TEXT("Seed rain"),TEXT("Cross stitch"),TEXT("Pollen burst")
+        TEXT("Prism ray"),TEXT("Seed rain"),TEXT("Cross stitch"),TEXT("Pollen burst"),
+        TEXT("Thorn hedge"),TEXT("Moonfall"),TEXT("Sun lanes"),TEXT("Rime fan"),TEXT("Cross rails"),
+        TEXT("Rune seal"),TEXT("Tidal rift"),TEXT("Caldera"),TEXT("Tar surge"),TEXT("Forked lightning")
     };
     static_assert(UE_ARRAY_COUNT(MoveNames)==MoveCount);
-    constexpr float Reach[]={310,340,1070,810,1060,910,1150,1290,2750,2310,1990,2150};
-    constexpr float Strength[]={.82f,.90f,.73f,1.06f,.74f,.84f,1.f,.64f,1.42f,.62f,.71f,.73f};
+    constexpr float Reach[]={310,340,1070,810,1060,910,1150,1290,2750,2310,1990,2150,
+        1490,2470,1850,2410,2160,2210,1680,2450,1960,2260};
+    constexpr float Strength[]={.82f,.90f,.73f,1.06f,.74f,.84f,1.f,.64f,1.42f,.62f,.71f,.73f,
+        .68f,.65f,.82f,.66f,.70f,.76f,.77f,.66f,.78f,.68f};
     static_assert(UE_ARRAY_COUNT(Reach)==MoveCount-Scissor && UE_ARRAY_COUNT(Strength)==MoveCount-Scissor);
 
-    static int32 Accent(const FVMFoe& F){return F.Breed?VMBeast::Info(F.Breed).Light:Light[F.Type];}
+    static int32 Accent(const FVMFoe& F)
+    {
+        if(const auto* Clan=VMFamily::Find(F.Family)) return Clan->Light;
+        return F.Breed?VMBeast::Info(F.Breed).Light:Light[F.Type];
+    }
     constexpr int32 Signature[]={
         Leap, Quake, Volley, Rush, Gravity, Gravity, Trail, Rush, Star, Gravity, Trail, Scatter
     };
@@ -159,10 +168,14 @@ namespace VMNav
             {Firepod, Borer,  Seedmother, Ironhorn, Kilnback,Loom},     // Mars
             {Stinger, Bellmaw,Glassray,   Razorwing,Kilnback,Lifebloom}, // Europa
             {Firepod, Borer,  Glassray,   Ironhorn, Razorwing,Loom},     // Belt
-            {Hookjaw, Bellmaw,Seedmother, Kilnback, Ironhorn,Lifebloom}  // Ruins
+            {Hookjaw, Bellmaw,Seedmother, Kilnback, Ironhorn,Lifebloom}, // Ruins
+            {Hookjaw, Bellmaw,Glassray,   Razorwing,Kilnback,Loom},      // Deimos
+            {Firepod, Borer,  Seedmother, Razorwing,Kilnback,Lifebloom}, // Io
+            {Stinger, Borer,  Seedmother, Ironhorn, Kilnback,Lifebloom}, // Titan
+            {Stinger, Bellmaw,Glassray,   Ironhorn, Razorwing,Loom}      // Neptune
         };
-        static_assert(UE_ARRAY_COUNT(Habitat)==UE_ARRAY_COUNT(VM::Worlds));
-        const auto& Local=Habitat[FMath::Clamp(Run.World,0,int32(UE_ARRAY_COUNT(Habitat))-1)];
+        static_assert(UE_ARRAY_COUNT(Habitat)==VMTravel::Count);
+        const auto& Local=Habitat[FMath::Clamp(Run.Destination(),0,VMTravel::Count-1)];
         const int32 Rank=VMPressure::Difficulty(Run);
         const int32 Arrival=Slot-int32(Run.Boss());
         if(Rank==0)
@@ -183,7 +196,8 @@ namespace VMNav
         // Keep the role the patrol contract or caster quota assigned.
         // Use a separate stream so the mix cannot shift spawn locations.
         FRandomStream Deck(int32(uint32(Run.Layout())^((uint32(Slot)+1u)*0x9701fa27u)));
-        const auto& Visitor=Habitat[Deck.RandRange(0,int32(UE_ARRAY_COUNT(Habitat))-1)];
+        const int32 Pool=Run.Branched()?VMTravel::Count:int32(UE_ARRAY_COUNT(VM::Worlds));
+        const auto& Visitor=Habitat[Deck.RandRange(0,Pool-1)];
         const auto& Pack=Deck.RandRange(0,2)==0?Visitor:Local;
         if(Rank==2 && Deck.RandRange(0,1))
         {
@@ -204,13 +218,23 @@ namespace VMNav
         Roll.Initialize(int32(uint32(Run.Layout()) ^ (Key+1u)*0x86e19975u));
         FVMFoe F;
         F.Boss=Boss;
+        F.Family=Run.Branched()?VMFamily::At(Run.Destination()):0;
         F.Variant=Roll.RandRange(0,17);
         const int32 Pick=Roll.RandRange(0,99);
         if (Boss)
         {
             const int32 ID=VMVisit::BossIndex(Run);
-            F.Type=ID%3;
-            F.Variant=ID/3+4*Roll.RandRange(0,3);
+            if(const auto* Clan=VMFamily::Find(F.Family))
+            {
+                const auto& Leader=Clan->Leaders[ID&1];
+                F.Type=Leader.Body;
+                F.Variant=Leader.Mantle+4*Roll.RandRange(0,3);
+            }
+            else
+            {
+                F.Type=ID%3;
+                F.Variant=ID/3+4*Roll.RandRange(0,3);
+            }
         }
         else if (Run.Leg==1 && Index<4)
         {
@@ -238,6 +262,11 @@ namespace VMNav
             const int32 Pair=Escort?Slot-2:(Slot-int32(Run.Boss()))/2;
             F.Breed=1+4*F.Type+((Offset+Step*Pair)&3);
         }
+        // A native fighting alongside the specialists makes even basic
+        // landings reveal the area's silhouette and local attack. Preserve
+        // the authored leading pair, patrol contract and Hard support cap.
+        if(!Boss && F.Family && !Escort && (Run.Leg==1 || Slot-int32(Run.Boss())>=2) &&
+           (Slot-int32(Run.Boss()))%4==2) F.Breed=VMBeast::Native;
         const float Base=Boss?(F.Type==1?2250.f:1900.f):HP[F.Type]*VMBeast::Info(F.Breed).HP;
         F.MaxHP=F.HP=Base*VMPressure::HealthScale(Run,Allies,Boss)*(.94f+.024f*(F.Variant%6));
         if (F.Type==2) F.Shield=F.MaxShield=F.MaxHP*(Boss?.20f:.35f);
@@ -287,7 +316,8 @@ namespace VMNav
     bool Shoots(int32 Pattern)
     {
         return Pattern==Dart || Pattern==Volley || Pattern==Star || Pattern==Lance || Pattern==Scatter ||
-            Pattern==Sting || Pattern==Furnace || Pattern==Garden || Pattern==Pollinate;
+            Pattern==Sting || Pattern==Furnace || Pattern==Garden || Pattern==Pollinate ||
+            Pattern==Moonfall || Pattern==IceFan || Pattern==Caldera;
     }
 
     // Start each planet with a single visible arrival. Subsequent packs
@@ -330,6 +360,27 @@ namespace VMNav
     {
         const int32 Skin=F.Variant%6;
         const int32 Principal=F.Type==0 ? Bite : F.Type==1 ? Slam : Dart;
+        if(const auto* Clan=VMFamily::Find(F.Family))
+        {
+            // Each destination teaches a move through an ordinary local
+            // combatant. Leaders lead with it, then chain their own attacks.
+            const int32 Talent=Clan->Talent;
+            if(F.Boss)
+            {
+                const auto& Leader=Clan->Leaders[VMFamily::Second(*Clan,F.Type)?1:0];
+                const int32 Turn=F.Sequence%3;
+                if(Turn==0) return Talent;
+                const int32 Move=Turn==1?Leader.Follow:F.Phase()?Leader.Enraged:Principal;
+                const bool Charge=Move==Rush || Move==Leap || Move==Stampede || Move==WingCut;
+                // Never let a chosen charge or a short finisher pin a boss
+                // behind cover. Leave a gap for a melee leader to pursue.
+                if(Charge && !ChargingLane) return Distance>970?Trail:Quake;
+                if(Move>=Scissor && Distance>=Reach[Move-Scissor]) return F.Type==2?Volley:Trail;
+                return Move;
+            }
+            if(F.Type==Clan->Bearer && F.Breed!=VMBeast::Lifebloom &&
+               F.Sequence%4==1 && Distance<Reach[Talent-Scissor]) return Talent;
+        }
         if(!F.Boss && F.Breed && F.Breed<VMBeast::Count)
         {
             // A stinger or mortar closes in after a volley. Other specialists
@@ -373,7 +424,7 @@ namespace VMNav
     {
         const float U=FMath::Clamp((Progress-LaunchTime)/(Shot.At-LaunchTime),0.f,1.f);
         const float Loft=F.Pattern==Lance || F.Pattern==Sting?0:F.Pattern==Star || F.Pattern==Furnace ||
-            F.Pattern==Garden ? 260 : 69;
+            F.Pattern==Garden || F.Pattern==Caldera ? 260 : F.Pattern==Moonfall ? 180 : 69;
         return FMath::Lerp(LaunchPoint(F),Shot.B+FVector(0,0,14),U)+FVector(0,0,4*Loft*U*(1-U));
     }
 
@@ -383,6 +434,9 @@ namespace VMNav
         // Everyday attacks use animation, visible bolts and the HUD arc.
         switch(F.Pattern)
         {
+        case Briars: case SunLanes: case RailCross: case RuneSeal:
+        case RiftTide: case TarWave: case StormFork: return true;
+        case Drill: case Undertow: case Erupt: case Stitch: return F.Boss;
         case Rail: case Stampede: return true;
         case Quake: case Trail: case Star: case Gravity: case Leap: case Rush: return F.Boss;
         default: return false;
@@ -421,7 +475,7 @@ namespace VMNav
     UProceduralMeshComponent* MakeGate(USceneComponent* Scene,const FVMFoe& F)
     {
         FVMesh M;
-        const uint32 C=0xff000000u|(F.Boss ? 0xFF3F1C : Accent(F));
+        const uint32 C=0xff000000u|(F.Boss && !F.Family ? 0xFF3F1C : Accent(F));
         auto Arc=[](float A,float GateSize)
         {
             return FVector(0,FMath::Cos(A),FMath::Sin(A))*GateSize;
@@ -477,7 +531,7 @@ namespace VMNav
                 if (!OrbMesh.IsValid())
                 {
                     FVMesh M;
-                    const uint32 Tint=F.Boss ? 0xFFFF3D24 : (0xFF000000u|Accent(F));
+                    const uint32 Tint=F.Boss && !F.Family ? 0xFFFF3D24 : (0xFF000000u|Accent(F));
                     M.Oval(FVector::ZeroVector,FVector(16,11,11),Tint);
                     M.Oval(FVector(9,0,0),FVector(10,9,9),0xFFFFF6BD);
                     for (int32 J=0; J<4; ++J)
@@ -500,6 +554,12 @@ namespace VMNav
 
 FString FVMFoe::Name(int32 World) const
 {
+    if(const auto* Clan=VMFamily::Find(Family))
+    {
+        if(Boss) return Clan->Leaders[VMFamily::Second(*Clan,Type)?1:0].Name;
+        if(Breed) return FString::Printf(TEXT("%s %s"),Clan->Prefix,VMBeast::Info(Breed).Name);
+        return Clan->Names[FMath::Clamp(Type,0,2)];
+    }
     if (Boss) return VM::Bosses[Type+3*(Variant%4)];
     if (Breed) return VMBeast::Info(Breed).Name;
     static const TCHAR* Region[][6]={
@@ -530,8 +590,91 @@ FVMStrikes FVMFoe::Strikes(const FVMLevel* Level) const
     const FVector Along=(Target-Source).GetSafeNormal2D(UE_SMALL_NUMBER,FVector::ForwardVector);
     const FVector Across(-Along.Y,Along.X,0);
     auto Disk=[&](FVector P,float R,float When=.75f){Out.Add(FVMStrike{P,P,R,When});};
+    // All geometry is derived from the replicated commitment. It must not
+    // change halfway through a strike if a boss crosses an HP threshold.
+    const auto* Clan=VMFamily::Find(Family);
+    const bool Second=Boss && Clan && VMFamily::Second(*Clan,Type);
+    auto Beam=[&](FVector A,FVector B,float Width,float When)
+    {
+        Out.Add(FVMStrike{A,B,Width,When});
+    };
     switch (Pattern)
     {
+        case Briars:
+            // The middle thorn erupts last. Rush toward the attacker,
+            // through the open side of the hedge.
+            for(int S:{-1,1})
+                Disk(Target+Across*(S*265),118,.55f);
+            Disk(Target,132,.78f);
+            if(Second) for(int S:{-1,1})
+                Disk(Target+Along*272+Across*(S*138),131,.91f);
+            break;
+        case Moonfall:
+            for(int S:{-1,1})
+                Disk(Target+Across*(S*240)+Along*98,117,Second?.79f:.55f);
+            Disk(Target,132,Second?.58f:.82f);
+            if(Second) for(int S:{-1,1})
+                Disk(Target+Across*(S*408)+Along*284,105,.92f);
+            break;
+        case SunLanes:
+            // The central track burns, then the flanking tracks. There is
+            // space for a standing player between adjacent lanes.
+            for(int I=-1;I<=1;++I)
+            {
+                const FVector At=Target+Across*(I*342);
+                Beam(At-Along*483,At+Along*429,76.f,((I==0)!=Second)?.60f:.85f);
+            }
+            break;
+        case IceFan:
+            Disk(Target,119,.57f);
+            for(int S:{-1,1})
+            {
+                Disk(Target+Along*245+Across*(196*S),121,.73f);
+                if(Second) Disk(Target+Along*476+Across*(405*S),119,.90f);
+            }
+            break;
+        case RailCross:
+            for(int S:{-1,1})
+            {
+                const FVector D=Along*493+Across*(S*371);
+                Beam(Target-D,Target+D,57,S<0?.56f:.75f);
+            }
+            if(Second) Beam(Target-Along*625,Target+Along*625,72,.93f);
+            break;
+        case RuneSeal:
+            for(int S:{-1,1})
+            {
+                Disk(Target+Along*(S*328),143,Second?.72f:.52f);
+                Disk(Target+Across*(S*328),143,Second?.52f:.72f);
+            }
+            Disk(Target,152,.92f);
+            break;
+        case RiftTide:
+            Disk(Target,196,.81f);
+            for(int S:{-1,1}) Disk(Target+(Second?Along:Across)*(365*S),136,.65f);
+            break;
+        case Caldera:
+            Disk(Target,159,.57f);
+            for(int I=0;I<4;++I)
+                Disk(Target+Along.RotateAngleAxis((Second?45:0)+90*I,FVector::UpVector)*289,132,.68f+I*.076f);
+            break;
+        case TarWave:
+            for(int I=-1;I<=1;++I)
+            {
+                const FVector Start=Target+Along*(I*288);
+                const FVector Span=Across*(Second?372:259);
+                Beam(Start-Span,Start+Span,96,.71f+.19f*I);
+            }
+            break;
+        case StormFork:
+            Beam(Target-Along*430,Target,81,.59f);
+            for(int S:{-1,1})
+            {
+                const FVector Branch=Target+Along*360+Across*(236*S);
+                Beam(Target,Branch,62,.75f);
+                if(Second) Beam(Branch,Branch+Across*(S*358),68,.91f);
+            }
+            break;
         case Scissor:
             for(int S:{-1,1})
                 Out.Add(FVMStrike{Source+Across*(115*S),Target-Across*(117*S)+Along*78,70.f,S<0?.63f:.84f});
@@ -705,7 +848,7 @@ void AVMState::SpawnFoe(bool Boss)
     FRandomStream Roll;
     FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll,VMObjective::Tour(this));
 
-    const auto Pads=Run.World==0 && Run.Hold() && Run.Charge<1?
+    const auto Pads=Run.Destination()==0 && Run.Hold() && Run.Charge<1?
         VMObjective::Nodes(this):TArray<VMObjective::FNode>();
     const auto* Pad=Pads.FindByPredicate([](const auto& N){return N.Active;});
     float Best=-FLT_MAX;
@@ -1025,7 +1168,7 @@ void AVMState::Simulate(float Dt)
                 F.Pos=Project(At,Level,Clearance);
                 F.Speed=(U>0 && U<1)?1:0;
             }
-            if((F.Pattern==Gravity || F.Pattern==Undertow) && Last<.62f)
+            if((F.Pattern==Gravity || F.Pattern==Undertow || F.Pattern==RiftTide) && Last<.62f)
             {
                 for(AVMPilot* P:Party)
                 {
@@ -1263,7 +1406,7 @@ void AVMState::Visuals(float Dt)
             Scene->RegisterComponent();
             A->SetActorTransform(FTransform(Rotation,Position,FVector(F.Size())));
             Puppet.Actor=A;
-            Puppet.Model.Build(Scene,F.Type,Run.World,F.Variant,F.Boss,F.Breed,I);
+            Puppet.Model.Build(Scene,F.Type,Run.Destination(),F.Variant,F.Boss,F.Breed,I,F.Family);
         }
         else
         {

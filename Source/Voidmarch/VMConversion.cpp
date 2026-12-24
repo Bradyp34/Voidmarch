@@ -191,7 +191,7 @@ bool Preview(const AVMPilot& P,FVector& BouncePoint,FVector& End,bool& HitsFoe,b
     FVector Normal;
     float Limit=S.Trace(A,Ray,Range,&Normal);
     if(Limit>=Range || Normal.IsNearlyZero()) return false;
-    if(R.Hold() && R.Charge<1 && (R.World==1 || R.World==5))
+    if(R.Hold() && R.Charge<1 && VMObjective::Shootable(R))
         for(const auto& N:VMObjective::Nodes(P.State))
         {
             const FVector At=VMObjective::Center(R,N);

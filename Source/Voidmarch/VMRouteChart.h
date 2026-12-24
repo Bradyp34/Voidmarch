@@ -34,7 +34,9 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     const uint32 C=PathColors[Rank];
     constexpr uint32 Water[]={0x12629B,0x686899,0xBD4535,0x2673AF,0x854227,0x693488};
     constexpr uint32 Land[]={0x47BF93,0xB1ADCB,0xFF9659,0x73DEFF,0xF8B454,0xD77BFF};
-    const uint32 Sea=Water[N.World],Rock=Land[N.World];
+    const int PlaceId=N.Destination();
+    const uint32 Sea=PlaceId<6?Water[PlaceId]:VMTravel::Place(PlaceId).Water;
+    const uint32 Rock=PlaceId<6?Land[PlaceId]:VMTravel::Place(PlaceId).Land;
     // The chart describes the commitment. Keep the seed's occupants,
     // exact payout and every personal draft private until the room is played.
     const FString Job=N.Hold()?VMObjective::Title(N):N.Cache()?TEXT("Depot raid"):
@@ -98,7 +100,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     for(int I=-96;I<=96;++I)
     {
         const float H=FMath::Sqrt(float(96*96-I*I)),A=158-H,B=158+H;
-        const float Bend=FMath::Sin(I*.056f+R.World)*18+FMath::Sin(I*.25f)*5;
+        const float Bend=FMath::Sin(I*.056f+PlaceId)*18+FMath::Sin(I*.25f)*5;
         Box(A,365+I,H*2,1.5,Sea);
         const float Coast=158+H*.06f+Bend-I*.37f;
         const float Left=FMath::Clamp(Coast-40+FMath::Sin(I*.13f)*25,A,B);
@@ -117,7 +119,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
             Box(A-Half,B+I,Half*2,1.4,Hue,.8f);
         }
     };
-    if(N.World==1 || N.World==4)
+    if(PlaceId==1 || PlaceId==4 || PlaceId==6)
     {
         for(int I=0;I<15;++I)
         {
@@ -126,7 +128,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
             Crater(A,B,5+I%4*2,Ink);
         }
     }
-    if(N.World==2)
+    if(PlaceId==2)
     {
         Crater(202,327,21,0xE67949);
         Crater(199,321,16,0xAE3527);
@@ -140,14 +142,33 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
             Stroke(A.X,A.Y,B.X,B.Y,0x541A2D,5);
         }
     }
-    if(N.World==3)
+    if(PlaceId==3 || PlaceId==6)
     {
         Stroke(144,285,188,337,Paper,3);
         Stroke(188,337,172,362,Paper,3);
         Stroke(188,337,232,342,Paper,2);
         Stroke(172,362,214,419,Paper,3);
     }
-    if(N.World>=3)
+    if(PlaceId==7)
+    {
+        for(int I=0;I<7;++I)
+        {
+            const float T=I*2.4f,Ux=158+FMath::Sqrt(float(I))*28*FMath::Cos(T),Uy=365+FMath::Sqrt(float(I))*28*FMath::Sin(T);
+            Crater(Ux,Uy,10+I%3*4,0xB4311A);
+            Crater(Ux+2,Uy-3,6+I%3*3,0xFFF1A2);
+        }
+    }
+    if(PlaceId==9 || PlaceId==8)
+    {
+        for(int I=-76;I<=76;I+=18)
+        {
+            const float WidthAt=FMath::Sqrt(88.f*88.f-I*I);
+            Stroke(158-WidthAt,365+I+8,158+WidthAt,365+I-8,Rock,7,.77f);
+        }
+        Crater(192,399,21,Rock);
+        Crater(195,397,12,Sea);
+    }
+    if(PlaceId==3 || PlaceId==4 || PlaceId==5 || PlaceId==8)
     {
         Stroke(34,426,274,309,Paper,3,.82f);
         Stroke(45,431,238,337,Rock,3);
@@ -155,7 +176,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     }
     Star(158,365,10,Ink); Star(158,365,6,Paper);
     UI.Tile(X+37,Y+488,242,69,Ink,11,.93f);
-    Print(FString(Worlds[R.World]).ToUpper(),158,491,28,Paper,232,.5f);
+    Print(FString(R.PlaceName()).ToUpper(),158,491,28,Paper,232,.5f);
     Print(FString::Printf(TEXT("ROOM %02d CLEARED"),R.Leg),158,528,16,Mint,221,.5f);
     UI.Spark(X+59,Y+42,9,Gold);
     Print(TEXT("EXPEDITION MAP"),80,30,18,Gold,420);

@@ -86,7 +86,7 @@ void VMFinishCheck(AVMState* S)
             TGuardValue<FVMRun> Fight(R,FVMRun(R));
             TGuardValue<FVMKit> Mender(Remote->Kit,FVMKit(Remote->Kit));
             R.Stage=VM::Fight; R.World=0; R.Leg=6; R.Route=3;
-            R.VisitVersion=FVMRun::CurrentVisit; R.ChoiceBits=3<<8;
+            R.VisitVersion=FVMRun::CurrentVisit; R.Itinerary=VMTravel::Roll(R.Seed); R.ChoiceBits=3<<8;
             Remote->Kit.Op=1;
             Remote->Kit.Frags=Remote->Kit.TraitFeats=20;
             Remote->Kit.SkillFeats=7;

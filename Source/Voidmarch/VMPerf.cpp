@@ -56,6 +56,8 @@ void VMPerf(AVMState* S)
             P->Menu(VM::None);
             S->Run.Seed=483404;
             FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),S->Run.Seed);
+            S->Run.VisitVersion=FVMRun::CurrentVisit;
+            S->Run.Itinerary=VMTravel::Roll(S->Run.Seed);
         }
         ++Frame;
         return;
@@ -68,7 +70,8 @@ void VMPerf(AVMState* S)
         S->Run.Elapsed=0;
         S->RunClock=0;
         const double Start=FPlatformTime::Seconds();
-        S->SetRoom(Room%2?11:9,Room%2?4:2);
+        S->Run.ChoiceBits=(3<<2)|(3<<8);
+        S->SetRoom(Room%2?6:5,Room%2?3:2,false);
         Build=1000*(FPlatformTime::Seconds()-Start);
         S->Run.Countdown=.2f;
         TInlineComponentArray<UBoxComponent*> Colliders(S);

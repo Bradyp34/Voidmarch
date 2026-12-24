@@ -16,7 +16,7 @@ static FString SourceName(const FVMRun& R,const FVMFoe& F)
         return FString(VMCrown::Info(F.Crown).Name)+TEXT(" elite");
     if(F.Type<0 || F.Type>2 || F.Variant<0 || F.Variant>=18 || F.Breed>=VMBeast::Count)
         return F.Boss?TEXT("Boss"):TEXT("Enemy");
-    return F.Name(R.World);
+    return F.Name(R.Destination());
 }
 
 // Keep tips paired with the attack that hit, even when a boss borrows
@@ -54,7 +54,17 @@ constexpr FTip Tips[]={
     {VMNav::Rail,     TEXT("Step off the marked line before the beam fires.")},
     {VMNav::Garden,   TEXT("Keep moving until the three outer seeds explode.")},
     {VMNav::Stitch,   TEXT("Move straight back to clear both diagonal cuts.")},
-    {VMNav::Pollinate,TEXT("Dodge the spore, then take out the healer first.")}
+    {VMNav::Pollinate,TEXT("Dodge the spore, then take out the healer first.")},
+    {VMNav::Briars,   TEXT("Move toward the enemy to escape the thorn hedge.")},
+    {VMNav::Moonfall, TEXT("Move forward or back to escape the falling crescent.")},
+    {VMNav::SunLanes, TEXT("Sidestep into a gap between the fire trails.")},
+    {VMNav::IceFan,   TEXT("Dash toward the shooter before the ice spreads out.")},
+    {VMNav::RailCross,TEXT("Step off the diagonal rails. Keep moving past the center.")},
+    {VMNav::RuneSeal, TEXT("Escape through a corner before the seal closes.")},
+    {VMNav::RiftTide, TEXT("Dash diagonally out of the pull.")},
+    {VMNav::Caldera,  TEXT("Run away from the landing zone of the lava bombs.")},
+    {VMNav::TarWave,  TEXT("Step to the side to get clear of the advancing waves.")},
+    {VMNav::StormFork,TEXT("Strafe away from the fork before it branches.")}
 };
 static_assert(UE_ARRAY_COUNT(Tips)==VMNav::MoveCount);
 static_assert([]{
@@ -89,13 +99,22 @@ FVMThreat FVMThreat::Arena(const FVMRun& R)
         {TEXT("Leave the first circle, then return to the green ring."),
          TEXT("Avoid all three meteors, then enter the green ring.")},
         {TEXT("Move diagonally out of both arms of the cross."),
-         TEXT("Stand in the gaps between the three parallel beams.")}
+         TEXT("Stand in the gaps between the three parallel beams.")},
+        {TEXT("Leave the first circle, then dash back into its green eye."),
+         TEXT("Sidestep the rifts again when the cross turns.")},
+        {TEXT("Stand between the central vent and its outer craters."),
+         TEXT("Jump over the low sulfur wave or leave the split lane.")},
+        {TEXT("Crouch beneath the spore cloud or move upwind."),
+         TEXT("Run into a green pocket or away from the water.")},
+        {TEXT("Leave the first lane, then move between the two bolts."),
+         TEXT("Get clear of both forks. The second turns sideways.")}
     };
-    static_assert(UE_ARRAY_COUNT(Tips)==UE_ARRAY_COUNT(VM::Worlds));
-    if(R.World<0 || R.World>=int32(UE_ARRAY_COUNT(Tips)) || R.Leg<0 || R.Leg>=12)
+    static_assert(UE_ARRAY_COUNT(Tips)==VMTravel::Count);
+    const int32 Id=R.Destination();
+    if(Id<0 || Id>=VMTravel::Count || R.Leg<0 || R.Leg>=12)
         return {TEXT("Arena"),TEXT("Hazard"),TEXT("Move off the marked ground before the blast.")};
-    return {FString(VM::Worlds[R.World])+TEXT(" arena"),VMArena::AttackTitle(R),
-        Tips[R.World][VMVisit::AlternateBoss(R)?1:0]};
+    return {FString(R.PlaceName())+TEXT(" arena"),VMArena::AttackTitle(R),
+        Tips[Id][VMVisit::AlternateBoss(R)?1:0]};
 }
 
 FVMThreat FVMThreat::Crown(const FVMRun& R,const FVMFoe& F)

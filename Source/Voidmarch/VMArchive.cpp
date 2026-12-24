@@ -18,7 +18,7 @@ constexpr FGate Secrets[]={
     {0,6,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
     {0,9,Eye,TEXT("Secret   /   12 weak kills on a planet. Finish a Hard boss with one.")},
     {0,10,Airborne,TEXT("Secret   /   4 airborne weak kills on one planet.")},
-    {0,11,Bastion,TEXT("Secret   /   40 kills, no downs. Beat the final Hard boss on Mars or later.")},
+    {0,11,Bastion,TEXT("Secret   /   40 kills, no downs. Beat a final boss on Hard at stop 3 or later.")},
     {1,20,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
     {1,21,Sharpshooter,TEXT("Secret   /   120 weak hits and 20 weak kills on one planet.")},
     {2,2,Duel,TEXT("Secret   /   10 melee kills on one planet, ending on a boss.")},
@@ -256,7 +256,7 @@ FString Requirement(const FVMRun& R,int Book,int I)
     }
     if(R.Level()<Need) return FString::Printf(TEXT("Requires account level %d"),Need);
     if(World>=0 && !(R.ClearMask&(1<<World)))
-        return FString::Printf(TEXT("Clear %s first"),VM::Worlds[World]);
+        return FString::Printf(TEXT("Clear stop %d first"),World+1);
     return {};
 }
 void OnWeakHit(AVMPilot& P)

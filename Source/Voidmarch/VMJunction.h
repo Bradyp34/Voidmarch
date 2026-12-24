@@ -7,9 +7,9 @@ namespace VMJunction
     constexpr int FocusId=8;
     enum ERoute : int32 { Bypass, Shelter, Overload };
     constexpr float ShelterRadius=480.f,ShockRadius=345.f,Warning=2.6f,Duration=18.f;
-    inline bool Eligible(const FVMRun& R){return R.VisitVersion>=4 && R.World==0 && R.Leg==2;}
+    inline bool Eligible(const FVMRun& R){return R.VisitVersion>=4 && R.Destination()==0 && R.Leg==2;}
     inline bool Site(const FVMRun& R){return Eligible(R) && R.Stage>=VM::Fight && R.Stage<=VM::Gate;}
-    inline bool Arena(const FVMRun& R){return R.VisitVersion>=4 && R.World==0 && R.Leg==3;}
+    inline bool Arena(const FVMRun& R){return R.VisitVersion>=4 && R.Destination()==0 && R.Leg==3;}
     inline bool Enhanced(const FVMRun& R){return Arena(R) && R.Junction==Overload;}
     inline bool Boss(const FVMRun& R){return Arena(R) && R.Stage==VM::Fight && R.Junction!=Bypass;}
     inline bool Valid(const FVMRun& R){return R.Junction==Bypass ||

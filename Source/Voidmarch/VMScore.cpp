@@ -13,7 +13,8 @@ namespace
 {
 constexpr const TCHAR* Names[]={
     TEXT("Hangar"), TEXT("Earth"), TEXT("Luna"), TEXT("Mars"), TEXT("Europa"),
-    TEXT("Belt"), TEXT("Ruins"), TEXT("Guardian"), TEXT("Finale")
+    TEXT("Belt"), TEXT("Ruins"), TEXT("Guardian"), TEXT("Finale"),
+    TEXT("Deimos"), TEXT("Io"), TEXT("Titan"), TEXT("Neptune")
 };
 static_assert(UE_ARRAY_COUNT(Names)==int(ETrack::Count));
 
@@ -29,6 +30,12 @@ struct FMix
     float Cutoff;
 };
 
+ETrack RegionalTrack(int32 Id)
+{
+    // The two boss cues precede the expansion in the track table.
+    return Id<6?ETrack(int(ETrack::Earth)+Id):ETrack(int(ETrack::Deimos)+Id-6);
+}
+
 FMix Scene(const FVMRun& R,int32 Screen,bool Down)
 {
     const bool Base=R.Stage==VM::Base || R.Stage==VM::Extracted || R.World<0 || R.World>=6;
@@ -40,7 +47,7 @@ FMix Scene(const FVMRun& R,int32 Screen,bool Down)
     FMix Mix={ETrack::Hangar,.68f,20000};
     if(!Base)
     {
-        const auto Planet=ETrack(int(ETrack::Earth)+R.World);
+        const auto Planet=RegionalTrack(R.Destination());
         if(R.Stage==VM::Lost) Mix={Planet,.15f,630};
         else if(!Active) Mix={Planet,.28f,2500};
         else if(R.Boss()) Mix={R.FinalBoss()?ETrack::Finale:ETrack::Guardian,.51f,20000};
@@ -202,30 +209,37 @@ bool Verify()
         }
     }
     FVMRun Run;
-    for(Run.World=0;Run.World<6;++Run.World)
+    int32 Count=0;
+    for(int32 Seed:{0,481537,100004})
     {
-        for(Run.Leg=1;Run.Leg<=Run.RoomCount();++Run.Leg)
+        Run.VisitVersion=Seed?7:0;
+        Run.Itinerary=Seed?VMTravel::Roll(Seed):0;
+        for(Run.World=0;Run.World<VMTravel::Stops;++Run.World)
         {
-            const auto Planet=ETrack(int(ETrack::Earth)+Run.World);
-            Run.Stage=VM::Fight; Run.WaveBand=0; Run.Countdown=0;
-            const auto Wait=Scene(Run,VM::None,false);
-            Run.WaveBand=1;
-            const auto Live=Scene(Run,VM::None,false);
-            const auto Map=Scene(Run,VM::RouteMap,false);
-            const auto Down=Scene(Run,VM::None,true);
-            const auto Expected=Run.FinalBoss()?ETrack::Finale:Run.Boss()?ETrack::Guardian:Planet;
-            if(Wait.Track!=Planet || Live.Track!=Expected || Wait.Gain>=Live.Gain ||
-                Map.Track!=Expected || Map.Gain>=Live.Gain || Down.Gain>=Live.Gain) return false;
-            for(int Stage:{VM::Gate,VM::Reward,VM::Lost})
+            for(Run.Leg=1;Run.Leg<=Run.RoomCount();++Run.Leg)
             {
-                Run.Stage=Stage;
-                if(Scene(Run,VM::None,false).Track!=Planet) return false;
+                ++Count;
+                const auto Planet=RegionalTrack(Run.Destination());
+                Run.Stage=VM::Fight; Run.WaveBand=0; Run.Countdown=0;
+                const auto Wait=Scene(Run,VM::None,false);
+                Run.WaveBand=1;
+                const auto Live=Scene(Run,VM::None,false);
+                const auto Map=Scene(Run,VM::RouteMap,false);
+                const auto Down=Scene(Run,VM::None,true);
+                const auto Expected=Run.FinalBoss()?ETrack::Finale:Run.Boss()?ETrack::Guardian:Planet;
+                if(Wait.Track!=Planet || Live.Track!=Expected || Wait.Gain>=Live.Gain ||
+                    Map.Track!=Expected || Map.Gain>=Live.Gain || Down.Gain>=Live.Gain) return false;
+                for(int Stage:{VM::Gate,VM::Reward,VM::Lost})
+                {
+                    Run.Stage=Stage;
+                    if(Scene(Run,VM::None,false).Track!=Planet) return false;
+                }
+                Run.Stage=VM::Extracted;
+                if(Scene(Run,VM::None,false).Track!=ETrack::Hangar) return false;
             }
-            Run.Stage=VM::Extracted;
-            if(Scene(Run,VM::None,false).Track!=ETrack::Hangar) return false;
         }
     }
-    UE_LOG(LogTemp,Display,TEXT("VM SCORE assets=9 scenes=72"));
+    UE_LOG(LogTemp,Display,TEXT("VM SCORE assets=%d scenes=%d"),int(ETrack::Count),Count);
     return true;
 }
 #endif

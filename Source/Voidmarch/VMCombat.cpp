@@ -305,7 +305,7 @@ void AVMPilot::Shoot(FVector D)
     Contacts.Reserve(Arm.Lanes>1?3:1);
     const auto& Run=State->Run;
     const bool Aimed=Run.Hold() && Run.Stage==VM::Fight && Run.Countdown<=0 && Run.Charge<1 &&
-        (Run.World==1 || Run.World==5);
+        VMObjective::Shootable(Run);
     const auto Targets=Aimed?VMObjective::Nodes(State):TArray<VMObjective::FNode>();
     bool Triggered=false;
     int WeakContact=INDEX_NONE;

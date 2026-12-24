@@ -112,6 +112,21 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
         if(Score<Best) { Best=Score; Target=&F; TargetIndex=I; AimAt=Point; }
     }
 
+    // Luna's downlinks require real, in-range gun contacts. Keep the
+    // dodging and recoil rules while turning the aim off the enemy mesh.
+    bool ShootNode=false;
+    if(S->Run.Hold() && S->Run.Charge<1 && VMObjective::Shootable(S->Run))
+    {
+        for(const auto& N:VMObjective::Nodes(S))
+        {
+            if(!N.Active || !VMObjective::InRange(P,N)) continue;
+            const FVector At=VMObjective::Center(S->Run,N);
+            if(!S->Clear(Eye,At)) continue;
+            ShootNode=true;
+            AimAt=At;
+            break;
+        }
+    }
     FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
     if(Move.IsNearlyZero())
     {
@@ -126,21 +141,21 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
         else if(Advance || Hold || (!Target && Nearest))
         {
             FVector Goal=Advance?S->Level.Stations[2]:Hold?S->Level.Stations[0]:FVector(Nearest->Pos);
-            if(Hold)
+            if(Hold && !ShootNode)
                 for(const auto& N:VMObjective::Nodes(S))
                     if(N.Active && !N.Complete){Goal=N.Pos;break;}
-            if(FVector::Dist2D(Here,Goal)>(Hold?140.:50.))
+            if(!ShootNode && FVector::Dist2D(Here,Goal)>(Hold?140.:50.))
                 Move=(S->Waypoint(Here,Goal,55)-Here).GetSafeNormal2D();
         }
     }
     if(!Move.IsNearlyZero()) P->AddMovementInput(Move);
 
-    const bool Banking=P->Kit.Conversion==VMConversion::Bank && Target && Target->Arrival>=1 &&
+    const bool Banking=!ShootNode && P->Kit.Conversion==VMConversion::Bank && Target && Target->Arrival>=1 &&
         VMCampaignInput::FloorShot(*S,TargetIndex,Eye,AimAt);
     bool Aligned=false;
-    if(Target || !Move.IsNearlyZero())
+    if(Target || ShootNode || !Move.IsNearlyZero())
     {
-        FRotator Look=Target?(AimAt-Eye).Rotation():Move.Rotation();
+        FRotator Look=(Target || ShootNode)?(AimAt-Eye).Rotation():Move.Rotation();
         Look.Pitch=FMath::Clamp(Look.Pitch-P->Recoil.Pitch,-86.,86.);
         Look.Yaw-=P->Recoil.Yaw;
         PC->SetControlRotation(FMath::RInterpConstantTo(PC->GetControlRotation(),Look,Dt,540.f));
@@ -156,12 +171,12 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
     const bool Heal=Ready && P->Kit.MaxHP()-P->Kit.HP>=42;
     const bool Glyph=Heal && P->Kit.Power==7 && P->Grenade<=0;
     const bool Restore=Heal && !Glyph && P->Kit.Op==1 && P->Skill<=0;
-    const bool Aim=Ready && Target && !Glyph && !Restore && P->Kit.Ammo>0;
+    const bool Aim=Ready && (Target || ShootNode) && !Glyph && !Restore && P->Kit.Ammo>0;
     Key(VM::CastKey,Glyph);
     Key(VM::SkillKey,Restore);
     Key(VM::ReloadKey,Ready && !Glyph && !Restore && P->Kit.Ammo==0);
     Key(VM::AimKey,Aim);
-    const bool Fire=Aim && Target->Arrival>=1 && Aligned && P->Aim>=1 && P->FireTimer<=0;
+    const bool Fire=Aim && (ShootNode || (Target && Target->Arrival>=1)) && Aligned && P->Aim>=1 && P->FireTimer<=0;
     // Count ADS trigger requests with a positive in-game preview, not hits.
     if(Fire && Banking)
     {

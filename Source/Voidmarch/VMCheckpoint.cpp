@@ -27,7 +27,8 @@ constexpr uint32 Magic=0x50434D56; // VMCP
 // v2 added expedition stakes. v3 records the encounter rules so a v2
 // game cannot reroll the layout or erase the choice on its next save.
 // v4 adds item rolls, alternate abilities and the revised starter masks.
-constexpr uint32 Version=4;
+// v5 persists a host itinerary and independent discovery for each pilot.
+constexpr uint32 Version=5;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -72,6 +73,12 @@ bool Valid(const UVMProfile& P)
     const auto& A=P.Account;
     auto Progress=[](const FVMRun& R)
     {
+        if((R.Visited&~VMTravel::Mask) || (R.Conquered&~R.Visited)) return false;
+        if(R.VisitVersion>=7)
+        {
+            if(!VMTravel::Valid(R.Itinerary) || R.Itinerary!=VMTravel::Roll(R.Seed)) return false;
+        }
+        else if(R.Itinerary) return false;
         return VMJunction::Valid(R) && VMArchive::Valid(R) && R.Pushes>=0 && R.Pushes<=5 && R.ClearMask>=0 && R.ClearMask<64 &&
             R.Stake>=0 && R.Stake<=35 && R.PriorKills>=0 && R.PriorKills<=100000000 &&
             R.PriorSeconds>=0 && R.PriorSeconds<=100000000;
@@ -116,7 +123,8 @@ bool Valid(const UVMProfile& P)
     }
     if(!A.CanResume) return true;
     if(C.Junction && (C.GridTime!=-1 || C.GridStrike || C.GridPoint!=FVector::ZeroVector)) return false;
-    if(!Progress(C) || C.VisitVersion!=A.VisitVersion ||
+    if(!Progress(C) || C.VisitVersion!=A.VisitVersion || C.Itinerary!=A.Itinerary ||
+        (C.Branched() && C.Seed!=A.Seed) ||
         C.Pushes>C.World || C.Stake!=C.Pushes*(C.Pushes+2) ||
         C.Stake!=A.Stake || C.Pushes!=A.Pushes) return false;
     if(C.World<0 || C.World>=6 || C.Leg<1 || C.Leg>C.RoomCount() || C.Route<0 || C.Route>4 ||
@@ -231,6 +239,14 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
             C.ClearMask=Account.ClearMask;
             C.NextWorld=0;
         }
+    }
+    if(Tag!=Magic || Schema<5)
+    {
+        // In the old linear itinerary the clear bits also identify the planets.
+        // Do not infer a visit from a preview or the free starting depths.
+        Account.Conquered=Account.Visited=Account.ClearMask;
+        const int32 Saved=Candidate->Checkpoint.World;
+        if(Account.CanResume && Saved>=0 && Saved<6) Account.Visited|=1<<Saved;
     }
     if(!Valid(*Candidate)) return EStatus::Damaged;
     VMArchive::Restore(Account);
@@ -438,6 +454,52 @@ bool Test()
     A.Points=2;
     TArray<uint8> Data;
     if(!Encode(P,Data) || Data[4]!=Version) return false;
+    // Exercise the actual tagged serializer, independent of the route generator's
+    // tests. A previous six-room save must stay linear even on an alternate seed.
+    {
+        const FVMRun OldAccount=A,OldCheckpoint=P->Checkpoint;
+        A.VisitVersion=6; A.Seed=100004;
+        P->Checkpoint=A;
+        TArray<uint8> Prior;
+        UVMProfile* Loaded=nullptr;
+        if(!Encode(P,Prior)) return false;
+        Prior[4]=4;
+        if(Decode(Prior,Loaded)!=EStatus::Good || Loaded->Account.Conquered!=1 ||
+            Loaded->Account.Visited!=3 || Loaded->Checkpoint.Destination()!=1 ||
+            Loaded->Checkpoint.RoomCount()!=6 || Loaded->Checkpoint.Branched()) return false;
+        TSet<int32> Routes;
+        int32 Destinations=0;
+        for(int32 Candidate=100000;Candidate<100512;++Candidate)
+        {
+            A.Seed=Candidate; A.VisitVersion=7; A.Itinerary=VMTravel::Roll(A.Seed);
+            if(!VMTravel::Valid(A.Itinerary)) return false;
+            if(Routes.Contains(A.Itinerary)) continue;
+            Routes.Add(A.Itinerary);
+            int32 Seen=0;
+            for(int32 Stop=0;Stop<6;++Stop)
+            {
+                A.World=A.SavedWorld=Stop;
+                const int32 Place=1<<A.Destination();
+                if(Seen&Place) return false;
+                Seen|=Place;
+                A.Conquered=Seen&~Place;
+                A.Visited=Seen;
+                P->Checkpoint=A;
+                TArray<uint8> Packed;
+                if(!Encode(P,Packed) || Decode(Packed,Loaded)!=EStatus::Good ||
+                    Loaded->Account.Visited!=Seen || Loaded->Account.Conquered!=(Seen&~Place) ||
+                    Loaded->Checkpoint.Itinerary!=A.Itinerary || Loaded->Checkpoint.Destination()!=A.Destination()) return false;
+                P->Checkpoint.Itinerary^=1;
+                if(Valid(*P)) return false;
+                P->Checkpoint=A;
+            }
+            Destinations|=Seen;
+        }
+        if(Routes.Num()!=16 || Destinations!=VMTravel::Mask) return false;
+        UE_LOG(LogTemp,Display,TEXT("VM ITINERARY routes=16 saves=96 destinations=10 legacy=ok mismatches=rejected"));
+        A=OldAccount;
+        P->Checkpoint=OldCheckpoint;
+    }
     auto V1=Data;
     V1[4]=1;
     UVMProfile* Upgraded=nullptr;
@@ -530,9 +592,10 @@ bool TestLegacy(AVMState& S)
     FString Notice;
     auto* P=Fixture.Load(Notice);
     const bool V2=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointV2"));
-    auto Progress=[V2](const FVMRun& R)
+    const bool Linear=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointLinear"));
+    auto Progress=[V2,Linear](const FVMRun& R)
     {
-        return R.VisitVersion==0 && R.Stake==(V2?3:0) && R.Pushes==(V2?1:0) &&
+        return !R.Itinerary && R.VisitVersion==(Linear?6:0) && R.Stake==(V2?3:0) && R.Pushes==(V2?1:0) &&
             R.PriorSeconds==(V2?443:0) && R.PriorKills==(V2?118:0) && (!V2 || R.ClearMask==1);
     };
     if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
@@ -542,7 +605,9 @@ bool TestLegacy(AVMState& S)
         P->Field.Num()!=1 || P->Field[0].ID!=73 || P->Field[0].Gun!=1 ||
         P->Field[0].Mod!=2 || P->Field[0].Tier!=3 || P->Field[0].Ammo!=5 ||
         P->Checkpoint.Stage!=VM::Gate || P->Checkpoint.World!=1 || P->Checkpoint.Leg!=5 ||
-        P->Checkpoint.Route!=4 || P->Checkpoint.Seed!=481537 || P->Checkpoint.Kills!=17)
+        (Linear && (P->Account.Visited!=3 || P->Account.Conquered!=1 ||
+            P->Checkpoint.Destination()!=1 || P->Checkpoint.ChoiceBits!=520)) ||
+        P->Checkpoint.Route!=(Linear?1:4) || P->Checkpoint.Seed!=481537 || P->Checkpoint.Kills!=17)
         return false;
     const FVMKit Kit=P->Kits[0];
     if(Kit.Op!=1 || Kit.Gun!=2 || Kit.Ammo!=3 || Kit.HP!=93 || Kit.Money!=137 ||

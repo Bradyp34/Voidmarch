@@ -211,6 +211,96 @@ void Glyph(FVMesh& M,V Center,float Radius,uint32 C,int Id)
     }
 }
 
+// An open launch column keeps the space over the jumping pilot clear.
+void GravityWell(FVMesh& M,uint32 C)
+{
+    M.Tube(Up(-6),Up(5),78,98,Hull,10);
+    M.Tube(Up(5),Up(9),78,68,C,10);
+    M.Tube(Up(10),Up(12),52,47,0x1F142D,10);
+    for(int I=0;I<10;++I)
+    {
+        const double A=36.*I;
+        const V Base=Radial(A,146,8),Spire=Radial(A+8,168,102+22*(I%2));
+        M.Tube(Base,Spire,15,3,0x624F82,5);
+        M.Tube(Spire,Spire+Up(18),8,1,C,4);
+        for(int J=0;J<2;++J)
+        {
+            const V Peak=Radial(A,129,87+50*J);
+            for(int Side:{-1,1}) M.Tube(Radial(A+8*Side,129,64+50*J),Peak,3,6,C,5);
+        }
+        M.Tube(Radial(A,128,177),Radial(A+32,128,177),4,4,C,5);
+    }
+}
+
+void Vent(FVMesh& M,uint32 C,bool Primed)
+{
+    M.Tube(Up(-8),Up(14),94,77,0x3F2E39,9);
+    M.Tube(Up(14),Up(21),68,59,C,9);
+    for(int I=0;I<9;++I)
+    {
+        const double A=40.*I;
+        const V Jaw=Radial(A,Primed?87:48,40+6*(I%3));
+        M.Tube(Radial(A,80,3),Jaw,22,13,0x673F38,4);
+        M.Tube(Jaw,Jaw+Up(8),13,10,Primed?White:0xD08F35,4);
+        M.Tube(Radial(A,48,9),Radial(A+36,48,9),5,3,C,5);
+        if(Primed)
+        {
+            M.Tube(Radial(A,34,19),Radial(A+5,45,98+28*(I%3)),10,1,C,4);
+            const V Tip=Radial(A,165,16);
+            for(int S:{-1,1}) M.Tube(Radial(A+9*S,120,16),Tip,4,4,White,5);
+        }
+    }
+}
+
+void Condenser(FVMesh& M,uint32 C,bool Purifier,int Samples)
+{
+    M.Tube(Up(-5),Up(10),65,58,Hull,8);
+    M.Tube(Up(10),Up(14),57,53,C,8);
+    const int Count=Purifier?3:1;
+    for(int I=0;I<Count;++I)
+    {
+        const V Offset=Radial(I*120,Purifier?49:0,16);
+        const uint32 Tone=!Purifier || Samples>I?C:Alloy;
+        M.Tube(Offset,Offset+Up(90),24,19,0x263337,9);
+        for(int J=0;J<4;++J)
+            M.Tube(Offset+Up(9+20*J),Offset+Up(24+20*J),27-J,26-J,Tone,8);
+        M.Tube(Offset+Up(90),Offset+Up(99),26,24,Ceramic,8);
+        M.Tube(Offset+Up(99),Offset+Up(108),17,12,Hull,8);
+        if(Purifier) M.Tube(Offset+Up(105),Up(150),5,6,Tone,6);
+        else
+        {
+            M.Tube(Up(124),Up(138),5,15,Tone,7);
+            M.Tube(Up(138),Up(169),15,0,Tone,7);
+        }
+    }
+    if(Purifier)
+    {
+        M.Oval(Up(152),V(16),C);
+        for(int I=0;I<12;++I) M.Tube(Radial(I*30,92,55),Radial(I*30+27,92,55),3,3,C,6);
+    }
+}
+
+void StormRod(FVMesh& M,V Mid,float Radius,uint32 C)
+{
+    M.Tube(Up(-5),Up(24),69,34,Hull,6);
+    M.Tube(Up(24),Mid-Up(44),18,7,Alloy,8);
+    for(int I=0;I<5;++I)
+        M.Tube(Up(28+17*I),Up(38+17*I),33-I*3,27-I*3,I%2?C:Ceramic,7);
+    M.Oval(Mid,V(Radius),C,FRotator::ZeroRotator,10,6);
+    for(int Sign:{-1,1})
+    {
+        const V A(0,Sign*90,92);
+        const V B(0,Sign*110,211);
+        M.Tube(Up(17),A,10,13,Hull,6);
+        M.Tube(A,B,12,4,Ceramic,6);
+        M.Tube(B,B+Up(20),5,1,C,5);
+        const V Fork=B+V(0,-Sign*31,-31);
+        M.Tube(B,Fork,3,3,C,4);
+        M.Tube(Fork,Fork+Up(20),4,2,C,4);
+        M.Tube(Fork+Up(20),Mid,2,5,C,4);
+    }
+}
+
 void Footprint(FVMesh& M,const FVMLevel& Level,const FNode& Node)
 {
     // Ground the full interaction boundary, including on sloping terrain.
@@ -278,7 +368,7 @@ void Render(AVMState* S,float Dt)
         const V Target=Center(R,Node)-Node.Pos;
         const bool Live=Node.Active && !Node.Complete;
         const float Progress=Alt?FMath::Clamp(R.Charge*3-Node.Id,0.f,1.f):R.Charge;
-        const int Units=R.World==0?FMath::FloorToInt(Progress*20):R.ObjectiveStep;
+        const int Units=R.Destination()==0?FMath::FloorToInt(Progress*20):R.ObjectiveStep;
         const int Key=Units*32+int(Node.Tint==VM::Red)*16+Node.Id*4+int(Node.Complete)*2+int(Live);
         if(Part.Appearance!=Key || !Part.Body.IsValid())
         {
@@ -288,14 +378,14 @@ void Render(AVMState* S,float Dt)
             Part.Compass.Reset();
             const uint32 Tint=Live?(Node.Tint|0xFF000000u):Node.Complete?0xFF74EFC0:0x73758F;
             FVMesh Model;
-            if(Node.Complete && R.World!=0 && !(R.World==2 && Node.Id>=2))
+            if(Node.Complete && R.Destination()!=0 && !(R.Destination()==2 && Node.Id>=2))
             {
                 // Leave a low confirmation plate, never an intact false target.
                 Model.Tube(Up(-3),Up(9),44,34,Hull,8);
                 Model.Tube(Up(9),Up(13),34,32,Tint,8);
                 Model.Tube(Up(13),Up(16),24,24,Alloy,8);
             }
-            else switch(R.World)
+            else switch(R.Destination())
             {
                 case 0: Nursery(Model,Tint,Units); break;
                 case 1: Dish(Model,Target,Node.Radius,Tint); break;
@@ -331,19 +421,23 @@ void Render(AVMState* S,float Dt)
                             Model.Tube(Target+V(0,A.X,A.Y),Target+V(0,B.X,B.Y),4,1,Tint,5);
                         }
                     break;
+                case 6: GravityWell(Model,Tint); break;
+                case 7: Vent(Model,Tint,Node.Tint==VM::Red); break;
+                case 8: Condenser(Model,Tint,Node.Id==3,Units); break;
+                case 9: StormRod(Model,Target,Node.Radius,Tint); break;
             }
             // Only run when a model changes. The thin, moving compass and
             // the ground marks are separate meshes with no reverse shell.
             FVMInk::Finish(Model,.68);
             if(Part.Body.IsValid()) Model.Apply(Part.Body.Get());
             else Part.Body=Model.Attach(Root);
-            const V From=R.World==4 && I>0?Markers[I-1].Pos:S->Level.Start;
+            const V From=R.Destination()==4 && I>0?Markers[I-1].Pos:S->Level.Start;
             const FRotator Facing(0,(Node.Pos-From).Rotation().Yaw,0);
             Part.Body->SetRelativeLocationAndRotation(Node.Pos,Facing);
             if(Live)
             {
                 FVMesh Cue;
-                if(R.World==0 || R.World==2 || R.World==4 || Node.Halo>0)
+                if((!Shootable(R) && R.Destination()!=3) || Node.Halo>0)
                     Footprint(Cue,S->Level,Node);
                 else
                 {
@@ -359,7 +453,7 @@ void Render(AVMState* S,float Dt)
                 Part.Compass->SetRelativeLocation(Node.Pos);
             }
         }
-        if(Part.Compass.IsValid() && Node.Halo<=0 && (R.World==1 || R.World==3 || R.World==5))
+        if(Part.Compass.IsValid() && Node.Halo<=0 && (Shootable(R) || R.Destination()==3))
         {
             FRotator Spin=Part.Body->GetRelativeRotation();
             Spin.Roll=View.Age*32;

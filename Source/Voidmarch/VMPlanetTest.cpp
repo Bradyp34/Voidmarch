@@ -76,6 +76,8 @@ void VMPlanetTest(AVMState* S,float Dt)
     };
     if(Host && R.Stage==VM::Base && T.Step==Blocked){Launch();return;}
     if(R.World!=T.World) return;
+    if(!R.Branched() || R.Itinerary!=VMTravel::Roll(R.Seed) || !VMTravel::Valid(R.Itinerary))
+    { Fail(TEXT("route differs from host seed")); return; }
     const bool WaitingBoss=(T.Step==First && R.Leg==3) || (T.Step==Final && R.Leg==6);
     if(Host && R.Stage==VM::Fight && T.Step!=Restored && T.Step!=Wiped)
     {
@@ -154,7 +156,7 @@ void VMPlanetTest(AVMState* S,float Dt)
     case Extract:
         Reached=R.Leg==6 && R.Stage==VM::Extracted && R.Victories==T.World+1 &&
             R.NextWorld==0 && !R.CanResume && R.Furthest==FMath::Clamp(T.World+1,2,5) &&
-            R.ClearMask==(1<<(T.World+1))-1 && R.Stake==0 && R.Settled==3 && R.Forfeit==0;
+            (R.Conquered&(1<<R.Destination())) && R.ClearMask==(1<<(T.World+1))-1 && R.Stake==0 && R.Settled==3 && R.Forfeit==0;
         break;
     }
     if(!T.Ready)

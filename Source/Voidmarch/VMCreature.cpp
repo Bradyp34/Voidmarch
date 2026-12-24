@@ -2,6 +2,7 @@
 #include "VMesh.h"
 #include "VMInk.h"
 #include "VMBeast.h"
+#include "VMFamily.h"
 
 namespace VMCritter
 {
@@ -66,6 +67,7 @@ namespace VMCritter
     // landmarks stay above/behind the eye so the weak point is always open.
     void Crown(M& Mesh, const FPigment& P, V Root, float K, int32 WorldIndex, int32 Variant, bool bBoss)
     {
+        if(WorldIndex<0) return; // The branched roster supplies its own dorsal crest.
         const int32 Family = Variant % 6;
         const float Length = (bBoss ? 1.6f : 1.f)*K;
         const int32 Count = bBoss ? 4 : 1 + Family%3;
@@ -538,17 +540,159 @@ namespace VMCritter
         }
     }
 
+    // Each colony has a paired dorsal organ. Its shape is inherited by
+    // every local chassis. Leaders have larger, separately articulated
+    // organs and a distinct variation on the same anatomy.
+    void Regalia(M& Wing,const FPigment& P,int32 Region,int32 S,bool Leader,bool Second)
+    {
+        const auto Point=[S](float X,float Y,float Z){return V(X,S*Y,Z);};
+        const V Front=V::ForwardVector,Root=V::ZeroVector;
+        Wing.Oval(Root,V(10,11,9),P.Hide,R::ZeroRotator,7,4);
+        Wing.Oval(Point(2,3,3),V(9,10,8),P.Shell,R::ZeroRotator,6,3);
+        switch(Region)
+        {
+        case 0: // Sap-filled leaves around a thorned central rib.
+        {
+            const V Stem=Point(-11,28,47);
+            Wing.Tube(Root,Stem,6,2,P.Bone,6);
+            for(int I=0;I<(Leader?5:3);++I)
+            {
+                const V Base=Stem*(.19+.16*I);
+                const V Tip=Base+Point(-5-I,(I%2? -12:24)+I,18-I);
+                Scute(Wing,P,Base,Tip,Front,8,4,(I%2)!=0);
+                Wing.Tube(Base+Front*5,Tip+Front,1.6f,.3f,P.Glow,4);
+            }
+            if(Second) Wing.Oval(Stem,V(8,10,12),P.Glow,R::ZeroRotator,7,5);
+            else Scute(Wing,P,Stem*.7,Stem+Point(6,3,13),Front,6,5,true);
+            break;
+        }
+        case 1: // An open crescent with a suspended eclipse bead.
+        {
+            V Last=Root;
+            for(int I=1;I<=8;++I)
+            {
+                const float A=I*.335f;
+                const V To=Point(-3*I,33*FMath::Sin(A),31*(1-FMath::Cos(A)));
+                Wing.Tube(Last,To,10-I,9-I,P.Bone,6);
+                Wing.Tube(Last+Front*(10-I),To+Front*(9-I),1.7f,1.5f,P.Glow,4);
+                Last=To;
+            }
+            const V Moon=Point(-4,9,30);
+            Wing.Oval(Moon,V(7,11,11),P.Glow,R::ZeroRotator,8,5);
+            Wing.Oval(Moon+Point(4,-3,0),V(6,10,10),P.Hide,R::ZeroRotator,8,5);
+            if(Second) Scute(Wing,P,Last,Last+Point(-5,20,16),Front,7,4,true);
+            break;
+        }
+        case 2: // Ceramic solar fins and their exposed molten cores.
+            for(int I=0;I<(Leader?4:3);++I)
+            {
+                const V A=Point(-I*6,6+I*3,2-I*2);
+                const V B=A+Point(-9,7+I*9,60-I*(Second?14:9));
+                Scute(Wing,P,A,B,Front,10,6,I==0);
+                Organ(Wing,P,A+Front*6,B+Front*4,4);
+            }
+            break;
+        case 3: // Glacial antlers with a line of frozen drops.
+        {
+            const V Tip=Point(-5,48,32);
+            Scute(Wing,P,Root,Tip,Front,10,7,true);
+            for(int I=1;I<=(Leader?4:3);++I)
+            {
+                const V A=Tip*(I*.19);
+                Scute(Wing,P,A,A+Point(-6,I*3,(Second?51:32)-I*3),Front,5,5,true);
+                Wing.Tube(A,A+Point(1,1,-17+2*I),4,0,P.Glow,5);
+            }
+            break;
+        }
+        case 4: // Coupled piston rods on an armored carriage.
+            for(int I=0;I<(Leader?3:2);++I)
+            {
+                const V A=Point(-11*I,7*I,0),B=A+Point(0,12+I*7,41-I*5);
+                Wing.Tube(A,B,10,8,P.Hide,6);
+                Wing.Tube(A,FMath::Lerp(A,B,.67),11,9,P.Rim,6);
+                Wing.Tube(B,B+Point(0,2,7),7,8,P.Bone,6);
+                Wing.Tube(B+Point(0,2,7),B+Point(1,3,9),6,6,P.Glow,6);
+                if(Second) Wing.Box(B+Point(-4,0,14),V(7,16,13),P.Shell);
+            }
+            break;
+        case 5: // Fragments of a broken seal encircling a rune.
+            for(int I=0;I<(Leader?3:2);++I)
+            {
+                const V C=Point(-6-I*5,11+I*9,15+I*17);
+                const V U=Point(0,10,0),Z(0,0,14);
+                for(int H:{-1,1})
+                {
+                    Wing.Tube(C-U*H,C+Z*H,3,3,P.Bone,4);
+                    Wing.Tube(C+Z*H,C+U*H,3,3,P.Shell,4);
+                }
+                Wing.Box(C,V(4,7,7),P.Glow,R(0,0,Second?0:45));
+            }
+            break;
+        case 6: // Weightless stone prisms split along brilliant fault lines.
+            for(int I=0;I<(Leader?5:3);++I)
+            {
+                const V C=Point(-6*I,5+I*10,24+19*FMath::Sin(.88f*I));
+                Scute(Wing,P,C,C+Point(0,8,21-I),Front,8,6,I%2==1);
+                Scute(Wing,P,C-V(0,0,6),C+Point(2,-3,-19),Front,6,5);
+                Wing.Box(C-V(0,0,3),V(8,11,3),P.Glow,R(0,0,Second?-12*S:0));
+            }
+            break;
+        case 7: // A volcanic chimney with glowing rifts and a flared vent.
+            for(int I=0;I<(Leader?3:2);++I)
+            {
+                const V A=Point(-7*I,I*9,0),B=A+Point(-7,7+9*I,46-8*I);
+                const V Mid=FMath::Lerp(A,B,.54);
+                Wing.Tube(A,Mid,13,9,P.Hide,7);
+                Wing.Tube(Mid,Mid+V(0,0,4),9,10,P.Glow,7);
+                Wing.Tube(Mid+V(0,0,4),B,11,14,P.Shell,7);
+                Wing.Tube(B,B+V(0,0,3),12,10,P.Rim,7);
+                Wing.Tube(B+V(0,0,3),B+V(0,0,6),9,7,P.Glow,7);
+                if(Second) Wing.Oval(B+V(0,0,14),V(3,4,6),P.Glow,R::ZeroRotator,5,3);
+            }
+            break;
+        case 8: // Buoyant bladders, narrow straps and swaying barbels.
+            for(int I=0;I<(Leader?3:2);++I)
+            {
+                const V Bladder=Point(-8*I,11+17*I,22+8*(I%2));
+                Wing.Tube(Root,Bladder,6,3,P.Bone,7);
+                Wing.Oval(Bladder,V(11,13,18),P.Shell,R(0,0,18*S),8,4);
+                Wing.Oval(Bladder+Point(6,3,1),V(7,11,15),P.Rim,R(0,0,18*S),7,4);
+                Wing.Oval(Bladder+Point(10,4,4),V(4,8,10),P.Glow,R::ZeroRotator,6,4);
+                Organ(Wing,P,Bladder,Bladder+Point(-9,11,Second?-48:-33),3.5);
+            }
+            break;
+        case 9: // Serrated lightning blades with twin conductive rails.
+            for(int I=0;I<(Leader?3:2);++I)
+            {
+                const V A=Point(-8*I,I*9,0),B=A+Point(-2,19,24-I*4);
+                const V C=B+Point(3,-13,0),D=C+Point(-2,28,33-I*7);
+                Scute(Wing,P,A,B,Front,8,6,true);
+                Scute(Wing,P,C,D,Front,9,5,Second);
+                Wing.Tube(B,C,4,4,P.Bone,5);
+                Wing.Tube(A+Front*6,B+Front*5,2,2,P.Glow,5);
+                Wing.Tube(B+Front*5,C+Front*5,2,2,P.Glow,5);
+                Wing.Tube(C+Front*5,D,2,1,P.Glow,5);
+            }
+            break;
+        }
+    }
+
     constexpr float Height[] = {44.f, 105.f, 125.f};
     constexpr float EyeRadius[] = {10.f, 14.f, 15.f};
     const V Focus[] = {V(34,0,6),V(43,0,31),V(36,0,0)};
     constexpr float Cadence[] = {17.f, 7.f, 4.f};
 }
 
-void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed, int32 Slot)
+void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed, int32 Slot, uint8 Family)
 {
     using namespace VMCritter;
     for (auto& Part : Limb)
         if (Part.IsValid()) Part->DestroyComponent();
+    for(auto& Part:Crest)
+    {
+        if(Part.IsValid()) Part->DestroyComponent();
+        Part.Reset();
+    }
     if (Iris.IsValid()) Iris->DestroyComponent();
     if (Body.IsValid()) Body->DestroyComponent();
     if (!Root) return;
@@ -574,6 +718,17 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
         P.Rim=VMBeast::Info(Species).Light;
         P.Glow=P.Rim|0xff000000u;
     }
+    const auto* Clan=VMFamily::Find(Family);
+    Origin=Clan?Family:0;
+    if(Clan)
+    {
+        WorldIndex=INDEX_NONE;
+        P={Clan->Hide,Clan->Shell,Clan->Trim,Clan->Bone,0xFF000000u|Clan->Light};
+        if(bBoss && VMFamily::Second(*Clan,Kind)) Swap(P.Shell,P.Rim);
+        // Retain each specialist's readable markings between destinations.
+        else if(Species) P.Rim=VMBeast::Info(Species).Light;
+        else if(Variant>=12) P.Shell=P.Rim;
+    }
     switch (Kind)
     {
         case 0: Skitter(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss,Species); break;
@@ -581,10 +736,33 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
         default: Caster(Main,Parts,Pivots,P,WorldIndex,Variant,bBoss,Species); break;
     }
 
-    if (bBoss) Mantle(Main,P,Kind,Variant%4);
+    M Wings[2];
+    V Shoulders[2];
+    const double K=Kind==0?.72:Kind==1?1.18:.94;
+    if(Clan)
+    {
+        for(int J=0;J<2;++J)
+        {
+            const int Side=J*2-1;
+            Shoulders[J]=V(-18,(Kind==0?16:Kind==1?31:26)*Side,Kind==0?12:Kind==1?34:27);
+            Regalia(Wings[J],P,Family-1,Side,bBoss,bBoss && VMFamily::Second(*Clan,Kind));
+            if(!bBoss) Main.Append(Wings[J],FTransform(R::ZeroRotator,Shoulders[J],V(K)));
+        }
+    }
+    else if (bBoss) Mantle(Main,P,Kind,Variant%4);
     Eye(Main,Pupil,P,Focus[Kind],EyeRadius[Kind],Kind);
     FVMInk::Finish(Main,Kind==0?.94:1.33);
     Body = Main.Attach(Root);
+    if(Clan && bBoss)
+    {
+        for(int J=0;J<2;++J)
+        {
+            FVMInk::Finish(Wings[J],.86);
+            Crest[J]=Wings[J].Attach(Body.Get());
+            Crest[J]->SetRelativeLocation(Shoulders[J]);
+            Crest[J]->SetRelativeScale3D(V(K*(VMFamily::Second(*Clan,Kind)?1.31:1.16)));
+        }
+    }
     Iris = Pupil.Attach(Body.Get(),false);
     Iris->SetRelativeLocation(Focus[Kind]);
     for (int32 I=0; I<(Kind==1 ? 4 : 8); ++I)
@@ -657,6 +835,16 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
     Angles.Roll += 7*Flinch*FMath::Cos(Phase);
     Body->SetRelativeLocationAndRotation(Center,Angles);
 
+    for(int J=0;J<2;++J)
+    {
+        if(!Crest[J].IsValid()) continue;
+        const float Side=J?1.f:-1.f;
+        const float Wave=FMath::Sin(Time*(1.4f+Origin*.09f)+Phase);
+        // Unfurl during the tell, snap forward at release, settle with recoil.
+        const float Flare=Windup*28.f-Hit*14.f-6.f*Flinch;
+        Crest[J]->SetRelativeRotation(R(4.f*Wave-11.f*Windup+13.f*Hit,
+            Side*(6.f*Idle+4.f*Hit),Side*(9.f+Wave*5.f+Flare)));
+    }
     const FQuat BodyRotation=Angles.Quaternion();
     for (int32 I=0; I<(Kind==1 ? 4 : 8); ++I)
     {

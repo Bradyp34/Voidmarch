@@ -2,6 +2,8 @@
 #if !UE_BUILD_SHIPPING
 #include "VMNav.h"
 #include "VMBeast.h"
+#include "VMFamily.h"
+#include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMMantle.h"
 #include "GameFramework/Controller.h"
@@ -118,6 +120,88 @@ namespace VMNav
         return true;
     }
 
+    static bool FamilyTest()
+    {
+        FVMRun R;
+        R.Stage=VM::Fight;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        FRandomStream Dice;
+        TSet<FString> Leaders,Natives,Talents;
+        TSet<uint32> Shapes;
+        int32 Cases=0,Families=0;
+        for(int32 Seed=483404;Seed<483468;++Seed)
+        for(R.World=0;R.World<VMTravel::Stops;++R.World)
+        {
+            R.Seed=Seed;
+            R.Itinerary=VMTravel::Roll(Seed);
+            const int32 Region=R.Destination();
+            const auto* Clan=VMFamily::Find(VMFamily::At(Region));
+            if(!Clan || !R.Branched()) return false;
+            Families|=1<<Region;
+            for(int32 Role=0;Role<3;++Role)
+            {
+                FVMFoe Native;
+                Native.Family=VMFamily::At(Region);
+                Native.Type=Role;
+                Native.Sequence=1;
+                Natives.Add(Native.Name(R.World));
+                if(Role==Clan->Bearer && Choose(Native,720,true)!=Clan->Talent) return false;
+            }
+            R.Route=3;
+            for(int32 Rank=0;Rank<3;++Rank)
+            {
+                R.ChoiceBits=((Rank+1)<<2)|((Rank+1)<<8);
+                FString First;
+                for(int32 Leg:{3,6})
+                {
+                    R.Leg=Leg;
+                    auto Lead=MakeFoe(R,0,0,true,Dice);
+                    const auto Squad=MakeFoe(R,0,3,true,Dice);
+                    const auto& Entry=Clan->Leaders[int32(VMVisit::AlternateBoss(R))];
+                    const FString Title=Lead.Name(R.World);
+                    if(!Lead.Boss || Lead.Family!=Region+1 || Lead.Breed || Lead.Type!=Entry.Body ||
+                       Lead.Variant%4!=Entry.Mantle || Lead.HP>=Squad.HP || Title==First ||
+                       Title!=Entry.Name || Title!=Squad.Name(R.World)) return false;
+                    First=Title;
+                    Leaders.Add(Title);
+                    Lead.Source=FVector::ZeroVector;
+                    Lead.Target=FVector(610,0,0);
+                    Lead.Pattern=Choose(Lead,610,true);
+                    if(Lead.Pattern!=Clan->Talent || (!Shoots(Lead.Pattern) && !GroundCue(Lead))) return false;
+                    Talents.Add(Lead.SkillName());
+                    const auto Zones=Lead.Strikes();
+                    if(Zones.Num()<2 || Zones.Num()>5) return false;
+                    uint32 Shape=0;
+                    for(const auto& Zone:Zones)
+                    {
+                        if(Zone.At<=LaunchTime || Zone.At>=1 || Zone.Radius<=0 ||
+                           Zone.A.ContainsNaN() || Zone.B.ContainsNaN()) return false;
+                        if(Shoots(Lead.Pattern) && !Orb(Lead,Zone,Zone.At).Equals(Zone.B+FVector(0,0,14),.1)) return false;
+                        Shape=HashCombineFast(Shape,GetTypeHash(Zone.A));
+                        Shape=HashCombineFast(Shape,GetTypeHash(Zone.B));
+                        Shape=HashCombineFast(Shape,GetTypeHash(Zone.At));
+                    }
+                    Shapes.Add(Shape);
+                    Lead.Sequence=1;
+                    if(Choose(Lead,235,true)!=Entry.Follow) return false;
+                    Lead.HP=.2f*Lead.MaxHP;
+                    Lead.Sequence=2;
+                    if(Choose(Lead,235,true)!=Entry.Enraged) return false;
+                    for(int32 I=1;I<=6;++I)
+                    {
+                        const auto Guard=MakeFoe(R,I,0,false,Dice);
+                        if(Guard.Family!=Lead.Family || Guard.Boss || Guard.Name(R.World).IsEmpty()) return false;
+                    }
+                    ++Cases;
+                }
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("VM FAMILIES cases=%d native=%d bosses=%d signatures=%d shapes=%d"),
+            Cases,Natives.Num(),Leaders.Num(),Talents.Num(),Shapes.Num());
+        return Families==VMTravel::Mask && Natives.Num()==VMTravel::Count*3 && Leaders.Num()==VMTravel::Count*2 &&
+            Talents.Num()==VMTravel::Count && Shapes.Num()==VMTravel::Count*2;
+    }
+
     static bool DifficultyTest()
     {
         using namespace VMBeast;
@@ -131,6 +215,7 @@ namespace VMNav
         for(R.Leg=2;R.Leg<=6;++R.Leg)
         {
             R.Seed=95231+Seed*9283;
+            R.Itinerary=VMTravel::Roll(R.Seed);
             float PriorHealth=0,PriorHit=0,Delay=100;
             int32 Cap=0,Budget=0;
             for(int32 Rank=0;Rank<3;++Rank)
@@ -588,6 +673,11 @@ bool VMNavTest(AVMState* State)
         UE_LOG(LogTemp,Error,TEXT("VMNavTest breed roster, signature or healing mismatch"));
         return false;
     }
+    if (!VMNav::FamilyTest())
+    {
+        UE_LOG(LogTemp,Error,TEXT("VMNavTest destination clans, leadership or signature attack mismatch"));
+        return false;
+    }
     if (!VMNav::DifficultyTest())
     {
         UE_LOG(LogTemp,Error,TEXT("VMNavTest route formations or difficulty scaling mismatch"));
@@ -668,6 +758,33 @@ bool VMNavTest(AVMState* State)
     }
     UE_LOG(LogTemp,Display,TEXT("VMNavTest rays passed, %d spawns reached start, %d required pathfinding"),L.Spawns.Num(),Routed);
     return true;
+}
+
+// Place both real leaders on the deployment apron in their encounter
+// order. Gate state holds their AI while breathing and ornament poses run.
+void VMFamilyLineup(AVMState* State,AVMPilot* Pilot)
+{
+    if(!State || !Pilot || !Pilot->GetController() || !State->Run.Branched()) return;
+    Pilot->Menu(VM::None);
+    Pilot->MessageTime=0;
+    Pilot->Kit.HP=Pilot->Kit.MaxHP();
+    State->Run.Stage=VM::Gate;
+    const FVector Base=State->Level.Start;
+    State->Foes.Reset();
+    FRandomStream Rolls;
+    FVMRun Stage=State->Run;
+    for(int32 I=0;I<2;++I)
+    {
+        Stage.Leg=I?6:3;
+        Stage.Route=3;
+        auto& F=State->Foes.Add_GetRef(VMNav::MakeFoe(Stage,0,0,true,Rolls));
+        F.Arrival=1;
+        F.Pos=Base+FVector(F.Type==0?415:540,(I?1:-1)*(F.Type==0?157:205),0);
+        F.Pos.Z=State->Level.Floor(F.Pos);
+        F.Yaw=float((Base-F.Pos).Rotation().Yaw)+(I?12.f:-12.f);
+    }
+    Pilot->SetActorLocation(Base+FVector(0,0,94),false,nullptr,ETeleportType::TeleportPhysics);
+    Pilot->GetController()->SetControlRotation(FRotator(-8,0,0));
 }
 
 // VMWorldReview uses a fresh deployment apron per row. Render the same

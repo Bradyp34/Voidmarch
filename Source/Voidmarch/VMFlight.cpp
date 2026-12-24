@@ -179,7 +179,7 @@ void AVMState::Toss_Implementation(AVMPilot* Pilot, FVector_NetQuantize10 A, FVe
     Shot.Type=Type;
     Shot.Room=Room;
     Shot.At=A;
-    Shot.Gravity=Run.World==1?1030:Run.World==4?1205:1607;
+    Shot.Gravity=VMTravel::Biome(Run.Destination())==1?1030:Run.Destination()==4?1205:1607;
     const bool Bank=Type==0 || Type==9;
     const float Speed=Type==9?1850.f:Type==8?2270.f:Type==0?2050.f:2460.f;
     Shot.Duration=FMath::Clamp(float(FVector::Dist(A,B))/Speed,.22f,1.f);

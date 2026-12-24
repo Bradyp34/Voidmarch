@@ -114,7 +114,7 @@ namespace VMMapValidation
     {
         constexpr int32 Seed=481537;
         TArray<FVMLevel> Variants;
-        for(int World=0;World<6;World++)
+        for(int World=0;World<VMTravel::Count;World++)
         {
             if(!FVMMapMeshCheck::Foundry(Seed,World)) return false;
             FVMLevel L;
@@ -318,7 +318,9 @@ bool VMMapTest()
     TSet<int32> Plans;
     int MinCover=MAX_int32,MaxCover=0,Covered=0,Repeat=0,Similar=0;
     const int Expeditions=FParse::Param(FCommandLine::Get(),TEXT("VMTerrainTest"))?140:17;
-    const int Layouts=Expeditions*6*(12+6);
+    const int Layouts=Expeditions*VMTravel::Stops*(12+6+6);
+    int CurrentPlaces=0;
+    TSet<int32> ExpeditionSeeds;
     uint32 Previous=0;
     EVMPlan LastPlan=EVMPlan::Dock;
     Original.Generate(0,-1,nullptr);
@@ -327,8 +329,8 @@ bool VMMapTest()
         UE_LOG(LogTemp,Error,TEXT("VMMapTest hub station or crew spawn unreachable"));
         return false;
     }
-    for(int World=0;World<6;World++) for(int N=0;N<Expeditions;N++)
-    for(int Format:{5,FVMRun::CurrentVisit})
+    for(int World=0;World<VMTravel::Stops;World++) for(int N=0;N<Expeditions;N++)
+    for(int Format:{5,6,FVMRun::CurrentVisit})
     for(int Leg=1;Leg<=(Format==5?12:6);++Leg)
     {
         FVMRun Run;
@@ -336,14 +338,35 @@ bool VMMapTest()
         Run.Seed=481537+(N+(Run.ShortVisit()?Expeditions:0))*1867;
         Run.Leg=Original.Leg=Replay.Leg=Leg;
         Run.World=World;
+        if(Format==FVMRun::CurrentVisit)
+        {
+            Run.Seed=N==0?483404:N==1?100746:731501+N*2713;
+            Run.Itinerary=VMTravel::Roll(Run.Seed);
+            if(!VMTravel::Valid(Run.Itinerary)) return false;
+            CurrentPlaces|=1<<Run.Destination();
+        }
+        // Reserve 483404 for the current itinerary. It was also the
+        // second historical sample (481537+1867), producing identical
+        // rooms for the destinations shared by both schedules.
+        else if(Run.Seed==483404) Run.Seed=481538;
+        if(World==0 && Leg==1)
+        {
+            if(ExpeditionSeeds.Contains(Run.Seed))
+            {
+                UE_LOG(LogTemp,Error,TEXT("VMMapTest duplicate expedition input seed=%d format=%d"),Run.Seed,Format);
+                return false;
+            }
+            ExpeditionSeeds.Add(Run.Seed);
+        }
+        const int Destination=Run.Destination();
         // Use legal route IDs, including mandatory boss and depot gates.
         Run.Route=Original.Route=Replay.Route=Leg==1?1:Run.Boss()?3:Run.Cache()?4:(N+Leg/4+Leg%4)%3;
         const int32 Seed=Run.Layout();
         Original.VisitPlan=Replay.VisitPlan=VMVisit::Plan(Run);
         Original.LongRoute=Replay.LongRoute=Run.VisitVersion>=3;
-        Original.JunctionPath=Replay.JunctionPath=Run.VisitVersion>=4 && World==0 && Leg==2;
-        Original.Generate(Seed,World,nullptr);
-        Replay.Generate(Seed,World,nullptr);
+        Original.JunctionPath=Replay.JunctionPath=Run.VisitVersion>=4 && Destination==0 && Leg==2;
+        Original.Generate(Seed,Destination,nullptr);
+        Replay.Generate(Seed,Destination,nullptr);
         const bool Same=Original.Start==Replay.Start && Original.Bounds==Replay.Bounds &&
             Original.Spawns==Replay.Spawns && Original.Stations==Replay.Stations &&
             Original.JunctionPoint==Replay.JunctionPoint &&
@@ -354,8 +377,8 @@ bool VMMapTest()
             (Original.JunctionPath && !VMMapValidation::Open(Original,Original.JunctionPoint,350)) ||
             !VMMapValidation::Surfaces(Original) || !VMMapValidation::Connected(Original))
         {
-            UE_LOG(LogTemp,Error,TEXT("VMMapTest failure seed=%d world=%d leg=%d route=%d layout=%d plan=%d deterministic=%d spawns=%d stations=%d slabs=%d"),
-                Run.Seed,World,Leg,Run.Route,Seed,int(Original.Plan),int(Same),Original.Spawns.Num(),Original.Stations.Num(),int(VMMapValidation::Surfaces(Original)));
+            UE_LOG(LogTemp,Error,TEXT("VMMapTest failure seed=%d depth=%d world=%d leg=%d route=%d layout=%d plan=%d deterministic=%d spawns=%d stations=%d slabs=%d"),
+                Run.Seed,World,Destination,Leg,Run.Route,Seed,int(Original.Plan),int(Same),Original.Spawns.Num(),Original.Stations.Num(),int(VMMapValidation::Surfaces(Original)));
             return false;
         }
         Plans.Add(int32(Original.Plan));
@@ -381,9 +404,9 @@ bool VMMapTest()
         MinCover=FMath::Min(MinCover,Original.Solids.Num()-4);
         MaxCover=FMath::Max(MaxCover,Original.Solids.Num()-4);
     }
-    UE_LOG(LogTemp,Display,TEXT("VMMapTest %d layouts, deterministic and connected. Unique=%d dimensions=%d cover=%d..%d plans=%d covered=%d consecutive repeats=%d same plan=%d pairs=%d"),
-        Layouts,Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num(),Covered,Repeat,Similar,Expeditions*6*(11+5));
-    return !Repeat && Covered>0 && Signatures.Num()>=Layouts-5 && Dimensions.Num()>=96 &&
+    UE_LOG(LogTemp,Display,TEXT("VMMapTest %d layouts, deterministic and connected. Unique=%d dimensions=%d cover=%d..%d plans=%d covered=%d consecutive repeats=%d same plan=%d pairs=%d destinations=%x"),
+        Layouts,Signatures.Num(),Dimensions.Num(),MinCover,MaxCover,Plans.Num(),Covered,Repeat,Similar,Expeditions*VMTravel::Stops*(11+5+5),uint32(CurrentPlaces));
+    return CurrentPlaces==VMTravel::Mask && !Repeat && Covered>0 && Signatures.Num()>=Layouts-5 && Dimensions.Num()>=96 &&
         Plans.Num()==8 && MinCover>=6 && MaxCover>MinCover;
 }
 #endif // !UE_BUILD_SHIPPING

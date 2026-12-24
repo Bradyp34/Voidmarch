@@ -13,6 +13,8 @@ namespace VMNav
     {
         Bite, Slam, Dart, Leap, Rush, Quake, Volley, Gravity, Star, Trail, Lance, Scatter, Vault,
         Scissor, Erupt, Sting, WingCut, Drill, Undertow, Stampede, Furnace,
-        Rail, Garden, Stitch, Pollinate, MoveCount
+        Rail, Garden, Stitch, Pollinate,
+        Briars, Moonfall, SunLanes, IceFan, RailCross, RuneSeal, RiftTide, Caldera, TarWave, StormFork,
+        MoveCount
     };
 }

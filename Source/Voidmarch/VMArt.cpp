@@ -15,9 +15,11 @@ using V = FVector;
 using R = FRotator;
 constexpr uint32 Carbon = 0x202936, Edge = 0x8699A8, Chalk = 0xE3E0D1, Steel = 0x48596B;
 constexpr uint32 Dark = 0x0B1220, Stripe = 0xFBAA45, White = 0xFFDBFAFF;
-constexpr uint32 Zenith[] = {0x08152f,0x116c96,0x090626,0x7c2640,0x0d2154,0x181132,0x251038};
-constexpr uint32 Horizon[] = {0x577ab2,0xffe69d,0x8062bf,0xff984b,0x61f4de,0xcd4650,0xf58a9c};
-constexpr uint32 Sunlight[] = {0xFFF3DE,0xFFF0DB,0xFEEDFF,0xFFDCB9,0xFFEDE2,0xFFE4D4,0xFFDFE4};
+constexpr uint32 Zenith[] = {0x08152f,0x116c96,0x090626,0x7c2640,0x0d2154,0x181132,0x251038,0x14082b,0x482343,0x692d35,0x091849};
+constexpr uint32 Horizon[] = {0x577ab2,0xffe69d,0x8062bf,0xff984b,0x61f4de,0xcd4650,0xf58a9c,0xe644ba,0xffbc48,0xffc15d,0x6fc5f8};
+constexpr uint32 Sunlight[] = {0xFFF3DE,0xFFF0DB,0xFEEDFF,0xFFDCB9,0xFFEDE2,0xFFE4D4,0xFFDFE4,0xffddff,0xffe5bc,0xffe6c3,0xe3f4ff};
+static_assert(UE_ARRAY_COUNT(Sunlight)==VMTravel::Count+1 && UE_ARRAY_COUNT(Zenith)==UE_ARRAY_COUNT(Sunlight) &&
+    UE_ARRAY_COUNT(Horizon)==UE_ARRAY_COUNT(Sunlight));
 
 FLinearColor Color(uint32 C)
 {
@@ -78,6 +80,35 @@ void Vault(AActor* Parent,int I)
                 Shade+=FLinearColor(.014f,.86f,.54f)*Curtain*Ribbon;
                 Shade+=FLinearColor(.22f,.038f,.48f)*FMath::Exp(-FMath::Abs(H-.12f)*20.f);
             }
+            if(I==7 && D.Z>0)
+            {
+                // The fault flares to violet near the center of each split.
+                const float Vary=.38f+.18f*FMath::Sin(2*Yaw)+.066f*FMath::Sin(5*Yaw);
+                const float Cut=FMath::Abs(float(D.Z)-Vary);
+                const float Fringe=FMath::Max(0.f,1.f-Cut*5.f);
+                Shade+=FLinearColor(.17f,.029f,.54f)*Fringe*Fringe;
+                Shade+=FLinearColor(.88f,.11f,.43f)*FMath::Exp(-Cut*42.f);
+            }
+            if((I==8 || I==9) && D.Z>0)
+            {
+                // Sulfur rolls over the caldera, amber haze blankets Titan.
+                const float H=float(D.Z);
+                const float Depth=I==8?12.f:26.f;
+                const float Wave=FMath::Sin(H*Depth+FMath::Sin(Yaw*3)+.74f*FMath::Sin(Yaw*5+.8f));
+                const float Amount=I==8?.31f:.58f;
+                Shade+=Rim*((1.f-H)*Amount*(1.f+.26f*Wave));
+                const float Separate=FMath::Max(0.f,1.f-float(D|Light));
+                Shade+=Glow*(.25f*FMath::Exp(-Separate*8.f)+.92f*FMath::Exp(-Separate*82.f));
+            }
+            if(I==10 && D.Z>0)
+            {
+                // The cloud bands spiral toward a clear eye over the field.
+                const float H=float(D.Z);
+                const float Arm=FMath::Sin(3.f*Yaw-H*18.f+.37f*FMath::Sin(7.f*Yaw));
+                const float Billow=FMath::Clamp(1.f-(H-.48f)*(H-.48f)*4.f,0.f,1.f);
+                Shade+=FLinearColor(.075f,.24f,.61f)*Billow*(.57f+.42f*Arm);
+                Shade+=FLinearColor(.12f,.56f,.89f)*FMath::Exp(-30.f*FMath::Abs(.17f*Arm+H-.66f));
+            }
             Shade.A=1;
             Colors.Add(Shade);
             if(J==Rows) continue;
@@ -109,7 +140,7 @@ void AVMState::Light()
     using namespace VMScenery;
     if(!Lighting.IsValid()) return;
     AActor* Parent=Lighting.Get();
-    const int Id=FMath::Clamp(Run.World+1,0,6);
+    const int Id=FMath::Clamp(Run.Destination()+1,0,VMTravel::Count);
     Vault(Parent,Id);
     auto* Key=Part<UDirectionalLightComponent>(Parent);
     Key->SetForwardShadingPriority(2);
@@ -126,17 +157,17 @@ void AVMState::Light()
     auto* Fill=Part<UDirectionalLightComponent>(Parent);
     Fill->SetForwardShadingPriority(1);
     Fill->SetRelativeRotation(R(-26,137,0));
-    Fill->SetLightColor(Color(0xA4D3FF));
+    Fill->SetLightColor(Color(Id==7?0xbcb2ff:Id==8?0xffcf9b:Id==9?0xadede1:Id==10?0xbac8ff:0xA4D3FF));
     Fill->SetCastShadows(false);
     Fill->SetIntensity(1.56f);
     Fill->SetAtmosphereSunLight(false);
     Fill->RegisterComponent();
     auto* Mist=Part<UExponentialHeightFogComponent>(Parent);
     Mist->SetFogInscatteringColor(Color(Horizon[Id]));
-    Mist->SetStartDistance(Id==0?4500:3150);
+    Mist->SetStartDistance(Id==0?4500:Id==9?2420:3150);
     Mist->SetFogCutoffDistance(16700);
-    Mist->SetFogMaxOpacity(Id==1||Id==3?.34f:Id==0?.14f:.22f);
-    Mist->SetFogDensity(.029f);
+    Mist->SetFogMaxOpacity(Id==9?.47f:Id==1 || Id==3 || Id==8 || Id==10?.34f:Id==0?.14f:.22f);
+    Mist->SetFogDensity(Id==9?.044f:.029f);
     Mist->SetFogHeightFalloff(.094f);
     Mist->SetVolumetricFog(false);
     Mist->RegisterComponent();
