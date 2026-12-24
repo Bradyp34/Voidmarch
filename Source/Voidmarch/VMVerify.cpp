@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMScore.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
 #include "VMRouteMap.h"
@@ -746,6 +747,7 @@ void AVMState::Verify(float Dt)
         if(Step==20)
         {
             Check(P->Screen==VM::Settings && P->PadActive,TEXT("controller opens title settings"));
+            Check(P->Music==.55f && P->Volume==.72f,TEXT("independent starting music and master levels"));
             Check(P->ADSSens==1 && !P->Modes.InvertY && P->Modes.SprintToggle && P->Modes.CrouchToggle && !P->Modes.AimToggle && P->Modes.DoubleTapDash,
                 TEXT("normal pitch, toggle sprint and crouch, hold aim and double tap by default"));
             P->Selected=VMControls::DoubleTap;
@@ -785,11 +787,14 @@ void AVMState::Verify(float Dt)
             for(int I=VMControls::StickSpeed;I<=VMControls::DoubleTap;++I) P->Choose(I);
             P->Panel=1;
             for(int I:{VMControls::Sound,VMControls::Motion,VMControls::HudSize,VMControls::Contrast}) P->Choose(I);
+            Check(P->Volume==0 && P->Music==.55f,TEXT("master mute preserves music level"));
+            P->Music=1.f;
+            P->Choose(VMControls::MusicVolume);
             P->Selected=VMControls::Contrast;
             P->Modes=FVMInputModes();
             P->PadBinds=VM::PadDefaults();
             P->Binds=VM::Defaults();
-            P->Volume=P->Shake=P->HudScale=1.f;
+            P->Volume=P->Music=P->Shake=P->HudScale=1.f;
             P->HighContrast=false;
             P->StickRate=180;
             P->ADSSens=1.f;
@@ -799,7 +804,7 @@ void AVMState::Verify(float Dt)
                 TEXT("independent input preferences persist through reload"));
             P->Modes=FVMInputModes();
             Check(P->PadBinds[VM::JumpKey]==B && !P->Binds[VM::Forward].IsValid() && P->Binds[VM::Backward]==EKeys::MiddleMouseButton &&
-                P->Volume==0 && P->Shake==0 && P->HighContrast && P->HudScale>1.14f && P->StickRate==225,
+                P->Volume==0 && P->Music==0 && P->Shake==0 && P->HighContrast && P->HudScale>1.14f && P->StickRate==225,
                 TEXT("isolated controls, mute, motion, contrast and scale round trip"));
             Photo(TEXT("Controls-Settings"));
         }
@@ -978,6 +983,32 @@ void AVMState::Verify(float Dt)
         if(Step==613)
         {
             Check(Run.Stage==VM::Base && P->Screen==VM::Title,TEXT("controller returns from debrief"));
+            P->Volume=.72f;
+            P->Music=.55f;
+            P->Choose(1);
+        }
+        Press(618,EKeys::Gamepad_RightShoulder);
+        Press(624,Down);
+        Press(630,Down);
+        Press(636,EKeys::Gamepad_DPad_Left,35);
+        if(Step==676)
+        {
+            Check(P->Screen==VM::Settings && P->Panel==1 && P->Selected==VMControls::MusicVolume &&
+                FMath::IsNearlyEqual(P->Music,.4f) && P->Volume==.72f,TEXT("held D-pad adjusts music independently and keeps display tab"));
+            Photo(TEXT("Controls-Music"));
+        }
+        Press(679,EKeys::Right);
+        if(Step==684)
+        {
+            P->Music=P->Volume=0;
+            P->LoadControls();
+            Check(FMath::IsNearlyEqual(P->Music,.45f) && FMath::IsNearlyEqual(P->Volume,.72f) && P->Panel==1,
+                TEXT("keyboard audio adjustment persists separately"));
+        }
+        Press(687,EKeys::Gamepad_LeftShoulder);
+        if(Step==692)
+        {
+            Check(P->Screen==VM::Settings && P->Panel==0,TEXT("shoulder tabs away from music"));
             UE_LOG(LogTemp,Display,TEXT("VM CONTROLS COMPLETE errors=%d"),Errors);
             Test=false;
             FPlatformMisc::RequestExitWithStatus(false,Errors?2:0);
@@ -1051,6 +1082,12 @@ void AVMState::Verify(float Dt)
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(FVMInputModes::Test(),TEXT("controller direction, repeat, toggles, hold and dash shortcut"));
             Check(VMControls::CheckLegacyLayout(),TEXT("legacy layouts keep remaps when dash default is occupied"));
+            Check(VMControls::VolumeStep(.72f,-1)==.7f && VMControls::VolumeStep(.72f,1)==.75f &&
+                VMControls::VolumeStep(0,-1)==0 && VMControls::VolumeStep(1,1)==1 &&
+                VMControls::VolumeStep(1,1,true)==0 && VMControls::TrackValue(VMControls::TrackLeft)==0 &&
+                VMControls::TrackValue(VMControls::TrackRight)==1 &&
+                VMControls::TrackValue((VMControls::TrackLeft+VMControls::TrackRight)*.5f)==.5f,
+                TEXT("volume controls preserve bounds and map clicks to the visible track"));
             Check(VMSquadView::Test(*P),TEXT("squad shows correct rolls, abilities, path, augment and bonuses"));
             Check(VMDash::Test(P),TEXT("directional dash, cooldown and collision"));
             Check(CheckSun(Lighting.Get()),TEXT("base lights use distinct forward priorities"));
@@ -1355,6 +1392,7 @@ void AVMState::Verify(float Dt)
             Check(VMTalents::Test(this,P),TEXT("operator specializations and inactive controls"));
             Check(VMTactics::Test(this,P),TEXT("operator tactical alternatives"));
             Check(VMTraits::Test(this,P),TEXT("operator passive alternatives"));
+            Check(VMScore::Verify(),TEXT("nine stereo loops, combat transitions and recovery across six planets"));
             Check(VMGear::Test(this,P),TEXT("rolled gear and permanent unlocks"));
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));

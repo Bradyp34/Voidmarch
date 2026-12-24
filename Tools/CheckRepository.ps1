@@ -33,6 +33,9 @@ $Required = @(
 foreach ($Sound in 'Pulse Split Rail Spore Rift Cinder Click Confirm Alert Hit Break Blast Step Rise Rack Snarl'.Split(' ')) {
     $Required += "Content/Audio/$Sound.uasset"
 }
+foreach ($Loop in 'Hangar Earth Luna Mars Europa Belt Ruins Guardian Finale'.Split(' ')) {
+    $Required += "Content/Audio/Score/$Loop.uasset"
+}
 $Missing = $Required | Where-Object { $_ -cnotin $Paths }
 if ($Missing) { throw "Missing from the index: $($Missing -join ', ')" }
 

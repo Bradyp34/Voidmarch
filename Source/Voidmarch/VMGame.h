@@ -25,6 +25,7 @@ class AVMPilot;
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
 namespace VMArena { struct FVisual; }
+namespace VMScore { struct FPlayer; }
 
 // A single unreliable event carries the visible lanes of a shot plus any
 // pierced bodies. Only the host decides which objects were struck.
@@ -460,6 +461,7 @@ public:
     void Resume(const TArray<int32>* ApprovedSlots=nullptr);
     void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
+    TSharedPtr<VMScore::FPlayer> Score;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
@@ -653,7 +655,9 @@ public:
     FVMMenuPointer MenuPointer;
     FString Invite;
     int32 LobbyOrigin=VM::Title;
-    float Sens=.10f,ADSSens=1.f,Volume=.72f,FOV=95,Shake=1;
+    float Sens=.10f,ADSSens=1.f,Volume=.72f,Music=.55f,FOV=95,Shake=1;
+    int32 VolumeDirection=0;
+    float VolumeRepeat=0;
     float Harm=0,HitMark=0,MessageTime=0,ShownDamage=0;
     // Local readout. No progress or gameplay logic depends on cosmetic FX.
     int32 SurgeFlash=INDEX_NONE,SurgeRoom=INDEX_NONE;

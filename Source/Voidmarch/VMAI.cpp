@@ -682,22 +682,22 @@ void AVMState::SpawnFoe(bool Boss)
         const bool Safe=Distance>=980;
         if (SafeFound && !Safe) continue;
         if (Safe && !SafeFound) { Best=-FLT_MAX; SafeFound=true; }
-        float Score=Jitter-FMath::Abs(Distance-(F.Type==2?1780.f:1260.f))*.62f;
+        float SpawnScore=Jitter-FMath::Abs(Distance-(F.Type==2?1780.f:1260.f))*.62f;
         // Locate each new patrol ahead of the leading player. Preserve
         // flanking lanes and cover safety if the party splits or retreats.
         if(!Run.Hold() && !Boss)
         {
-            Score-=.42f*float(FMath::Abs(P.X-(Front+1250)));
-            if(P.X<Front-220) Score-=1250;
+            SpawnScore-=.42f*float(FMath::Abs(P.X-(Front+1250)));
+            if(P.X<Front-220) SpawnScore-=1250;
         }
-        if (!Safe) Score-=(980-Distance)*9;
+        if (!Safe) SpawnScore-=(980-Distance)*9;
         // A caster needs a shot down to the warning marker, not just
         // a glimpse of the target over a ridge or out of a tunnel.
         const FVector Muzzle=P+FVector(0,0,VMNav::Heights[F.Type]*F.Size());
         if (F.Type==2 && Distance<F.Range()*.96f && Clear(Muzzle,Target,2) &&
-            Clear(Muzzle,VMNav::Ground(Level,Target)+FVector(0,0,14),2)) Score+=1420;
-        else if (Clear(Muzzle,Target)) Score+=230;
-        if (SpawnIndex==0 && I==0) Score+=1700;
+            Clear(Muzzle,VMNav::Ground(Level,Target)+FVector(0,0,14),2)) SpawnScore+=1420;
+        else if (Clear(Muzzle,Target)) SpawnScore+=230;
+        if (SpawnIndex==0 && I==0) SpawnScore+=1700;
         // Score lanes from the pilot's perspective. A second portal in
         // the same firing lane is an easy piercing shot through the pack.
         const FVector Lane=(P-Target).GetSafeNormal2D();
@@ -705,11 +705,11 @@ void AVMState::SpawnFoe(bool Boss)
         for (const FVMFoe& Other : Foes)
         {
             if (Other.HP<=0) continue;
-            if (FVector::DistSquared2D(Other.Pos,P)<420*420) Score-=2600;
+            if (FVector::DistSquared2D(Other.Pos,P)<420*420) SpawnScore-=2600;
             Overlap=FMath::Max(Overlap,Lane|(Other.Pos-Target).GetSafeNormal2D());
         }
-        Score-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
-        if (Score>Best) {Best=Score; F.Pos=P; Facing=Target;}
+        SpawnScore-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
+        if (SpawnScore>Best) {Best=SpawnScore; F.Pos=P; Facing=Target;}
     }
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
     if(SpawnIndex>=OpeningBudget && Run.Hold())

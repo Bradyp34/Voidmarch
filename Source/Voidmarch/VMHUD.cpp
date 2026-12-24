@@ -2194,13 +2194,29 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Settings && Section)
             {
-                constexpr const TCHAR* Options[]={TEXT("Field of view"),TEXT("Sound effects"),TEXT("Camera motion"),
+                constexpr const TCHAR* Options[]={TEXT("Field of view"),TEXT("Master volume"),TEXT("Music volume"),TEXT("Camera motion"),
                     TEXT("Graphics quality"),TEXT("Frame cap"),TEXT("HUD & text size"),TEXT("High contrast")};
                 static_assert(UE_ARRAY_COUNT(Options)==VMControls::DisplayRows);
                 constexpr const TCHAR* Grades[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic"),TEXT("Cinematic")};
                 Main=Options[I];
                 if(I==VMControls::FieldOfView) Detail=N(FMath::RoundToInt(P->FOV))+TEXT(" degrees");
-                if(I==VMControls::Sound || I==VMControls::Motion) Detail=N(FMath::RoundToInt(100*(I==VMControls::Sound?P->Volume:P->Shake)))+TEXT("%");
+                if(VMControls::IsVolume(I))
+                {
+                    const bool Master=I==VMControls::Sound;
+                    const float Gain=Master?P->Volume:P->Music;
+                    Detail=Gain>0?N(FMath::RoundToInt(100*Gain))+TEXT("%"):FString(TEXT("Muted"));
+                    MainSpace=VMControls::TrackLeft-125;
+                    if(On)
+                    {
+                        Caption=TEXT("AUDIO    /    ")+Detail.ToUpper();
+                        Heading=Main;
+                        Line1=Master?TEXT("Controls all music and sound effects."):
+                            P->Volume==0?TEXT("Master volume is muted."):TEXT("Set the score relative to sound effects.");
+                        Line2=PadInput?TEXT("D-pad left / right adjusts by 5%."):TEXT("Use left / right for 5% steps.");
+                        Line3=PadInput?TEXT("A cycles through levels and mute."):TEXT("Click the bar to set an exact level.");
+                    }
+                }
+                if(I==VMControls::Motion) Detail=N(FMath::RoundToInt(100*P->Shake))+TEXT("%");
                 if(I==VMControls::Graphics)
                 {
                     const int Quality=UserSettings?UserSettings->GetOverallScalabilityLevel():-1;
@@ -2331,6 +2347,14 @@ void AVMHUD::DrawHUD()
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-(EchoArchive || (Page==Backpack && Section)?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+10,Splash?24:22,On?Paper:Locked?0x8695A4:0xC9D9E5,0,MainSpace);
+            if(Page==Settings && Section && VMControls::IsVolume(I))
+            {
+                const float Left=VMControls::TrackLeft,Width=VMControls::TrackRight-Left;
+                const float Fill=Width*(I==VMControls::Sound?P->Volume:P->Music);
+                Rect(Left,Top+20,Width,6,Muted,.26f);
+                if(Fill>0) Rect(Left,Top+20,Fill,6,On?Ice:Muted);
+                Rect(Left+Fill-3,Top+14,6,18,On?Paper:Muted);
+            }
             if(Page==Roster && Section==0 && !(I>=2 && VMArchive::Hidden(R,0,I-2)))
                 Label(Cards[I].Species,286,Top+13,17,On?Tint:Muted,0,157);
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,

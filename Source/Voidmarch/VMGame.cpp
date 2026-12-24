@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
 #include "VMJunction.h"
@@ -242,6 +243,7 @@ void AVMState::BeginPlay()
 }
 void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
+    VMScore::Stop(*this);
     Lobby.Stop(*this);
     Super::EndPlay(Reason);
 }

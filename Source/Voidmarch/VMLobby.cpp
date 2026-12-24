@@ -1,3 +1,4 @@
+#include "VMLobby.h"
 #include "VMGame.h"
 #include "VMLanAddress.h"
 #include "VMLobbyLayout.h"
