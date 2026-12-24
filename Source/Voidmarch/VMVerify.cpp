@@ -189,7 +189,7 @@ void AVMState::Verify(float Dt)
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=VMRange::Enabled(*this)?3900:
         FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6700:2400;
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6900:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
@@ -239,8 +239,8 @@ void AVMState::Verify(float Dt)
         {
             P->Menu(VM::None);
             Run.World=World;
-            Run.VisitVersion=FVMRun::CurrentVisit;
-            Run.ChoiceBits=3<<2;
+            Run.VisitVersion=Leg>6?5:FVMRun::CurrentVisit;
+            Run.ChoiceBits=(3<<2) | (Leg>=5?3<<8:0);
             SetRoom(Leg,Route,false);
             Run.Remaining=Pending=0;
             Run.Stage=VM::Gate;
@@ -1077,7 +1077,7 @@ void AVMState::Verify(float Dt)
         }
         if(Step==EndCrowns+125)
         {
-            Scene(1,7,3);
+            Scene(1,6,3);
             Run.Stage=VM::Fight;
             Run.Remaining=1;
             Run.ChoiceBits=(3<<2)|(2<<8)|(3<<10);
@@ -1122,7 +1122,7 @@ void AVMState::Verify(float Dt)
         }
         if(Step==EndCrowns+157)
         {
-            Scene(1,12,4);
+            Scene(1,6,3);
             Run.ChoiceBits=(3<<2)|(2<<8)|(3<<10)|(2<<16)|(2<<18);
             P->PadActive=true;
             Finish(true,false);
@@ -1337,7 +1337,43 @@ void AVMState::Verify(float Dt)
         if(Step==EndCrowns+570) Photo(TEXT("76-Controls"));
         if(Step==EndCrowns+576) P->Menu(VM::Squad);
         if(Step==EndCrowns+584) Photo(TEXT("76-Squad"));
-        if(Step==EndCrowns+592){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==EndCrowns+592)
+        {
+            P->PadActive=false;
+            P->Kit=FVMKit();
+            Run.Seed=100746;
+            Scene(0,4,4);
+        }
+        if(Step==EndCrowns+607){Approach(2);P->Interact();P->Selected=2;}
+        if(Step==EndCrowns+614) Photo(TEXT("77-Risk"));
+        if(Step==EndCrowns+619) P->Choose(2);
+        if(Step==EndCrowns+626)
+        {
+            Check(Run.Leg==5 && VMPressure::Hard(Run),TEXT("second fork starts a Hard assault"));
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Reward;
+        }
+        if(Step==EndCrowns+631)
+        {
+            Approach(0);
+            P->Interact();
+            const auto Cards=VMReward::Deal(Run,P->Kit);
+            P->Selected=VMReward::BonusSlot(Run,Cards);
+            Check(P->Screen==VM::Loot && P->Selected>=0,TEXT("Hard grants an elite choice on clear"));
+        }
+        if(Step==EndCrowns+638)
+        {
+            Check(P->Screen==VM::Loot,TEXT("elite offer stays open for inspection"));
+            Photo(TEXT("77-Elite"));
+        }
+        if(Step==EndCrowns+646){P->Menu(VM::None);Run.Stage=VM::Gate;Approach(2);P->Interact();}
+        if(Step==EndCrowns+654) Photo(TEXT("77-Finale"));
+        if(Step==EndCrowns+660) P->Choose(0);
+        if(Step==EndCrowns+670)
+        {
+            Check(Run.Leg==6 && Run.FinalBoss() && Run.Departure() && VMPressure::Hard(Run),
+                TEXT("finale inherits the second fork and ends the visit"));
+            Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -2659,7 +2695,7 @@ void AVMState::Verify(float Dt)
                 Save(true);
                 P->Menu(VM::None);
             }
-            if(Run.Leg==12 && P->Screen==VM::Departure)
+            if(Run.Departure() && P->Screen==VM::Departure)
             {
                 // Screenshot requests resolve at the end of the frame.
                 if(Snaps && GateStep<8)
@@ -2680,7 +2716,7 @@ void AVMState::Verify(float Dt)
             StandAt(2);
             Check(P->Focus()==2,TEXT("focused exit portal"));
             P->Interact();
-            if(Old<12)
+            if(Old<Run.RoomCount())
             {
                 const int Choices=Run.Path(1)<3?3:1;
                 Check(P->Screen==VM::RouteMap && Run.Leg==Old && P->RoutePreviews.Num()==Choices &&
@@ -2690,7 +2726,7 @@ void AVMState::Verify(float Dt)
                 P->Interact();
                 P->Choose(P->Selected);
             }
-            Check(Run.Leg==Old+1 || (Old==12 && P->Screen==VM::Departure && P->Count()==2 &&
+            Check(Run.Leg==Old+1 || (Old==Run.RoomCount() && P->Screen==VM::Departure && P->Count()==2 &&
                 Run.Stage==VM::Gate && Run.CanResume),TEXT("gate advances or opens the ship decision"));
             if(Run.Leg==2 && Old==1)
             {
@@ -2708,9 +2744,9 @@ void AVMState::Verify(float Dt)
             Check(History.Num()==1 && History[0].Summary.Contains(TEXT("Earth")) &&
                 History[0].Summary.Contains(TEXT("Extracted")) && History[0].Loadouts.Num()==1 &&
                 History[0].Loadouts[0].Gear.Contains(Banked.Arm().Name) &&
-                History[0].Difficulty==TEXT("Medium   /   Medium   /   Medium   /   Medium   /   Medium"),
-                TEXT("debrief retains five gate choices across resume and the final loadout"));
-            Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0 && Banked.Rank==3,TEXT("extraction retains relics, upgrades, paths and lifetime stats"));
+                History[0].Difficulty==TEXT("Medium   /   Medium"),
+                TEXT("debrief retains both gate choices across resume and the final loadout"));
+            Check(Banked.Relics!=0 && Banked.Mag>1 && Run.LifetimeDamage>0 && Banked.Rank==2,TEXT("extraction retains relics, upgrades, paths and lifetime stats"));
             Photo(TEXT("08-Extraction"));
             Next();
         }

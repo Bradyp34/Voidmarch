@@ -205,7 +205,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
         return;
     }
     const auto C=Profile->Checkpoint;
-    if(C.World<0 || C.World>5 || C.Leg<1 || C.Leg>12) return;
+    if(C.World<0 || C.World>5 || C.Leg<1 || C.Leg>C.RoomCount()) return;
     if(Review.Smaller)
     {
         if(!ApprovedSlots)
@@ -272,7 +272,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
 }
 void AVMState::SecureWorld()
 {
-    if(!HasAuthority() || Run.World<0 || Run.World>5 || Run.Leg!=11) return;
+    if(!HasAuthority() || Run.World<0 || Run.World>5 || !Run.FinalBoss()) return;
     const int32 Bit=1<<Run.World;
     for(auto* Member:Team()) if(!Member->IsLocallyControlled())
     {

@@ -160,7 +160,9 @@ void VMJunction::NetCheck(AVMState& S)
         R.GridPoint.IsNearlyZero())) return Fail(TEXT("missing boss field or warning"));
     const auto Hand=VMReward::Deal(R,Guest->Kit);
     const int Slot=VMReward::ChargedSlot(R,Hand);
-    if((Slot>=0)!=(T.Route==Overload) || (Slot>=0 && Hand[Slot].Roll.Level!=3))
+    const int Bonus=VMReward::BonusSlot(R,Hand);
+    if(R.Danger()!=1 || Bonus<0 || (Slot>=0)!=(T.Route==Overload) ||
+        (Slot>=0 && Slot!=Bonus) || Hand[Bonus].Roll.Level!=(T.Route==Overload?4:2))
         return Fail(TEXT("bonus equipment"));
     UE_LOG(LogTemp,Display,TEXT("VM JUNCTION PASS %s route=%d seed=%d layout=%d boss=%d slot=%d kind=%d item=%d level=%d"),
         Peer,T.Route,R.Seed,R.Layout(),S.Foes[0].Type+3*S.Foes[0].Variant,Slot,Slot<0?-1:int(Hand[Slot].Kind),

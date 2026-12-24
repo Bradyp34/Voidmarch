@@ -18,16 +18,20 @@ extern void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float 
 
 namespace VMCampaign
 {
-// A plan lists only the five player decisions. These tables are an independent
-// fixture for the 12 legs, including the forced exits and solo enemy budgets.
-constexpr const TCHAR* Plans[]={TEXT("EEEEE"),TEXT("HHHHH"),TEXT("EHMHE")};
-constexpr int Choice[]={-1,0,-1,-1,1,2,-1,-1,3,4,-1,-1,-1};
-constexpr int Medium[]={0,6,7,9,7,8,9,11,9,10,11,16,11};
+// Independent fixtures for each difficulty plus a switch at the depot.
+// Two decisions drive a planet. Check all six fights and both forced bosses.
+constexpr const TCHAR* Plans[]={TEXT("EE"),TEXT("MM"),TEXT("HH"),TEXT("HE")};
+constexpr int RoomTotal=6;
+constexpr int Budget[][RoomTotal]={
+    {6,6,8,7,8,12},
+    {6,8,11,10,11,15},
+    {6,11,14,14,15,20}
+};
 
 enum class EStep { Roster, Armory, Launch, Fight, Chest, Gate, Exit, Done };
 
-// A conversion is not guaranteed at the first depot. All three appear across
-// depots 4 and 8, so only compare the final four fights as a common window.
+// New expeditions offer every conversion at the single depot.
+// Compare the two fights after fitting it, including the final boss.
 struct FConversionProbe
 {
     int Request=INDEX_NONE,Active=VMConversion::Stock,Equipped=0,Seen=0;
@@ -59,7 +63,7 @@ struct FConversionProbe
         UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION ROOM leg=%02d mode=%d layout=%d shots=%d damage=%d taken=%d weak=%d bankAims=%d seconds=%.2f seen=%d enemies=%d conversions=%d"),
             R.Leg,Active,R.Layout(),K.Shots-Shots,K.DamageDone-Damage,K.DamageTaken-Taken,
             K.WeakHits-Weak,BankAims,Seconds,Seen,S.SpawnIndex,Contacts);
-        if(R.Leg>=9)
+        if(R.Leg>=5)
         {
             FinalShots+=K.Shots-Shots;
             FinalTaken+=K.DamageTaken-Taken;
@@ -76,18 +80,15 @@ struct FConversionProbe
     {
         const auto& R=S.Run;
         P.Panel=2;
-        const int A=VMConversion::Option(R,0),B=VMConversion::Option(R,1);
-        if(P.Count()!=3 || A==B || A<VMConversion::Bank || B<VMConversion::Bank ||
-            A>VMConversion::Delay || B>VMConversion::Delay || VMConversion::Option(R,2)!=VMConversion::Stock)
+        if(R.Leg!=4 || Equipped || P.Count()!=4 || VMConversion::Option(R,3)!=VMConversion::Stock)
             return false;
-        if(R.Leg<12 && !Equipped)
-        {
-            const int Row=Request==A?0:Request==B?1:2;
-            P.Choose(Row);
-            if(Row<2){Equipped=R.Leg;Active=Request;}
-        }
-        if(P.Screen!=VM::Shop || P.Panel!=2 || P.Kit.Conversion!=Active ||
-            (R.Leg>=8 && Active!=Request) || R.SeenConversions!=Seen) return false;
+        const int A=VMConversion::Option(R,0),B=VMConversion::Option(R,1),C=VMConversion::Option(R,2);
+        if(A==B || A==C || B==C) return false;
+        for(int Id:{A,B,C}) if(Id<VMConversion::Bank || Id>VMConversion::Delay) return false;
+        P.Choose(Request==A?0:Request==B?1:Request==C?2:3);
+        Active=Request;
+        if(Active) Equipped=R.Leg;
+        if(P.Screen!=VM::Shop || P.Panel!=2 || P.Kit.Conversion!=Active || R.SeenConversions!=Seen) return false;
         // Round-trip the real shop snapshot without moving the combat pilot.
         TArray<uint8> Bytes;
         if(!UGameplayStatics::SaveGameToMemory(S.Profile,Bytes)) return false;
@@ -95,8 +96,8 @@ struct FConversionProbe
         if(!Loaded || Loaded->Kits.Num()!=1 || Loaded->Kits[0].Conversion!=Active ||
             Loaded->Checkpoint.Leg!=R.Leg || Loaded->Checkpoint.SeenConversions!=Seen ||
             Loaded->Account.SeenConversions!=Seen) return false;
-        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION DEPOT leg=%02d offered=%d/%d active=%d seen=%d"),
-            R.Leg,A,B,Active,Seen);
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION DEPOT leg=%02d offered=%d/%d/%d active=%d seen=%d"),
+            R.Leg,A,B,C,Active,Seen);
         return true;
     }
     bool Extracted(const AVMState& S,const AVMPilot& P) const
@@ -104,7 +105,7 @@ struct FConversionProbe
         if(!Clean(P) || P.Kit.Conversion || !S.Profile->Kits.IsEmpty() || S.Profile->Inventory.Conversion ||
             Seen!=(Request?1<<Request:0) || S.Run.SeenConversions!=Seen ||
             S.Profile->Account.SeenConversions!=Seen || !FinalShots) return false;
-        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION FINAL seed=%d request=%d equipped=%d seen=%d legs=9-12 shots=%d damage=%d taken=%d weak=%d bankAims=%d seconds=%.2f enemies=%d conversions=%d"),
+        UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN CONVERSION FINAL seed=%d request=%d equipped=%d seen=%d legs=5-6 shots=%d damage=%d taken=%d weak=%d bankAims=%d seconds=%.2f enemies=%d conversions=%d"),
             S.Run.Seed,Request,Equipped,Seen,FinalShots,FinalDamage,FinalTaken,FinalWeak,FinalAims,FinalSeconds,FinalEnemies,FinalHits);
         return true;
     }
@@ -132,19 +133,21 @@ struct FTest
     bool ShieldRelic=false;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
-    const TCHAR* Gates() const { return HuntProbe?TEXT("EMEME"):Plans[HardProbe?1:Plan]; }
-    bool Boss() const { return Leg==3 || Leg==7 || Leg==11; }
-    bool Depot() const { return Leg==4 || Leg==8 || Leg==12; }
+    const TCHAR* Gates() const { return HuntProbe?TEXT("EM"):Plans[HardProbe?2:Plan]; }
+    bool Boss() const { return Leg==3 || Leg==6; }
+    bool Depot() const { return Leg==4; }
     int Exit(int At) const
     {
         if(At==0) return 1;
-        if(At==12) return 5;
-        if(Choice[At]<0) return At%4==2?3:4;
-        const TCHAR Gate=Gates()[Choice[At]];
+        if(At==6) return 5;
+        if(At==2 || At==5) return 3;
+        if(At==3) return 4;
+        const TCHAR Gate=Gates()[At==1?0:1];
         return Gate=='E'?0:Gate=='H'?2:1;
     }
     int Path() const { return Exit(Leg-1); }
-    bool Mission() const { return Leg==2 || Leg==6 || Leg==10; }
+    bool Mission() const { return Leg==2; }
+    int Danger() const { return Leg==1?1:Exit(Leg<=4?1:4); }
     void Next(EStep To) { Step=To; Frames=0; }
 
     // Recreate the state the same way BeginPlay does. Retain the increasing
@@ -227,17 +230,18 @@ struct FTest
             return TEXT("insufficient free commit for the next room");
         const auto& R=S.Run;
         if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
-            R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() || R.Countdown!=0 || R.WaveBand!=0 ||
+            !R.ShortVisit() || R.RoomCount()!=RoomTotal || R.Departure()!=(Leg==6) || R.FinalBoss()!=(Leg==6) ||
+            R.Danger()!=Danger() || R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() ||
+            R.Countdown!=0 || R.WaveBand!=0 ||
             R.Kills!=Kills || R.XP!=XP || R.Points!=Points || P.Kit.Claimed || P.Kit.Money!=Credits)
             return TEXT("wrong destination, starting kit or account");
-        // Before a kill on stops 5 and 9 the previous sector must be gone.
-        const int First=Leg<9?5:9;
-        const int Inherited=Leg>First?VMCrown::Offer(R,First,Exit(First-1)):INDEX_NONE;
+        // A crown can only be inherited on entering the final boss room.
+        const int Inherited=Leg==6?VMCrown::Offer(R,5,Exit(4)):INDEX_NONE;
         if(VMCrown::Active(S)!=Inherited) return TEXT("wrong crown at room entry");
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
             return TEXT("missing entry checkpoint");
         if(Conversion.Enabled() && !Conversion.Entry(S,P)) return TEXT("conversion on room entry");
-        const int Completed=World+int(Leg==12);
+        const int Completed=World;
         if(R.Furthest!=FMath::Clamp(Completed,2,5) || R.ClearMask!=(1<<Completed)-1 ||
             R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
             return TEXT("incorrect route, clears or stake on entry");
@@ -250,12 +254,7 @@ struct FTest
             BossShots=P.Kit.Shots;
         }
         if(Leg>=4 && R.Junction) return TEXT("expired junction");
-        Enemies=Medium[Leg]+World+FMath::Min(8,EntryTime/240)+(9*World+Leg-Leg/4-1)/5;
-        const int Sector=(Leg-1)/4;
-        const int Difficulty=(Boss() || Depot())?Exit(1+4*Sector):Path();
-        if(Depot()) Enemies+=Difficulty==2?3+Sector:Difficulty==0?-1:0;
-        else if(Boss()) Enemies+=Difficulty==2?2+Sector:0;
-        else Enemies+=Difficulty==2?4+Sector:Difficulty==0?-2:0;
+        Enemies=Budget[Danger()][Leg-1]+2*World+FMath::Min(8,EntryTime/240);
         if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Enemies+=4;
         if(S.Pending!=Enemies || R.Remaining!=Enemies || S.SpawnIndex!=0 || !S.Foes.IsEmpty())
             return TEXT("incorrect declared enemy budget");
@@ -264,7 +263,7 @@ struct FTest
         if((S.Level.Plan==EVMPlan::Depot)!=Depot() || (S.Level.Plan==EVMPlan::Redoubt)!=(Mission() && Path()==1) ||
             (S.Level.Plan==EVMPlan::Pit || S.Level.Plan==EVMPlan::Colonnade)!=Boss())
             return TEXT("objective and terrain disagree");
-        if(!Combat && Leg==2 && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
+        if(!Combat && (Leg==2 || Leg==6) && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
         Before=Credits;
         Spent=0;
         Arrivals=LastSpawnFrame=0;
@@ -331,7 +330,7 @@ struct FTest
                 BossMask|=Bit;
             }
         }
-        if(Leg==5 || Leg==9)
+        if(Leg==5)
         {
             const int Id=VMCrown::Offer(R,Leg,Path());
             int Seen=0;
@@ -347,7 +346,7 @@ struct FTest
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
         if(EchoProbe && Trial!=INDEX_NONE)
         {
-            if(P.Kit.EchoTrial!=INDEX_NONE || !Mission()) return TEXT("trial did not resolve with the objective");
+            if(P.Kit.EchoTrial!=INDEX_NONE || (!Mission() && Leg!=6)) return TEXT("trial did not resolve in its assigned room");
             const bool Earned=bool(P.Kit.EchoBank&(1<<Trial));
             if(Earned!=bool(P.Kit.Echoes&(1<<Trial))) return TEXT("trial inventory mismatch");
             UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN TRIAL leg=%d id=%d earned=%d name=%s"),
@@ -359,14 +358,15 @@ struct FTest
             for(int Id=0;Id<P.EchoTimers.Num();++Id) if(P.EchoTimers[Id]>0)
                 UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN ACTIVATED leg=%d id=%d name=%s"),Leg,Id,VMEchoPower::Info(Id).Name);
         }
-        if(Leg==11)
+        if(Leg==6)
         {
             Points+=2;
             if(R.Furthest!=FMath::Clamp(World+1,2,5) || R.ClearMask!=(1<<(World+1))-1)
                 return TEXT("final boss did not secure the next destination");
         }
         Credits+=(P.Kit.Has(7)?4:3)*FMath::Min(Enemies,S.SpawnIndex)+(Boss()?12:0);
-        Credits+=Depot()?12:Boss()?37:13+7*Path()+(Path()==2?4:0);
+        constexpr int Clear[]={14,26,52};
+        Credits+=Clear[Danger()]+(Boss()?24:Depot()?4:0);
         if(VMVisit::Patrol(R)!=VMVisit::EPatrol::None) Credits+=24;
         if(P.Kit.Money!=Credits || P.Kit.Claimed || R.XP!=XP || R.Points!=Points)
             return TEXT("kill and clear salvage or premature XP");
@@ -398,13 +398,22 @@ struct FTest
                 Diversion,Seed,S.Run.Layout(),P.Kit.Shots-BossShots,P.Kit.DamageTaken-BossDamage,
                 InField,Strikes,Slot,Slot<0?0:Hand[Slot].Roll.Level);
         }
+        const int Bonus=Leg==1?0:Danger();
+        const int Elite=BonusSlot(S.Run,Hand);
+        if((Elite>=0)!=(Bonus>0) || Elite>=Offers) return TEXT("wrong difficulty bonus");
+        const int Charged=ChargedSlot(S.Run,Hand);
         int Paths=0,Keep=-1;
         Pick=(Leg+World+Plan)%3;
         for(int I=0;I<Offers;++I)
         {
             const auto& C=Hand[I];
             if(C==Hand[(I+1)%3] || C!=Deal(S.Run,P.Kit)[I]) return TEXT("duplicate or unstable offer");
-            if(C.Kind==EKind::Upgrade || ((C.Kind==EKind::Artifact || C.Kind==EKind::Surge) && Keep<0)) Keep=I;
+            if(C.Kind==EKind::Upgrade || ((C.Kind==EKind::Artifact || (C.Kind==EKind::Surge && !C.Mod)) && Keep<0)) Keep=I;
+            if(C.Roll.Level || I==Elite || I==Charged)
+            {
+                const int Level=1+World+int(Leg==6)+(I==Elite?Bonus:0)+(I==Charged?2:0);
+                if(C.Roll.Level!=Level || C.Tier!=Level) return TEXT("wrong equipment level");
+            }
             if(C.Kind==EKind::Path)
             {
                 if(!Boss() || C.Tier!=P.Kit.Rank+1 || (P.Kit.Path>=0 && C.Id!=P.Kit.Path))
@@ -420,7 +429,9 @@ struct FTest
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];
         if(!Apply(C,Expected)) return TEXT("unusable card");
+        const int Insights=Expected.Insights+2+int(Boss())+int(Danger()==2);
         VMBuild::Earn(S.Run,Expected,VMSurge::Offer(S.Run,P.Kit));
+        if(Expected.Insights!=Insights) return TEXT("incorrect insight award");
         constexpr const TCHAR* Kinds[]={TEXT("gun"),TEXT("grenade"),TEXT("spell"),TEXT("upgrade"),TEXT("artifact"),TEXT("path"),TEXT("melee"),TEXT("surge")};
         Reward=FString::Printf(TEXT("%s%d-mod%d-tier%d"),Kinds[int(C.Kind)],C.Id,C.Mod,C.Tier);
         Expected.Claimed=true;
@@ -438,7 +449,9 @@ struct FTest
     const TCHAR* CheckGate(AVMState& S,AVMPilot& P)
     {
         auto& R=S.Run;
-        const int Earn=(Boss()?100:Depot()?22:35+12*Path())+4*World;
+        constexpr int RiskXP[]={0,18,45};
+        const int Earn=(Boss()?130:Depot()?35:45)+RiskXP[Danger()]+4*World;
+        if(Leg==6) Points+=2; // Paid when the squad has claimed the final cache.
         Points+=(XP+Earn)/150-XP/150;
         XP+=Earn;
         if(R.XP!=XP || R.Points!=Points || !R.CanResume || S.Profile->Checkpoint.Stage!=VM::Gate ||
@@ -448,7 +461,7 @@ struct FTest
             P.Interact();
             if(P.Screen!=VM::Shop || P.Count()!=8) return TEXT("recovery shop unavailable");
             auto Expected=P.Kit;
-            if(Combat && Leg<12)
+            if(Combat)
             {
                 for(int Slot:{3,4})
                 {
@@ -485,7 +498,7 @@ struct FTest
         }
         if(!Combat)
         {
-            if((Leg==1 || Boss() || Depot()) && !Restore(S,P,false)) return TEXT("cleared checkpoint reload");
+            if(!Restore(S,P,false)) return TEXT("cleared checkpoint reload");
             if(Exit(Leg)>2)
             {
                 for(int Side:{1,3})
@@ -509,10 +522,10 @@ struct FTest
         const int Layout=R.Layout();
         const int PriorSeconds=R.PriorSeconds,PriorKills=R.PriorKills;
         const int Payout=(World+1)*(World+3); // 3, then 3+5, then 3+5+7, ...
-        const bool Push=Leg==12 && !Combat && World<5;
+        const bool Push=Leg==RoomTotal && !Combat && World<5;
         const auto BeforeGate=P.Kit;
         P.Interact();
-        if(Leg<12)
+        if(Leg<RoomTotal)
         {
             const int Slot=Door<=2?Door:0;
             if(P.Screen!=VM::RouteMap || P.Count()!=(Door<=2?3:1) || !P.RoutePreviews.IsValidIndex(Slot) ||
@@ -522,8 +535,8 @@ struct FTest
             if(S.Level.Plan!=Expected.Plan || S.Level.Solids!=Expected.Solids || S.Level.Spawns!=Expected.Spawns ||
                 S.Level.Grades!=Expected.Grades || S.Level.Stations!=Expected.Stations) return TEXT("route forecast mismatch");
         }
-        if(Boss()) Points+=Leg==11?2:1;
-        if(Leg==12)
+        if(Leg==3) ++Points;
+        if(Leg==RoomTotal)
         {
             if(P.Screen!=VM::Departure || P.Selected!=0 || P.Count()!=(World<5?2:1) ||
                 R.Stage!=VM::Gate || R.Points!=Points || R.Payout()!=Payout || R.AtRisk()!=(Payout+1)/2)
@@ -537,20 +550,20 @@ struct FTest
             if(!Push) Points+=Payout;
         }
         if(R.Points!=Points || R.XP!=XP || P.Kit.Money!=Credits ||
-            (Leg<12?(R.Stage!=VM::Fight || R.Leg!=Leg+1 || R.Route!=Door):
+            (Leg<RoomTotal?(R.Stage!=VM::Fight || R.Leg!=Leg+1 || R.Route!=Door):
             Push?(R.Stage!=VM::Fight || R.World!=World+1 || R.Leg!=1 || R.Route!=1):
             (R.Stage!=VM::Extracted || R.World!=World)))
             return TEXT("gate departure or boss payout");
         UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN ROOM seed=%d gates=%s world=%d leg=%02d layout=%d path=%d exit=%d enemies=%d offers=%d pick=%d reward=%s gain=%d spent=%d salvage=%d xp=%d points=%d seconds=%d"),
             Seed,Gates(),World,Leg,Layout,Path(),Door,Enemies,Offers,Pick,*Reward,Credits+Spent-Before,Spent,Credits,XP,Points,Seconds-EntryTime);
         ++Rooms;
-        if(Leg<12)
+        if(Leg<RoomTotal)
         {
             ++Leg;
             return Entry(S,P);
         }
         FString Expected;
-        for(int32 I=0;I<5;++I)
+        for(int32 I=0;I<2;++I)
         {
             if(I) Expected+=TEXT("   /   ");
             Expected+=Gates()[I]=='E'?TEXT("Easy"):Gates()[I]=='H'?TEXT("Hard"):TEXT("Medium");
@@ -574,6 +587,7 @@ struct FTest
             Carry.Frags=Carry.Shots=Carry.WeakHits=Carry.DamageDone=Carry.DamageTaken=Carry.Rescues=0;
             Carry.Earned=Carry.FieldSpent=Carry.ShopSpent=Carry.Downs=0;
             Carry.Output={};
+            Carry.BladeKills=Carry.AirCritKills=Carry.PrecisionKills=Carry.HeatKills=Carry.SkillFeats=Carry.TraitFeats=0;
             if(R.ChoiceBits || R.Elapsed || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Carry,0))
                 return TEXT("push changed the build or retained prior sector stats");
             if(!Restore(S,P,true)) return TEXT("pushed checkpoint reload");

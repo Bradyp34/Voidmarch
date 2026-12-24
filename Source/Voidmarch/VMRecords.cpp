@@ -48,9 +48,9 @@ bool AVMPilot::EquipFinish(int32 Id)
 FString FVMRun::Difficulty() const
 {
     FString Result;
-    for(int32 From=1;From<Leg && From<=11;++From)
+    for(int32 From=1;From<Leg && From<RoomCount();++From)
     {
-        if(From%4>1) continue; // Boss and recovery gates are mandatory.
+        if(ShortVisit()?From!=1 && From!=4:From%4>1) continue; // Boss and recovery gates are mandatory.
         const int32 Code=(ChoiceBits>>(2*From))&3;
         if(!Result.IsEmpty()) Result+=TEXT("   /   ");
         Result+=Code?VM::Paths[Code-1]:TEXT("Unknown");

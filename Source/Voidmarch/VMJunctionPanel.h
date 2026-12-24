@@ -212,7 +212,7 @@ void Draw(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLin
         UI.Spark(X+L+49,Y+T+435,8,Gold);
         Text(TEXT("BOSS CACHE"),L+69,T+424,17,Gold,0,230);
         Text(TEXT("Pick one of three"),L+C.W-44,T+424,17,Muted,1,260);
-        Text(Hot?TEXT("One reward becomes gear with 2 extra levels."):TEXT("Standard boss rewards."),L+45,T+453,21,Paper,0,557);
+        Text(Hot?TEXT("Upgrade the boss cache beyond your route tier."):TEXT("Keep your route rewards."),L+45,T+453,21,Paper,0,557);
         if(Set && !On) Box(L,T,C.W,C.H,Ink,.54f);
     }
     const auto& Exit=VMJunctionLayout::Back;
@@ -234,7 +234,7 @@ void Draw(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLin
 }
 
 // In the single-route view the two unused path slots leave room below the
-// locked difficulty. Preserve the existing hazard, payout and cache forecast.
+// locked difficulty. Keep exact drops hidden until the cache opens.
 template<class TRect,class TLabel>
 void Forecast(const AVMState& S,float Width,float Height,TRect& Rect,TLabel& Label)
 {
@@ -258,8 +258,8 @@ void Forecast(const AVMState& S,float Width,float Height,TRect& Rect,TLabel& Lab
     }
     Label(Safe?TEXT("SHELTER ACTIVE FOR 18 SECONDS"):Hot?TEXT("OVERLOAD ADDS LIGHTNING"):TEXT("STANDARD BOSS FIGHT"),
         X+18,Y+11,18,Accent,0,451);
-    Label(Safe?TEXT("Take half damage inside the field. Normal cache."):
-        Hot?TEXT("Lightning strikes. One gear choice gains 2 levels."):
+    Label(Safe?TEXT("Take half damage inside the field."):
+        Hot?TEXT("Dodge the strikes for a stronger boss cache."):
         TEXT("Back out to route power before you travel."),X+18,Y+42,19,VM::Paper,0,450);
 }
 

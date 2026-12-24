@@ -14,10 +14,13 @@ bool CheckChart()
     R.VisitVersion=FVMRun::CurrentVisit;
     R.Seed=481537;
     int Cases=0;
+    for(int Format:{5,FVMRun::CurrentVisit})
     for(R.World=0;R.World<6;++R.World)
-        for(R.Leg=1;R.Leg<=12;++R.Leg)
+    {
+        R.VisitVersion=Format;
+        for(R.Leg=1;R.Leg<=R.RoomCount();++R.Leg)
         {
-            const int Choices=R.Leg==12?0:(R.Hold() || R.Boss())?1:3;
+            const int Choices=R.Departure()?0:(R.Hold() || R.Boss() || (R.ShortVisit() && R.Leg==5))?1:3;
             if(VMRouteMap::Count(R)!=Choices) return false;
             TSet<EVMPlan> Footprints;
             for(int I=0;I<Choices;++I)
@@ -33,8 +36,35 @@ bool CheckChart()
             }
             if(Footprints.Num()!=Choices) return false;
         }
+    }
+    for(int World=0;World<6;++World)
+    for(int First=0;First<3;++First)
+    for(int Last=0;Last<3;++Last)
+    {
+        FVMRun Trip,FirstBoss;
+        Trip.World=World;
+        Trip.Leg=1;
+        Trip.Seed=481537+World;
+        Trip.VisitVersion=FVMRun::CurrentVisit;
+        for(int Step=1;Step<=6;++Step)
+        {
+            Trip.Stage=VM::Gate;
+            if(Trip.Leg!=Step || Trip.Hold()!=(Step==2) || Trip.Cache()!=(Step==4) ||
+                Trip.Boss()!=(Step==3 || Step==6) || Trip.Departure()!=(Step==6) ||
+                Trip.Danger()!=(Step==1?1:Step<=4?First:Last)) return false;
+            if(Step==3) FirstBoss=Trip;
+            if(Step==6)
+            {
+                if(VMRouteMap::Count(Trip) || VMVisit::Plan(FirstBoss)==VMVisit::Plan(Trip) ||
+                    VMVisit::AlternateBoss(FirstBoss)==VMVisit::AlternateBoss(Trip) ||
+                    VMVisit::BossIndex(FirstBoss)==VMVisit::BossIndex(Trip)) return false;
+                break;
+            }
+            Trip=VMRouteMap::Next(Trip,Step==1?First:Step==4?Last:0);
+        }
+    }
     UE_LOG(LogTemp,Display,TEXT("VM ROUTE CHART previews=%d"),Cases);
-    return Cases==126 && VMRouteMap::Travel({1156,640}) &&
+    return Cases==180 && VMRouteMap::Travel({1156,640}) &&
         VMRouteMap::Hit({1156,640},3)==INDEX_NONE && VMRouteMap::Hit({544,290},3)==INDEX_NONE;
 }
 

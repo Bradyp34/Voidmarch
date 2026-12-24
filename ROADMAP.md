@@ -6,6 +6,11 @@ Take a returning four-player squad from Earth through the Outer Ruins. Aim throu
 
 [Playable prototype](README.md) · [Release history](CHANGELOG.md) · [How changes land](CONTRIBUTING.md)
 
+## Expedition pacing and future destinations
+
+- [VOID-77](Verification/VOID-77.md) tests six rooms per planet across the six current worlds. Compare the danger, time to clear and value of the reward on each route with the same squad.
+- [VOID-78](https://bradypprivate.atlassian.net/browse/VOID-78) proposes at least nine destinations with alternatives at the same depth. The host would roll the itinerary from the expedition seed and preserve it across checkpoints for the whole squad. Example pools include Earth or Luna at the start and Mars or Deimos next. Give each destination a distinct roster, two bosses and an elemental identity. Players decide whether to push deeper. The game picks the destination.
+
 ## Delivery plan
 
 The issue keys match the project’s Jira board. The dates below are proposed planning windows. They can move as testing reveals the amount of work. The first row records the review of an existing prototype. The rest describe future outcomes.

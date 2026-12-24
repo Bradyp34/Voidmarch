@@ -21,7 +21,9 @@ namespace VMReward
 
     // Same seed, current equipment and operator on the HUD and on the host.
     FHand Deal(const FVMRun& R,const FVMKit& K);
-    // The cache already has its hand. A forecast can resolve the same slot from the kit.
+    // The first rolled item in the revealed hand carries the route bonus.
+    // An Overload stacks on it without displacing either class choice.
+    int BonusSlot(const FVMRun& R,const FHand& Cards);
     int ChargedSlot(const FVMRun& R,const FHand& Cards);
     int ChargedSlot(const FVMRun& R,const FVMKit& K);
     FString Name(const FCard& C,const FVMKit& K);

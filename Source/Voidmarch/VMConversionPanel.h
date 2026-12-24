@@ -217,11 +217,11 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
     const int Active=P.Kit.Conversion;
     const uint32 Tone=Hidden?Muted:VMConversion::Color(Id);
     const float L=(W+694)*.5f-312,T=(H-670)*.5f;
-    // The third slot is always the factory setting. The equipped mode
-    // can be absent from this depot's offers, so keep it visible separately.
+    // Allow space below the extra conversion row on six-room routes.
+    const float Offset=!InArchive && R.ShortVisit()?34.f:0.f;
     const VMChoiceUI::TPaint UI(Rect,Line,Label,P.Shake>0?Time:0.f);
-    UI.Tile(48,399,595,91,VMChoiceUI::Panel,12);
-    Rect(48,399,4,79,InArchive?Ice:VMConversion::Color(Active));
+    UI.Tile(48,399+Offset,595,91,VMChoiceUI::Panel,12);
+    Rect(48,399+Offset,4,79,InArchive?Ice:VMConversion::Color(Active));
     if(InArchive)
     {
         int Seen=0;
@@ -235,16 +235,16 @@ void Details(const AVMPilot& P,float W,float H,int Id,bool InArchive,float Time,
     else
     {
         const uint32 Fitted=VMConversion::Color(Active);
-        Label(TEXT("INSTALLED"),68,411,16,Fitted);
-        Glyph(Active,83,459,Fitted,Line);
-        Label(VMConversion::Name(Active),110,442,25,Paper,0,271);
-        Label(P.Kit.Arm().Name,622,448,19,Muted,1,232);
-        Label(TEXT("One conversion changes every gun you carry this run."),49,516,20,Paper,0,591);
-        Label(TEXT("Swap for free at any cleared depot. Each offers two choices."),49,548,18,Muted,0,591);
-        Label(TEXT("Choose Standard to remove your conversion."),49,576,18,Muted,0,591);
+        Label(TEXT("INSTALLED"),68,411+Offset,16,Fitted);
+        Glyph(Active,83,459+Offset,Fitted,Line);
+        Label(VMConversion::Name(Active),110,442+Offset,25,Paper,0,271);
+        Label(P.Kit.Arm().Name,622,448+Offset,19,Muted,1,232);
+        Label(TEXT("One conversion changes every gun you carry this run."),49,516+Offset,20,Paper,0,591);
+        Label(TEXT("Swap for free at any cleared depot."),49,548+Offset,18,Muted,0,591);
+        Label(TEXT("Choose Standard to remove your conversion."),49,576+Offset,18,Muted,0,591);
         if(!Normal && VMConversion::Hidden(R,Id))
-            Label(TEXT("Fire in combat to add this conversion to the Archive."),49,610,18,Ice,0,591);
-        if(Active!=VMConversion::Stock && Active!=VMConversion::Option(R,0) && Active!=VMConversion::Option(R,1))
+            Label(TEXT("Fire in combat to add this conversion to the Archive."),49,610+Offset,18,Ice,0,591);
+        if(!R.ShortVisit() && Active!=VMConversion::Stock && Active!=VMConversion::Option(R,0) && Active!=VMConversion::Option(R,1))
             Label(FString::Printf(TEXT("Switching removes %s. You can't reinstall it here."),VMConversion::Name(Active)),
                 49,657,18,Gold,0,591);
     }

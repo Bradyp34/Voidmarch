@@ -59,6 +59,21 @@ FVMRoll FVMRoll::Make(FRandomStream& Stream,VMGear::ESlot Slot,int32 Id,int32 Ne
     return R;
 }
 
+// Elite finds keep their two random effects. Map the existing strength of
+// each effect into the upper quarter of its own range, including durations.
+void FVMRoll::PromoteAffixes()
+{
+    auto Raise=[](int32 Code)
+    {
+        const int32 Stat=Code/100;
+        if(Stat<=0 || Stat>=int32(UE_ARRAY_COUNT(VMGear::Stats))) return Code;
+        const int32 MaxCode=Stat*100+VMGear::Stats[Stat].High;
+        return MaxCode-(MaxCode-Code)/4;
+    };
+    First=Raise(First);
+    Second=Raise(Second);
+}
+
 bool FVMRoll::Valid(VMGear::ESlot Slot,int32 Id) const
 {
     using namespace VMGear;

@@ -324,7 +324,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Kit.EchoProgress=0;
     P->Kit.EchoUntil=0;
     P->Kit.EchoSeconds=0;
-    if(!Run.Hold()) P->Kit.EchoTrial=INDEX_NONE;
+    if(!Run.TrialRoom()) P->Kit.EchoTrial=INDEX_NONE;
     P->FaceStart();
     P->ResetDash();
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -578,13 +578,13 @@ void AVMState::Grant()
     TMap<AVMPilot*,int> Before;
     if(Run.Boss()) for(auto* Pilot:Team()) Before.Add(Pilot,Proofs(*Pilot));
     VMArchive::OnClear(*this);
-    if(Run.Leg==11) SecureWorld();
+    if(Run.FinalBoss()) SecureWorld();
     Run.Stage=VM::Reward;
     for(auto* Pilot:Team()) VMConversion::Reset(*Pilot);
     Run.GridTime=-1;
     Run.GridStrike=0;
     Run.GridPoint=FVector::ZeroVector;
-    // Boss points are paid on gate entry so replaying a checkpoint cannot duplicate them.
+    // Boss points are paid on the gate transition, outside reward previews.
     for(auto* P:Team())
     {
         if(P->Kit.HP<=0) P->Kit.HP=35;
@@ -604,7 +604,7 @@ void AVMState::Grant()
 void AVMState::Finish(bool Win,bool Pushing)
 {
     if(!HasAuthority() || Run.Stage<VM::Fight || Run.Stage>VM::Gate) return;
-    if(Win && (Run.Stage!=VM::Gate || Run.Leg!=12)) return;
+    if(Win && (Run.Stage!=VM::Gate || !Run.Departure())) return;
     if(Pushing && (!Win || Run.World>=5 || Run.World>=Run.Furthest || VMObjective::Tour(this))) return;
     VMEconomy::Record(this,Win);
     Run.TotalKills+=Run.Kills;
@@ -774,7 +774,14 @@ void AVMState::Tick(float Dt)
             else if(Run.Stage==VM::Reward && Claimed)
             {
                 Run.Stage=VM::Gate;
-                for(auto* Pilot:T) Pilot->Progress().Earn(Run.ClearXP());
+                for(auto* Pilot:T)
+                {
+                    auto& Account=Pilot->Progress();
+                    Account.Earn(Run.ClearXP());
+                    // At the final boss there is no following room transition
+                    // to pay the bonus. Bank it once, before saving the gate.
+                    if(Run.FinalBoss() && Run.Departure()) Account.Points+=2;
+                }
                 Save(true);
             }
         }

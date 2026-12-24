@@ -16,6 +16,7 @@ namespace VMVisit
     // The six non-uniform three-bit masks all include both encounters.
     inline bool Mixed(const FVMRun& R,uint32 Salt)
     {
+        if(R.ShortVisit()) return bool(Draw(R,Salt)&1u)!=R.FinalBoss();
         return R.VisitVersion && ((1u+Draw(R,Salt)%6) & (1u<<(R.Leg/4)));
     }
     inline bool Alternate(const FVMRun& R) {return Mixed(R,0xd71a29u);}
@@ -71,7 +72,7 @@ namespace VMVisit
     enum class EPatrol { None, IronGuard, Spellguard };
     inline EPatrol Patrol(const FVMRun& R,int32 Leg,int32 Route)
     {
-        if(!R.VisitVersion || (Leg!=5 && Leg!=9) || Route<1 || Route>2) return EPatrol::None;
+        if(!R.VisitVersion || Leg>R.RoomCount() || (Leg!=5 && Leg!=9) || Route<1 || Route>2) return EPatrol::None;
         const uint32 Roll=Draw(R,0x162a55u);
         if(Roll%6!=uint32((Leg==5?0:2)+Route-1)) return EPatrol::None;
         return (Roll/6)%2?EPatrol::IronGuard:EPatrol::Spellguard;

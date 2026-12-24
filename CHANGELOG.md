@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Expedition difficulty
+
+- [VOID-77](Verification/VOID-77.md) shortens new planets to six rooms with bosses in rooms 3 and 6. Existing saves keep their schedule.
+- Easy, Medium and Hard draw different enemy groups. Higher risk also improves rewards. The gate keeps the lineup and actual offers hidden.
+- The depot offers all three conversions. Look for Echo trials after rooms 1 and 5. Use this build on every machine for LAN play.
+
 ### Development playtest · Interface overhaul
 
 - [VOID-76](Verification/VOID-76.md) puts your equipped item beside the offer at drops, caches and fabricators. Matching bonuses line up so you can see what changes when you swap.

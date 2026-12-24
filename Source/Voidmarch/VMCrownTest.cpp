@@ -16,23 +16,29 @@ bool VMCrown::Test(AVMPilot& P)
     if(S.CrownSounds.Num()!=3) return false;
     for(const auto& Cue:S.CrownSounds) if(!Cue || Cue->GetDuration()<.4f) return false;
     int Hunts=0;
+    for(int V=0;V<=FVMRun::CurrentVisit;++V)
     for(int Seed=100000; Seed<100256; ++Seed)
     {
         R.Seed=Seed;
+        R.VisitVersion=V;
         int Masks[2]={};
         for(int World=0;World<6;++World)
         {
             R.World=World;
-            if(!(World%3)) Masks[0]=Masks[1]=0;
+            const int Cycle=R.ShortVisit()?6:3;
+            if(!(World%Cycle)) Masks[0]=Masks[1]=0;
             int Seen=0;
             for(int Gate:{4,8})
             {
                 R.Leg=Gate;
                 R.ChoiceBits=0;
                 R.Stage=VM::Gate;
-                for(int V=0;V<=FVMRun::CurrentVisit;++V)
+                if(Gate>=R.RoomCount())
                 {
-                    R.VisitVersion=V;
+                    if(Offer(R,Gate+1,1)!=INDEX_NONE) return false;
+                    continue;
+                }
+                {
                     for(int Route=0;Route<3;++Route)
                     {
                         const auto Forecast=VMRouteMap::Next(R,Route);
@@ -61,7 +67,7 @@ bool VMCrown::Test(AVMPilot& P)
                         S.Foes.Reset();
                         R.Stage=VM::Gate;
                         if(Active(S)!=Id) return false;
-                        for(int Next=1;Next<=3;++Next)
+                        for(int Next=1;Next<=(R.ShortVisit()?1:3);++Next)
                         {
                             R=VMRouteMap::Next(R,Seed%3);
                             if(Active(S)!=Id) return false;
@@ -76,7 +82,7 @@ bool VMCrown::Test(AVMPilot& P)
                     }
                 }
             }
-            if(World%3==2 && (Masks[0]!=63 || Masks[1]!=63)) return false;
+            if(V>=5 && World%Cycle==Cycle-1 && (Masks[0]!=63 || Masks[1]!=63)) return false;
         }
     }
     UE_LOG(LogTemp,Display,TEXT("VM CROWN DECK seeds=256 hunts=%d sounds=3 errors=0"),Hunts);

@@ -287,7 +287,7 @@ void Location(const FVMRun& Run,bool AtBase,const FPlates& Surface,const R& Rect
     const int Choice=VMPressure::Difficulty(Run);
     const uint32 Difficulty=Choice==2?Red:Choice==1?Gold:Ice;
     Label(Worlds[Run.World],102,33,25,Paper,0,144);
-    Label(FString::Printf(TEXT("%s %02d"),Run.Cache()?TEXT("Depot"):Run.Boss()?TEXT("Boss"):TEXT("Room"),Run.Depth()),
+    Label(FString::Printf(TEXT("%s %02d"),Run.Cache()?TEXT("Depot"):Run.Boss()?TEXT("Boss"):TEXT("Room"),Run.ShortVisit()?Run.Leg:Run.Depth()),
         102,67,17,Tone,0,78);
     Label(Paths[Choice],189,67,17,Difficulty,0,65);
     Rect(261,41,1,47,Muted,.22f);

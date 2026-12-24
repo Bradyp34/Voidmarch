@@ -50,9 +50,10 @@ function Invoke-ExpeditionSession([string]$Phase,[int]$Decisions,[int]$Pushes){
                 !(Select-String -LiteralPath $Log -SimpleMatch 'VM PERSONAL PASS guest archive without host checkpoint' -Quiet)){
                 throw "Guest save not verified as personal in $Run"
             }
-            (Select-String -LiteralPath $Log -Pattern 'VM EXPEDITION (PASS|PUSH)').Line
+            (Select-String -LiteralPath $Log -Pattern 'VM EXPEDITION (PASS|PUSH|FINAL)').Line
         }
         if(@(Select-String -LiteralPath "$Run\$Phase-host.log" -SimpleMatch 'VM EXPEDITION PUSH').Count -ne $Pushes -or
+            @(Select-String -LiteralPath "$Run\$Phase-host.log" -Pattern 'VM EXPEDITION FINAL world=\d+ leg=6 danger=[012]').Count -ne $Decisions -or
             @(Select-String -LiteralPath "$Run\$Phase-guest.log" -SimpleMatch 'VM EXPEDITION GUEST REQUEST').Count -ne $Decisions){
             throw "Unexpected gate count in $Run\$Phase-*.log"
         }

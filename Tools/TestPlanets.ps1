@@ -27,12 +27,12 @@ function Read-PlanetResult([string]$Role){
     }
     $Checks=@(Select-String -LiteralPath $Log -Pattern "VM PLANET CHECK $Role (world=\d+ check=\w+ layout=-?\d+)" |
         ForEach-Object { $_.Matches[0].Groups[1].Value })
-    if($Checks.Count -ne 48 -or !(Select-String -LiteralPath $Log -SimpleMatch "VM PLANET PASS $Role worlds=6 checks=48" -Quiet)){
+    if($Checks.Count -ne 54 -or !(Select-String -LiteralPath $Log -SimpleMatch "VM PLANET PASS $Role worlds=6 checks=54" -Quiet)){
         throw "Incomplete $Role run. See $Log"
     }
     $Index=0
     foreach($World in 0..5){
-        foreach($Check in 'blocked','restored','wiped','objective','boss3','boss7','boss11','extracted'){
+        foreach($Check in 'blocked','restored','wiped','objective','boss3','depot4','hunt5','boss6','extracted'){
             if($Checks[$Index++] -cnotlike "world=$World check=$Check layout=*"){throw "Missing $Role $Check on world $World. See $Log"}
         }
     }
@@ -41,7 +41,7 @@ function Read-PlanetResult([string]$Role){
 try {
     Start-PlanetPeer solo '/Game/Maps/Relay -VMPlanetSolo'
     $Solo=Read-PlanetResult solo
-    "Solo passed all 48 checks. Starting two-player test."
+    "Solo passed all 54 checks. Starting two-player test."
     Start-PlanetPeer host "/Game/Maps/Relay?listen -port=$Port"
     $Limit=(Get-Date).AddSeconds(150)
     while(!(Test-Path -LiteralPath "$Dir\host.log") -or

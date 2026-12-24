@@ -116,7 +116,7 @@ int32 AVMPilot::Count() const
         case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
-        case VM::Shop:return Panel==2?3:Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
+        case VM::Shop:return Panel==2?(State && State->Run.ShortVisit()?4:3):Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?int(VMReaction::Count):
@@ -192,7 +192,7 @@ void AVMPilot::Choose(int32 Slot)
     if(Screen==VM::Departure)
     {
         if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Gate ||
-            State->Run.Leg!=12 || Kit.HP<=0) return;
+            !State->Run.Departure() || Kit.HP<=0) return;
         if(!Near(2) || !Gathered(this,2)){Menu(VM::None);return;}
         Menu(VM::None);
         State->Finish(true,Slot==1);
@@ -406,7 +406,7 @@ void AVMPilot::Interact()
     else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
     else if(I==0) Menu(VM::Shop);
     else if(I==1) Menu(VM::EchoVault);
-    else if(State->Run.Leg!=12) Menu(VM::RouteMap);
+    else if(!State->Run.Departure()) Menu(VM::RouteMap);
     else Act(6,I,FVector::ForwardVector);
 }
 void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir)
@@ -505,7 +505,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         Show(VM::None);
         const bool Linked=Card.Kind==VMReward::EKind::Surge && VMSurge::Evolved(Kit,Card.Id);
         const FString Title=Linked?FString::Printf(TEXT("Combo ready   /   %s"),VMPair::Info(Card.Id/2).Name):Label;
-        Tell(Title+FString::Printf(TEXT("    /    +%d insight    /    Open bag to spend"),R.Boss()?2:1),7);
+        Tell(Title+FString::Printf(TEXT("    /    +%d insight    /    Open bag to spend"),R.InsightPay()),7);
         ForceNetUpdate();
         return;
     }

@@ -220,7 +220,7 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
-    static constexpr int32 CurrentVisit=5;
+    static constexpr int32 CurrentVisit=6;
     UPROPERTY() int32 Junction=0;
     UPROPERTY() float GridTime=-1;
     UPROPERTY() FVector GridPoint=FVector::ZeroVector;
@@ -261,14 +261,34 @@ struct FVMRun
         ObjectiveStep=ObjectiveMask=ArenaCycle=ArenaPhase=0;
         ArenaPoint=FVector::ZeroVector;
     }
-    bool Cache() const {return Leg>0 && Leg%4==0;}
-    bool Boss() const {return Leg%4==3;}
-    bool Hold() const {return Leg%4==2;}
+    // Schedule is part of the checkpoint. Never reinterpret an old room 6
+    // (an objective) as a final boss, even after the current build changes.
+    bool ShortVisit() const {return VisitVersion>=6;}
+    int32 RoomCount() const {return ShortVisit()?6:12;}
+    bool Departure() const {return Leg==RoomCount();}
+    bool FinalBoss() const {return Leg==(ShortVisit()?6:11);}
+    bool Cache() const {return ShortVisit()?Leg==4:Leg>0 && Leg%4==0;}
+    bool Boss() const {return ShortVisit()?(Leg==3 || FinalBoss()):Leg%4==3;}
+    bool Hold() const {return ShortVisit()?Leg==2:Leg%4==2;}
     int32 Depth() const {return Leg-Leg/4;}
-    int32 ClearXP() const {return (Boss()?100:Cache()?22:35+12*Route)+World*4;}
+    int32 Danger() const
+    {
+        if(Route<=2) return Route;
+        if(!VisitVersion || Leg<3 || Leg>RoomCount()) return 1;
+        const int32 Gate=ShortVisit()?(Leg==6?4:1):1+4*((Leg-1)/4);
+        const int32 Code=(ChoiceBits>>(2*Gate))&3;
+        return Code?Code-1:1;
+    }
+    bool TrialRoom() const {return Hold() || (ShortVisit() && FinalBoss());}
+    int32 InsightPay() const {return (Boss()?2:1)+(ShortVisit()?(Danger()==2?2:1):0);}
+    int32 ClearXP() const
+    {
+        if(ShortVisit()) return (Boss()?130:Cache()?35:45)+(Danger()==2?45:Danger()==1?18:0)+World*4;
+        return (Boss()?100:Cache()?22:35+12*Route)+World*4;
+    }
     int32 Threat() const {return FMath::Min(8,Elapsed/240);}
     int32 Layout() const {return int32(uint32(Seed)^uint32(World+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
-    int32 Path(int32 I) const {return Leg==12?5:Boss()?4:Leg%4==2?3:I;}
+    int32 Path(int32 I) const {return Departure()?5:Boss()?4:Hold() || (ShortVisit() && Leg==5)?3:I;}
 };
 
 USTRUCT()

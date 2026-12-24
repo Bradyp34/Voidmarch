@@ -69,10 +69,10 @@ void VMConversion::NetCheck(AVMState& S)
     {
         if(!Guest->Near(2) || Guest->Near(0)) return;
         T.CaptainMode=Option(R,0);
-        T.GuestMode=Option(R,1);
+        T.GuestMode=Option(R,2);
         T.Shots=Guest->Kit.Shots;
-        if(T.CaptainMode<=Stock || T.GuestMode<=Stock || T.CaptainMode>Delay ||
-            T.GuestMode>Delay || T.CaptainMode==T.GuestMode) return Fail(TEXT("invalid offer"));
+        if(T.CaptainMode!=Bank || Option(R,1)!=Fork || T.GuestMode!=Delay || Option(R,3)!=Stock)
+            return Fail(TEXT("invalid depot offers"));
         if(!Host)
         {
             Guest->Act(95,R.Serial*4+T.GuestMode,Forward);
@@ -93,15 +93,14 @@ void VMConversion::NetCheck(AVMState& S)
         if(!Guest->Near(0)) return;
         if(!Host)
         {
-            const int Missing=Bank+Fork+Delay-T.CaptainMode-T.GuestMode;
             Guest->Act(95,(R.Serial-1)*4+T.GuestMode,Forward);
-            Guest->Act(95,R.Serial*4+Missing,Forward);
+            Guest->Act(95,(R.Serial+1)*4+T.GuestMode,Forward);
             Guest->Stance(false,true);
         }
         else
         {
             if(!Guest->Scoped) return;
-            if(Guest->Kit.Conversion!=Stock) return Fail(TEXT("stale or unavailable offer"));
+            if(Guest->Kit.Conversion!=Stock) return Fail(TEXT("stale or future depot request"));
             Guest->Scoped=false;
             if(!Choose(Captain,0) || Captain->Kit.Conversion!=T.CaptainMode ||
                 Guest->Kit.Conversion!=Stock) return Fail(TEXT("captain selection"));
@@ -115,7 +114,7 @@ void VMConversion::NetCheck(AVMState& S)
         if(!Host)
         {
             if(Captain->Kit.Conversion!=T.CaptainMode) return;
-            if(Guest->Kit.Conversion!=Stock || !Choose(Guest,1)) return Fail(TEXT("guest menu"));
+            if(Guest->Kit.Conversion!=Stock || !Choose(Guest,2)) return Fail(TEXT("guest menu"));
             Guest->Stance(false,true);
         }
         else
@@ -125,7 +124,8 @@ void VMConversion::NetCheck(AVMState& S)
                 Guest->Progress().SeenConversions) return Fail(TEXT("personal selections or early discovery"));
             Move(2);
             Captain->Act(6,2,Forward);
-            if(R.Leg!=5 || !S.Profile || S.Profile->Checkpoint.Leg!=5) return Fail(TEXT("departure"));
+            if(R.Leg!=5 || R.Danger()!=1 || !S.Profile || S.Profile->Checkpoint.Leg!=5 ||
+                S.Profile->Checkpoint.ChoiceBits!=((2<<2)|(2<<8))) return Fail(TEXT("assault checkpoint"));
         }
         T.Phase=Deploy;
         return;

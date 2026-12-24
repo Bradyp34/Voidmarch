@@ -29,19 +29,20 @@ const FInfo& Info(int32 Id){return Crowns[FMath::Clamp(Id,0,int32(Count)-1)];}
 
 int32 Offer(const FVMRun& R,int32 Leg,int32 Route)
 {
-    if(R.VisitVersion<5 || R.World<0 || R.World>5 || (Leg!=5 && Leg!=9) || (Route!=1 && Route!=2)) return INDEX_NONE;
-    // One independent permutation per three planets. Each difficulty deals
-    // the full deck once, with four different choices on every planet.
+    if(R.VisitVersion<5 || R.World<0 || R.World>5 || Leg>R.RoomCount() || (Leg!=5 && Leg!=9) || (Route!=1 && Route!=2)) return INDEX_NONE;
+    // One hunt per planet now. Deal all six powers on either difficulty
+    // without repeats, preserving the old two-hunt deck on longer saves.
     int32 Deck[]={Ember,Storm,Rime,Briar,Eclipse,Bastion};
-    FRandomStream Roll(int32(uint32(R.Seed)^0x31e89d03u^(uint32(R.World/3)*0x61c88647u)));
+    FRandomStream Roll(int32(uint32(R.Seed)^0x31e89d03u^(uint32(R.ShortVisit()?0:R.World/3)*0x61c88647u)));
     for(int32 I=Count-1;I>0;--I) Swap(Deck[I],Deck[Roll.RandRange(0,I)]);
+    if(R.ShortVisit()) return Deck[(R.World+3*(Route-1))%Count];
     return Deck[(2*(R.World%3)+int(Leg==9)+3*(Route-1))%Count];
 }
 
 int32 Active(const AVMState& S)
 {
     const auto& R=S.Run;
-    if(R.VisitVersion<5 || R.Stage<VM::Fight || R.Stage>VM::Gate || R.Leg<5 || R.Leg>12) return INDEX_NONE;
+    if(R.VisitVersion<5 || R.Stage<VM::Fight || R.Stage>VM::Gate || R.Leg<5 || R.Leg>R.RoomCount()) return INDEX_NONE;
     // A checkpoint can represent an untouched assault, a cleared gate or
     // the following three fights. No partial kill is ever persisted.
     const int First=R.Leg<9?5:9;

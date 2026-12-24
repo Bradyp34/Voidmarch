@@ -54,13 +54,15 @@ int32 Offer(const FVMRun& R,const FVMKit& K)
 {
     if(R.World<0 || R.Leg<1 || !Valid(K.Surges)) return INDEX_NONE;
     const int Filled=FMath::CountBits(uint64(K.Surges));
-    const bool Swap=R.World>=2 && Filled==Limit && (R.Leg==4 || R.Leg==8);
+    const bool Swap=R.World>=2 && Filled==Limit && R.Cache() && !R.Departure();
     if(Filled>=Slots(R) && !Swap) return INDEX_NONE;
-    // Isolate the roll from relic ownership, gear RNG, other players and
-    // elapsed combat time so the gate can preview the actual card.
+    // The cache seen by the pilot and the card granted by the host agree
+    // even if another pilot buys something or combat runs a little longer.
     FRandomStream Stream(int32(uint32(R.Layout())^uint32(K.Op+1)*0xdf72a19bu));
     const bool Hard=VMPressure::Hard(R);
-    if(R.Leg!=1 && !R.Cache() && (R.Boss() || Stream.RandRange(0,99)>=26+R.World*5+(Hard?24:0))) return INDEX_NONE;
+    const bool Risk=R.ShortVisit() && R.Leg>1;
+    const int OfferChance=Risk?20+22*R.Danger()+4*R.World:26+R.World*5+(Hard?24:0);
+    if(R.Leg!=1 && !R.Cache() && (R.Boss() || Stream.RandRange(0,99)>=OfferChance)) return INDEX_NONE;
     TArray<int32,TInlineAllocator<Count>> Pool,Links;
     for(int32 Id=0;Id<Count;++Id)
     {
@@ -70,13 +72,16 @@ int32 Offer(const FVMRun& R,const FVMKit& K)
         if(Owned(K,Partner(Id))) Links.Add(Id);
     }
     if(Pool.IsEmpty()) return INDEX_NONE;
-    // A rare pickup opens a real path to its partner. A final depot
-    // guarantees the link if the player kept a socket empty.
-    if(!Links.IsEmpty() && (R.Leg==12 || Stream.RandRange(0,99)<(Hard?48:25)))
+    // The single depot on a short visit is a chance to finish a pair.
+    // The old final depot keeps its guaranteed link.
+    const int PairChance=Risk?24+26*R.Danger():(Hard?48:25);
+    if(!Links.IsEmpty() && ((!R.ShortVisit() && R.Departure()) || Stream.RandRange(0,99)<PairChance))
         return Links[Stream.RandRange(0,Links.Num()-1)];
     int Sum=0;
+    const int Exotic=2+R.World+(Risk?3*R.Danger():Hard?3:0);
+    const int Rare=6+R.World*2+(Risk?6*R.Danger():Hard?4:0);
     auto Weight=[&](int Id){return Id<4 || Id==Bloom || Id==Bell?22:
-        Id==Thorns || Id==Blood?2+R.World+(Hard?3:0):6+R.World*2+(Hard?4:0);};
+        Id==Thorns || Id==Blood?Exotic:Rare;};
     for(int Id:Pool) Sum+=Weight(Id);
     int Roll=Stream.RandRange(0,Sum-1);
     for(int Id:Pool) if((Roll-=Weight(Id))<0) return Id;
@@ -85,6 +90,8 @@ int32 Offer(const FVMRun& R,const FVMKit& K)
 
 FString Forecast(const FVMRun& R,const FVMKit& K)
 {
+    // Route selection must not reveal whether a specific surge rolled.
+    if(R.ShortVisit()) return {};
     const int Id=Offer(R,K);
     if(Id==INDEX_NONE) return {};
     const int Remove=Replacement(K,Id);

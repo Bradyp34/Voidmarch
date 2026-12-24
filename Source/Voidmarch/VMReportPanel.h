@@ -197,7 +197,7 @@ void Draw(const AVMPilot& P,const FVMRun& R,bool Tour,float X,float Y,
     Mark(L+25,Y-324,1.15f);
     Label(Wipe?TEXT("SQUAD LOST"):Tour?TEXT("TOUR COMPLETE"):R.World==5?TEXT("EXPEDITION COMPLETE"):TEXT("EXTRACTED"),
         L+71,Y-354,49,Accent,0,641);
-    Label(FString::Printf(TEXT("%s     ROOM %02d"),*FString(Worlds[R.World]).ToUpper(),R.Depth()),
+    Label(FString::Printf(TEXT("%s     ROOM %02d"),*FString(Worlds[R.World]).ToUpper(),R.ShortVisit()?R.Leg:R.Depth()),
         X+646,Y-361,17,Muted,1,303);
     Label(TEXT("SQUAD TOTALS"),X+69,Y-361,17,Ice,0,244);
     auto Stat=[&](int I,const FString& Value,uint32 Tint)

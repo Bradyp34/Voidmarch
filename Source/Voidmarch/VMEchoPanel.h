@@ -357,7 +357,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     else
     {
         Label(TEXT("No echoes yet"),Mid,270,34,Paper,.5f,555);
-        Label(TEXT("Find an Echo vault near the exit of rooms 1, 4 and 7."),Mid,326,20,Gold,.5f,555);
+        Label(R.ShortVisit() || IsArchive?TEXT("Look for an Echo vault at the exits of rooms 1 and 5."):TEXT("Look for an Echo vault at the exits of rooms 1, 4 and 7."),Mid,326,20,Gold,.5f,555);
         Label(TEXT("Choose a trial and complete it in the next room."),Mid,361,20,Paper,.5f,555);
         Label(TEXT("Its power lasts for the rest of the expedition."),Mid,390,20,Paper,.5f,555);
     }
@@ -378,7 +378,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
                 if(Known && Id==Key) Rect(X+56*J,Y+41,50,2,Paper);
             }
         }
-        Label(TEXT("Visit the Echo vault by the exit of rooms 1, 4 and 7."),Left+30,618,19,Gold,0,560);
+        Label(R.ShortVisit() || IsArchive?TEXT("Visit the Echo vault by the exit of rooms 1 and 5."):TEXT("Visit the Echo vault by the exit of rooms 1, 4 and 7."),Left+30,618,19,Gold,0,560);
         Label(TEXT("Discoveries stay here. Powers reset each expedition."),Left+30,652,19,Muted,0,560);
         return;
     }
