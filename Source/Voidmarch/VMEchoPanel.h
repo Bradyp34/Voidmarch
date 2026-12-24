@@ -227,7 +227,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Mark(X+70,Y+38,.8f);
     Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
     Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(TEXT("In the next room, follow the steps in order. Clear the room to earn the reward."),54,113,21,Paper,0,812);
+    Text(TEXT("Wait for combat in the next room. Do the steps in order, then clear the room."),54,113,21,Paper,0,812);
     Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
     for(int I=0;I<3;++I)
     {
@@ -271,7 +271,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         }
 
         const auto List=VMEcho::Instructions(R,Id);
-        Text(FString::Printf(TEXT("Finish in %d seconds"),List.Seconds),L+30,T+54,34,Paper,0,Card.W-60);
+        Text(FString::Printf(TEXT("Finish the steps in %d seconds"),List.Seconds),L+30,T+54,34,Paper,0,Card.W-60);
         Text(ClockRule(List,K),L+31,T+100,19,Gold,0,Card.W-62);
         for(int J=0;J<List.Count;++J)
         {
@@ -288,8 +288,8 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
         {
             if(List.Steps[J].Hits<2) continue;
             const bool Swing=List.Steps[J].Action==VMEchoPower::Melee;
-            Text(Swing?TEXT("Each swing counts once. You can hit the same enemy again."):
-                TEXT("Each shot counts once. You can shoot the same eye again."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
+            Text(Swing?TEXT("One hit per swing. The same enemy counts. No kills needed."):
+                TEXT("One hit per shot. The same eye counts. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
             break;
         }
         Box(L+26,T+322,Card.W-52,1,Tint,.54f);

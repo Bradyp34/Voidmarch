@@ -3,6 +3,7 @@
 #include "VMScore.h"
 #include "VMBuild.h"
 #include "VMEchoPower.h"
+#include "VMFollow.h"
 #include "VMRouteMap.h"
 #include "VMEchoLayout.h"
 #include "VMJunctionLayout.h"
@@ -74,6 +75,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMPilot,Kit); DOREPLIFETIME(AVMPilot,Reload);
     DOREPLIFETIME_CONDITION(AVMPilot,Combo,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AVMPilot,Follow,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
     DOREPLIFETIME(AVMPilot,PrimeTime);
     DOREPLIFETIME(AVMPilot,PrimeWeak);
@@ -364,6 +366,7 @@ void AVMPilot::Drive(float Dt)
             Kit.Ammo=Kit.MaxAmmo();
             if(Empty) VMSurge::Trigger(*this,VMSurge::Bell,Origin());
             if(Empty) VMEchoPower::Fire(*this,VMEchoPower::Empty,Origin());
+            VMFollow::Try(*this,VMFollow::Reload);
         }
     }
     if(Sprinting && GetVelocity().Size2D()>300)

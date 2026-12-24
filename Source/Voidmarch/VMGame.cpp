@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMPair.h"
 #include "VMReaction.h"
+#include "VMFollow.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -217,6 +218,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Drive"),TEXT("Ward")})
+            FollowSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/ClassMoves/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(int I=0;I<VMReaction::Count;++I)
         {
             const TCHAR* Cue=VMReaction::Name(I);
@@ -293,6 +297,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->LastGrowth.Reset();
     P->EchoTimers.Reset();
     P->Combo={};
+    P->Follow={};
+    P->FollowReceipt=INDEX_NONE;
     P->NextReaction=0;
     VMConversion::Reset(*P);
     P->Kit.EchoProgress=0;
@@ -392,7 +398,16 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        if(VMReaction::Practice(*this))
+        if(VMFollow::Practice(*this))
+        {
+            for(auto* P:Team())
+            {
+                P->Kit.Path=World%2;
+                P->Kit.Rank=1;
+            }
+            SetRoom(2,1);
+        }
+        else if(VMReaction::Practice(*this))
         {
             for(auto* P:Team()) VMReaction::Equip(P->Kit,World);
             SetRoom(2,1);
@@ -651,6 +666,7 @@ void AVMState::Tick(float Dt)
                 auto& C=Pilot->Combo;
                 const float Previous=float(GetServerWorldTimeSeconds())-Dt;
                 if(C.Until>Previous) C.Until+=Dt;
+                if(Pilot->Follow.Until>Previous) Pilot->Follow.Until+=Dt;
                 if(C.ReadyAt>Previous) C.ReadyAt+=Dt;
                 if(Pilot->NextReaction>Previous) Pilot->NextReaction+=Dt;
             }
@@ -672,6 +688,7 @@ void AVMState::Tick(float Dt)
                 {
                     // Let the owner know a window closed even if its estimate
                     // of server time lags. No per-frame countdown replication.
+                    if(Pilot->Follow.Id>=0 && VMFollow::Remaining(*Pilot)<=0) Pilot->Follow={};
                     auto& Combo=Pilot->Combo;
                     if(Combo.Need>=0 && (GetNetMode()==NM_Standalone?RunClock:GetServerWorldTimeSeconds())>=Combo.Until)
                     {

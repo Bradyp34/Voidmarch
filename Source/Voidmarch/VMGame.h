@@ -478,6 +478,7 @@ public:
     UPROPERTY() TArray<TObjectPtr<USoundWave>> Audio;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ComboSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ReactionSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> FollowSounds;
     FVMLevel Level;
     TSharedPtr<struct FVMRoomMesh> RoomMesh;
     TWeakObjectPtr<AActor> Arena,Props,Lighting;
@@ -528,6 +529,7 @@ public:
     UFUNCTION(NetMulticast,Reliable) void ComboFX(AVMPilot* Pilot,int32 Pair,FVector_NetQuantize10 At,int32 Room);
     UFUNCTION(NetMulticast,Unreliable) void ReactionFX(AVMPilot* Pilot,AVMPilot* Partner,int32 Kind,FVector_NetQuantize10 At,int32 Room);
     float ReactionSoundAt=0;
+    UFUNCTION(NetMulticast,Reliable) void FollowFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room);
     void Verify(float Dt);
 };
 
@@ -544,6 +546,15 @@ struct FVMCombo
     UPROPERTY() float ReadyAt=0;
 };
 
+USTRUCT()
+struct FVMFollow
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Id=INDEX_NONE;
+    UPROPERTY() int32 Room=INDEX_NONE;
+    UPROPERTY() float Until=0;
+};
+
 UCLASS()
 class AVMPilot : public ACharacter
 {
@@ -557,6 +568,9 @@ public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Eye;
     UPROPERTY(Replicated) FVMKit Kit;
     UPROPERTY(Replicated) FVMCombo Combo;
+    UPROPERTY(Replicated) FVMFollow Follow;
+    int32 FollowReceipt=INDEX_NONE,FollowRoom=INDEX_NONE;
+    float FollowFlash=0;
     // Cosmetic feedback is local and never part of a save or loadout.
     int32 LastReaction=INDEX_NONE,ReactionRoom=INDEX_NONE;
     float ReactionNoticeUntil=0;
@@ -565,6 +579,7 @@ public:
 #if !UE_BUILD_SHIPPING
     int32 ComboBursts=0;
     int32 ReactionBursts=0;
+    int32 FollowBursts=0;
 #endif
     // Combat-only state. A pending pair belongs to one pilot, room and spawn.
     UPROPERTY(Replicated) int32 PrimeFoe=INDEX_NONE;

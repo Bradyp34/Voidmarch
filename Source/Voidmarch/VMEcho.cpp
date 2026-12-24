@@ -146,7 +146,7 @@ FString FStep::Text(const FVMKit& K) const
     using namespace VMEchoPower;
     switch(Action)
     {
-    case Dash: return TEXT("Dash");
+    case Dash: return TEXT("Dash while on the ground");
     case Weak: return Hits==1?FString(TEXT("Shoot an enemy in the eye")):
         FString::Printf(TEXT("Land %d shots on enemy eyes"),Hits);
     case Melee: return Hits==1?FString(TEXT("Land a melee hit")):FString::Printf(TEXT("Land %d melee hits"),Hits);
@@ -201,7 +201,7 @@ void Accept(AVMPilot& P,int Id)
     K.EchoSeconds=0;
     P.ForceNetUpdate();
     P.Show(VM::None);
-    P.Tell(FString::Printf(TEXT("Next room    /    %s"),*Instructions(S.Run,Id).Steps[0].Text(K)),13);
+    P.Tell(FString::Printf(TEXT("When the next fight starts    /    %s"),*Instructions(S.Run,Id).Steps[0].Text(K)),13);
     Flash(P,Id,S.Level.Stations[1]+FVector(0,0,152));
     S.Save(true);
 }
