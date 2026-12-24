@@ -1,4 +1,6 @@
 #include "VMGame.h"
+#include "VMReaction.h"
+#include "VMReactionPanel.h"
 #include "VMScore.h"
 #include "VMArmory.h"
 #include "VMGuide.h"
@@ -177,7 +179,9 @@ void AVMState::Verify(float Dt)
         FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
     };
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
-    if(++Frame>7200 || Step>(FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:2400))
+    const int MaxSteps=FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?2900:2400;
+    if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
         FPlatformMisc::RequestExitWithStatus(false,3);
@@ -301,7 +305,7 @@ void AVMState::Verify(float Dt)
         }
         if(Step==631){P->Menu(VM::Backpack);P->Panel=1;P->Selected=3;}
         if(Step==650) Photo(TEXT("55-Tree"));
-        if(Step==654){P->Panel=P->PageTabs()-2;P->Selected=0;}
+        if(Step==654){P->Panel=P->PageTabs()-3;P->Selected=0;}
         if(Step==674) Photo(TEXT("55-Exchange"));
         if(Step==678)
         {
@@ -321,7 +325,7 @@ void AVMState::Verify(float Dt)
         }
         if(Step==798){P->Menu(VM::Backpack);P->Panel=0;P->Selected=0;}
         if(Step==814) Photo(TEXT("55-Kit"));
-        if(Step==818){P->Panel=P->PageTabs()-3;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
+        if(Step==818){P->Panel=P->PageTabs()-4;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
         if(Step==835) Photo(TEXT("55-Class"));
         if(Step==840)
         {
@@ -602,12 +606,113 @@ void AVMState::Verify(float Dt)
             if(Step==2030) TrialFrame(0,TEXT("66-Start"));
             if(Step==2035) VMEcho::Event(*P,VMEchoPower::Weak);
             if(Step==2055 || Step==2100) VMEcho::Event(*P,VMEchoPower::Melee);
-            if(Step==2080) TrialFrame(2,TEXT("66-Progress"));
+            if(Step==2080)
+            {
+                Check(VMEcho::Tracker(Run,P->Kit).Contains(TEXT("Land 1 more melee hit")),TEXT("Clock Thief shows the remaining swing"));
+                TrialFrame(2,TEXT("66-Progress"));
+            }
             if(Step==2120) TrialFrame(3,TEXT("66-Dash"));
             if(Step==2140) VMEcho::Event(*P,VMEchoPower::Dash);
             if(Step==2160) TrialFrame(4,TEXT("66-Clear"));
         }
-        if(Step==2164){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        if(Step==2164)
+        {
+            P->Kit=FVMKit();
+            VMReaction::Equip(P->Kit,VMReaction::Wildfire);
+            P->Menu(VM::Backpack);
+            P->Panel=P->PageTabs()-2;
+            P->Selected=VMReaction::Wildfire;
+        }
+        if(Step==2182)
+        {
+            Check(P->Count()==VMReaction::Count && P->Screen==VM::Backpack,TEXT("reaction guide in backpack"));
+            Photo(TEXT("67-Recipes"));
+        }
+        // Use actual spells and shots. Only the target positions, kit and
+        // timing are scripted. A missing collision or payoff fails the replay.
+        if(Step>=2190 && Step<2790)
+        {
+            const int Id=(Step-2190)/100,Beat=(Step-2190)%100;
+            if(!Beat)
+            {
+                P->Kit=FVMKit();
+                VMReaction::Equip(P->Kit,Id);
+                Scene(0,1,1);
+                Run.Stage=VM::Fight;
+                Run.WaveBand=3;
+                Run.Remaining=3;
+                P->ReactionBursts=0;
+                P->Guard=5;
+                Foes.SetNum(3);
+                for(int I=0;I<3;++I)
+                {
+                    auto& F=Foes[I];
+                    F.Pos=Level.Start+FVector(I?785:646,I==0?0:I==1?192:-192,0);
+                    F.Pos.Z=Level.Floor(F.Pos);
+                    F.HP=F.MaxHP=5000;
+                    F.Yaw=180;
+                    F.Wait=9;
+                    F.Arrival=1;
+                    F.Freeze=2;
+                }
+            }
+            if(Foes.IsEmpty()){Check(false,TEXT("reaction fixture target"));return;}
+            const FVector Aim=(Foes[0].Pos+FVector(0,0,42)-P->Origin()).GetSafeNormal();
+            PC->SetControlRotation(Aim.Rotation());
+            if(Beat==15) P->UseSkill(3,Aim);
+            if(Beat==57)
+            {
+                Check(Foes[0].Primer==VMReaction::Element(P->Kit,1) && VMReaction::Remaining(*this,Foes[0])>0,TEXT("spell sets up reaction"));
+                if(!Id) Photo(TEXT("67-Primed"));
+            }
+            if(Beat==63) P->Shoot(Aim);
+            if(Beat==75)
+            {
+                Check(P->LastReaction==Id && P->ReactionRoom==Run.Serial && P->ReactionBursts==1,VMReaction::Name(Id));
+                Photo(FString::Printf(TEXT("67-%s"),VMReaction::Name(Id)));
+            }
+        }
+        if(Step==2790)
+        {
+            // Earth always offers a gun in the opening cache. Find a seed
+            // where the comparison shows a gain and a loss simultaneously.
+            P->Kit=FVMKit();
+            VMReaction::Equip(P->Kit,VMReaction::Stasis);
+            Scene(0,1,1);
+            Run.Stage=VM::Reward;
+        }
+        // Let the pilot process the room change before opening the cache.
+        if(Step==2798)
+        {
+            int Pick=INDEX_NONE;
+            for(int Seed=100000;Seed<100128 && Pick<0;++Seed)
+            {
+                Run.Seed=Seed;
+                const auto Hand=VMReward::Deal(Run,P->Kit);
+                for(int I=0;I<3;++I) if(Hand[I].Kind==VMReward::EKind::Gun)
+                {
+                    FVMKit Copy=P->Kit;
+                    if(!VMReward::Apply(Hand[I],Copy)) continue;
+                    const int A=VMReactionPanel::ReadyMask(P->Kit),B=VMReactionPanel::ReadyMask(Copy);
+                    if((A&~B) && (B&~A)) Pick=I;
+                }
+            }
+            Approach(0);
+            P->Interact();
+            P->Selected=FMath::Max(Pick,0);
+            Check(Pick>=0 && P->Screen==VM::Loot,TEXT("cache previews gained and lost reactions"));
+        }
+        if(Step==2818)
+        {
+            const auto Hand=VMReward::Deal(Run,P->Kit);
+            FVMKit After=P->Kit;
+            const int A=VMReactionPanel::ReadyMask(After);
+            VMReward::Apply(Hand[FMath::Clamp(P->Selected,0,2)],After);
+            const int B=VMReactionPanel::ReadyMask(After);
+            Check(P->Screen==VM::Loot && (A&~B) && (B&~A),TEXT("visible reaction trade at capture"));
+            Photo(TEXT("67-Cache"));
+        }
+        if(Step==2823){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1192,6 +1297,7 @@ void AVMState::Verify(float Dt)
             Check(VMGuide::Test(),TEXT("Archive descriptions fit and map to inventory"));
             Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
+            Check(ReactionSounds.Num()==VMReaction::Count && !ReactionSounds.Contains(nullptr),TEXT("six reaction sound assets"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(FVMInputModes::Test(),TEXT("controller direction, repeat, toggles, hold and dash shortcut"));
             Check(VMControls::CheckLegacyLayout(),TEXT("legacy layouts keep remaps when dash default is occupied"));
@@ -1240,6 +1346,13 @@ void AVMState::Verify(float Dt)
                     StandAt(VM::Launch-1);
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
                     const bool Practice=VMPair::Practice(*this);
+                    if(VMReaction::Practice(*this))
+                    {
+                        const int Expected=VMReaction::Match(VMReaction::Element(P->Kit,1),P->Kit.Arm().Element);
+                        Check(Expected==World && VMReactionPanel::Available(P->Kit,World) &&
+                            (VMReactionPanel::ReadyMask(P->Kit)&(1<<World)) && !P->Kit.Surges &&
+                            P->Kit.Ammo==P->Kit.MaxAmmo(),TEXT("practice grants exactly the selected reaction loadout"));
+                    }
                     if(Practice)
                     {
                         const int Pair=VMPair::PracticePair(World);
@@ -1518,6 +1631,9 @@ void AVMState::Verify(float Dt)
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
             Check(VMPair::Test(*P),TEXT("six pair effects, covers, order, expiry, cooldown and ownership"));
+            Check(VMReaction::Test(*P),TEXT("element pair matrix, cover, target limits and boss resistance"));
+            Check(VMReaction::TestChain(*P),TEXT("primary reaction windows, co-op credit and chain guards"));
+            Check(VMReaction::TestArt(*this),TEXT("reaction visual lifetimes and reduced motion"));
             Check(VMBuild::Test(),TEXT("branch forks, insight refund, paid exchange and varied discovery pool"));
             Check(VMEcho::Test(*P),TEXT("1000 Echo decks, timing, stale or invalid slots, trial outcomes and input zones"));
             Check(VMEchoPower::Test(*P),TEXT("18 Echo effects, chains, cooldowns, walls and boss control limits"));

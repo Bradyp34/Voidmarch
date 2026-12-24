@@ -280,11 +280,8 @@ void AVMState::AbilityImpact_Implementation(AVMPilot* Pilot,int32 Id,FVector_Net
             }
         }
     }
-    constexpr int32 Elements[]={VM::Kinetic,VM::Shock,VM::Heat,VM::Cold,VM::Toxic,VM::Void,
-        VM::Void,INDEX_NONE,VM::Cold,VM::Void,VM::Shock,VM::Heat};
-    static_assert(UE_ARRAY_COUNT(Elements)==UE_ARRAY_COUNT(VM::Powers));
-    if(Power!=INDEX_NONE && Elements[Power]!=INDEX_NONE && Radius>0)
-        VMImpact::Spawn(this,Point,Normal,Elements[Power],Radius,Normal.IsNearlyZero());
+    if(Power!=INDEX_NONE && VM::PowerElements[Power]!=INDEX_NONE && Radius>0)
+        VMImpact::Spawn(this,Point,Normal,VM::PowerElements[Power],Radius,Normal.IsNearlyZero());
     const bool Own=IsValid(Pilot) && Pilot->IsLocallyControlled();
     VMAbility::Sound(this,Point,Id,2,Own?.75f:.52f);
     if(Own)

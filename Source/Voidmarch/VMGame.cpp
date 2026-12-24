@@ -1,5 +1,6 @@
 #include "VMGame.h"
 #include "VMPair.h"
+#include "VMReaction.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -215,6 +216,12 @@ void AVMState::BeginPlay()
     Super::BeginPlay();
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
+    if(GetNetMode()!=NM_DedicatedServer)
+        for(int I=0;I<VMReaction::Count;++I)
+        {
+            const TCHAR* Cue=VMReaction::Name(I);
+            ReactionSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Reactions/%s.%s"),Cue,Cue)));
+        }
 #if !UE_BUILD_SHIPPING
     Test=FParse::Param(FCommandLine::Get(),TEXT("VMVerify"));
 #endif
@@ -286,6 +293,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->LastGrowth.Reset();
     P->EchoTimers.Reset();
     P->Combo={};
+    P->NextReaction=0;
     VMConversion::Reset(*P);
     P->Kit.EchoProgress=0;
     P->Kit.EchoUntil=0;
@@ -384,7 +392,12 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        if(VMPair::Practice(*this))
+        if(VMReaction::Practice(*this))
+        {
+            for(auto* P:Team()) VMReaction::Equip(P->Kit,World);
+            SetRoom(2,1);
+        }
+        else if(VMPair::Practice(*this))
         {
             // Drop into an objective with two legal sockets. The standalone
             // tour never reads a campaign save and never writes a checkpoint.
@@ -639,6 +652,13 @@ void AVMState::Tick(float Dt)
                 const float Previous=float(GetServerWorldTimeSeconds())-Dt;
                 if(C.Until>Previous) C.Until+=Dt;
                 if(C.ReadyAt>Previous) C.ReadyAt+=Dt;
+                if(Pilot->NextReaction>Previous) Pilot->NextReaction+=Dt;
+            }
+            const float Last=float(GetServerWorldTimeSeconds())-Dt;
+            for(auto& F:Foes)
+            {
+                if(F.PrimeUntil>Last) F.PrimeUntil+=Dt;
+                if(F.ReactAfter>Last) F.ReactAfter+=Dt;
             }
         }
         else if(!Paused)

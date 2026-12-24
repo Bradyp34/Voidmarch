@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMReaction.h"
 #include "VMArchive.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
@@ -117,7 +118,8 @@ int32 AVMPilot::Count() const
         case VM::Shop:return Panel==2?3:Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
-        case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?FMath::Max(1,int(FMath::CountBits(uint64(Kit.EchoBank)))):
+        case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?int(VMReaction::Count):
+            Panel==PageTabs()-1?FMath::Max(1,int(FMath::CountBits(uint64(Kit.EchoBank)))):
             Panel?VMBuild::Rows(State->Run,Kit,Panel):int32(UE_ARRAY_COUNT(VM::Artifacts));
         case VM::Pause:return VM::PauseRows;
         case VM::Squad:return State?FMath::Min(4,State->Team().Num()):0;
@@ -248,7 +250,8 @@ void AVMPilot::Choose(int32 Slot)
     if(Screen==VM::Records){Menu(VM::None);return;}
     if(Screen==VM::Backpack)
     {
-        if(Panel==VMBuild::Tabs(Kit))
+        if(Panel==VMBuild::Tabs(Kit)) return;
+        if(Panel==PageTabs()-1)
         {
             const int Id=VMEcho::Item(Kit,Slot);
             if(Id!=INDEX_NONE) Act(93,Id+((Kit.Echoes&(1<<Id))?32:0),FVector::ForwardVector);

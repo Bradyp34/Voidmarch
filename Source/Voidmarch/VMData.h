@@ -23,6 +23,8 @@ inline constexpr const TCHAR* Powers[]={
     TEXT("Glacier grenade"),TEXT("Singularity grenade"),TEXT("Thunder lance"),TEXT("Solar eruption")
 };
 inline constexpr bool IsGrenade(int32 P){return P==0 || P==1 || P==8 || P==9;}
+inline constexpr int32 PowerElements[]={Kinetic,Shock,Heat,Cold,Toxic,Void,Void,INDEX_NONE,Cold,Void,Shock,Heat};
+static_assert(UE_ARRAY_COUNT(PowerElements)==UE_ARRAY_COUNT(Powers));
 struct FArm {const TCHAR* Name; int32 Family,Element,Clip; float Impact,Period,Load,Spread,Recoil; int32 Lanes;};
 inline constexpr FArm Guns[]={
  {TEXT("Pulse rifle"),0,Kinetic,32,27,.092f,1.43f,.98f,.46f,1},

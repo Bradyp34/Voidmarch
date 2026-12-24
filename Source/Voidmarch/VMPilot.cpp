@@ -598,11 +598,11 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 return;
             }
             if(Clicked && Screen==VM::Bench && VMArmory::BackHit(Next) && VMArmory::Back(*this)) return;
-            if(Screen==VM::Backpack && Panel==VMBuild::Tabs(Kit) && Clicked)
+            if(Screen==VM::Backpack && Panel==PageTabs()-1 && Clicked)
             {
                 if(VMEchoLayout::Action(Next,VX/Scale)){Choose(Selected);return;}
             }
-            else if(Screen==VM::Backpack && Panel && Clicked)
+            else if(Screen==VM::Backpack && Panel && Panel<VMBuild::Tabs(Kit) && Clicked)
             {
                 const float Width=VX/Scale;
                 if(VMBuild::Tree(Kit,Panel)>=0)

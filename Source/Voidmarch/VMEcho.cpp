@@ -157,6 +157,16 @@ FString FStep::Text(const FVMKit& K) const
     }
 }
 
+FString FStep::NextMove(const FVMKit& K) const
+{
+    const int Done=K.EchoProgress-Start;
+    if(Done<=0 || Done>=Hits) return Text(K);
+    const int Left=Hits-Done;
+    if(Action==VMEchoPower::Melee)
+        return Left==1?FString(TEXT("Land 1 more melee hit")):FString::Printf(TEXT("Land %d more melee hits"),Left);
+    return Left==1?FString(TEXT("Shoot an eye 1 more time")):FString::Printf(TEXT("Shoot eyes %d more times"),Left);
+}
+
 FString FStep::Key(const AVMPilot& P) const
 {
     constexpr int Keys[]={VM::DashKey,VM::FireKey,VM::MeleeKey,VM::ReloadKey,VM::CastKey,VM::SkillKey};
@@ -174,7 +184,7 @@ FString Tracker(const FVMRun& R,const FVMKit& K)
     const int I=List.Current(K.EchoProgress);
     if(I==List.Count) return TEXT("Trial complete. Clear the room to claim your reward.");
     const auto& Step=List.Steps[I];
-    return FString::Printf(TEXT("Step %d of %d    %s    %d s %s"),I+1,List.Count,*Step.Text(K),
+    return FString::Printf(TEXT("Step %d of %d    %s    %d s %s"),I+1,List.Count,*Step.NextMove(K),
         K.EchoProgress?K.EchoSeconds:List.Seconds,K.EchoProgress?TEXT("left"):TEXT("total"));
 }
 

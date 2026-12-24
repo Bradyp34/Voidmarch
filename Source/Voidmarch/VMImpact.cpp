@@ -1,4 +1,5 @@
 #include "VMImpact.h"
+#include "VMReaction.h"
 #include "VMSurge.h"
 #include "VMGame.h"
 #include "Components/PointLightComponent.h"
@@ -14,7 +15,7 @@ namespace
 {
 using V=FVector;
 using C=FColor;
-constexpr int32 MaxRounds=24,MaxBlasts=8,MaxCombos=4,MaxCards=4096;
+constexpr int32 MaxRounds=24,MaxBlasts=8,MaxCombos=4,MaxReactions=6,MaxCards=4096;
 
 // Linear vertex colors. M_Composite takes emissive strength from alpha.
 // Each family has a hot core, a saturated edge and a cool outer crust.
@@ -42,6 +43,7 @@ struct FHit
     bool Foe,Surface;
     int32 Surge=INDEX_NONE;
     int32 Pair=INDEX_NONE;
+    int32 Reaction=INDEX_NONE,Perch=INDEX_NONE;
     V From=V::ZeroVector;
     bool Evolved=false;
     V Ray(double Angle) const {return X*FMath::Cos(Angle)+Y*FMath::Sin(Angle);}
@@ -49,13 +51,22 @@ struct FHit
 
 // The pair index follows the two consecutive Surge ids in VMSurge::EId.
 // Ground effects stay low and project each flower, shard or thorn to its grade.
-struct FComboStyle {int32 Element;float Reach,Life;bool Ground;};
-constexpr FComboStyle Styles[]={
+struct FBurstStyle {int32 Element;float Reach,Life;bool Ground;};
+constexpr FBurstStyle Styles[]={
     {VM::Heat,186,1.10f,false}, {VM::Cold,388,1.08f,true},
     {VM::Heat,204,1.25f,false}, {VM::Toxic,304,1.38f,true},
     {VM::Cold,422,1.42f,true}, {VM::Void,178,1.23f,false}
 };
 static_assert(UE_ARRAY_COUNT(Styles)*2==VMSurge::Count);
+
+// In VMReaction::EKind order. Reach sizes the artwork in cm independently
+// of the damage radius. Only the root cage attaches to the ground.
+constexpr FBurstStyle ReactionStyles[]={
+    {VM::Cold,172,.72f,false}, {VM::Heat,178,.89f,false},
+    {VM::Shock,164,.65f,false}, {VM::Void,206,.86f,false},
+    {VM::Heat,197,.92f,false}, {VM::Cold,142,1.17f,true}
+};
+static_assert(UE_ARRAY_COUNT(ReactionStyles)==VMReaction::Count);
 
 const FInk& Pigment(const FHit& Hit)
 {
@@ -158,14 +169,14 @@ struct FPainter
     // toward the viewer, so a spark is still visible edge-on.
     void Trail(V A,V B,float W,float End,C Tail,C Head)
     {
-        const V Cross=((H.Pair==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal();
+        const V Cross=((H.Pair==INDEX_NONE && H.Reaction==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal();
         Batch.Card(A-Cross*W,B-Cross*End,B+Cross*End,A+Cross*W,Tail,Head,Head,Tail,View);
     }
 
     // A cut shard with differently lit faces along its long ridge.
     void Shard(V A,V B,float W,C Base,C Tip,C Facet)
     {
-        const V Cross=((H.Pair==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal()*W;
+        const V Cross=((H.Pair==INDEX_NONE && H.Reaction==INDEX_NONE?View:Viewer-A)^(B-A)).GetSafeNormal()*W;
         const V Joint=FMath::Lerp(A,B,.36);
         Batch.Card(A,Joint-Cross,B,Joint,Base,Facet,Tip,Tip,View);
         Batch.Card(A,Joint,B,Joint+Cross,Base,Tip,Tip,Base,View);
@@ -842,6 +853,163 @@ struct FPainter
         }
     }
 
+    // Aim through the middle of a reaction. Give each family its own
+    // silhouette, recognizable even when the motion control is at zero.
+    void Reaction(const FVMLevel& Level)
+    {
+        const V Z=V::UpVector;
+        const float Size=R*Fade(H.Age/H.Life,.48f);
+        const C Gold(255,167,6,169),Mint(44,255,154,137);
+        const auto& Poison=Palette[VM::Toxic];
+        const auto& Ice=Palette[VM::Cold];
+        switch(H.Reaction)
+        {
+        case VMReaction::Shatter:
+            // A frozen shell fractures into a ball of faceted splinters.
+            // Give each fragment a different spin and ballistic trajectory.
+            for(int I=0;I<17;++I)
+            {
+                const float U=Unit(T*(1+.085f*(I%4)));
+                if(U>=1) continue;
+                const V D=H.Ray(H.Phase+I*2.4);
+                const float Rise=((I*7)%17-5)*.081f;
+                const V Axis=D*FMath::Sqrt(1-Rise*Rise)+Z*Rise;
+                const V Tip=H.At+R*(Axis*(.29+(.75+.11*(I%4))*Ease(U*1.5))-Z*(U*U*1.38));
+                const float Width=Size*Fade(U,.61f);
+                const V Spin=Axis+((Z^D)+Z*.42)*(.46*FMath::Sin(I+U*8));
+                const V Joint=Tip-Spin*Width*(I%2?.29:.43);
+                Shard(Joint,Tip,Width*.073f,Ink.Crust,White,Ink.Edge);
+                Trail(Joint-Axis*Width*.32,Joint,0,Width*.022f,Ink.Crust,Ink.Hot);
+                if(I%2) Shard(Joint+D*Width*.09,Tip+D*Width*.16,Width*.024f,Ink.Crust,Gold,Ink.Hot);
+            }
+            break;
+        case VMReaction::Wildfire:
+            // Droplets burst through a crown of green fire. The narrow
+            // orange tongue curls away as the heavier poison falls back.
+            for(int I=0;I<10;++I)
+            {
+                const float U=Unit(T*1.22f-(I%3)*.081f);
+                if(U<=0 || U>=1) continue;
+                const V D=H.Ray(H.Phase+I*UE_TWO_PI/10);
+                const V Side=Z^D;
+                const float Height=Size*(.74f+.16f*(I%4))*Ease(U*7)*Fade(U,.32f);
+                const V Base=H.At+R*(D*(.28+.45*Ease(U*4))-Z*.25);
+                const V Bend=Base+Height*(Z*.44+D*.22+Side*.14);
+                const V Top=Base+Height*(Z+D*.25+Side*(.19*FMath::Sin(U*9+I)));
+                const V Lift=View*Height*.044;
+                Trail(Base,Bend,Height*.16f,Height*.126f,Ink.Crust,Ink.Edge);
+                Trail(Bend,Top,Height*.126f,0,Ink.Edge,Gold);
+                Trail(Base+Lift,Bend+Lift,Height*.064f,Height*.057f,Poison.Edge,Poison.Hot);
+                Trail(Bend+Lift,Top+Lift-Side*Height*.18,Height*.057f,0,Poison.Hot,Ink.Hot);
+                const V Drop=Base+R*(D*(U*.67)+Z*(U*(3.4-3.9*U)));
+                Puff(Drop,Height*.077f,Poison.Crust,Poison.Edge,true);
+            }
+            break;
+        case VMReaction::Conduction:
+        {
+            // An electric circuit jumps between five golden nodes at
+            // alternating depths. Each channel bends smoothly over time.
+            auto Node=[&](int I){
+                const double A=H.Phase+I*UE_TWO_PI/5+T*.65;
+                return H.At+R*(Right*FMath::Cos(A)+Up*FMath::Sin(A)+View*(.15+.43*FMath::Sin(2*A)))
+                    *(.43+.46*Ease(T*4));
+            };
+            for(int I=0;I<5;++I)
+            {
+                const V A=Node(I),B=Node(I+1),Side=(View^(B-A)).GetSafeNormal();
+                V P=A;
+                for(int J=1;J<=7;++J)
+                {
+                    const double U=J/7.;
+                    const V Q=FMath::Lerp(A,B,U)+Side*R*FMath::Sin(U*UE_PI)*
+                        ((J%2?.17:-.11)+.07*FMath::Sin(I*7+J+T*16));
+                    Filament(P,Q,Size*.032f,Ink.Edge,Ink.Hot);
+                    if(J==3)
+                    {
+                        const V Branch=Q+Side*(.27*R)+(Q-A)*.48;
+                        Trail(Q,Branch,Size*.023f,0,Gold,Ink.Hot);
+                    }
+                    P=Q;
+                }
+                Shard(A-Z*Size*.14,A+Z*Size*.14,Size*.061f,Ink.Crust,White,Gold);
+                Shard(A-Right*Size*.10,A+Right*Size*.10,Size*.033f,Ink.Crust,Gold,White);
+            }
+            break;
+        }
+        case VMReaction::Collapse:
+            // Three tilted streams fold toward a dark, open eye. Carry
+            // bright fragments down the spiral toward its retreating rim.
+            for(int I=0;I<3;++I)
+            {
+                auto Arm=[&](double U){
+                    const double A=H.Phase+I*UE_TWO_PI/3+U*3.22+T*3.6;
+                    const double Radius=R*(1.26-.96*U)*(1-.48*T);
+                    return H.At+Radius*(Right*FMath::Cos(A)+Up*FMath::Sin(A)+View*(.21+.54*FMath::Cos(A*2+I)));
+                };
+                V P=Arm(0);
+                for(int J=1;J<=14;++J)
+                {
+                    const V Q=Arm(J/14.);
+                    const float W=Size*(.014f+.053f*FMath::Sin(UE_PI*(J-.5f)/14));
+                    Trail(P,Q,W,W,Ink.Crust,Ink.Edge);
+                    Trail(P+View*W*.64,Q+View*W*.64,W*.35f,W*.28f,Ink.Edge,Ink.Hot);
+                    P=Q;
+                }
+                for(int J=0;J<2;++J)
+                {
+                    const double U=.07+T*.54+J*.24;
+                    Shard(Arm(U),Arm(U+.13),Size*.048f,Ink.Edge,White,Ink.Hot);
+                }
+            }
+            break;
+        case VMReaction::Steam:
+            // The hot and cold fronts cross, leaving curls of vapor
+            // above the leading edge. The rings open up as they cool.
+            for(int Side:{-1,1})
+            {
+                const auto& Front=Side>0?Ice:Ink;
+                const float Radius=R*(.32f+.88f*Ease(T*1.71f));
+                auto Rim=[&](int I){
+                    const double A=H.Phase+I*UE_TWO_PI/28+T*Side;
+                    return H.At+Radius*(H.Ray(A)+Z*(Side*(.32*FMath::Sin(A)+.19*T)));
+                };
+                for(int I=0;I<28;++I)
+                {
+                    if(I%7==0) continue;
+                    const V A=Rim(I),B=Rim(I+1);
+                    const float W=.009f*Size*(I%7);
+                    Trail(A,B,W,W*.88f,Front.Edge,Front.Hot);
+                    if(I%7!=5) continue;
+                    const V Vapor=A+Size*Z*(.17+.56*T);
+                    Puff(Vapor,Size*.093f,Front.Edge,Ice.Hot);
+                    Puff(Vapor+Size*(Z*.17+H.Ray(I+T*5)*.13),Size*.066f,Ice.Edge,White);
+                }
+            }
+            break;
+        case VMReaction::Stasis:
+            // Ice shoots follow the floor up slopes and grip the edge of
+            // raised cover. The barbs curl in to close around the target.
+            for(int I=0;I<8;++I)
+            {
+                const V D=H.Ray(H.Phase+I*UE_PI/4);
+                const V Side=Z^D;
+                const float Reach=Size*Ease(T*6-.32f*(I%3));
+                const float Height=Reach*(.62f+.29f*(I%2));
+                V Base=H.Foot+D*R*.74;
+                if(Level.Solids.IsValidIndex(H.Perch)) Base=Level.Solids[H.Perch].GetClosestPointTo(Base);
+                else Base.Z=Level.Floor(Base);
+                const V Joint=Base+Height*(D*.15+Z*.48+Side*.08);
+                const V Tip=Joint+Height*(Z*.57-D*Ease(T*3)*.48+Side*.11);
+                Shard(Base,Joint,Reach*.106f,Poison.Crust,Poison.Hot,Poison.Edge);
+                Shard(Joint,Tip,Reach*.082f,Ink.Crust,Ink.Hot,Ink.Edge);
+                Shard(Joint,Joint+Reach*(Side*.31+Z*.24),Reach*.06f,Poison.Crust,Ink.Hot,Mint);
+                Trail(Base+View*Reach*.042,Joint+View*Reach*.042,Reach*.018f,Reach*.026f,Mint,White);
+                Puff(Joint,Reach*.061f,Poison.Crust,Mint);
+            }
+            break;
+        }
+    }
+
     void Draw()
     {
         if(H.Surge!=INDEX_NONE) Surge();
@@ -863,7 +1031,7 @@ struct FPainter
 struct FPool
 {
     FBatch Batch;
-    TArray<FHit> Rounds,Blasts,Combos;
+    TArray<FHit> Rounds,Blasts,Combos,Reactions;
     TWeakObjectPtr<UPointLightComponent> Lamps[2];
     FRandomStream Variation{9647};
 
@@ -930,19 +1098,10 @@ void Spawn(AVMState* State,V Point,V Normal,int32 Element,float Radius,bool Foe)
     H.Y=H.N^H.X;
 }
 
-void Combo(AVMState* State,int32 Pair,V At)
+static FHit& Enqueue(FPool& Pool,TArray<FHit>& Queue,int32 Limit,V At,const FBurstStyle& Style)
 {
-    if(!IsValid(State) || State->GetNetMode()==NM_DedicatedServer ||
-       Pair<0 || Pair>=int32(UE_ARRAY_COUNT(Styles)) || At.ContainsNaN()) return;
-    if(!State->ImpactPool) State->ImpactPool=MakeShared<FPool>();
-    auto& Pool=*State->ImpactPool;
-    // Preserve a finisher for each squad member even if the same action
-    // generates several ordinary Surge blasts and gun impacts.
-    if(Pool.Combos.Num()>=MaxCombos) Pool.Combos.RemoveAt(0,1,EAllowShrinking::No);
-    const auto& Style=Styles[Pair];
-    if(Style.Ground) At.Z=State->Level.Floor(At)+6;
-    auto& H=Pool.Combos.AddDefaulted_GetRef();
-    H.Pair=Pair;
+    if(Queue.Num()>=Limit) Queue.RemoveAt(0,1,EAllowShrinking::No);
+    auto& H=Queue.AddDefaulted_GetRef();
     H.Element=Style.Element;
     H.At=H.Foot=At;
     H.N=V::UpVector;
@@ -954,13 +1113,27 @@ void Combo(AVMState* State,int32 Pair,V At)
     H.Phase=Pool.Variation.FRandRange(0.f,UE_TWO_PI);
     H.Foe=true;
     H.Surface=false;
+    return H;
+}
+
+void Combo(AVMState* State,int32 Pair,V At)
+{
+    if(!IsValid(State) || State->GetNetMode()==NM_DedicatedServer ||
+       Pair<0 || Pair>=int32(UE_ARRAY_COUNT(Styles)) || At.ContainsNaN()) return;
+    if(!State->ImpactPool) State->ImpactPool=MakeShared<FPool>();
+    auto& Pool=*State->ImpactPool;
+    // Preserve a finisher for each squad member even if the same action
+    // generates several ordinary Surge blasts and gun impacts.
+    const auto& Style=Styles[Pair];
+    if(Style.Ground) At.Z=State->Level.Floor(At)+6;
+    Enqueue(Pool,Pool.Combos,MaxCombos,At,Style).Pair=Pair;
 }
 
 int32 Active(AVMState* State)
 {
     if(!State || !State->ImpactPool) return 0;
     auto& Pool=*State->ImpactPool;
-    return Pool.Rounds.Num()+Pool.Blasts.Num()+Pool.Combos.Num();
+    return Pool.Rounds.Num()+Pool.Blasts.Num()+Pool.Combos.Num()+Pool.Reactions.Num();
 }
 
 int32 Quads(AVMState* State)
@@ -1003,7 +1176,8 @@ void Tick(AVMState* State,float Dt)
             // angular size close to the barrel so sights stay readable.
             const float Scale=Blast?FMath::Clamp(H.Radius*.45f,74.f,245.f):
                 FMath::Clamp(Distance*.044f,H.Foe?56.f:62.f,118.f);
-            const float Size=H.Pair==INDEX_NONE?FMath::Min(Scale,Distance*(Blast?.255f:.116f)):
+            const float Size=H.Reaction!=INDEX_NONE?FMath::Min(H.Radius,Distance*.218f)*FMath::Lerp(.74f,1.f,Motion):
+                H.Pair==INDEX_NONE?FMath::Min(Scale,Distance*(Blast?.255f:.116f)):
                 Styles[H.Pair].Ground?H.Radius:FMath::Min(H.Radius,Distance*.228f);
             // Several pellets can strike the same spot in one frame. Also
             // avoid filling the sight with a stack of full-size beam hits.
@@ -1011,11 +1185,18 @@ void Tick(AVMState* State,float Dt)
             for(int32 J=I+1;J<Hits.Num();++J)
             {
                 const auto& Newer=Hits[J];
-                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe || Newer.Surge!=H.Surge || Newer.Pair!=H.Pair) continue;
+                if(Newer.Element!=H.Element || Newer.Foe!=H.Foe || Newer.Surge!=H.Surge ||
+                   Newer.Pair!=H.Pair || Newer.Reaction!=H.Reaction) continue;
                 const double Separation=Size*(Blast?.24:.31);
                 if(V::DistSquared(Newer.At,H.At)<Separation*Separation) {Covered=true;break;}
             }
             if(Covered) continue;
+            if(H.Reaction!=INDEX_NONE)
+            {
+                // The initial shot or spell already supplied its own flash.
+                FPainter(Pool.Batch,H,Eye,Size,Motion).Reaction(State->Level);
+                continue;
+            }
             if(H.Pair!=INDEX_NONE)
             {
                 // Let the original two Surges supply all the light, including
@@ -1039,6 +1220,7 @@ void Tick(AVMState* State,float Dt)
         }
     };
     Advance(Pool.Combos);
+    Advance(Pool.Reactions);
     Advance(Pool.Blasts);
     Advance(Pool.Rounds);
     if(Marked && Pilot)
@@ -1083,6 +1265,88 @@ void Clear(AVMState* State)
     State->ImpactPool.Reset();
 }
 }
+
+void VMReaction::Draw(AVMState& S,int32 Id,FVector At)
+{
+    using namespace VMImpact;
+    if(!IsValid(&S) || S.GetNetMode()==NM_DedicatedServer ||
+       Id<0 || Id>=Count || At.ContainsNaN()) return;
+    if(!S.ImpactPool) S.ImpactPool=MakeShared<FPool>();
+    auto& Pool=*S.ImpactPool;
+    const auto& Style=ReactionStyles[Id];
+    auto& H=Enqueue(Pool,Pool.Reactions,MaxReactions,At,Style);
+    H.Reaction=Id;
+    if(!Style.Ground) return;
+
+    // The point in the event is the foe's center. Search for support once,
+    // even if that foe has already died or moved on the receiving client.
+    H.Foot.Z=S.Level.Floor(At);
+    for(int I=0;I<S.Level.Solids.Num();++I)
+    {
+        const auto& Box=S.Level.Solids[I];
+        if(Box.Max.Z>H.Foot.Z && Box.Max.Z<=At.Z && Box.IsInsideXY(At))
+        {
+            H.Foot.Z=Box.Max.Z;
+            H.Perch=I;
+        }
+    }
+}
+
+#if !UE_BUILD_SHIPPING
+bool VMReaction::TestArt(AVMState& S)
+{
+    using namespace VMImpact;
+    auto* Pilot=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(&S,0));
+    if(!S.Test || S.GetNetMode()!=NM_Standalone || !Pilot) return false;
+    TGuardValue<TSharedPtr<FPool>> Original(S.ImpactPool,{});
+    TGuardValue<TArray<FVMFoe>> Foes(S.Foes,{});
+    TGuardValue<int32> Menu(Pilot->Screen,VM::None);
+    TGuardValue<float> Motion(Pilot->Shake,1);
+    const V Eye=Pilot->Origin(),At=Eye+V(670,0,0);
+    int Errors=0,Peak=0;
+    auto Check=[&](bool Ok,const TCHAR* What,int Id=INDEX_NONE)
+    {
+        if(Ok) return;
+        ++Errors;
+        UE_LOG(LogTemp,Error,TEXT("VM REACTION ART FAIL %s kind=%d motion=%.1f"),What,Id,Pilot->Shake);
+    };
+    Draw(S,-1,At);
+    Draw(S,Count,At);
+    Check(!Active(&S),TEXT("reject invalid kinds"));
+    for(float Move:{1.f,0.f})
+    {
+        Pilot->Shake=Move;
+        for(int Id=0;Id<Count;++Id)
+        {
+            Draw(S,Id,At);
+            Tick(&S,.14f);
+            if(!S.ImpactPool) return false;
+            const auto& Pool=*S.ImpactPool;
+            const auto& Batch=Pool.Batch;
+            Peak=FMath::Max(Peak,Batch.Count);
+            Check(Active(&S)==1 && Batch.Count>0 && Batch.Count<=96,TEXT("reaction geometry budget"),Id);
+            Check(!Batch.Vertices.ContainsByPredicate([](const V& P){return P.ContainsNaN();}),TEXT("finite geometry"),Id);
+            Check(!Pool.Lamps[0].IsValid() && !Pool.Lamps[1].IsValid(),TEXT("no additional flashes"),Id);
+            const auto First=Batch.Vertices;
+            Tick(&S,.08f);
+            Check((First==Batch.Vertices)==(Move==0),TEXT("animate only when motion enabled"),Id);
+            Tick(&S,1.2f);
+            Check(!Active(&S) && !Quads(&S),TEXT("expiry"),Id);
+        }
+    }
+    Draw(S,Steam,Eye);
+    Draw(S,Shatter,Eye+V(9000,0,0));
+    Tick(&S,.1f);
+    Check(!Quads(&S),TEXT("near and far clipping"));
+    for(int I=0;I<30;++I) Draw(S,I%Count,At+V(0,100*I,0));
+    Tick(&S,.17f);
+    Check(Active(&S)==MaxReactions && Quads(&S)>0 && Quads(&S)<=MaxReactions*96,TEXT("saturation"));
+    Clear(&S);
+    Check(!Active(&S) && !Quads(&S),TEXT("pool teardown"));
+    UE_LOG(LogTemp,Display,TEXT("VM REACTION ART kinds=%d peak_quads=%d errors=%d"),int(Count),Peak,Errors);
+    return Errors==0;
+}
+#endif
 
 void AVMState::SurgeFX_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 From,FVector_NetQuantize10 To,int32 Room,bool Evolved)
 {

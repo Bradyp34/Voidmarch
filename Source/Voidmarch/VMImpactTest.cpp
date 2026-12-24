@@ -38,6 +38,9 @@ static bool Exercise(AVMState* S,AVMPilot* P)
         for(int32 E=0;E<6;++E)
         {
             auto& K=P->Kit;
+            // Each element gets a fresh target for the isolated mark test.
+            S->Foes[0].Primer=INDEX_NONE;
+            S->Foes[0].ReactAfter=0;
             K=FVMKit();
             K.Gun=Guns[E];
             Check(K.Arm().Element==E,TEXT("element fixture"));
@@ -158,6 +161,8 @@ bool VMImpactTest(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step,bool&
         F.Arrival=1;
         F.Attack=F.Flinch=F.Burn=F.Slow=0;
         F.ElementMarks=0;
+        F.Primer=INDEX_NONE;
+        F.ReactAfter=0;
         F.Yaw=180;
         P->Kit=FVMKit();
         P->Kit.Gun=Ordnance?0:Guns[E];

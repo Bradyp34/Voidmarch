@@ -3,6 +3,7 @@
 #include "VMArchive.h"
 #include "VMSurge.h"
 #include "VMPair.h"
+#include "VMReaction.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
@@ -31,6 +32,9 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     // Keep the original element for kill credit. Ticks deal neutral damage so they cannot refresh themselves.
     const int32 Element=Periodic?VM::Kinetic:SourceElement;
     FVMFoe& F=Foes[I];
+    const int32 Reaction=P && !Periodic && !P->Proc && Amount>0?
+        VMReaction::Prime(*this,*P,F,Element):INDEX_NONE;
+    const auto Setter=F.PrimedBy;
     const bool Shielded=F.Shield>0;
     const int32 BaseTrait=P && !P->Kit.Trait?P->Kit.Op:INDEX_NONE;
     if(P && !P->Proc)
@@ -140,6 +144,14 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
             FX(Core,Foes[Target].Pos+FVector(0,0,60),VM::Ice,0,-1);
             DamageFoe(Target,43*P->Kit.Damage,VM::Shock,P);
         }
+    }
+    // Resolve after the original hit and kill hooks. Secondary damage must
+    // not steal the primary kill, advance the trial or trigger more reactions.
+    if(Reaction!=INDEX_NONE)
+    {
+        const FVector Origin=F.Pos+FVector(0,0,(F.Type==0?42:100)*F.Size());
+        VMReaction::Resolve(*this,*P,I,Reaction,Origin);
+        ReactionFX(P,Setter.Get(),Reaction,Origin,Run.Serial);
     }
 }
 void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet,const FVMRoll& Roll)

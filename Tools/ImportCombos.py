@@ -1,18 +1,24 @@
-"""Import the six stereo effects from this project's Saved/Combos directory in Unreal Editor."""
+"""Import Surge or reaction effects from the matching Saved subfolder in Unreal Editor."""
+import os
 from pathlib import Path
 import unreal as ue
 
-NAMES = ('Solar', 'Icebreaker', 'Starfall', 'Lifeline', 'WinterRot', 'Thunderhead')
-src = Path(ue.Paths.project_saved_dir()).resolve() / 'Combos'
+group = os.getenv('VOIDMARCH_CUE_GROUP', 'Combos')
+NAMES = {
+    'Combos': ('Solar', 'Icebreaker', 'Starfall', 'Lifeline', 'WinterRot', 'Thunderhead'),
+    'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis')
+}[group]
+src = Path(ue.Paths.project_saved_dir()).resolve() / group
+dest = '/Game/Audio/' + group
 assets = ue.EditorAssetLibrary
 tasks = []
 for name in NAMES:
     filename = src / (name + '.wav')
     assert filename.is_file(), str(filename)
-    if assets.does_asset_exist('/Game/Audio/Combos/' + name):
+    if assets.does_asset_exist(dest + '/' + name):
         continue
     task = ue.AssetImportTask()
-    for key, value in dict(filename=str(filename), destination_path='/Game/Audio/Combos',
+    for key, value in dict(filename=str(filename), destination_path=dest,
                            automated=True, replace_existing=False, save=False).items():
         task.set_editor_property(key, value)
     tasks.append(task)
@@ -20,7 +26,7 @@ for name in NAMES:
 if tasks:
     ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 for name in NAMES:
-    wave = assets.load_asset('/Game/Audio/Combos/' + name)
+    wave = assets.load_asset(dest + '/' + name)
     assert isinstance(wave, ue.SoundWave), name
     wave.set_editor_property('looping', False)
     wave.set_editor_property('compression_quality', 80)
