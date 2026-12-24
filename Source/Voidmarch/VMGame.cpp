@@ -2,6 +2,7 @@
 #include "VMPair.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
+#include "VMCrown.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -218,6 +219,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Charge"),TEXT("Crack"),TEXT("Claim")})
+            CrownSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Crowns/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Drive"),TEXT("Ward")})
             FollowSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/ClassMoves/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -299,6 +303,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Combo={};
     P->Follow={};
     P->FollowReceipt=INDEX_NONE;
+    P->CrownUntil=P->CrownFlash=0;
+    P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
     VMConversion::Reset(*P);
     P->Kit.EchoProgress=0;
@@ -398,7 +404,16 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==2) K.Mag+=.2f;
             if(K.Perk==3) K.Payload+=.25f;
         }
-        if(VMFollow::Practice(*this))
+        if(VMCrown::Practice(*this))
+        {
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.ChoiceBits=2<<8;
+            // Use the real route deck in the dedicated practice profile.
+            Run.Seed=100000;
+            while(Run.Seed<101000 && VMCrown::Offer(Run,5,1)!=World) ++Run.Seed;
+            SetRoom(5,1,false);
+        }
+        else if(VMFollow::Practice(*this))
         {
             for(auto* P:Team())
             {
@@ -668,6 +683,7 @@ void AVMState::Tick(float Dt)
                 if(C.Until>Previous) C.Until+=Dt;
                 if(Pilot->Follow.Until>Previous) Pilot->Follow.Until+=Dt;
                 if(C.ReadyAt>Previous) C.ReadyAt+=Dt;
+                if(Pilot->CrownUntil>Previous) Pilot->CrownUntil+=Dt;
                 if(Pilot->NextReaction>Previous) Pilot->NextReaction+=Dt;
             }
             const float Last=float(GetServerWorldTimeSeconds())-Dt;

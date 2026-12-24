@@ -5,6 +5,18 @@ Extract this entire folder before playing and leave the Engine and Voidmarch sub
 SOLO
 Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
 
+CROWN HUNTS
+Start a new expedition on this build. At the first two depot exits, check Medium and Hard for two different crowned enemies. Easy skips the hunt. When the crown lights up, shoot the enemy in the eye or land a melee hit to interrupt its attack. Kill it to give everyone its power through the next depot. Hold Tab to review the effect. Each player has a separate cooldown.
+
+To try a hunt now, open Crown hunts.cmd, choose Play and use the gold globe at Mission launch. This practice mode keeps your campaign separate.
+
+Earth           Ember      Kill an enemy in a group to burn its neighbors.
+Luna            Storm      Shoot an eye to arc lightning to three other enemies.
+Mars            Rime       Dash near enemies to freeze them.
+Europa          Briar      Land a melee hit to heal yourself and poison nearby enemies.
+Asteroid Belt   Eclipse    Throw a grenade or cast a spell to run faster and recharge your active.
+Outer Ruins     Bastion    Finish a reload to block damage and power up your gun.
+
 CLASS PATHS
 Use this build on every squad PC. The lobby browser filters out older versions.
 After a boss, choose a class path. You keep its passive bonus for the run. Once combat starts, use your active ability with V. Follow the prompt above your ammo within six seconds to trigger the bonus move. Check your path in the bag with I.
@@ -57,6 +69,7 @@ Backblast    Throw your grenade with Q. Land three separate melee hits with F wi
 Clock Thief  Shoot an enemy in the eye. Land two melee hits with F, then dash on the ground with Left Alt. Finish within seven seconds of the eye shot.
 These examples use the default controls. The cards show your current buttons.
 After everyone claims the cache in rooms 1, 4 and 7, look for a floating crystal beside the exit. On the route chart these are stops 1, 5 and 9. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
+To review your steps during the fight, open the bag with I and select Echoes. Time keeps running in co-op.
 Each player chooses independently. The numbered steps are your trial. The reward below describes what the power does after you earn it.
 In the next room, leave spawn and wait for combat. Step 1 starts the timer. Follow the button prompt and hit counter on the left. Aim at an enemy's eye for a weak hit. Each shot or melee swing counts once. You can hit the same enemy again. If time runs out, try step 1 again during the fight. Finish in time and then clear the room to earn the reward. Missing a trial leaves normal rewards intact.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.

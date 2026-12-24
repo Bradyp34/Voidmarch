@@ -35,7 +35,8 @@ if($Capture) {
         '66-Vault','66-Pad','66-Start','66-Progress','66-Dash','66-Clear',
         '67-Recipes','67-Primed','67-Shatter','67-Wildfire','67-Conduction','67-Collapse','67-Steam','67-Stasis','67-Cache',
         '68-Wait','68-Backblast','68-Choice','68-Kit','68-Ready','68-Move-0','68-Move-1','68-Move-2',
-        '68-Move-6','68-Move-8','68-Move-15','68-Move-12','68-Move-18') + (0..5 | ForEach-Object {"50-Planet-$_","65-Combo-$_"})
+        '68-Move-6','68-Move-8','68-Move-15','68-Move-12','68-Move-18',
+        '69-Checklist','69-Map','69-Claim','69-Storm') + (0..5 | ForEach-Object {"50-Planet-$_","65-Combo-$_","69-Crown-$_"})
     foreach($Label in $Expected) {
         if(!(Test-Path -LiteralPath "$Review\$Label.png")){throw "Missing capture $Label in $Review"}
     }

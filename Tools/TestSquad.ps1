@@ -14,9 +14,9 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
     if($Server.HasExited -or (Get-Date) -gt $Limit){throw "Host did not start, see $ServerLog"}
     Start-Sleep 1
 }
-$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=23 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
+$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=30 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -95,9 +95,14 @@ foreach($Peer in 'host','guest'){
     if($Arm.Count -ne 1 -or $Finish.Count -ne 1 -or $Arm[0].LineNumber -ge $Finish[0].LineNumber){
         throw "Expected one private follow-up prompt and one shared result. Inspect $Log"
     }
+    $Live=@(Select-String -LiteralPath $Log -SimpleMatch "VM CROWN LIVE $Peer room=$Room elite=Bastion")
+    $Taken=@(Select-String -LiteralPath $Log -SimpleMatch "VM CROWN PASS $Peer room=$Room elite=Bastion reloads=2 bursts=1/1 private=1")
+    if($Live.Count -ne 1 -or $Taken.Count -ne 1 -or $Finish[0].LineNumber -ge $Live[0].LineNumber -or $Live[0].LineNumber -ge $Taken[0].LineNumber){
+        throw "Expected the living elite, two independent Bastion reloads and private cooldowns. Inspect $Log"
+    }
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

@@ -1,6 +1,7 @@
 #include "VMFollow.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
+#include "VMCrown.h"
 #include "VMTalents.h"
 
 bool VMFollow::Test(AVMPilot& P)
@@ -90,7 +91,7 @@ void VMFollow::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     struct FCheck {TWeakObjectPtr<AVMState> World; EStage Stage=Setup;};
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
-    if(T.Stage==Done) return;
+    if(T.Stage==Done){VMCrown::NetCheck(S,Captain,Guest);return;}
     const bool Host=S.HasAuthority();
     const auto* Peer=Host?TEXT("host"):TEXT("guest");
     auto Fail=[&](const TCHAR* Why)

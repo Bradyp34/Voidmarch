@@ -1,18 +1,18 @@
 # Fast runs cover three six-planet routes. -Combat runs one live Earth expedition.
 # Repeat -Conversion Standard, Bank, Fork and Delay with the same seed. Compare
 # rooms 9-12 after both opportunities to equip, not time spent walking to shops.
-param([switch]$Packaged,[switch]$Combat,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes,
+param([switch]$Packaged,[switch]$Combat,[switch]$Hunts,[ValidateRange(1,2147483647)][int]$Seed=483404,[switch]$Echoes,
     [ValidateSet('Bypass','Shelter','Overload')][string]$Junction,[switch]$HoldShelter,
     [ValidateSet('Standard','Bank','Fork','Delay')][string]$Conversion)
 if($HoldShelter -and $Junction -ne 'Shelter'){throw 'Use -HoldShelter with -Junction Shelter.'}
 if($Junction){$Combat=$true}
-if($Echoes){$Combat=$true}
+if($Echoes -or $Hunts){$Combat=$true}
 if($Conversion){$Combat=$true}
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Build=if($Packaged){'Package'}else{'Editor'}
 $Mode=if($Combat){'combat'}else{'fast'}
-$Plans=if($Combat){'EEEEE'}else{'EEEEE,HHHHH,EHMHE'}
+$Plans=if($Hunts){'EMEME'}elseif($Combat){'EEEEE'}else{'EEEEE,HHHHH,EHMHE'}
 $Routes=if($Combat){1}else{3}
 $Worlds=if($Combat){1}else{6}
 $DeparturesExpected=$Routes*$Worlds
@@ -23,6 +23,7 @@ $Summary="VM CAMPAIGN COMPLETE mode=$Mode seed=$Seed routes=$Routes rooms=$Rooms
 # Each invocation gets its own profile and log. Only publish a clean run.
 $Tag="$Build-$Mode-$Seed"
 if($Echoes){$Tag+='-echoes'}
+if($Hunts){$Tag+='-hunts'}
 if($Junction){$Tag+="-$Junction"}
 if($HoldShelter){$Tag+='-hold'}
 if($Conversion){$Tag+="-conversion-$Conversion"}
@@ -36,6 +37,7 @@ try {
     $Flags="-game -unattended -NoSplash -NoP4 -nullrhi -nosound -UseFixedTimeStep -FPS=60 -VMVerify -VMCampaign -VMSeed=$Seed"
     if($Combat){$Flags+=' -VMCampaignCombat'}
     if($Echoes){$Flags+=' -VMEchoProbe'}
+    if($Hunts){$Flags+=' -VMHuntProbe'}
     if($Conversion){
         $ModeId=@{Standard=0;Bank=1;Fork=2;Delay=3}[$Conversion]
         $Flags+=" -VMConversionProbe=$ModeId"
@@ -76,6 +78,11 @@ try {
         $Result=@($Evidence -clike "VM CAMPAIGN JUNCTION route=$ChoiceId *")
         if($Result.Count -ne 1){throw 'Missing junction comparison.'}
         $Result
+    }
+    if($Hunts){
+        $Hunted=@($Evidence -clike 'VM CAMPAIGN HUNT *')
+        if($Hunted.Count -ne 2){throw 'Expected both depot hunts.'}
+        $Hunted
     }
     if($Echoes){
         $Trials=@($Evidence -clike 'VM CAMPAIGN TRIAL *')

@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
+#include "VMCrown.h"
 #include "VMReactionPanel.h"
 #include "VMScore.h"
 #include "VMArmory.h"
@@ -181,7 +182,7 @@ void AVMState::Verify(float Dt)
     };
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?4950:2400;
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6100:2400;
     if(++Frame>7200 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
@@ -612,6 +613,24 @@ void AVMState::Verify(float Dt)
                 Check(VMEcho::Tracker(Run,P->Kit).Contains(TEXT("Land 1 more melee hit")),TEXT("Clock Thief shows the remaining swing"));
                 TrialFrame(2,TEXT("66-Progress"));
             }
+            if(Step==2084)
+            {
+                P->Kit.Echoes=P->Kit.EchoBank=1;
+                P->Menu(VM::Backpack);
+                P->Panel=P->PageTabs()-1;
+                P->Selected=0;
+            }
+            if(Step==2093)
+            {
+                Check(P->Screen==VM::Backpack && P->Kit.EchoTrial==5 && P->Kit.EchoProgress==2,
+                    TEXT("Echoes tab shows the trial in progress"));
+                Photo(TEXT("69-Checklist"));
+            }
+            if(Step==2097)
+            {
+                P->Menu(VM::None);
+                P->Kit.Echoes=P->Kit.EchoBank=0;
+            }
             if(Step==2120) TrialFrame(3,TEXT("66-Dash"));
             if(Step==2140) VMEcho::Event(*P,VMEchoPower::Dash);
             if(Step==2160) TrialFrame(4,TEXT("66-Clear"));
@@ -860,7 +879,85 @@ void AVMState::Verify(float Dt)
             if(Beat==225) Check(P->Kit.EchoProgress==4 && !P->Kit.EchoSeconds,Clock?
                 TEXT("Clock Thief with an eye shot, two swings and a dash"):TEXT("Backblast with a throw and three swings"));
         }
-        if(Step==EndMoves+500){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+        // Check the depot forecast, then replay a full hunt for each crown.
+        // Spawn real enemies and stage them on the clear deployment apron.
+        if(Step==EndMoves+500)
+        {
+            P->Kit=FVMKit();
+            Run.Seed=100746;
+            Scene(0,4,4);
+        }
+        if(Step==EndMoves+516){Approach(2);P->Interact();P->Selected=1;}
+        if(Step==EndMoves+530)
+        {
+            Check(P->Screen==VM::RouteMap && VMCrown::Offer(Run,5,1)>=0 &&
+                VMCrown::Offer(Run,5,1)!=VMCrown::Offer(Run,5,2),TEXT("depot offers two distinct crown hunts"));
+            Photo(TEXT("69-Map"));
+        }
+        constexpr int FirstCrown=EndMoves+540,PerCrown=166,EndCrowns=FirstCrown+VMCrown::Count*PerCrown;
+        if(Step>=FirstCrown && Step<EndCrowns)
+        {
+            const int Id=(Step-FirstCrown)/PerCrown,Beat=(Step-FirstCrown)%PerCrown;
+            if(!Beat)
+            {
+                P->Kit=FVMKit();
+                Run.Seed=100000;
+                while(Run.Seed<101000 && VMCrown::Offer(Run,5,1)!=Id) ++Run.Seed;
+                Scene(0,5,1);
+                Run.ChoiceBits|=2<<8;
+                Run.Stage=VM::Fight;
+                Run.WaveBand=3;
+                P->Skill=P->Grenade=0;
+                P->Guard=10;
+                P->CrownBursts=0;
+                Run.Remaining=Pending=OpeningBudget=3;
+                for(int I=0;I<3;++I) SpawnFoe(false);
+                Check(Foes.Num()==3 && Foes[0].Crown<0 && Foes[1].Crown<0 && Foes[2].Crown==Id &&
+                    VMCrown::Active(*this)<0,TEXT("the third arrival carries the forecast crown"));
+                for(int I=0;I<Foes.Num();++I)
+                {
+                    auto& F=Foes[I];
+                    F.Pos=Level.Start+FVector(I==2?680:795,I==2?0:I?268:-268,0);
+                    F.Pos.Z=Level.Floor(F.Pos);
+                    F.MaxHP=5000;
+                    F.HP=I==2?5000:2000;
+                    F.Shield=F.MaxShield=0;
+                    F.Yaw=180;
+                    F.Arrival=1;
+                    F.Wait=9;
+                    if(I!=2) F.Freeze=5;
+                }
+            }
+            if(Foes.Num()!=3){Check(false,TEXT("crown hunt targets"));return;}
+            const int Focus=Beat>=115 && Id==VMCrown::Storm?0:2;
+            const FVector Point=Puppets.IsValidIndex(Focus) && Foes[Focus].HP>0?
+                Puppets[Focus].Model.WeakSpot():Foes[Focus].Pos+FVector(0,0,70);
+            const FVector Aim=(Point-P->Origin()).GetSafeNormal();
+            PC->SetControlRotation(Aim.Rotation());
+            if(Beat==65)
+            {
+                Check(Foes[2].CrownCast>0,TEXT("crown cast visible before impact"));
+                Photo(FString::Printf(TEXT("69-Crown-%d"),Id));
+            }
+            if(Beat==76 || (Beat==122 && Id==VMCrown::Storm))
+            {
+                P->Scoped=true;
+                P->Act(0,0,Aim);
+                P->Scoped=false;
+            }
+            if(Beat==80) Check(Foes[2].CrownCast==0 && Foes[2].Freeze>0,TEXT("eye shot breaks crown cast"));
+            if(Beat==91) DamageFoe(2,20000,VM::Kinetic,P);
+            if(Beat==100) Check(VMCrown::Active(*this)==Id && P->CrownReceipt==Id &&
+                P->CrownSerial==Run.Serial,TEXT("elite kill grants the matching crown"));
+            if(Beat==112 && Id==VMCrown::Storm) Photo(TEXT("69-Claim"));
+            if(Beat==129 && Id==VMCrown::Storm)
+            {
+                Check(P->CrownBursts==1 && P->CrownUntil>VMCrown::Now(*this) && Foes[1].HP<2000,
+                    TEXT("eye shot after claiming Storm arcs to the other target"));
+                Photo(TEXT("69-Storm"));
+            }
+        }
+        if(Step==EndCrowns){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -1511,7 +1608,13 @@ void AVMState::Verify(float Dt)
                         Check(P->Kit.Surges==(3<<(2*Pair)) && P->Kit.SurgeBank==P->Kit.Surges &&
                             VMSurge::Slots(Run)>=2 && !P->Combo.ReadyAt,TEXT("practice grants exactly the chosen pair"));
                     }
-                    Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==(Practice?6:2) &&
+                    if(VMCrown::Practice(*this))
+                    {
+                        Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==5 && Run.Furthest==5 &&
+                            !Run.CanResume && VMCrown::Offer(Run,5,Run.Route)==World && VMCrown::Active(*this)<0,
+                            TEXT("practice grants exactly the selected hunt without a checkpoint"));
+                    }
+                    else Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==(Practice?6:2) &&
                         Run.Furthest==5 && !Run.CanResume && !VMObjective::Nodes(this).IsEmpty(),TEXT("planet tour deployment without a campaign checkpoint"));
                     EnterBase();
                 }
@@ -1783,6 +1886,10 @@ void AVMState::Verify(float Dt)
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
             Check(VMSurge::Test(*P),TEXT("surge draft, slot timing, locked pairs, evolution and secondary combat"));
             Check(VMPair::Test(*P),TEXT("six pair effects, covers, order, expiry, cooldown and ownership"));
+            Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));
+            Check(VMCrown::TestCombat(*P),TEXT("six elite attacks and counterplay"));
+            Check(VMCrown::TestArt(*this),TEXT("six crown models, charging and warnings"));
+            Check(VMCrown::TestPower(*P),TEXT("six stolen squad powers"));
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));

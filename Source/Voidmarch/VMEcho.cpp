@@ -150,7 +150,7 @@ FString FStep::Text(const FVMKit& K) const
     case Weak: return Hits==1?FString(TEXT("Shoot an enemy in the eye")):
         FString::Printf(TEXT("Land %d shots on enemy eyes"),Hits);
     case Melee: return Hits==1?FString(TEXT("Land a melee hit")):FString::Printf(TEXT("Land %d melee hits"),Hits);
-    case Empty: return TEXT("Empty your gun and finish reloading");
+    case Empty: return TEXT("Fire until empty, then finish reloading");
     case Ordnance: return FString(VM::IsGrenade(K.Power)?TEXT("Throw your "):TEXT("Cast "))+VM::Powers[K.Power];
     case Tactical: return FString::Printf(TEXT("Use %s"),K.Alt?VMTactics::Name(K.Op):VM::Ops[K.Op].Skill);
     default: return {};

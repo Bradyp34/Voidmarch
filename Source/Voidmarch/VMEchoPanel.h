@@ -227,7 +227,7 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     Mark(X+70,Y+38,.8f);
     Text(TEXT("V O I D M A R C H     /     ECHO VAULT"),103,27,17,Ice);
     Text(Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),50,51,50);
-    Text(TEXT("Wait for combat in the next room. Do the steps in order, then clear the room."),54,113,21,Paper,0,812);
+    Text(TEXT("In the next fight, do these steps in order. Clear the room to get your reward."),54,113,21,Paper,0,812);
     Text(FString::Printf(TEXT("%d / 3   EQUIPPED"),Active),1386,33,18,Ice,1);
     for(int I=0;I<3;++I)
     {
@@ -292,6 +292,8 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
                 TEXT("One hit per shot. The same eye counts. No kills needed."),L+32,T+135+List.Count*52,19,Muted,0,Card.W-64);
             break;
         }
+        if(List.Count<3)
+            Text(TEXT("Misses and extra moves don't reset your progress."),L+32,T+163+List.Count*52,19,Muted,0,Card.W-64);
         Box(L+26,T+322,Card.W-52,1,Tint,.54f);
         Text(Repeat?TEXT("REWARD    /    +2 INSIGHT"):Seen?TEXT("REWARD    /    ECHO"):TEXT("REWARD    /    NEW ECHO"),L+31,T+341,16,Mint,0,320);
         Text(Power.Name,L+30,T+365,30,Paper,0,365);
@@ -337,18 +339,20 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     const bool Live=Known && (K.Echoes&(1<<Id))!=0;
     const bool AtGate=R.Stage==Gate;
     const float Left=Width-689,Mid=Left+310;
-    const auto* Power=Known?&VMEchoPower::Info(Id):nullptr;
+    const auto List=VMEcho::Instructions(R,IsArchive?INDEX_NONE:K.EchoTrial);
+    const bool Tracking=List.Count && R.Stage==Fight;
+    const auto* Power=Known?&VMEchoPower::Info(Id):Tracking?&VMEchoPower::Info(K.EchoTrial):nullptr;
     const uint32 Tint=Power?Power->Color:Muted;
     Rect(Left,53,620,655,Ink,.97f);
     Rect(Left,53,620,3,Tint);
-    Label(IsArchive?TEXT("ECHO ARCHIVE"):TEXT("THIS EXPEDITION"),Left+30,78,17,Ice);
+    Label(IsArchive?TEXT("ECHO ARCHIVE"):Tracking && !Known?TEXT("TRIAL REWARD"):TEXT("THIS EXPEDITION"),Left+30,78,17,Ice);
     Label(FString::Printf(TEXT("%02d / %02d    %s"),Total(Mask),VMEchoPower::Count,
         IsArchive?TEXT("DISCOVERED"):TEXT("EARNED")),Left+590,78,17,Paper,1,300);
-    Glyph(Known?Id:INDEX_NONE,Mid,185,1.15f,0,Tint,Line);
+    Glyph(Known?Id:Tracking?K.EchoTrial:INDEX_NONE,Mid,185,1.15f,0,Tint,Line);
     if(Power)
     {
         Label(Power->Name,Mid,270,34,Paper,.5f,555);
-        Label(Trigger(Id),Mid,319,20,Tint,.5f,555);
+        Label(Trigger(Known?Id:K.EchoTrial),Mid,319,20,Tint,.5f,555);
         Effect(Power->Effect,Mid,358,556,Label);
     }
     else if(IsArchive)
@@ -383,6 +387,35 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
         }
         Label(TEXT("Visit the Echo vault by the exit of rooms 1, 4 and 7."),Left+30,618,19,Gold,0,560);
         Label(TEXT("Discoveries stay here. Powers reset each expedition."),Left+30,652,19,Muted,0,560);
+        return;
+    }
+
+    // Keep all steps visible here even after the first Echo is earned.
+    // At a gate, leave these rows available for equipping and swapping.
+    if(Tracking)
+    {
+        const int At=List.Current(K.EchoProgress);
+        const bool Done=At==List.Count;
+        Label(FString(TEXT("TRIAL    /    "))+VMEchoPower::Info(K.EchoTrial).Name,Left+30,451,18,Ice,0,365);
+        const FString Clock=Done?FString(TEXT("COMPLETE")):K.EchoProgress?
+            FString::Printf(TEXT("%d s left"),K.EchoSeconds):FString::Printf(TEXT("%d s total"),List.Seconds);
+        Label(Clock,Left+590,451,18,Done?Mint:K.EchoProgress?Gold:Muted,1,165);
+        for(int I=0;I<List.Count;++I)
+        {
+            const auto& Step=List.Steps[I];
+            const float Top=487+42*I;
+            const uint32 Color=I<At?Mint:I==At?Paper:Muted;
+            Rect(Left+30,Top,560,37,I==At?0x19374C:0x102131);
+            Rect(Left+30,Top,4,37,I<At?Mint:I==At?Ice:Muted);
+            Label(FString::FromInt(I+1),Left+52,Top+6,17,Color,.5f);
+            Label(I==At?Step.NextMove(K):Step.Text(K),Left+78,Top+6,18,Color,0,375);
+            Label(I<At?FString(TEXT("Done")):Step.Key(P),Left+575,Top+6,17,Color,1,109);
+        }
+        const FString Tip=Done?FString(TEXT("Clear the room to claim your reward.")):
+            !R.WaveBand || R.Countdown>0?FString(TEXT("Wait for combat before starting step 1.")):
+            K.EchoProgress?FString(TEXT("Keep going. Misses don't erase your progress.")):ClockRule(List,K);
+        Label(Tip,Left+30,627,18,Done?Mint:Paper,0,560);
+        if(!Done) Label(TEXT("Out of time? Repeat step 1 before the room ends."),Left+30,657,17,Muted,0,560);
         return;
     }
 

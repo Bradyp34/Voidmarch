@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMCrown.h"
 #include "VMVisit.h"
 #include "VMPressure.h"
 #include "VMEncounter.h"
@@ -711,6 +712,7 @@ void AVMState::SpawnFoe(bool Boss)
         SpawnScore-=float(Overlap-.5)*(Run.Route==0?880.f:1560.f);
         if (SpawnScore>Best) {Best=SpawnScore; F.Pos=P; Facing=Target;}
     }
+    VMCrown::Equip(Run,F,SpawnIndex);
     F.Yaw=float((Facing-F.Pos).Rotation().Yaw);
     if(SpawnIndex>=OpeningBudget && Run.Hold())
     {
@@ -794,8 +796,10 @@ void AVMState::Simulate(float Dt)
         F.ControlLock=FMath::Max(0.f,F.ControlLock-Dt);
         if(F.RootTime>0 && F.Vaulting() && F.Attack<=.27f) F.Interrupt();
         F.RootTime=FMath::Max(0.f,F.RootTime-Dt);
+        F.CrownHaste=FMath::Max(0.f,F.CrownHaste-Dt);
         if(F.Freeze>0)
         {
+            if(F.CrownCast>0) VMCrown::Tick(*this,F,Dt);
             F.Freeze-=Dt;
             if(!F.Vaulting() || F.Attack<=.27f) continue;
             F.Spent|=1;
@@ -815,6 +819,11 @@ void AVMState::Simulate(float Dt)
             if (F.HP<=0) continue;
         }
 
+        if(F.Crown>=0)
+        {
+            VMCrown::Tick(*this,F,Dt);
+            if(F.CrownCast>0){F.Speed=0;continue;}
+        }
         AVMPilot* Victim=nullptr;
         float Distance=FLT_MAX;
         for (AVMPilot* P : Party)
@@ -847,7 +856,7 @@ void AVMState::Simulate(float Dt)
             WaveClock=FMath::Min(WaveClock,.32f);
             FX(Muzzle,Muzzle,0xFF401F,177,15);
         }
-        const float Tempo=(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
+        const float Tempo=(F.CrownHaste>0?1.35f:1.f)*(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
         const bool Visible=Clear(Muzzle,Aim,2);
         const bool CanStrike=Visible && (T!=2 || Clear(Muzzle,Feet+FVector(0,0,14),2));
         const int32 Tint=Phase==2 ? 0xFF2444 : Accent(F);
@@ -1183,5 +1192,6 @@ void AVMState::Visuals(float Dt)
         }
         VMNav::RenderAttacks(Puppet,F,Level);
         Puppet.Model.Animate(Dt,F.Speed,F.Attack,F.Flinch,GetWorld()->GetTimeSeconds());
+        if(F.Crown>=0 || Puppet.CrownArt) VMCrown::Visual(*this,Puppet,F,Dt);
     }
 }
