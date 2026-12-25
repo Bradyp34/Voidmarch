@@ -11,7 +11,7 @@ constexpr FInfo Moves[]={
     {Melee,Impact,TEXT("Knock enemies back in an 8 m cone for 210 damage."),0xFFAB5B},
     {Reload,Shield,TEXT("Guard for 2 s. Interrupt non-boss attacks within 7 m."),0xFFD06B},
 
-    {Dash,Heal,TEXT("Heal the weakest in 15 m by 28 HP and guard for 1.6 s."),0x74FFBF},
+    {Dash,Heal,TEXT("Give the weakest in 15 m 28 shield and 1.6 s guard."),0x74FFBF},
     {Eye,Heal,TEXT("Reload 30% for pilots in 10 m. Boost damage 35% for 4 s."),0xFF8A87},
 
     {Eye,Wave,TEXT("Reset dash, refill stamina and run 27% faster for 4 s."),0x82E8FF},
@@ -21,10 +21,10 @@ constexpr FInfo Moves[]={
     {Dash,Flame,TEXT("Burn foes within 6 m for 110. Double vs burning foes."),0xFFB33E},
 
     {Eye,Vortex,TEXT("Pull foes within 7 m to the hit and root them for 2 s."),0xBA91FF},
-    {Melee,Vortex,TEXT("Deal 130 void to up to 5 foes and heal 6 HP per hit."),0xF59CFF},
+    {Melee,Vortex,TEXT("Deal 130 void to up to 5 foes and gain 6 shield per hit."),0xF59CFF},
 
     {Dash,Wave,TEXT("Blast foes back 3.5 m and stun them for 1.25 s."),0x64CAFF},
-    {Ordnance,Shield,TEXT("Heal 12 HP in 10 m. Add 2.5 s of guard, up to 8.5 s."),0x99E9FF},
+    {Ordnance,Shield,TEXT("Give 12 shield in 10 m. Add 2.5 s of guard, up to 8.5 s."),0x99E9FF},
 
     {Shot,Chain,TEXT("Arc 140 shock to 4 foes. Jump to shields first."),0xFFDA63},
     {Reload,Chain,TEXT("Shock 4 foes in 8 m. Cut active cooldown by 1 s each."),0xFFE784},
@@ -38,7 +38,7 @@ constexpr FInfo Moves[]={
     {Melee,Wave,TEXT("Slash all around you for 180 shock damage in 6 m."),0xFF8B69},
     {Eye,Heal,TEXT("Fill your magazine and guard for 1 s."),0xFFA96D},
 
-    {Shot,Heal,TEXT("Root foes for 2 s and heal pilots near you for 15 HP."),0xA4EF55},
+    {Shot,Heal,TEXT("Root foes for 2 s and give nearby pilots 15 shield."),0xA4EF55},
     {Reload,Flame,TEXT("Poison foes in 7 m for 100. Double below half HP."),0xC1FA65},
 
     {Eye,Impact,TEXT("Add 400 damage. A kill cuts active cooldown by 5 s."),0xFFCE93},
@@ -47,7 +47,7 @@ constexpr FInfo Moves[]={
     {Dash,Wave,TEXT("Refill stamina in sight (10 m). Grenade/spell -4 s."),0x75EDFC},
     {Shot,Frost,TEXT("Freeze foes in a line for 2 s, 10 m past the hit."),0xA5F7FF},
 
-    {Reload,Heal,TEXT("Guard for 1 s and heal 25 HP. Heal 50 below half HP."),0xFFC97C},
+    {Reload,Heal,TEXT("Guard for 1 s. Gain 25 shield or 50 below half HP."),0xFFC97C},
     {Melee,Flame,TEXT("Burn an 8 m cone for 180 and run 27% faster for 3 s."),0xFF7946}
 };
 static_assert(UE_ARRAY_COUNT(Moves)==Count && Count==2*UE_ARRAY_COUNT(VM::Ops));
@@ -218,7 +218,7 @@ void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact)
         {
             if(Ally.Kit.HP/Ally.Kit.MaxHP()<Weakest->Kit.HP/Weakest->Kit.MaxHP()) Weakest=&Ally;
         });
-        Weakest->Kit.Heal(28);
+        Weakest->Kit.Shield(28);
         Weakest->Guard=FMath::Max(Weakest->Guard,1.6f);
         if(Weakest!=&P) S.FX(Cast.Here,Weakest->Origin(),Cast.Color,0,-1);
         break;
@@ -264,7 +264,7 @@ void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact)
         for(int I:Cast.Targets(At,500,5))
         {
             S.DamageFoe(I,130,VM::Void,&P);
-            P.Kit.Heal(6);
+            P.Kit.Shield(6);
         }
         break;
     case 10: // Repulsor
@@ -279,7 +279,7 @@ void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact)
     case 11: // Borrowed Light
         Cast.Team(1000,[](AVMPilot& Ally)
         {
-            Ally.Kit.Heal(12);
+            Ally.Kit.Shield(12);
             // Extend a fresh six-second Shield field. A second Aegis cannot
             // stack the extension indefinitely or shorten a stronger guard.
             if(Ally.Guard<8.5f) Ally.Guard=FMath::Min(Ally.Guard+2.5f,8.5f);
@@ -323,7 +323,7 @@ void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact)
         break;
     case 20: // Shared Roots
         for(int I:Cast.Targets(At,500,5)) Hold(S.Foes[I],2,true);
-        Cast.Team(1000,[](AVMPilot& Ally){Ally.Kit.Heal(15);});
+        Cast.Team(1000,[](AVMPilot& Ally){Ally.Kit.Shield(15);});
         break;
     case 21: // Spore Ring
         for(int I:Cast.Targets(Cast.Here,700,6))
@@ -360,7 +360,7 @@ void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact)
         Cast.FireLine(true);
         break;
     case 26: // Last Stand
-        P.Kit.Heal(P.Kit.HP<P.Kit.MaxHP()*.5f?50:25);
+        P.Kit.Shield(P.Kit.HP<P.Kit.MaxHP()*.5f?50:25);
         P.Guard=FMath::Max(P.Guard,1.f);
         break;
     }

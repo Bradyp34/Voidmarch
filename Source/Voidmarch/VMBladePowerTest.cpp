@@ -88,7 +88,7 @@ bool VMBlade::TestPowers(AVMState& S,AVMPilot& P)
         Check(!Mob[3].Freeze && Mob[3].Attack>0 && C.RecoilTravel.IsZero(),TEXT("control immunity and immovable boss"));
         switch(Id)
         {
-        case 0: Check(K.HP==45 && A.HP==Life-100 && Mob[8].HP==Life,TEXT("siphon capped at 20 HP")); break;
+        case 0: Check(K.HP==25 && K.Barrier==20 && A.HP==Life-100 && Mob[8].HP==Life,TEXT("siphon capped at 20 shield")); break;
         case 1: Check(A.HP==Life-155 && A.Freeze==1 && !A.Attack && C.Freeze==.25f &&
             A.RecoilTravel.Equals(FVector(350,0,0),.01) && B.RecoilTravel.X>0,TEXT("radial knockback and stun")); break;
         case 2: Check(A.HP==Life-160 && Mob[4].HP==A.HP && Mob[5].HP==Life,TEXT("five distinct arcs")); break;
@@ -103,14 +103,14 @@ bool VMBlade::TestPowers(AVMState& S,AVMPilot& P)
     Mob.SetNum(2);
     Mob[0].HP=0;
     Release(P,Blade,0,At,1.5f,Targets);
-    Check(Targets.Num()==1 && K.HP==30 && Mob[1].HP==Life-150,TEXT("fallen target, factor once, one drain"));
-    K.HP=K.MaxHP()-1;
+    Check(Targets.Num()==1 && K.HP==25 && K.Barrier==5 && Mob[1].HP==Life-150,TEXT("fallen target, factor once, one drain"));
+    K.HP=K.MaxHP()-1; K.Shield(FVMKit::BarrierCap);
     Strike();
-    Check(K.HP==K.MaxHP(),TEXT("no overheal"));
-    K.HP=25;
+    Check(K.HP==K.MaxHP()-1 && K.Barrier==FVMKit::BarrierCap,TEXT("shield cap"));
+    K.HP=25; K.ClearBarrier();
     Mob[1].Pos=At+FVector(501,0,-42);
     Strike();
-    Check(Targets.IsEmpty() && K.HP==25,TEXT("no drain beyond five metres"));
+    Check(Targets.IsEmpty() && K.HP==25 && !K.Barrier,TEXT("no drain beyond five metres"));
 
     Reset(1);
     Mob[0].Perch=0;

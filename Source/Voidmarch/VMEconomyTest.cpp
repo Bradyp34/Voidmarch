@@ -79,7 +79,7 @@ struct FDriver
         if(P->Kit.HP<=0 || R.Countdown>0) return;
         if(!R.WaveBand){P->AddMovementInput(FVector::ForwardVector);return;}
         auto& K=P->Kit;
-        if(!P->Casting() && K.MaxHP()-K.HP>=40)
+        if(!P->Casting() && K.Barrier<=8)
         {
             if(P->Grenade<=0) P->Act(3,0,FVector::ForwardVector);
             else if(P->Skill<=0) P->Act(4,0,FVector::ForwardVector);
@@ -312,16 +312,15 @@ void VMEconomyTest(AVMState* S,float Dt)
     {
         const int World=R.World;
         const bool Ship=R.Departure();
-        Crew[0]->Act(6,Door,FVector::ForwardVector);
+        const int GateRoom=R.Serial;
+        const int Slot=Ship?int(!Trial && World<5):R.Path(1)>2?0:Door-1;
+        for(auto* P:Crew) P->GateVote(GateRoom,Slot,INDEX_NONE);
         if(!Ship) return;
-        if(Crew[0]->Screen!=VM::Departure){Quit(false);return;}
         if(Trial)
         {
-            Crew[0]->Choose(0);
             if(R.Stage!=VM::Extracted) Quit(false);
             return;
         }
-        Crew[0]->Choose(World==5?0:1);
         if(World<5 && (R.World!=World+1 || R.Pushes!=World+1 || R.Stage!=VM::Fight ||
             R.Stake!=(World+1)*(World+3))) Quit(false);
         if(World==5 && R.Stage!=VM::Extracted) Quit(false);

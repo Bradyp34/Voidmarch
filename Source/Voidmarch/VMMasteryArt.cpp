@@ -425,7 +425,7 @@ void AVMState::MasteryBurst_Implementation(int32 Room,AVMPilot* Pilot,int32 Path
     if(!Viewer) return;
     const auto Cam=VMMastery::Art::Lens(*Viewer);
     // Soul tether's recipient may be another pilot. Only the caster gets the
-    // trigger receipt, but the recipient sees their own healing brackets.
+    // trigger receipt, but the recipient sees their own shield brackets.
     const bool Self=Path==2?Local:Path==3 && FVector::DistSquared(From,Viewer->GetActorLocation())<100.*100.;
     if(FApp::CanEverRender())
         VMMastery::Art::Start(*this,Path,Rank,From,Targets,Cam,Self);

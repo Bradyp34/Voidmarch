@@ -23,11 +23,11 @@ Listen for attacks from the sides and behind you. Cover muffles distant sounds. 
 
 PERFECT DODGE
 When a white arrow appears on a red warning arc, dash out of the attack. Start on the ground and press Left Alt, D-pad Down or double-tap B while moving sideways. If the attack misses you but would have hit where you started, your operator counters automatically. Dashing into the attack can still hurt you.
-With Vanguard, try dashing past a pack to pin two enemies. With Mender, stay close enough to heal a wounded friend. Check the operator screen or pause to see your counter.
+With Vanguard, try dashing past a pack to pin two enemies. With Mender, stay close enough to shield a wounded friend. Check the operator screen or pause to see your counter.
 
 MASTERIES
 In the bag, follow one path to the bottom of each of the three columns in a class or Surge tree. At a gate, select a gold end node again. Spend 7 insight for one mastery and 10 more to upgrade it. Reset the tree for 30 salvage to recover all the insight and try another path. Each pilot chooses separately.
-Sundering bolt strikes the strongest visible enemy within 14 m of the trigger. Flash step gives you another dash and refills part of your magazine. Soul tether drains enemies to heal whoever has the lowest percentage of health nearby, including you.
+Sundering bolt strikes the strongest visible enemy within 14 m of the trigger. Flash step gives you another dash and refills part of your magazine. Soul tether drains enemies to shield whoever has the lowest percentage of health nearby, including you.
 To try a power now, open Mastery practice.cmd. Choose Play and use the gold globe at Mission launch. Pick a class or Arc spool build. Open the bag with I or D-pad up to upgrade it. Use the exit gate. In the next fight, use your active ability for a class mastery or shoot enemy eyes three times for Arc spool.
 
 RELIC AWAKENINGS
@@ -50,7 +50,7 @@ To try a hunt now, open Crown hunts.cmd, choose Play and use the gold globe at M
 Earth           Ember      Kill an enemy in a group to burn its neighbors.
 Luna            Storm      Shoot an eye to arc lightning to three other enemies.
 Mars            Rime       Dash near enemies to freeze them.
-Europa          Briar      Land a melee hit to heal yourself and poison nearby enemies.
+Europa          Briar      Land a melee hit to shield yourself and poison nearby enemies.
 Asteroid Belt   Eclipse    Throw a grenade or cast a spell to run faster and recharge your active.
 Outer Ruins     Bastion    Finish a reload to block damage and power up your gun.
 
@@ -100,7 +100,9 @@ REPEAT EXPEDITIONS
 The game chooses a route for the whole squad. Each new run starts on Earth or Luna. At the globe, browse possible destinations and see which ones you have visited or cleared. Continuing a saved run keeps its original destinations and room schedule.
 
 ROUTE MAP
-After claiming the reward, use the glowing central gate. Inspect a route with the D-pad, arrows, W/S, 1-3 or a click. Press A or Enter, or click Travel, to commit. Back out with B, Esc or right click. The host confirms once the squad gathers.
+After claiming the reward, use the glowing central gate. Inspect a route with the D-pad, arrows, W/S, 1-3 or a click. Press A or Enter to confirm your route. If offered a trial, pick one or skip it to ready up. Leave the chart with B, Esc or right click. Your vote stays until you choose Unready.
+Anyone can start the vote at the exit. When someone votes, press Enter or D-pad Right to join from anywhere. Half the squad, rounded up, starts a 12-second timer. Unanimous readiness skips the wait. Falling below half cancels the timer. Most votes win. Ties favor the easier route or extraction.
+Shields absorb damage before your HP. They stack to 75 and last eight seconds from the last gain. Room clears remove shields and leave your HP unchanged. Budget for a heal at the depot. Hold Interact next to a downed teammate to revive them.
 Each planet has six rooms. After landing, choose the difficulty for rooms 2 to 4. Complete the objective, defeat a boss and fight through the depot. Use the fabricator before choosing the difficulty for rooms 5 and 6. Survive the assault and the final boss, then collect your reward and meet at the gate to extract or push deeper.
 Easy gives you more breathing room. Medium adds specialists and enhanced gear. Hard brings the most dangerous combinations and an elite reward. The chart shows the terrain and how long the choice lasts. Discover the enemies in combat and inspect the actual rewards at the cache.
 
@@ -124,12 +126,12 @@ EARTH POWER JUNCTION
 If the squad lands on Earth, enter room 2. Follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win for a stronger boss cache.
 
-ECHO VAULTS
-For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first vault offers Aurora and Trailblaze. This launcher uses a separate profile.
+ECHO TRIALS AT THE EXIT
+For a repeatable example, launch Echo trials.cmd and start a new Earth run as Vanguard. The first exit offers Aurora and Trailblaze. This launcher uses a separate profile.
 Aurora        Land 3 melee hits within 8 seconds of using Breach pulse.
 Trailblaze    Dash on the ground, land 3 eye shots, and finish with a melee hit, all within 7 seconds.
-After everyone claims the cache in rooms 1 and 5, look for a floating crystal beside the exit. Press E at the crystal. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Walk past to skip it.
-Each player chooses independently. You can reread your trial at the vault before leaving. In the next fight your trial shows Incomplete or Complete. The first action starts the clock. You can hit the same enemy repeatedly and you can retry until combat ends. Clear the room to collect your reward.
+After everyone claims the cache in rooms 1 and 5, open the exit gate and confirm a route. Highlight a card with 1 or 2, a click or the D-pad. Accept with Enter or A. Choose Skip or press 3 to ready up without a trial.
+Each player chooses independently. Choose Unready to revise your trial and vote before leaving. In the next fight your trial shows Incomplete or Complete. The first action starts the clock. You can hit the same enemy repeatedly and you can retry until combat ends. Clear the room to collect your reward.
 The first three earned powers equip automatically. To swap after claiming a cache, open the bag with I and go to Echoes. Unequip one, then equip a stored power. Check Squad in the pause menu to see your teammates' choices. Powers last until extraction or defeat. Discoveries stay in your Archive.
 
 DISCOVERIES
@@ -235,7 +237,7 @@ AT THE SHIP
 The first three stops are open from the beginning. Start on Earth or Luna, then face Mars or Deimos and Europa or Io. Finishing stop 3 opens the Asteroid Belt or Titan. Finishing stop 4 opens Neptune. Defeat the final boss there to reach the Outer Ruins.
 Each destination awards two points the first time you clear it. These points and your unlocked stops survive a wipe.
 
-After everyone takes their final boss reward, gather at the center gate. The host presses E to choose.
+After everyone takes their final boss reward, use the center gate. Vote on extraction or pushing deeper and ready up.
 Extract banks the displayed ship bonus and ends this run. A new run starts with your base loadout.
 Push deeper takes the squad to the next planet with gear, salvage, relics and upgrades intact. Health and magazines refill. Enemies get stronger and arrive faster. The bonus grows, but a wipe costs half the carried bonus rounded up. Outer Ruins ends with extraction.
 

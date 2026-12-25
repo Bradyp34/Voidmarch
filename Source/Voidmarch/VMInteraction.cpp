@@ -4,6 +4,7 @@
 #include "VMReaction.h"
 #include "VMArchive.h"
 #include "VMEcho.h"
+#include "VMGate.h"
 #include "VMJunction.h"
 #include "VMArmory.h"
 #include "VMControls.h"
@@ -64,12 +65,10 @@ void AVMPilot::Menu(int32 Id)
         Selected=Current>=0?Current:int32(FMath::CountTrailingZeros(uint32(Kit.Relics)));
         First=FMath::Clamp(Selected-4,0,FMath::Max(0,Count()-9));
     }
-    if(Id==VM::EchoVault && State && Kit.EchoTrial>=0)
-        Selected=Kit.EchoTrial==VMEcho::Offer(State->Run,Kit,1)?1:0;
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
-    if((Id==VM::Shop || Id==VM::Loot) && State) MapSerial=State->Run.Serial;
+    if((Id==VM::Shop || Id==VM::Loot || Id==VM::EchoVault || Id==VM::Departure) && State) MapSerial=State->Run.Serial;
     if(Id==VM::Junction && State)
     {
         MapSerial=State->Run.Serial;
@@ -79,9 +78,14 @@ void AVMPilot::Menu(int32 Id)
     if(Id==VM::RouteMap && State)
     {
         MapSerial=State->Run.Serial;
-        Selected=Count()==3?1:0;
+        Selected=Previous==VM::EchoVault?GatePick:Count()==3?1:0;
         for(int I=0;I<Count();++I)
             VMRouteMap::Preview(VMRouteMap::Next(State->Run,I),RoutePreviews.AddDefaulted_GetRef());
+    }
+    if((Id==VM::RouteMap || Id==VM::Departure) && State)
+    {
+        const int Voted=VMGate::View(*this).Choice;
+        if(Voted>=0) Selected=Voted;
     }
     if(Id==VM::Settings && Previous==VM::Keys) Selected=VMControls::Bindings;
     if(Id==VM::Pause && Previous==VM::Squad) Selected=VM::InspectSquad;
@@ -112,8 +116,8 @@ int32 AVMPilot::Count() const
     {
         case VM::Roster:return Panel==0?int(UE_ARRAY_COUNT(VM::Ops)):State?VMArmory::Extras(Progress()).Num():0;
         case VM::Bench:return State?VMArmory::Count(Progress(),Kit,Panel):0;
-        case VM::Junction:
-        case VM::EchoVault:return 2;
+        case VM::Junction:return 2;
+        case VM::EchoVault:return 3;
         case VM::Archive:return Panel==7?3:Panel==6?VMEchoPower::Count:Panel==5?VMArchive::FindCount():VM::ArchiveRows[FMath::Clamp(Panel,0,4)];
         case VM::RouteMap:return State?VMRouteMap::Count(State->Run):0;
         case VM::Launch:return 6+int(State && State->Run.CanResume);
@@ -136,19 +140,6 @@ int32 AVMPilot::Count() const
         case VM::HostLobby:return State && State->Lobby.Mode==FVMLobby::Private?7:5;
         default:return 1;
     }
-}
-namespace
-{
-bool Gathered(AVMPilot* Host,int32 Gate)
-{
-    for(auto* P:Host->State->Team())
-        if(P->Kit.HP>0 && FVector::Dist2D(P->GetActorLocation(),Host->State->Level.Stations[Gate])>520)
-        {
-            Host->Tell(TEXT("Gather your squad at this gate"),6);
-            return false;
-        }
-    return true;
-}
 }
 void AVMPilot::Choose(int32 Slot)
 {
@@ -175,17 +166,31 @@ void AVMPilot::Choose(int32 Slot)
         Menu(VM::None);
         return;
     }
-    if(Screen==VM::EchoVault)
+    if(Screen==VM::EchoVault || Screen==VM::RouteMap || Screen==VM::Departure)
     {
-        if(!Near(1) || !VMEcho::Site(State->Run) || Kit.EchoTrial>=0){Menu(VM::None);return;}
-        Act(92,VMEcho::Offer(State->Run,Kit,Slot),FVector::ForwardVector);
-        return;
-    }
-    if(Screen==VM::RouteMap)
-    {
-        if(!HasAuthority() || !IsLocallyControlled() || MapSerial!=State->Run.Serial || Kit.HP<=0) return;
-        if(!Near(2)){Menu(VM::None);return;}
-        Act(6,Count()==3?Slot+1:2,FVector::ForwardVector);
+        const auto& R=State->Run;
+        if(!IsLocallyControlled() || R.Stage!=VM::Gate || MapSerial!=R.Serial || Kit.HP<=0)
+        {Menu(VM::None);return;}
+        if(VMGate::View(*this).Choice>=0)
+        {
+            if(Screen==VM::EchoVault) Menu(VM::RouteMap);
+            else GateVote(MapSerial,INDEX_NONE,INDEX_NONE);
+            return;
+        }
+        if(!Near(2) && !VMGate::Invited(*this)){Menu(VM::None);return;}
+        if(Screen==VM::EchoVault)
+        {
+            if(!VMEcho::Site(R) || GatePick<0 || GatePick>=VMRouteMap::Count(R)) return;
+            const int Trial=Slot==2?INDEX_NONE:VMEcho::Offer(R,Kit,Slot);
+            Menu(VM::RouteMap);
+            GateVote(MapSerial,GatePick,Trial);
+        }
+        else if(Screen==VM::RouteMap && VMEcho::Site(R) && Kit.EchoTrial<0)
+        {
+            GatePick=Slot;
+            Menu(VM::EchoVault);
+        }
+        else GateVote(MapSerial,Slot,INDEX_NONE);
         return;
     }
     if(Screen==VM::Roster && Panel==1)
@@ -201,15 +206,6 @@ void AVMPilot::Choose(int32 Slot)
         const bool Available=VMArmory::Available(Progress(),Kit,Panel,Id);
         Act(10+VM::Bench,Panel*100+Id,Eye->GetForwardVector());
         if(Available || (HasAuthority() && VMArmory::Available(Progress(),Kit,Panel,Id))) VMArmory::Back(*this);
-        return;
-    }
-    if(Screen==VM::Departure)
-    {
-        if(!HasAuthority() || !IsLocallyControlled() || State->Run.Stage!=VM::Gate ||
-            !State->Run.Departure() || Kit.HP<=0) return;
-        if(!Near(2) || !Gathered(this,2)){Menu(VM::None);return;}
-        Menu(VM::None);
-        State->Finish(true,Slot==1);
         return;
     }
     if(Screen==VM::Restart)
@@ -394,7 +390,7 @@ int32 AVMPilot::Focus() const
     {
         if(!Near(I)) continue;
         if(R.Stage==VM::Reward && (I!=0 || Kit.Claimed)) continue;
-        if(R.Stage==VM::Gate && I!=2 && !(I==0 && R.Cache()) && !(I==1 && VMEcho::Site(R))) continue;
+        if(R.Stage==VM::Gate && I!=2 && !(I==0 && R.Cache())) continue;
         if(R.Stage!=VM::Reward && R.Stage!=VM::Base && R.Stage!=VM::Gate) continue;
         FVector To=State->Level.Stations[I]+FVector(0,0,100)-Origin();
         float Dot=To.GetSafeNormal()|Eye->GetForwardVector();
@@ -413,15 +409,14 @@ void AVMPilot::Interact()
     {
         int32 Id=NearestDrop();
         if(Id>=0) Act(9,Id,FVector::ForwardVector);
+        else if(VMGate::Invited(*this)) Menu(State->Run.Departure()?VM::Departure:VM::RouteMap);
         return;
     }
     if(State->Run.Stage==VM::Base) Menu(I+1);
     else if(I==VMJunction::FocusId) Menu(VM::Junction);
     else if(State->Run.Stage==VM::Reward) Menu(VM::Loot);
     else if(I==0) Menu(VM::Shop);
-    else if(I==1) Menu(VM::EchoVault);
-    else if(!State->Run.Departure()) Menu(VM::RouteMap);
-    else Act(6,I,FVector::ForwardVector);
+    else Menu(State->Run.Departure()?VM::Departure:VM::RouteMap);
 }
 void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNormal Dir)
 {
@@ -436,7 +431,6 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     }
     if(Kit.HP<=0 || R.Stage>=VM::Lost) return;
     if(Action==91){VMBuild::Choose(*this,Value);return;}
-    if(Action==92){VMEcho::Accept(*this,Value);return;}
     if(Action==93){VMEcho::Toggle(*this,Value);return;}
     if(Action==94){VMJunction::Commit(*this,Value);return;}
     if(Action==96){VMAwaken::Choose(*this,Value);return;}
@@ -466,28 +460,6 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
             ReloadGun=-1;
         }
         if(Action>=2) UseSkill(Action,D);
-        return;
-    }
-    if(Action==6 && R.Stage==VM::Gate && Value>=1 && Value<=3 && Near(2))
-    {
-        int32 Route=R.Path(Value-1);
-        if(Route>2 && Value!=2) return;
-        if(!IsLocallyControlled())
-        {
-            Tell(Route==5?TEXT("The host chooses whether to extract"):TEXT("The host confirms the route"),6);
-            return;
-        }
-        if(!Gathered(this,2)) return;
-        if(Route==5) Menu(VM::Departure);
-        else
-        {
-            const auto Next=VMRouteMap::Next(R,Value-1);
-            for(auto* Member:State->Team()) if(!Member->IsLocallyControlled())
-                Member->Progress().Points+=Next.Points-R.Points;
-            R.Points=Next.Points;
-            R.ChoiceBits=Next.ChoiceBits;
-            State->SetRoom(Next.Leg,Next.Route);
-        }
         return;
     }
     const bool Extra=Action==97;

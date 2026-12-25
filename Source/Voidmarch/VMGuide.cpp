@@ -17,7 +17,7 @@ FEntry OperatorCard(int Id)
     // The Archive shows the stock abilities. The roster handles variants.
     constexpr const TCHAR* Actions[]={
         TEXT("Blast nearby enemies back and stagger them."),
-        TEXT("Heal the squad for 76 HP and revive allies."),
+        TEXT("Give standing squad members 50 shield for 8s."),
         TEXT("Refill ammo, stamina and ordnance. Boost for 7s."),
         TEXT("Ignite foes. Refill stamina and boost for 5s."),
         TEXT("Cut ordnance cooldown 1.5s per hit, up to 6s."),
@@ -26,14 +26,14 @@ FEntry OperatorCard(int Id)
         TEXT("Aim a cryo blast to slow enemies for 2.8s."),
         TEXT("Pull enemies close and gain 1.8s of guard."),
         TEXT("Strike ahead with shock and boost for 4s."),
-        TEXT("Poison foes and heal active allies for 44 HP."),
+        TEXT("Poison foes. Give the squad 44 shield for 8s."),
         TEXT("Reload. Aimed shots pierce for 8s except blasts."),
         TEXT("Freeze foes for 2.25s. Bosses thaw in 0.32s."),
         TEXT("Blast nearby foes and guard the squad for 3s.")
     };
     constexpr const TCHAR* Passives[]={
         TEXT("Take 16% less damage."),
-        TEXT("Double room healing."),
+        TEXT("Start each fight with 15 shield for 8s."),
         TEXT("Recover 50% stamina per second."),
         TEXT("Incendiary hits deal 35% more damage."),
         TEXT("Void hits cut tactical cooldown 0.45s."),
@@ -42,7 +42,7 @@ FEntry OperatorCard(int Id)
         TEXT("Cryo slows last 2.8s."),
         TEXT("Void kills grant 1.8s of guard."),
         TEXT("Melee kills refill your magazine."),
-        TEXT("Heal 3 HP on each kill."),
+        TEXT("Gain 3 shield on each kill."),
         TEXT("Reduce weapon spread by 28%."),
         TEXT("Kills refill your stamina."),
         TEXT("Take 16% less damage.")
@@ -124,8 +124,8 @@ constexpr FCopy Ordnance[]={
         TEXT("Pull enemies toward a point within 18.5 m."),TEXT("The pull reaches 6.45 m from the center.")},
     {TEXT("Void spell  /  85 damage  /  9s cooldown"),
         TEXT("Gather spread-out enemies in a 7.36 m radius."),TEXT("A wide field trades damage for reach.")},
-    {TEXT("Healing spell  /  56 HP  /  18s cooldown"),
-        TEXT("Restore health to the entire squad at once."),TEXT("Revived allies gain 3s of guard.")},
+    {TEXT("Shield spell  /  36 shield  /  18s cooldown"),
+        TEXT("Protect all standing pilots for 8 seconds."),TEXT("Shields stack to 75. New shields refresh the timer.")},
     {TEXT("Cryo grenade  /  132 damage  /  9s cooldown"),
         TEXT("Freeze foes within 4.6 m on contact for 1.6s."),TEXT("Bosses thaw in 0.28s.")},
     {TEXT("Void grenade  /  120 damage  /  9s cooldown"),
@@ -145,7 +145,7 @@ constexpr FCopy Augments[]={
     {TEXT("Start with 20% more magazine capacity."),TEXT("Carry more rounds between reloads."),
         TEXT("Capacity scales with the gun you equip.")},
     {TEXT("Start with 25% more ordnance damage."),TEXT("Grenades and attack spells gain blast radius."),
-        TEXT("Healing spells keep their normal strength.")}
+        TEXT("Shield spells keep their normal strength.")}
 };
 static_assert(UE_ARRAY_COUNT(Augments)==UE_ARRAY_COUNT(VM::Augments));
 constexpr const TCHAR* Finishes[]={

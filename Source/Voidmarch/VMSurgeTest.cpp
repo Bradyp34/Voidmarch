@@ -174,14 +174,14 @@ bool Test(AVMPilot& P)
     Reset((1<<Thorns)|(1<<Blood));
     P.Kit.HP=50;
     Trigger(P,Thorns,Center);
-    Check(P.Kit.HP==56 && S.Foes[1].HP<Life && S.Foes[2].HP==Life,TEXT("thorn return"));
+    Check(P.Kit.HP==50 && P.Kit.Barrier==6 && S.Foes[1].HP<Life && S.Foes[2].HP==Life,TEXT("thorn return"));
     S.Foes[0].Shield=30;
     S.DamageFoe(0,50,VM::Shock,&P);
-    Check(P.Kit.HP==61 && P.Guard==2 && S.Foes[3].HP<Life,TEXT("shield break"));
+    Check(P.Kit.HP==50 && P.Kit.Barrier==11 && P.Guard==2 && S.Foes[3].HP<Life,TEXT("shield break"));
     Reset((1<<Bloom)|(1<<Bell));
-    P.Kit.HP=40;
+    P.Kit.HP=40; P.Kit.ClearBarrier();
     Trigger(P,Bell,Center);
-    Check(P.Kit.HP==52 && S.Foes[0].Slow>0,TEXT("frost bell heal cap"));
+    Check(P.Kit.HP==40 && P.Kit.Barrier==12 && S.Foes[0].Slow>0,TEXT("frost bell shield cap"));
     Trigger(P,Bloom,Center);
     Check(S.Foes[3].Burn>0,TEXT("bloom toxin"));
     Reset((1<<Spike)|(1<<Vortex));
@@ -310,7 +310,7 @@ bool VMPair::Test(AVMPilot& P)
     Check(S.Foes[1].HP<6700 && S.Foes[0].HP<5000 && S.Foes[1].Burn>0,TEXT("ignite toughest and pack"));
     Reset(3);
     Complete(3);
-    Check(P.Kit.HP==55 && P.Guard==2.5f,TEXT("lifeline"));
+    Check(P.Kit.HP==35 && P.Kit.Barrier==20 && P.Guard==2.5f,TEXT("lifeline"));
     Reset(4);
     S.Foes[1].Boss=true;
     S.Foes[2].Pos.X=1200;

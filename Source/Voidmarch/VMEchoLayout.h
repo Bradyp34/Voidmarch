@@ -14,13 +14,15 @@ struct FArea
 
 inline constexpr FArea Cards[]={{52,156,652,521},{736,156,652,521}};
 inline constexpr FArea Back={52,706,208,62};
+inline constexpr FArea Skip={688,706,269,62};
 inline constexpr FArea Accept={985,706,403,62};
 
-// The vault uses centered 1440 x 810 coordinates. The inventory is edge anchored.
+// The trial picker uses centered 1440 x 810 coordinates. The inventory is edge anchored.
 inline int Hit(FVector2D At)
 {
     for(int I=0;I<2;++I) if(Cards[I].Contains(At)) return I;
     if(Back.Contains(At)) return 2;
+    if(Skip.Contains(At)) return 4;
     return Accept.Contains(At)?3:INDEX_NONE;
 }
 

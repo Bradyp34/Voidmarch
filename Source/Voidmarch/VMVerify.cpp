@@ -45,6 +45,7 @@
 #include "VMPair.h"
 #include "VMBuild.h"
 #include "VMEcho.h"
+#include "VMGate.h"
 #include "VMJunction.h"
 #include "VMConversion.h"
 #include "VMImpact.h"
@@ -195,7 +196,8 @@ void AVMState::Verify(float Dt)
     auto Photo=[&](FString Name){
         const bool Take=FParse::Param(FCommandLine::Get(),TEXT("VMHandlingCapture"));
         if(!Snaps || (Take && !Name.StartsWith(TEXT("Take-")))) return;
-        FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/(Take?TEXT("Handling"):TEXT("Review")));
+        FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
+            (Take?TEXT("Handling"):Name.StartsWith(TEXT("Wardrobe-"))?TEXT("Wardrobe"):TEXT("Review")));
         IFileManager::Get().MakeDirectory(*Dir,true);
         FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);
     };
@@ -613,15 +615,36 @@ void AVMState::Verify(float Dt)
         if(Step==814) Photo(TEXT("55-Kit"));
         if(Step==818){P->Panel=P->PageTabs()-4;P->Selected=4;P->Kit.Growth[VMBuild::Class]=3;}
         if(Step==835) Photo(TEXT("55-Class"));
+        static TWeakObjectPtr<AVMPilot> GatePartner;
         if(Step==840)
         {
             Scene(0,1,1);
-            P->SetActorLocation(Level.Stations[1]+FVector(-476,0,92));
-            PC->SetControlRotation({-4,0,0});
+            FActorSpawnParameters Params;
+            Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            GatePartner=GetWorld()->SpawnActor<AVMPilot>(Level.Start+FVector(0,220,94),FRotator::ZeroRotator,Params);
+            if(GatePartner.IsValid()) GatePartner->SpawnDefaultController();
         }
-        if(Step==869) Photo(TEXT("59-Shrine"));
-        if(Step==871) Approach(1);
-        if(Step==878) P->Interact();
+        if(Step==851) Approach(2);
+        if(Step==858)
+        {
+            P->Interact();
+            P->Choose(2);
+            P->Choose(2);
+        }
+        if(Step==869)
+        {
+            const auto Ballot=VMGate::View(*P);
+            Check(Ballot.Total==2 && Ballot.Ready==1 && Ballot.Leader==2 && Ballot.Seconds>0,
+                TEXT("one ready starts a two-pilot countdown"));
+            Photo(TEXT("86-Ballot"));
+        }
+        if(Step==871)
+        {
+            P->Choose(2);
+            Check(!GateCloses && !P->GateBallot && P->GateEcho==INDEX_NONE,TEXT("withdraw cancels countdown and trial"));
+            if(GatePartner.IsValid()) GatePartner->Destroy();
+        }
+        if(Step==878) P->Choose(2);
         if(Step==893) Photo(TEXT("59-Vault"));
         if(Step==895) P->Choose(0);
         if(Step==904)
@@ -847,8 +870,8 @@ void AVMState::Verify(float Dt)
             Run.SeenEchoes=0;
             Scene(0,1,1);
         }
-        if(Step==1948) Approach(1);
-        if(Step==1956) P->Interact();
+        if(Step==1948) Approach(2);
+        if(Step==1956){P->Interact();P->Choose(2);}
         if(Step==1970)
         {
             const int Left=VMEcho::Offer(Run,P->Kit,0),Right=VMEcho::Offer(Run,P->Kit,1);
@@ -1478,8 +1501,8 @@ void AVMState::Verify(float Dt)
             Run.SeenEchoes=0;
             Scene(0,1,1);
         }
-        if(Step==EndCrowns+315) Approach(1);
-        if(Step==EndCrowns+323) P->Interact();
+        if(Step==EndCrowns+315) Approach(2);
+        if(Step==EndCrowns+323){P->Interact();P->Choose(1);}
         if(Step==EndCrowns+337)
         {
             const int Left=VMEcho::Offer(Run,P->Kit,0),Right=VMEcho::Offer(Run,P->Kit,1);
@@ -1638,7 +1661,12 @@ void AVMState::Verify(float Dt)
         }
         if(Step==EndCrowns+646){P->Menu(VM::None);Run.Stage=VM::Gate;Approach(2);P->Interact();}
         if(Step==EndCrowns+654) Photo(TEXT("77-Finale"));
-        if(Step==EndCrowns+660) P->Choose(0);
+        if(Step==EndCrowns+660)
+        {
+            P->Choose(0);
+            Check(P->Screen==VM::EchoVault && Run.Leg==5,TEXT("final approach offers a trial before travel"));
+            P->Choose(2);
+        }
         if(Step==EndCrowns+670)
         {
             Check(Run.Leg==6 && Run.FinalBoss() && Run.Departure() && VMPressure::Hard(Run),
@@ -1765,7 +1793,12 @@ void AVMState::Verify(float Dt)
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMOperatorReview")))
     {
-        // Show locked pilots through the same preview as an actual fresh profile.
+        // The default review preserves fresh-profile secrets. The artist's
+        // opt-in pass uses VMVerify's in-memory account and separate output.
+        bool Wardrobe=false;
+#if !UE_BUILD_SHIPPING
+        Wardrobe=FParse::Param(FCommandLine::Get(),TEXT("VMWardrobeReview"));
+#endif
         if(Step<12) return;
         constexpr int Count=UE_ARRAY_COUNT(VM::Ops);
         const int Slot=(Step-12)/24;
@@ -1776,10 +1809,15 @@ void AVMState::Verify(float Dt)
             FPlatformMisc::RequestExitWithStatus(false,0);
             return;
         }
-        if(Step==12) P->Menu(VM::Roster);
+        if(Step==12)
+        {
+            if(Wardrobe) Run.Unlocked=(1<<Count)-1;
+            P->Menu(VM::Roster);
+        }
         P->Selected=Slot;
         P->First=FMath::Clamp(Slot-4,0,Count-9);
-        if((Step-12)%24==20) Photo(FString::Printf(TEXT("Operator-%02d"),Slot));
+        if((Step-12)%24==20)
+            Photo(FString::Printf(TEXT("%s-%02d"),Wardrobe?TEXT("Wardrobe"):TEXT("Operator"),Slot));
         return;
     }
     auto Key=[&](FKey K,bool Down){
@@ -1825,10 +1863,12 @@ void AVMState::Verify(float Dt)
         Press(62,EKeys::E);
         Press(68,EKeys::Gamepad_DPad_Down);
         Press(74,EKeys::Gamepad_FaceButton_Bottom);
+        if(Step==76) Check(P->Screen==VM::EchoVault && Run.Leg==1,TEXT("route waits for personal trial"));
+        Press(77,EKeys::Three);
         if(Step==80)
         {
             Check(Run.Stage==VM::Fight && Run.Leg==2 && Run.Route==2 && Run.ChoiceBits==(3<<2) &&
-                P->Screen==VM::None && P->RoutePreviews.IsEmpty(),TEXT("controller commits hard once"));
+                P->Screen==VM::None && P->RoutePreviews.IsEmpty(),TEXT("skip commits hard once"));
             Run.Remaining=Pending=0;
             Run.Stage=VM::Gate;
             Run.Countdown=0;
@@ -1845,19 +1885,26 @@ void AVMState::Verify(float Dt)
             Run.Stage=VM::Gate;
             Run.Countdown=0;
         }
-        if(Step==108) StandAt(1);
-        Press(112,EKeys::E);
+        static int PadTrial=INDEX_NONE;
+        if(Step==108){StandAt(2);PadTrial=VMEcho::Offer(Run,P->Kit,1);}
+        Press(110,EKeys::E);
+        Press(113,EKeys::Enter);
         Press(117,EKeys::Two);
         if(Step==122) Check(P->Screen==VM::EchoVault && P->Selected==1 && P->Kit.EchoTrial<0,
             TEXT("vault shortcut only selects a card"));
         Press(124,EKeys::Gamepad_FaceButton_Right);
-        if(Step==129) Check(P->Screen==VM::None && P->Kit.EchoTrial<0,TEXT("B leaves vault without committing"));
+        if(Step==129) Check(P->Screen==VM::RouteMap && P->Kit.EchoTrial<0,TEXT("B returns to the ballot without committing"));
         Press(131,EKeys::E);
         Press(137,EKeys::Gamepad_DPad_Right);
         Press(144,EKeys::Gamepad_FaceButton_Bottom);
         if(Step==150)
         {
-            Check(P->Screen==VM::None && P->Kit.EchoTrial==VMEcho::Offer(Run,P->Kit,1),TEXT("D-pad and A accept the second trial"));
+            Check(P->Screen==VM::None && Run.Leg==6 && PadTrial>=0 && P->Kit.EchoTrial==PadTrial,TEXT("D-pad and A accept the second trial"));
+            // The new gate travels on confirmation. Simulate the next clear
+            // before exercising swaps, which are intentionally locked in combat.
+            Run.Stage=VM::Gate;
+            Run.Remaining=Pending=0;
+            P->Kit.EchoTrial=INDEX_NONE;
             P->Kit.EchoBank=P->Kit.Echoes=4;
         }
         Press(152,EKeys::I);
@@ -2711,7 +2758,7 @@ void AVMState::Verify(float Dt)
             Check(VMEvade::RewardTest(*P),TEXT("each operator has a dodge counter"));
             Check(VMEvade::ArtTest(*this),TEXT("counter silhouettes, sights and motion settings"));
             Check(VMMastery::TestArt(*this),TEXT("mastery visuals and sounds"));
-            Check(VMMastery::Test(*P),TEXT("mastery impacts, movement and team healing"));
+            Check(VMMastery::Test(*P),TEXT("mastery impacts, movement and team shielding"));
             Check(VMPeriodic::Test(*P),TEXT("sustained fire and toxin tick timing"));
             Check(VMAwaken::TestArt(*this),TEXT("relic visuals, lifetime and reduced motion"));
             Check(VMAwaken::Test(*P),TEXT("relic awakenings and cooldowns"));
@@ -2725,6 +2772,7 @@ void AVMState::Verify(float Dt)
             Check(VMReaction::TestChain(*P),TEXT("primary reaction windows, co-op credit and chain guards"));
             Check(VMReaction::TestArt(*this),TEXT("reaction visual lifetimes and reduced motion"));
             Check(VMBuild::Test(),TEXT("branch forks, insight refund, paid exchange and varied discovery pool"));
+            Check(VMGate::Test(),TEXT("ready thresholds, countdown cancellation, expiry and vote ties"));
             Check(VMEcho::Test(*P),TEXT("1000 Echo decks, timing, stale or invalid slots, trial outcomes and input zones"));
             Check(VMEchoPower::Test(*P),TEXT("18 Echo effects, chains, cooldowns, walls and boss control limits"));
         }
@@ -3002,13 +3050,15 @@ void AVMState::Verify(float Dt)
                 }
                 if(GateStep==9)
                 {
-                    StandAt(1);
+                    StandAt(2);
                     P->Interact();
-                    Check(P->Screen==VM::EchoVault && P->Count()==2,TEXT("optional vault opens beside the exit"));
+                    P->Choose(1);
+                    Check(P->Screen==VM::EchoVault && P->Count()==3,TEXT("route offers two trials or skip"));
                     TrialId=VMEcho::Offer(Run,P->Kit,0);
-                    P->Choose(0);
-                    Check(P->Screen==VM::None && TrialId>=0 && P->Kit.EchoTrial==TrialId && !P->Kit.EchoBank,
-                        TEXT("vault confirmation records a personal trial"));
+                    P->Menu(VM::None);
+                    Check(TrialId>=0 && P->Kit.EchoTrial<0 && !P->Kit.EchoBank && !P->GateBallot,
+                        TEXT("previewing a trial leaves no commitment"));
+                    Save(true);
                     const auto Before=Drops;
                     TArray<uint8> Bytes;
                     bool Wrote=UGameplayStatics::SaveGameToMemory(Profile,Bytes);
@@ -3020,8 +3070,8 @@ void AVMState::Verify(float Dt)
                     if(Restored) for(int I=0;I<Drops.Num();I++)
                         Restored&=Before[I].ID==Drops[I].ID && Before[I].Pos==Drops[I].Pos && Before[I].Gun==Drops[I].Gun;
                     Check(Run.Stage==VM::Gate && Run.XP==CrewXP && SameWeapon(P->Kit,Acquired) && Restored,TEXT("restore cleared checkpoint and floor inventory without duplicate XP"));
-                    Check(P->Kit.EchoTrial==TrialId && TrialId==VMEcho::Offer(Run,P->Kit,0),
-                        TEXT("gate serialization and resume keep the same two offers and commitment"));
+                    Check(P->Kit.EchoTrial<0 && TrialId==VMEcho::Offer(Run,P->Kit,0),
+                        TEXT("gate resume keeps the offers without readying the player"));
                 }
                 return;
             }
@@ -3125,6 +3175,7 @@ void AVMState::Verify(float Dt)
                 Check(Run.Stage==VM::Gate && Run.Leg==Old,TEXT("backing out keeps the checkpoint"));
                 P->Interact();
                 P->Choose(P->Selected);
+                if(P->Screen==VM::EchoVault) P->Choose(Old==1?0:2);
             }
             Check(Run.Leg==Old+1 || (Old==Run.RoomCount() && P->Screen==VM::Departure && P->Count()==2 &&
                 Run.Stage==VM::Gate && Run.CanResume),TEXT("gate advances or opens the ship decision"));

@@ -1,6 +1,8 @@
 #pragma once
 #include "VMChoiceUI.h"
 #include "VMRouteMap.h"
+#include "VMGate.h"
+#include "VMEcho.h"
 #include "VMCrownPanel.h"
 #include "VMEncounter.h"
 #include "VMPressure.h"
@@ -24,12 +26,19 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     using namespace VM;
     const auto& R=Pilot.State->Run;
     const VMChoiceUI::TPaint UI(Rect,Line,Label,Pilot.Shake>0?Time:0.f);
-    const int Num=Count(R),Slot=Pilot.Selected;
-    if(Pilot.MapSerial!=R.Serial || Pilot.RoutePreviews.Num()!=Num || Slot<0 || Slot>=Num) return;
+    const int Num=Count(R);
+    if(Pilot.MapSerial!=R.Serial || Pilot.RoutePreviews.Num()!=Num || Num<1) return;
+    const auto Ballot=VMGate::View(Pilot);
+    const bool SquadVote=Ballot.Total>1;
+    const bool Voted=Ballot.Choice>=0 && Ballot.Choice<Num;
+    const bool Trial=!Voted && Pilot.Kit.EchoTrial<0 && VMEcho::Site(R);
+    // Focus follows the submitted vote while waiting. Ready players can
+    // always withdraw it, even if another route currently has more votes.
+    const int Slot=Voted?Ballot.Choice:Pilot.Selected;
+    if(Slot<0 || Slot>=Num) return;
     const float X=(Width-1440)*.5f,Y=(Height-810)*.5f;
     const auto N=Next(R,Slot);
     const auto& L=Pilot.RoutePreviews[Slot];
-    const auto Party=Pilot.State->Team();
     const int Rank=VMPressure::Difficulty(N);
     const uint32 C=PathColors[Rank];
     constexpr uint32 Water[]={0x12629B,0x686899,0xBD4535,0x2673AF,0x854227,0x693488};
@@ -179,8 +188,9 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(FString(R.PlaceName()).ToUpper(),158,491,28,Paper,232,.5f);
     Print(FString::Printf(TEXT("ROOM %02d CLEARED"),R.Leg),158,528,16,Mint,221,.5f);
     UI.Spark(X+59,Y+42,9,Gold);
-    Print(TEXT("EXPEDITION MAP"),80,30,18,Gold,420);
-    Print(Num==3?TEXT("Choose a route"):N.Boss()?TEXT("Boss approach"):TEXT("Depot approach"),48,55,47,Paper,488);
+    Print(SquadVote?TEXT("SQUAD GATE"):TEXT("EXIT GATE"),80,30,18,Gold,420);
+    Print(Num==3?(SquadVote?TEXT("Vote on a route"):TEXT("Choose a route")):
+        N.Boss()?TEXT("Boss approach"):TEXT("Depot approach"),48,55,47,Paper,488);
     const int Rooms=VMEncounter::Commitment(N);
     UI.Tile(X+549,Y+40,318,70,Ink,10);
     UI.Tile(X+549,Y+40,318,70,Gold,10,.07f);
@@ -193,6 +203,26 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(TEXT("DIFFICULTY LOCK"),615,49,16,Muted,221);
     Print(FString::Printf(TEXT("%d room%s"),Rooms,Rooms==1?TEXT(""):TEXT("s")),614,69,25,Gold,221);
     Stroke(50,127,868,127,Muted,1,.35f);
+    if(SquadVote)
+    {
+        // This uses the host's clock, also while someone else is still
+        // choosing a trial. The line shrinks in whole seconds.
+        const bool Running=Ballot.Seconds>0;
+        const uint32 TimerTone=Running && Ballot.Seconds<=3?Red:Gold;
+        UI.Tile(X+37,Y+156,242,85,VMChoiceUI::Panel,11);
+        Print(FString::Printf(TEXT("%d of %d ready"),Ballot.Ready,Ballot.Total),54,167,22,Paper,126);
+        for(int I=0;I<Ballot.Total;++I)
+        {
+            const float A=257.f-19.f*(Ballot.Total-I-1);
+            Star(A,181,7,I<Ballot.Ready?Mint:Muted);
+            if(I<Ballot.Ready) Star(A,181,3,Mint);
+        }
+        const FString Status=Running?FString::Printf(TEXT("Leaving in %d s"),Ballot.Seconds):
+            FString::Printf(TEXT("Timer starts at %d ready"),Ballot.Needed);
+        Print(Status,54,199,Running?22:18,Running?TimerTone:Muted,210);
+        Box(53,232,210,3,VMChoiceUI::Edge);
+        if(Running) Box(53,232,210.f*FMath::Clamp(Ballot.Seconds,0,VMGate::Duration)/VMGate::Duration,3,TimerTone);
+    }
     for(int I=0;I<Num;++I)
     {
         const auto Room=Next(R,I);
@@ -205,15 +235,26 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         UI.Frame(X+339,Y+B-59,480,118,Tint,Active);
         Star(340,B,Active?12:7,Tint);
         if(Active) Star(340,B,5,Paper);
-        if(!Pilot.PadActive && Num>1)
-            UI.Cap(FString::FromInt(I+1),X+358,Y+B-46,31,Tint,Active);
-        const float Heading=!Pilot.PadActive && Num>1?402.f:361.f;
+        const bool Shortcuts=!Voted && !Pilot.PadActive && Num>1;
+        if(Shortcuts) UI.Cap(FString::FromInt(I+1),X+358,Y+B-46,31,Tint,Active);
+        const float Heading=Shortcuts?402.f:361.f;
         Print(FString(Paths[Danger]).ToUpper(),Heading,B-47,25,Tint,Num>1?118:180);
         Print(Pressure[Danger],795,B-44,21,Paper,246,1);
         Print(Terrain(Pilot.RoutePreviews[I].Plan),361,B-8,18,Muted,114);
         Box(484,B-5,1,16,VMChoiceUI::Edge);
         Print(Room.Boss()?TEXT("Boss encounter"):Room.Cache()?TEXT("Depot raid"):
-            Room.Hold()?TEXT("Objective"):TEXT("Assault"),499,B-8,18,Paper,294);
+            Room.Hold()?TEXT("Objective"):TEXT("Assault"),499,B-8,18,Paper,SquadVote && Num>1?110:294);
+        if(SquadVote && Num>1)
+        {
+            const int CountHere=Ballot.Votes[I];
+            if(Ballot.Choice==I)
+            {
+                UI.Tile(X+618,Y+B-10,99,24,Tint,5);
+                Print(TEXT("YOUR VOTE"),667,B-8,16,Ink,91,.5f);
+            }
+            Print(FString::Printf(TEXT("%d vote%s"),CountHere,CountHere==1?TEXT(""):TEXT("s")),
+                795,B-8,18,CountHere?Paper:Muted,71,1);
+        }
         if(R.ShortVisit())
         {
             Print(Income[Danger],361,B+22,17,Muted,191);
@@ -231,11 +272,32 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         Print(N.Departure()?TEXT("Collect your reward, then depart."):N.Boss()?TEXT("Next stop is the depot raid."):TEXT("Pick a new route after this room."),
             580,464,19,Muted,448,.5f);
     }
-    UI.Tile(X+48,Y+609,819,62,Ink,11,.96f);
-    UI.Spark(X+198,Y+640,6,Gold);
-    Print(TEXT("ON DEFEAT"),69,628,19,Gold,146);
+    const bool TwoRows=SquadVote || Trial;
+    UI.Tile(X+48,Y+(TwoRows?597:609),819,TwoRows?86:62,Ink,11,.96f);
+    if(TwoRows)
+    {
+        FString Tag=TEXT("OPTIONAL");
+        FString Message=TEXT("Pick a personal trial or skip it before entering the next room.");
+        uint32 Tone=Ice;
+        if(SquadVote)
+        {
+            const int Winner=Ballot.Leader;
+            const bool Leading=Num>1 && Winner>=0 && Winner<Num;
+            const bool Tied=Leading && Ballot.Votes[Winner]>0 &&
+                (Ballot.Votes[(Winner+1)%3]==Ballot.Votes[Winner] || Ballot.Votes[(Winner+2)%3]==Ballot.Votes[Winner]);
+            Tag=Leading?FString(Paths[Winner]).ToUpper()+(Tied?TEXT(" WINS TIE"):TEXT(" LEADS")):FString(TEXT("READY UP"));
+            Tone=Leading?PathColors[Winner]:Mint;
+            Message=FString::Printf(TEXT("The %d s countdown ends early when everyone is ready."),VMGate::Duration);
+            if(Tied) Message=TEXT("Ties favor the safer route. Leave as soon as everyone is ready.");
+        }
+        Print(Tag,69,607,18,Tone,133);
+        Print(Message,220,607,18,Paper,628);
+        Stroke(69,639,845,639,Muted,1,.27f);
+    }
+    else UI.Spark(X+198,Y+640,6,Gold);
+    Print(TEXT("ON DEFEAT"),69,TwoRows?648:628,18,Gold,129);
     Print(R.Stake?FString::Printf(TEXT("Lose this loadout and %d of %d carried bonus points."),(R.Stake+1)/2,R.Stake):
-        FString(TEXT("Lose this loadout. Earned points stay banked.")),229,627,19,Paper,614);
+        FString(TEXT("Lose this loadout. Earned points stay banked.")),220,TwoRows?648:628,18,Paper,628);
 
     // Tactical inset uses the same generated footprint as the playable room.
     UI.Tile(X+914,Y+35,484,550,VMChoiceUI::Panel,15,.98f);
@@ -295,21 +357,9 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
     Print(FString::Printf(TEXT("Room %d of %d"),N.Leg,N.RoomCount()),938,543,17,Muted,154);
     Print(Rooms==1?FString(TEXT("Locked for this room")):
         FString::Printf(TEXT("Locked through room %d"),N.Leg+Rooms-1),1375,542,18,Gold,272,1);
-    const bool Ready=!Party.ContainsByPredicate([&](const AVMPilot* Member){
-        return Member->Kit.HP>0 && FVector::Dist2D(Member->GetActorLocation(),Pilot.State->Level.Stations[2])>520;
-    });
-    const bool Host=Pilot.HasAuthority();
-    if(Host && Ready)
-    {
-        const FString TravelVerb=Num==3?FString(TEXT("Travel on "))+Paths[Rank]:
-            N.Boss()?FString(TEXT("Face the boss")):FString(TEXT("Enter the depot"));
-        UI.Button(Pilot.PadActive?TEXT("A"):TEXT("ENTER"),TravelVerb,X+936,Y+609,440,62,C,true);
-    }
-    else
-    {
-        UI.Tile(X+936,Y+609,440,62,VMChoiceUI::Well,10);
-        Print(!Host?TEXT("The host chooses the route"):TEXT("Gather at the gate"),1156,625,23,Paper,407,.5f);
-    }
+    const FString Action=Voted?FString(TEXT("Unready")):Trial?FString(TEXT("Review trials")):
+        Num==3?FString(TEXT("Ready up on "))+Paths[Rank]:FString(TEXT("Ready up"));
+    UI.Button(Pilot.PadActive?TEXT("A"):TEXT("ENTER"),Action,X+936,Y+609,440,62,Voted?Mint:C,true);
 
     Stroke(48,699,1398,699,Muted,1,.38f);
     Print(TEXT("PLANET ROUTE"),49,720,17,Muted,151);
@@ -328,8 +378,20 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         if(R.ShortVisit() && Stop.Boss()) Print(TEXT("BOSS"),A,707,15,Gold,70,.5f);
         Print(FString::FromInt(I),A,739,16,I==N.Leg?Paper:Tone,28,.5f);
     }
-    if(Num>1) UI.Key(Pilot.PadActive?TEXT("D-pad"):TEXT("1  2  3"),TEXT("Select"),X+914,Y+732,68,176);
-    if(Host) UI.Key(Pilot.PadActive?TEXT("A"):TEXT("ENTER"),TEXT("Travel"),X+1091,Y+732,Pilot.PadActive?34:74,171);
-    UI.Key(Pilot.PadActive?TEXT("B"):TEXT("ESC"),TEXT("Back"),X+1276,Y+732,Pilot.PadActive?34:52,120);
+    if(Voted)
+    {
+        UI.Spark(X+933,Y+747,9,Mint);
+        const int Echo=Pilot.Kit.EchoTrial>=0?Pilot.Kit.EchoTrial:Pilot.GateEcho;
+        const FString Saved=VMEcho::Site(R)?
+            (uint32(Echo)<VMEchoPower::Count?FString(TEXT("Ready with "))+VMEchoPower::Info(Echo).Name:
+                FString(TEXT("Ready without a trial"))):FString(TEXT("You are ready"));
+        Print(Saved,958,734,20,Mint,297);
+    }
+    else
+    {
+        if(Num>1) UI.Key(Pilot.PadActive?TEXT("D-pad"):TEXT("1  2  3"),TEXT("Select"),X+914,Y+732,68,176);
+        UI.Key(Pilot.PadActive?TEXT("A"):TEXT("ENTER"),Trial?TEXT("Trials"):TEXT("Ready"),X+1091,Y+732,Pilot.PadActive?34:74,171);
+    }
+    UI.Key(Pilot.PadActive?TEXT("B"):TEXT("ESC"),Voted?TEXT("Close"):TEXT("Back"),X+1276,Y+732,Pilot.PadActive?34:52,120);
 }
 }

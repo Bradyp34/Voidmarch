@@ -454,159 +454,6 @@ void Band(FVMesh& M,double Z,double Top,double A,double B,double Width,uint32 Sh
     }
 }
 
-void Uniform(FVMesh& M,int Op,FPalette C,double W)
-{
-    const bool Heavy=W>1.09;
-    const bool Cape=Op==4 || Op==7 || Op==8 || Op==10;
-    const double D=15*W;
-    const double Chest=21*W;
-    Band(M,1,34,12*W,13*W,1.34,Silk);
-    Band(M,25,47,12.5*W,D,1.48,C.Armor);
-    Band(M,47,55,D,D*.75,1.48,C.Armor);
-    Band(M,51,64,9,7,1,Op==4?C.Glow:Ink);
-    if(Cape)
-    {
-        Band(M,-19,15,18.5*W,12*W,1.52,C.Armor);
-        Band(M,-19,-16,19*W,18.5*W,1.52,C.Trim);
-        Band(M,44,50,D*1.14,D*1.09,1.53,Op==4?C.Trim:Silk);
-        Band(M,50,52,D*1.10,D*1.04,1.53,C.Glow);
-    }
-    else
-    {
-        Band(M,10,16,D*.89,D*.84,1.42,Ink);
-        for(int I=0;I<3;++I)
-            Band(M,15+I*4,18+I*4,D*.82,D*.87,1.36,I==2?C.Trim:Metal);
-        Band(M,52,56,12.5*W,14*W,1.45,Heavy?C.Trim:Metal);
-    }
-    M.Oval({0,0,3},{D,18*W,11},Cape?C.Armor:Ink);
-    Band(M,3,9,D+1,D,1.35,Ink);
-    M.Box({D+1,0,6},{3,11,6.6},C.Trim);
-    M.Box({D+2.5,0,6},{1,6,2.5},C.Glow);
-    M.Box({D,0,40},{4,16,13},Ink,R(-6,0,0));
-
-    for(double S:{-1.,1.})
-    {
-        M.Box({6,18*W*S,6},{10,8,11},Cape?Metal:C.Armor,R(0,-22*S,0));
-        M.Box({8,20*W*S,9},{9,6,4},C.Trim,R(0,-22*S,0));
-        M.Tube({D,5*S,37},{D*.6,18*W*S,47},3.1,4.,C.Trim,6);
-        if(Heavy)
-        {
-            M.Box({11,14*W*S,35},{10,13,16},Metal,R(0,12*S,-12*S));
-            M.Box({15,13*W*S,36},{6,10,12},C.Armor,R(-7,12*S,-12*S));
-        }
-    }
-
-    if(Op==5)
-    {
-        // Plated carapace extends beyond both shoulders.
-        M.Oval({-14,0,35},{16,32,34},C.Trim);
-        M.Oval({-18,0,35},{16,30,32},Ink);
-        for(int I=-1;I<=1;++I)
-        {
-            M.Tube({-20,0,35.+I*18},{-36.+4*FMath::Abs(I),0,35.+I*18},10,10,C.Armor,6);
-            for(double S:{-1.,1.})
-                M.Tube({-18,14*S,35.+I*15},{-29,19*S,35.+I*15},10,9,C.Armor,6);
-        }
-    }
-    else if(Op==4)
-    {
-        // Suspended pieces form an interrupted halo behind the mantle.
-        for(int J=-5;J<=5;++J)
-        {
-            auto Arc=[](double T){return V(-20,35*FMath::Sin(T),66+35*FMath::Cos(T));};
-            M.Tube(Arc(.4*J-.16),Arc(.4*J+.16),1.25,1.25,C.Glow,6);
-            Spur(M,Arc(.4*J),Arc(.4*J)+V(0,9*FMath::Sin(.4*J),9*FMath::Cos(.4*J)),{1,0,0},3,3,C.Armor,C.Trim);
-        }
-    }
-    else if(Op==2 || Op==12)
-    {
-        const uint32 Scarf=Op==2?C.Trim:0xE44853;
-        Band(M,46,51,16,17,1.31,Scarf);
-        Band(M,51,54,17,14,1.32,Scarf);
-        Spur(M,{-9,-12,52},{-36,-25,17},{0,1,0},7.5,3,Scarf,Scarf);
-        Spur(M,{-10,-10,51},{-46,-11,36},{0,0,1},6,2,Scarf,Scarf);
-    }
-    else
-    {
-        M.Box({-15,0,34},{11,26,31},Ink);
-        M.Box({-21,0,34},{5,21,21},C.Armor);
-        for(int J=0;J<3;++J) M.Box({-24,0,31.+4*J},{2,13,2},J?Metal:C.Glow);
-    }
-
-    for(double S:{-1.,1.})
-    {
-        switch(Op)
-        {
-        case 0:
-            M.Box({0,Chest*S,49},{25,16,17},Metal,R(0,0,-15*S));
-            M.Box({1,Chest*S,53},{27,17,12},C.Armor,R(0,0,-15*S));
-            M.Box({15,Chest*S,53},{1.6,15,5},C.Trim,R(0,0,-15*S));
-            break;
-        case 1:
-            M.Tube({-16,17*S,24},{-16,17*S,56},6,6,C.Trim,10);
-            M.Tube({-16,17*S,42},{-16,17*S,54},6.25,6.25,C.Glow,10);
-            M.Tube({-16,17*S,55},{-16,17*S,61},6.4,4,C.Armor,10);
-            break;
-        case 3:
-        case 10:
-            for(int I=0;I<4;++I)
-            {
-                const V End(-23-I*3.,S*(32.+2*I),68.-I*11);
-                Spur(M,{-6,16*S,49.-I*5},End,{0,0,1},7,6,C.Armor,C.Trim);
-                if(Op==3) Spur(M,End,End+V(-6,6*S,2),{0,0,1},2.3,2,C.Trim,C.Glow);
-                else Bud(M,End,{3.1,3.1,4},C.Glow);
-            }
-            break;
-        case 6:
-            M.Box({-13,24*S,51},{18,12,30},C.Armor,R(12,0,0));
-            for(int I=0;I<3;++I)
-                M.Box({-3,24*S,55.+I*3},{5,9,1.3},C.Glow);
-            break;
-        case 7:
-        case 11:
-            for(int I=0;I<6;++I)
-            {
-                const V End(-32-I*2.,S*(21+3.*I),-4.+I*10);
-                Spur(M,{-5,13*S,49},End,{0,1,0},10,7,C.Skin,I%2?C.Trim:C.Armor);
-            }
-            break;
-        case 8:
-            Spur(M,{-10,9*S,44},{-24,26*S,-11},{0,1,0},15,5,Ink,C.Trim);
-            M.Tube({-18,16*S,15},{-14,38*S,63},3.6,1.5,C.Armor,7);
-            M.Tube({-14,38*S,63},{-26,27*S,-13},1.6,.2,C.Trim,7);
-            Spur(M,{-12,34*S,60},{-24,27*S,-9},{0,1,0},9,4,C.Armor,C.Trim);
-            break;
-        case 9:
-            M.Tube({-11,12*S,43},{-16,26*S,65},3.5,2,C.Trim,7);
-            Spur(M,{-16,26*S,65},{-12,36*S,17},{0,1,0},6,3,C.Armor,C.Glow);
-            break;
-        case 12:
-            M.Tube({-11,12*S,25},{-28,18*S,44},5.3,4.5,C.Armor,8);
-            M.Tube({-11,12*S,25},{-10,11*S,22},5,5,C.Glow,8);
-            break;
-        case 13:
-            for(int I=0;I<3;++I)
-            {
-                const V At(-12.+I*8,26*S,52.+I*3);
-                M.Box(At,{12,21,17},I==2?C.Armor:C.Skin,R(0,0,12*S));
-                M.Box(At+V(0,0,9),{9,15,2},C.Glow,R(0,0,12*S));
-            }
-            break;
-        }
-    }
-
-    // Different identifiers remain legible when every pilot wears the same finish.
-    if(Op==1 || Op==10)
-    {
-        M.Box({D+2,0,40},{2,11,3.7},C.Glow);
-        M.Box({D+2.1,0,40},{2,3.7,11},C.Glow);
-    }
-    else if(Cape || Op==9)
-        Spur(M,{D+2,0,32},{D+2,0,48},{0,1,0},5,3,C.Glow,C.Glow);
-    else
-        for(int I=-1;I<=1;++I) M.Box({D+2,I*4.,40},{2,2,9.-3*FMath::Abs(I)},C.Glow);
-}
-
 // Folded cloth and lamellar panels. The raised middle crease catches light
 // across the pose and the contrasting hem wraps around to the back.
 void Panel(FVMesh& M,V A,V B,V Across,double Start,double End,uint32 Fabric,uint32 Hem)
@@ -649,201 +496,734 @@ void Panel(FVMesh& M,V A,V B,V Across,double Start,double End,uint32 Fabric,uint
     }
 }
 
-void Costume(FVMesh& M,int Op,FPalette C,double W)
+// The grip rig is the one shared constraint. Everything around it is a
+// different cut, with the natural materials left intact under paint changes.
+void Totem(FVMesh& M,V P,double Radius,uint32 Rim,uint32 Luminous)
 {
-    constexpr uint32 Saffron=0xFFA935,Cherry=0xCC3546,Indigo=0x292344;
-    const double D=15*W;
-    const V Y(0,1,0),Z(0,0,1);
-    // Asymmetry in the large masses reads even when viewed from a distance.
+    M.Tube(P-V(2,0,0),P+V(2,0,0),Radius,Radius*.95,Ink,8);
+    M.Tube(P+V(2,0,0),P+V(3,0,0),Radius*.84,Radius*.8,Rim,8);
+    M.Tube(P+V(3,0,0),P+V(4,0,0),Radius*.48,Radius*.42,Luminous,4);
+}
+
+// A double sided membrane with contrasting radial panels. Unlike a flat
+// silhouette card the finger bones bend separately around the leading edge.
+void Web(FVMesh& M,V Shoulder,V Elbow,V Wrist,V Tip,V Lower,uint32 Cloth,uint32 Rib,uint32 Edge)
+{
+    M.Tube(Shoulder,Elbow,6,4.5,Rib,7);
+    M.Tube(Elbow,Wrist,4.8,3.6,Rib,7);
+    M.Tube(Wrist,Tip,3.5,1.1,Rib,7);
+    Spur(M,Elbow,Elbow+(Elbow-Shoulder).GetSafeNormal()*17,V::ForwardVector,4,4,Rib,Edge);
+    auto Sail=[&](V A,V B,V D,uint32 Pigment){
+        M.Tri(A,B,D,Pigment|0x05000000u);
+        M.Tri(D,B,A,Pigment|0x05000000u);
+    };
+    Sail(Elbow,Shoulder,Lower,Cloth);
+    Sail(Elbow,Wrist,Tip,Cloth);
+    V A=Lower;
+    for(int I=1;I<=3;++I)
+    {
+        const V B=FMath::Lerp(Lower,Tip,I/3.)-V(0,0,I==3?0.:12.);
+        const V Fold=FMath::Lerp((A+B)*.5,Elbow,.29)+V(-5,0,0);
+        Sail(Elbow,A,Fold,Cloth);
+        Sail(Elbow,Fold,B,Edge);
+        M.Tube(A,Fold,.9,1.2,Ink,4);
+        M.Tube(Fold,B,1.2,.9,Ink,4);
+        M.Tube(Elbow,B,2.1,.55,Rib,5);
+        A=B;
+    }
+}
+
+// Sweep a tapered tube down a quadratic curl. Shared ring edges keep the
+// bend continuous and the ink pass only traces the outside silhouette.
+void Tendril(FVMesh& M,V Root,V Bend,V Tip,FPalette C)
+{
+    constexpr int Steps=9,Sides=7;
+    const V Handle=Bend*2.-(Root+Tip)*.5;
+    const V Plane=((Handle-Root)^(Tip-Handle)).GetSafeNormal();
+    V Rings[2][Sides];
+    for(int I=0;I<=Steps;++I)
+    {
+        const double T=double(I)/Steps,U=1.-T;
+        const V Center=Root*(U*U)+Handle*(2.*T*U)+Tip*(T*T);
+        const V Tangent=((Handle-Root)*U+(Tip-Handle)*T).GetSafeNormal();
+        const V Edge=Tangent^Plane;
+        const double Radius=.42+4.32*U;
+        V* Now=Rings[I%2];
+        V* Last=Rings[1-I%2];
+        for(int J=0;J<Sides;++J)
+        {
+            const double Angle=J*UE_TWO_PI/Sides;
+            Now[J]=Center+(Plane*FMath::Cos(Angle)+Edge*FMath::Sin(Angle))*Radius;
+        }
+        for(int J=0;J<Sides;++J)
+        {
+            const int Next=(J+1)%Sides;
+            if(I==0) M.Tri(Center,Now[Next],Now[J],C.Armor);
+            else M.Quad(Last[J],Last[Next],Now[Next],Now[J],I==1?C.Glow:I<6?C.Armor:C.Trim);
+            if(I==Steps) M.Tri(Center,Now[J],Now[Next],C.Trim);
+        }
+    }
+}
+
+void Wardrobe(FRig G,int Op,FPalette C)
+{
+    auto& M=G.Torso;
+    auto& H=G.Head;
+    const V Up=V::UpVector,Across=V::RightVector,Front=V::ForwardVector;
+    constexpr uint32 Gold=0xF7BD58,Leather=0x703D33,SilkRed=0xB52745;
+    M.Tube({1,0,41},{4,0,66},12,10,Ink,9);
+    auto Sides=[&](auto Sculpt){
+        Sculpt(G.Mantle[0],-1.);
+        Sculpt(G.Mantle[1],1.);
+    };
     switch(Op)
     {
-    case 0: // gunner's cartridge sling and reinforced side apron
-        Panel(M,{13,16,9},{16,28,-25},Y,9,6,C.Trim,Bone);
-        for(int I=0;I<4;++I)
+    case 0: // Vanguard. Breach suit with a blast shield and sprung shell racks.
+        Band(M,-9,40,16,22,1.36,Silk);
+        Band(M,18,49,16,21,1.46,C.Armor);
+        Band(M,48,56,22,16,1.36,C.Trim);
+        for(int J=0;J<3;++J)
+            M.Box({16.+J,0,7.+J*6},{4,28.+J*3,5.2},J?Metal:Ink);
+        M.Box({17,0,1},{7,14,7},C.Trim);
+        Totem(M,{20,0,39},9,Metal,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            M.Box({-18,12*S,34},{18,18,44},Metal,R(7,0,0));
+            M.Box({-28,12*S,35},{5,15,34},C.Armor);
+            M.Box({-31,12*S,46},{2,10,3},C.Glow);
+            for(int J=0;J<3;++J)
+            {
+                const V P(-21,(14.+7*J)*S,54.-2*J);
+                D.Tube(P-V(0,0,11),P+V(0,0,12),4.5,4.5,Ink,7);
+                D.Tube(P+V(0,0,10),P+V(0,0,17),4.8,4.6,C.Trim,7);
+                D.Tube(P+V(0,0,17),P+V(0,0,20),4.,2.8,Gold,7);
+            }
+            M.Box({0,22*S,0},{21,9,19},Metal,R(0,0,-9*S));
+            M.Box({5,26*S,3},{14,5,13},C.Armor);
+            M.Box({-1,34*S,50},{28,21,19},C.Armor,R(0,0,16*S));
+            if(S<0) return;
+            M.Box({2,43,43},{32,9,27},Ink,R(0,0,18));
+            M.Box({2,45,44},{31,8,25},C.Trim,R(0,0,18));
+            for(int I=-1;I<=1;++I)
+                M.Box({I*8.,50,45},{3,3,13},Bone,R(22,0,18));
+        });
+        break;
+    case 1: // Mender. Inflatable diving suit and two hovering barrier buoys.
+        M.Oval({-2,0,21},{23,27,36},C.Armor);
+        Band(M,12,21,23,24,1.18,C.Trim);
+        Band(M,44,54,21,23,1.24,0x266575);
+        Band(M,51,56,24,24,1.24,C.Trim);
+        Band(M,52,53,24.6,24.6,1.24,C.Glow);
+        M.Box({-21,0,28},{24,36,36},C.Trim);
+        Bud(M,{-34,0,28},{5,16,16},0x204256);
+        for(double Roll:{-32.,32.})
+            M.Box({-39,Roll*.13,28},{2,3,15},C.Glow,R(0,0,Roll));
+        Totem(M,{21,0,30},9,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            Bud(M,{-2,21*S,2},{13,9,11},0x266575);
+            Bud(M,{3,24*S,2},{10,8,9},C.Trim);
+            const V P(-11,46*S,49);
+            D.Tube(P-V(0,0,11),P+V(0,0,9),6.4,9.,C.Trim,8);
+            Bud(D,P+V(0,0,7),{9,10,9},C.Armor);
+            D.Tube(P-V(0,0,5),P+V(0,0,2),8.7,9.8,Ink,9);
+            Bud(D,P+V(9,0,-1),{1.5,4,2},C.Glow);
+            D.Tube(P-V(0,0,15),P-V(0,0,10),1.4,5.,C.Glow,7);
+            Spur(D,P+V(0,6*S,7),P+V(0,16*S,19),Front,3,3,0xE05171,C.Skin);
+            Bud(D,P+V(0,11*S,8),{3,5,3},C.Skin);
+        });
+        break;
+    case 2: // Strider. Cinched desert wraps, split veil and curved scabbard.
+        Band(M,-6,14,14,10,1.38,Silk);
+        Band(M,13,51,10,16,1.47,C.Armor);
+        M.Box({15,0,32},{4,9,47},Leather,R(-6,0,-36));
+        Band(M,0,12,15,13,1.45,Leather);
+        Band(M,7,11,15,14,1.48,C.Trim);
+        Band(M,42,55,15,22,1.28,C.Trim);
+        Band(M,52,61,22,19,1.25,0xFFE084);
+        M.Tube({-13,21,51},{-25,-37,-42},4.2,3.,Ink,7);
+        M.Tube({-12,23,53},{-8,36,74},3,3,Leather,7);
+        M.Tube({-13,21,51},{-12,23,53},9,9,Gold,7);
+        M.Tube({-8,35,72},{-8,37,75},4,4,Gold,7);
+        Sides([&](FVMesh& D,double S){
+            Panel(M,{2,15*S,3},{-20,28*S,S>0?-38.:-53.},Front,10,6,C.Armor,C.Trim);
+            Panel(D,{-7,13*S,54},{-44,42*S,37},Up,7,8,C.Trim,0xFFF2BB);
+            Panel(D,{-44,42*S,37},{-51,58*S,S>0?-8.:13.},Across,8,5,C.Trim,0xAD382F);
+            M.Box({5,18*S,2},{10,7,9},Leather);
+            Totem(M,{10,18*S,2},3,Gold,C.Glow);
+        });
+        break;
+    case 3: // Pyre. A charcoal cuirass with hot seams, swept wings and a barbed tail.
+        Band(M,-7,49,14,21,1.26,C.Skin);
+        Band(M,6,53,16,21,1.39,C.Armor);
+        for(int J=0;J<5;++J)
         {
-            const V A(16.,-15.-I*4.4,41.+I*2.2);
-            M.Tube(A,A+Z*10,2.28,2.1,0xB45B32,7);
-            M.Tube(A+Z*9,A+Z*13,2.2,.18,Bone,7);
+            const V P(16+J*1.3,0,7.+J*9);
+            Spur(M,P+V(0,0,9),P-V(0,0,8),Across,10+J,4,0x9B3E29,C.Trim);
         }
+        M.Tube({-6,0,8},{-36,0,-29},13,8,C.Skin,9);
+        M.Tube({-36,0,-29},{-57,10,-52},8,4,C.Skin,9);
+        Spur(M,{-54,9,-49},{-76,18,-46},Up,9,4,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            Web(D,{-11,12*S,39},{-26,39*S,75},{-38,65*S,59},{-39,77*S,21},{-27,15*S,-5},0xAC242D,0x482237,0xF06127);
+            for(int I=0;I<3;++I)
+                Spur(M,{0,19*S,39.+3*I},{-14,(29.+7*I)*S,69.-7*I},Front,8,7,Ink,C.Trim);
+            Panel(M,{0,15*S,4},{-9,26*S,-26},Front,11,3,0x9F252D,C.Trim);
+        });
         break;
-    case 1: // med bag with a raised enamel cross
-        M.Box({8,20,-5},{13,13,19},C.Trim,R(0,8,0));
-        M.Box({15,20,-5},{2,9,3},White);
-        M.Box({15.2,20,-5},{2,3,10},White);
-        break;
-    case 2: // striped desert sash
-        Panel(M,{-9,-11,51},{-27,-55,42},Z,6,9,Saffron,Bone);
-        Panel(M,{-10,-9,49},{-41,-42,30},Z,7,3,Cherry,Saffron);
-        Panel(M,{12,-9,7},{19,-32,-36},Y,7,4,Saffron,Cherry);
-        break;
-    case 3: // copper ring and a torn pennant
-        Panel(M,{16,7,7},{22,10,-32},Y,10,2,Cherry,Saffron);
-        M.Tube({14,7,5},{19,7,5},5.4,5.3,Saffron,10);
-        M.Tube({19,7,5},{20,7,5},3.3,3.3,Indigo,10);
-        break;
-    case 4: // pearl chain on the high collar
-        for(int I=-3;I<=3;++I)
-            Bud(M,{17.-.55*I*I,6.*I,49.+I*I*.68},V(I?2.27:3.85),I?Bone:C.Glow);
-        break;
-    case 5: // lacquered tassets
-        Panel(M,{18,0,7},{22,0,-31},Y,10,6,C.Armor,Saffron);
-        for(int I=0;I<3;++I)
-            M.Tube({21.+I,-8.+I,-3.-I*7},{21.+I,8.-I,-3.-I*7},.96,.96,C.Trim,5);
-        break;
-    case 6: // asymmetric survey mast and radar vanes
-        M.Tube({-12,25,59},{-12,25,86},1.8,1.2,Ink,6);
-        for(int I=0;I<3;++I)
-            M.Box({-11,27,76.+I*5},{4,13.-I*2,2.7},I==2?C.Glow:C.Trim,R(0,0,13));
-        break;
-    case 7: // frost quills
-        for(int I=-2;I<=2;++I)
-            Spur(M,{16,5.*I,-8},{22,8.*I,-42.+FMath::Abs(I)*7},Y,5,3.3,C.Trim,White);
-        break;
-    case 8: // split crimson train
-        Panel(M,{-6,18,23},{-46,56,-50},Y,7,14,Indigo,Cherry);
-        Panel(M,{-8,-18,23},{-35,-38,-45},Y,7,11,Indigo,C.Trim);
-        break;
-    case 9: // blade-shaped forewings
-        for(double S:{-1.,1.})
-            Spur(M,{-7,12*S,14},{-38,39*S,-47},Y,12,4.5,C.Trim,C.Armor);
-        break;
-    case 10: // layered autumn leaves
-        for(int I=-3;I<=3;++I)
-            Spur(M,{15,6.*I,3},{19,11.*I,-42.+5*FMath::Abs(I)},Y,7,3.5,C.Armor,I%2?C.Trim:0xDEA142);
-        break;
-    case 11: // red flight scarf
-        Band(M,50,57,15,16,1.4,Cherry);
-        Panel(M,{-8,10,55},{-42,43,31},Z,6,9,Cherry,Bone);
-        break;
-    case 12: // twin racing streamers
-        Panel(M,{-5,10,53},{-41,42,55},Z,6,6,Cherry,White);
-        Panel(M,{-6,13,52},{-33,48,42},Z,5,3,C.Trim,White);
-        break;
-    case 13: // glowing fissures in the pauldrons
-        for(double S:{-1.,1.})
-        {
-            Spur(M,{3,29*S,55},{-4,43*S,71},Y,7,9,C.Skin,C.Armor);
-            Spur(M,{2,34*S,58},{-3,47*S,63},Z,6,6,C.Armor,C.Trim);
-            Spur(M,{9,33*S,55},{-3,43*S,67},Y,1.4,1.5,C.Glow,C.Glow);
-        }
-        break;
-    }
-    for(double S:{-1.,1.})
-    {
-        if(Op==1 || Op==4 || Op==7 || Op==8 || Op==10 || Op==11)
-        {
-            // Split coat skirts flare behind the thighs, clear of the knees.
-            const uint32 Cloth=Op==8?Indigo:Op==7?White:Op==11?0x6D3740:C.Armor;
-            Panel(M,{-7,12*S,20},{-24,(Op==4?39.:31.)*S,Op==4?-61.:-42.},Y,10,13,Cloth,C.Trim);
-            Panel(M,{-11,5*S,20},{-28,11*S,Op==4?-57.:-34.},Y,9,12,Cloth,C.Trim);
-        }
-        if(Op==0 || Op==5 || Op==6 || Op==13)
-        {
-            // Three overlapping tiers of plate armor at each hip.
+    case 4: // Catalyst. A floating deep-sea oracle with six curling arms below the bell.
+        Band(M,3,33,12,12,1.1,0x244669);
+        Band(M,26,53,11,22,1.23,C.Armor);
+        Band(M,48,56,22,26,1.26,C.Trim);
+        Band(M,-9,15,25,11,1.24,C.Armor);
+        Band(M,-12,-8,26,25,1.24,C.Trim);
+        Band(M,-14,-12,26,26,1.24,C.Glow);
+        Band(M,10,15,15,14,1.17,Gold);
+        Totem(M,{14,0,14},6,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
             for(int I=0;I<3;++I)
             {
-                const V A(4.,(17.*W+I*3)*S,5.-I*8);
-                M.Box(A,{19.-I*2,8,11},I==1?Metal:C.Armor,R(0,15*S,-19*S));
-                M.Box(A+V(0,1.5*S,-4),{20.-I*2,9,2},C.Trim,R(0,15*S,-19*S));
+                const double Y=(6.+I*7)*S;
+                const V A(11.-I*11,Y,-5);
+                const V B(13.-I*14,Y*1.63,-26.-4*I);
+                const V E(5.-I*11,Y*1.48,-46.-I*4);
+                const V Curl(-3.+I*8,Y*2.53,-70.+6*I);
+                const V Tip(6.+I*4,(20.+16*I)*S,-62.+9*I);
+                D.Tube(A,B,9,7.4,C.Skin,8);
+                D.Tube(B,E,7.5,4.6,0x378C9B,8);
+                Bud(D,E,{4.7,4.7,4.7},C.Armor);
+                Tendril(D,E,Curl,Tip,C);
+                for(int K=0;K<3;++K)
+                {
+                    const V Spot=FMath::Lerp(B,E,K*.29);
+                    D.Tube(Spot+V(4,0,0),Spot+V(8.-K,0,0),2.4,1.8,K?C.Trim:C.Glow,6);
+                }
+                Spur(M,{-14,18*S,46},{-27,(26.+9*I)*S,88.-I*15},Front,9,6,C.Armor,C.Trim);
             }
+            Spur(D,{-8,48*S,21},{-8,48*S,45},Front,5,5,Gold,C.Glow);
+            Spur(D,{-12,48*S,14},{-12,48*S,21},Front,2.6,3,C.Trim,C.Glow);
+        });
+        break;
+    case 5: // Aegis. A broad conical hat, layered lamellar skirt and tortoise shell.
+        H.Tube({0,0,9},{0,0,21},30,7.,0x864D2B,16);
+        H.Tube({0,0,7.5},{0,0,9},30.5,30,Gold,16);
+        H.Tube({0,0,20},{0,0,23},8,3,C.Armor,10);
+        for(int I=0;I<12;++I)
+        {
+            const double T=I*UE_TWO_PI/12;
+            H.Tube({5*FMath::Cos(T),5*FMath::Sin(T),22},{29*FMath::Cos(T),29*FMath::Sin(T),10},.7,.5,C.Trim,4);
         }
-        // Brass collar clasps with recessed studs.
-        M.Tube({D*.5,15*S,46},{D+.6,15*S,46},3.3,3.2,Ink,7);
-        M.Tube({D+.6,15*S,46},{D+1,15*S,46},2.2,2.1,Op==6?White:Bone,7);
+        M.Oval({0,0,24},{24,30,35},C.Armor);
+        M.Oval({-17,0,27},{21,38,43},0x302E39);
+        M.Oval({-21,0,27},{21,36,40},C.Trim);
+        M.Oval({-24,0,27},{21,34,37},0x214B4D);
+        M.Tube({-36,0,27},{-47,0,27},19,16,C.Armor,6);
+        M.Tube({-47,0,27},{-48,0,27},11,11,Gold,6);
+        Band(M,1,13,21,23,1.39,SilkRed);
+        Band(M,6,9,22.6,23,1.41,Gold);
+        Totem(M,{22,0,6},8,Gold,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            M.Tube({17,18*S,48},{24,-8*S,14},4,4,Gold,9);
+            for(int I=0;I<3;++I)
+            {
+                const V P(4,31*S,52.-I*9);
+                M.Box(P,{25,15,11},C.Armor,R(0,0,17*S));
+                M.Box(P-V(0,0,4),{26,16,2.4},Gold,R(0,0,17*S));
+                M.Box({2,25*S+I*5*S,-3.-I*8},{35,9,10},C.Armor,R(0,0,-26*S));
+                M.Box({2,27*S+I*5*S,-6.-I*8},{36,10,2},C.Trim,R(0,0,-26*S));
+            }
+            Panel(D,{16,8*S,3},{21,12*S,-31},Across,7,10,C.Armor,Gold);
+            Panel(D,{-27,16*S,12},{-36,18*S,-49},Across,8,9,SilkRed,Gold);
+        });
+        break;
+    case 6: // Sentinel. Split police chassis, antennae, mechanics exposed under the hull.
+        Band(M,-7,44,11,19,1.28,Ink);
+        M.Box({-5,0,38},{37,48,34},C.Armor,R(-8,0,0));
+        M.Box({-25,0,36},{9,42,26},Metal);
+        M.Box({-30,0,41},{2,31,4},C.Glow);
+        M.Box({12,0,34},{10,40,18},C.Trim,R(-8,0,0));
+        Totem(M,{18,0,34},11,C.Armor,C.Glow);
+        Band(M,-19,9,6,15,1.15,Metal);
+        Band(M,-22,-18,5,7,1.15,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            M.Box({-15,24*S,54},{12,9,29},C.Trim,R(0,0,-8*S));
+            M.Tube({-15,26*S,66},{-14,29*S,84},1.8,.9,Metal,6);
+            Bud(M,{-14,29*S,84},{2,2,2},C.Glow);
+            M.Tube({0,11*S,16},{-3,24*S,3},8,7,Metal,8);
+            D.Tube({-3,22*S,9},{-3,22*S,-27},11,13,Ink,9);
+            D.Tube({-3,22*S,-1},{-3,22*S,-22},15,16,C.Armor,9);
+            D.Tube({-3,22*S,-18},{-3,22*S,-14},16.5,16.5,C.Trim,9);
+            D.Tube({-3,22*S,-29},{-3,22*S,-26},13,13,C.Glow,10);
+            D.Tube({-3,22*S,-38},{-3,22*S,-29},8,12,Metal,9);
+            D.Tube({-3,22*S,-60},{-3,22*S,-36},.6,7,C.Glow,7);
+            D.Tube({-3,22*S,-73},{-3,22*S,-63},.3,2.4,0x8669CDFFu,5);
+            D.Box({-11,36*S,-5},{24,6,35},C.Trim,R(-32,0,-12*S));
+            D.Box({-10,39*S,-3},{15,2,21},C.Armor,R(-32,0,-12*S));
+        });
+        break;
+    case 7: // Rime. Snow owl in a sweeping midnight gown and frozen feather stole.
+        Band(M,-5,48,13,15,1.4,C.Trim);
+        Band(M,4,11,14,14,1.51,0xE6F0FF);
+        Band(M,6,9,15,15,1.52,C.Glow);
+        Band(M,34,45,15,19,1.44,C.Armor);
+        Band(M,44,46,19,19,1.44,White);
+        Totem(M,{15,0,10},6,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            Panel(D,{-10,8*S,8},{-32,21*S,-74},Across,9,22,C.Trim,C.Glow);
+            Panel(D,{0,14*S,7},{-13,42*S,-66},Front,11,24,C.Armor,White);
+            Panel(D,{9,9*S,6},{16,23*S,-52},Across,8,10,White,C.Trim);
+            for(int I=0;I<5;++I)
+            {
+                const V P(-13,(12.+I*3.4)*S,52.-I*3);
+                Spur(M,P,{-30,(25.+I*8)*S,85.-I*13},Front,7,8,C.Trim,C.Armor);
+                Spur(M,P+V(17,0,0),{14,(15.+I*6)*S,26.-I*4},Across,8,6,C.Armor,White);
+                Spur(D,{-19,(16.+I*4)*S,43.-I*6},{-29,(41.+I*4)*S,-56.+I*13},Across,8,5,C.Armor,White);
+            }
+            for(int K=0;K<2;++K)
+                Spur(H,{0,(6.+K*5)*S,12},{-7,(9.+K*9)*S,32.-6*K},Across,4,4,C.Trim,C.Glow);
+        });
+        break;
+    case 8: // Vesper. Cathedral wings, velvet coat tails and a high ruby collar.
+        Band(M,-8,15,15,10,1.23,Ink);
+        Band(M,14,53,10,17,1.37,C.Armor);
+        Band(M,2,19,15,12,1.28,0x421834);
+        Band(M,14,16,14,14,1.3,C.Trim);
+        Spur(M,{17,0,54},{12,0,12},Across,10,5,C.Trim,White);
+        Totem(M,{20,0,46},6,Gold,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            Web(D,{-11,9*S,37},{-26,44*S,65},{-35,70*S,53},{-40,73*S,-22},{-28,12*S,-47},0x4E1538,Ink,0x9C2451);
+            Panel(D,{-7,11*S,14},{-30,23*S,-72},Across,10,17,0x291B36,SilkRed);
+            Spur(M,{-4,11*S,37},{-19,33*S,83},Front,12,6,Ink,SilkRed);
+            Spur(M,{14,6*S,13},{19,17*S,53},Across,5,3,Ink,C.Trim);
+            for(int K=0;K<4;++K)
+                Bud(M,{15.-K,6*S,5.+K*4},{1.4,1.4,1.4},Gold);
+        });
+        break;
+    case 9: // Vector. Wasp waist, a pair of raptorial claws over the gun arms.
+        Band(M,-9,7,14,8,1.23,C.Skin);
+        Band(M,2,38,8,10,1.18,C.Trim);
+        Band(M,30,54,10,18,1.44,C.Armor);
+        for(int I=0;I<4;++I)
+            Band(M,3.+I*7,8.+I*7,11,9,1.18,I%2?C.Armor:C.Skin);
+        Bud(M,{-22,0,-3},{25,13,15},C.Trim,R(34,0,0));
+        Bud(M,{-26,0,-4},{23,15,12},C.Armor,R(34,0,0));
+        Spur(M,{-40,0,-12},{-59,0,-31},Across,6,6,Ink,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            const V Base(-11,13*S,36),Elbow(-25,35*S,78),Hook(-4,58*S,38);
+            D.Tube(Base,Elbow,6,4,C.Skin,7);
+            Bud(D,Elbow,{6,7,7},C.Trim);
+            Spur(D,Elbow,Hook,Front,10,7,C.Skin,C.Armor);
+            Spur(D,Hook+V(-6,-2*S,8),{19,49*S,9},Front,6,4,C.Trim,C.Glow);
+            for(int I=0;I<3;++I)
+            {
+                const V P=FMath::Lerp(Elbow,Hook,.37+I*.16);
+                Spur(D,P,P+V(15,-6*S,-3),Up,3,2,C.Trim,C.Glow);
+            }
+            Spur(M,{-9,8*S,46},{-55,32*S,-25},Across,12,4,C.Trim,C.Skin);
+            Spur(M,{-12,9*S,50},{-61,23*S,-32},Across,13,3,C.Skin,C.Armor);
+        });
+        break;
+    case 10: // Warden. Gnarled living trunk, pink blossoms over a leafy crown.
+        Band(M,-8,41,13,18,1.32,C.Skin);
+        Band(M,37,55,18,13,1.39,0x663C35);
+        Totem(M,{16,0,26},9,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            for(int J=0;J<3;++J)
+                Spur(M,{4.-J*6,11*S,-9},{16.-J*9,(12.+J*4)*S,54},Front,8,6,0x62322C,C.Skin);
+            V Root(-9,14*S,32),Knot(-18,(S>0?43:34)*S,54);
+            M.Tube(Root,Knot,13,7,C.Skin,7);
+            M.Tube(Knot,Knot+V(3,3*S,25),7,3,0x724134,7);
+            M.Tube(Knot,Knot+V(-9,16*S,14),5,2,C.Skin,7);
+            for(int I=0;I<6;++I)
+            {
+                const V P=Knot+V(0,I%2?12*S:1.*S,I%2?14.:22.);
+                const V Q=P+V(I*6.-14,S*(I*7.-13),15.-I*3);
+                Spur(D,P,Q,Front,6,6,C.Armor,C.Trim);
+                if(I==1 || I==4)
+                {
+                    const V BudAt=FMath::Lerp(P,Q,.53)+V(5.,0.,2.);
+                    for(int K=0;K<5;++K)
+                    {
+                        const double T=K*UE_TWO_PI/5;
+                        Spur(D,BudAt,BudAt+V(1,7*FMath::Cos(T),7*FMath::Sin(T)),Front,1.5,3,SilkRed,0xFF9392);
+                    }
+                    Bud(D,BudAt+V(1,0,0),{2,2,2},Gold);
+                }
+                Spur(M,{-5,14*S,51},{5.-I*5,(30.+I*4)*S,14.+I*5},Front,10,7,C.Armor,I%2?0x398A64:C.Trim);
+                Spur(M,{-12,10*S,13},{12.-I*7,(21.+I*2)*S,-24.-I*3},Front,7,6,C.Armor,I%2?0x398A64:C.Trim);
+            }
+        });
+        break;
+    case 11: // Harrier. Sky corsair. Cocked hat, brass buttons, tail fan and red sash.
+        H.Tube({-2,0,11},{-5,0,22},19,15,Ink,10);
+        H.Tube({-2,0,13},{-4,0,16},20,20,SilkRed,10);
+        H.Tube({-2,0,11},{-3,0,13},28,28,Leather,10);
+        H.Tube({-3,0,13},{-3,0,14},28.5,28.,Gold,10);
+        Spur(H,{-12,-15,16},{-29,-32,40},Across,6,4,SilkRed,0xFF6D3D);
+        Band(M,-9,49,13,17,1.47,C.Armor);
+        Band(M,4,14,16,16,1.43,SilkRed);
+        Band(M,2,7,16,16,1.51,Leather);
+        Band(M,47,55,18,21,1.22,SilkRed);
+        M.Box({17,0,6},{4,10,9},Gold);
+        M.Box({19,0,6},{2,7,6},Leather);
+        Sides([&](FVMesh& D,double S){
+            H.Tube({22,0,15},{-14,23*S,22},3,5,Ink,7);
+            H.Tube({22,0,18},{-14,23*S,26},1,1.7,Gold,5);
+            Spur(M,{9,18*S,52},{16,-4*S,18},Across,7,5,Leather,C.Trim);
+            for(int I=0;I<4;++I)
+            {
+                Bud(M,{14.+I,9*S,17.+I*7},{2,2,2},Gold);
+                Spur(D,{-13,12*S,7},{-57.+I*5,(7.+I*9)*S,-58.+I*8},Across,8,4,C.Skin,I%2?C.Armor:C.Trim);
+                Spur(M,{-7,19*S,52},{-8,(28.+I*4)*S,17.+I*8},Front,7,5,C.Trim,Bone);
+            }
+            Panel(D,{-6,15*S,8},{-27,28*S,-37},Front,10,17,C.Armor,Gold);
+            Panel(D,{-8,10*S,51},{-52,31*S,38},Up,6,4,SilkRed,C.Trim);
+        });
+        break;
+    case 12: // Relay. Cropped neon puffer, headphones, running shorts and turbine skates.
+        Band(M,-7,21,15,11,1.35,Ink);
+        Band(M,0,6,15,15,1.36,0xEE3B70);
+        for(int I=0;I<3;++I)
+            M.Oval({-2,0,24.+I*11},{19.+I,23.+I,12},I==1?0x214864:C.Armor);
+        M.Box({18,0,33},{3,2,39},White);
+        Band(M,45,54,21,22,1.25,0xEE3B70);
+        M.Box({20,0,45},{2,4,6},C.Glow);
+        Sides([&](FVMesh& D,double S){
+            H.Tube({-2,13*S,2},{-2,20*S,2},10,10,Ink,10);
+            H.Tube({-2,20*S,2},{-2,23*S,2},9,8,C.Armor,10);
+            H.Tube({-2,23*S,2},{-2,24*S,2},6,5,0xEE3B70,10);
+            H.Tube({-2,24*S,2},{-2,25*S,2},3,3,C.Glow,8);
+            M.Box({-18,8*S,38},{13,14,21},C.Trim,R(-20,0,0));
+            M.Tube({10,11*S,53},{18,9*S,28},1,1,Ink,6);
+            M.Tube({18,9*S,28},{18,9*S,24},1.5,1.5,C.Glow,6);
+            Panel(D,{-10,16*S,4},{-21,36*S,-23},Across,6,4,0xEE3B70,White);
+            Panel(D,{-9,15*S,47},{-31,44*S,39},Up,7,6,C.Trim,White);
+            Panel(D,{-31,44*S,39},{-43,53*S,S>0?1.:15.},Across,7,6,0xEE3B70,C.Glow);
+        });
+        break;
+    case 13: // Bastion. A broken monument, suspended over a bright fault line.
+        Band(M,-8,42,14,13,1.21,0x234881);
+        Band(M,4,34,11,17,1.26,C.Glow);
+        M.Box({0,0,-1},{31,49,17},C.Skin);
+        Band(M,-4,2,19,19,1.48,C.Armor);
+        M.Box({-7,0,37},{32,54,32},C.Skin,R(10,0,0));
+        Totem(M,{13,0,37},14,C.Trim,C.Glow);
+        Sides([&](FVMesh& D,double S){
+            M.Box({11,21*S,38},{14,19,39},C.Armor,R(8,0,-25*S));
+            M.Box({19,21*S,38},{3,16,30},C.Trim,R(8,0,-25*S));
+            M.Box({21,21*S,38},{2,10,22},C.Skin,R(8,0,-25*S));
+            for(int J=0;J<3;++J)
+            {
+                const V P(-6.-J*2,(31.+7*J)*S,50.-J*5);
+                D.Box(P,{32,13,35.-4*J},J==1?C.Armor:C.Skin,R(-8,4*S,-24*S));
+                D.Box(P+V(0,5*S,13),{34,13,5},J==1?C.Trim:C.Armor,R(-8,4*S,-24*S));
+                D.Box(P+V(16,1*S,4),{4,3,13},C.Glow,R(-8,4*S,-24*S));
+            }
+            Spur(D,{-4,45*S,59},{-6,48*S,76},Front,6,6,C.Trim,C.Glow);
+            Spur(D,{-11,58*S,49},{-9,65*S,60},Front,5,5,C.Skin,C.Armor);
+            M.Box({0,24*S,-2},{24,12,21},C.Armor,R(0,0,13*S));
+        });
+        break;
     }
 }
 
 void Limbs(FRig G,int Op,FPalette C,double W)
 {
-    // The same lengths must match PoseArm and Link. The ends stay put even
-    // on the lightest runner or the heaviest armor.
-    const bool Heavy=W>1.09;
-    const bool Bird=Op==7 || Op==11;
-    const bool Runner=Op==2 || Op==9 || Op==12;
-    const bool Organic=Op==3 || Op==9 || Op==10 || Op==13;
-    auto& T=G.Thigh;
-    auto& S=G.Shin;
-    auto& B=G.Boot;
-    auto& A=G.Upper;
-    auto& F=G.Lower;
-    T.Tube({0,0,0},{40,0,0},11*W,7.4*W,Silk,10);
-    Bud(T,{4,0,0},V(11,11,11)*W,Silk);
-    T.Tube({8,0,0},{13,0,0},11*W,11*W,Ink,10);
-    T.Tube({14,0,0},{29,0,0},10.6*W,9.7*W,Heavy?C.Armor:Metal,10);
-    if(Runner || Op==11)
+    // Bone-local +X always runs from the joint to the next link. Leg +Z
+    // faces forward through the entire stride. Keep the last 5 cm of every
+    // sleeve tapered to the same diameter for the glove cuff.
+    FVMesh &T=G.Thigh,&S=G.Shin,&B=G.Boot,&A=G.Upper,&F=G.Lower;
+    const V X(1,0,0),Y(0,1,0),Z(0,0,1);
+    constexpr uint32 Teal=0x205469,Plum=0x452039,Gold=0xF7BD58,Brown=0x633734;
+    auto Ring=[&](FVMesh& M,double At,double L,double R0,double R1,uint32 Paint,int Sides=9){
+        M.Tube(X*At,X*(At+L),R0*W,R1*W,Paint,Sides);
+    };
+    const bool Natural=Op==3||Op==5||Op==9||Op==10;
+    const bool Feather=Op==7||Op==11;
+    Ring(A,0,31,8.3,5.5,Natural?C.Skin:Silk);
+    Ring(F,0,26,6.7,5.4,Natural?C.Skin:Ink);
+    F.Tube({24,0,0},{29,0,0},5.55*W,4.5,Ink,9);
+    Bud(F,{0,0,0},V(7.4)*W,Natural?C.Skin:Metal);
+    switch(Op)
     {
-        // Runner's chevrons and the flight suit's double gold stripe.
-        for(int I=0;I<2;++I) for(double Side:{-1.,1.})
-            T.Tube({18.+I*5,6.8*W*Side,7.3*W},{23.+I*5,0,10*W},
-                1.13,1.32,I?C.Trim:C.Armor,5);
-    }
-    else if(Heavy)
-    {
-        T.Box({21,0,9*W},{12,13*W,4*W},C.Armor,R(-5,0,0));
-        for(double Side:{-1.,1.})
-            T.Tube({19,Side*4*W,10*W},{19,Side*4*W,11.7*W},1.2,1.,Ink,6);
-    }
-    T.Tube({30,0,0},{32,0,0},9.8*W,9.7*W,C.Trim,10);
-    S.Tube({0,0,0},{40,0,0},8.4*W,5.9*W,Ink,10);
-    // Shin shield folds over a soft joint, with a distinct ridge and knee.
-    Spur(S,{-6,0,7*W},{29,0,6.8*W},{0,1,0},(Heavy?10.:7.8)*W,5.*W,Ink,C.Armor);
-    if(Heavy)
-    {
-        S.Box({5,0,10*W},{12,13*W,4.7*W},C.Armor,R(7,0,0));
-        S.Box({3,0,12.4*W},{3.6,11*W,1.3*W},C.Trim,R(7,0,0));
-        S.Box({7,0,12.5*W},{1.54,6*W,1.2*W},C.Glow,R(7,0,0));
-    }
-    else if(Bird || Op==10)
-    {
-        for(double Side:{-1.,1.})
-            Spur(S,{8,0,9*W},{-4,10*W*Side,9*W},{0,1,0},4,4,C.Trim,Op==10?C.Armor:White);
-    }
-    else
-        Spur(S,{-4,0,9*W},{23,0,9*W},{0,1,0},5.6*W,4.*W,C.Armor,C.Trim);
-    if(Runner || Bird)
-        for(double Side:{-1.,1.})
-            Spur(S,{14,6*W*Side,1},{-6,13*W*Side,-8},{0,0,1},4.5,3,C.Armor,C.Trim);
-    if(Heavy)
-    {
-        Bud(S,{2,0,0},V(11,10,10)*W,Metal);
-        S.Box({19,0,0},V(16,14,14)*W,Op==13?C.Skin:Metal);
-    }
-    else
-        Bud(S,{0,0,0},V(9,9,9)*W,C.Trim);
-    S.Tube({8,0,0},{24,0,0},9.2*W,7.3*W,Organic?C.Skin:C.Armor,9);
-    S.Tube({24,0,0},{26,0,0},7.6*W,7.4*W,C.Glow,9);
-    S.Tube({27,0,0},{31,0,0},7.4*W,7.1*W,C.Trim,9);
-    Bud(B,{1,0,-1},V(10,8,9)*W,Metal);
-    B.Box({5,0,-6},{29*W,15*W,9},Ink);
-    B.Box({5,0,-10},{30*W,16*W,4},C.Trim);
-    for(int I=0;I<4;++I)
-        B.Box({(18.-I*8)*W,0,-10.4},{5*W,16.5*W,3.3},Ink);
-    B.Box({7,0,1.5},{4.5*W,17*W,4},C.Trim,R(-14,0,0));
-    Bud(B,{13,0,-4},V(8,8,6)*W,C.Armor);
-    if(Bird || Organic || Op==0 || Op==5)
-        for(int J=-1;J<=1;++J)
-            B.Tube({15.,6.*J,-5},{24.-FMath::Abs(J)*2.,8.*J,-10},3.5,Op==0||Op==5?2.5:0.,Bird?0xE9AB44:Bone,7);
-    if(Runner)
-        Spur(B,{-4,0,-2},{-20,0,9},{0,1,0},5,5,C.Trim,C.Armor);
-
-    A.Tube({0,0,0},{31,0,0},9.*W,6.4*W,Organic?C.Skin:Silk,10);
-    Bud(A,{4,0,0},V(12,11,11)*W,C.Armor);
-    A.Tube({9,0,0},{13,0,0},10.5*W,9.6*W,Ink,9);
-    A.Tube({14,0,0},{16,0,0},9.4*W,9.1*W,C.Trim,9);
-    A.Tube({16,0,0},{17,0,0},9.2*W,9.1*W,C.Glow,9);
-    F.Tube({0,0,0},{29,0,0},7.*W,4.5,Ink,9);
-    Bud(F,{0,0,0},V(7.8,7.8,7.8)*W,Metal);
-    F.Tube({4,0,0},{19,0,0},8.6*W,6.4*W,C.Armor,9);
-    F.Tube({19,0,0},{22,0,0},6.6*W,6.1*W,C.Trim,9);
-    F.Tube({25,0,0},{27,0,0},5.35,5.2,C.Glow,9);
-    if(Op==3 || Op==10 || Bird)
-    {
+    case 0:
+    case 6:
+        Bud(A,{2,0,0},V(12)*W,C.Armor);
+        A.Box({13,0,0},V(15,16,16)*W,Op?C.Trim:Metal);
+        Ring(A,18,4,9,9,C.Trim);
+        F.Box({10,0,0},V(19,16,16)*W,C.Armor);
+        F.Box({10,0,8.*W},{12,6,2},Ink);
+        F.Box({10,0,9.*W},{9,3,2},C.Glow);
+        Ring(F,19,4,8.7,6.8,C.Trim);
+        break;
+    case 1:
+    case 12:
+        Bud(A,{8,0,0},{17,13,13},C.Armor);
+        Bud(A,{19,0,0},{10,11,11},Op==1?C.Armor:Teal);
+        Ring(A,22,6,11,8,C.Trim);
+        Ring(F,1,15,10,9,C.Armor);
+        Ring(F,15,4,10,9,C.Trim);
+        Ring(F,19,3,9,8,C.Glow);
+        if(Op==1)
+        {
+            F.Box({8,0,9.5},{3,10,2},Teal);
+            F.Box({8,0,9.5},{10,3,2},Teal);
+        }
+        else
+            for(double D:{-1.,1.})
+                F.Box({9,6.7*D,4},{13,5,3},Teal,R(0,23*D,35*D));
+        break;
+    case 2:
+        Bud(A,{4,0,0},{12,11,11},C.Armor);
+        Ring(A,10,6,11,10,Brown);
+        for(int I=0;I<5;++I)
+        {
+            const double P=9.-I*.57;
+            Ring(F,1.+I*4,4.4,P,P-.23,I%2?Bone:0xDA944C);
+        }
+        Ring(F,21,3,7,7,Brown);
+        break;
+    case 4:
+    case 7:
+    case 8:
+        Bud(A,{4,0,0},{12,11,11},C.Armor);
+        Ring(A,6,15,10,7,C.Armor);
+        Ring(A,18,4,8,8,C.Trim);
+        Ring(F,-1,17,6,9,C.Armor);
+        Ring(F,15,5,10,8,Op==8?Plum:C.Trim);
+        Ring(F,20,2,8,7,Op==8?Gold:C.Glow);
         for(double D:{-1.,1.})
-            Spur(A,{13,6*D,0},{-12,15*D,0},{0,0,1},6,5,Bird?C.Skin:C.Trim,C.Armor);
+            Spur(F,{16,6*D,0},{-10,12*D,0},Z,5,3,C.Armor,Op==7?White:C.Trim);
+        break;
+    case 3:
+    case 5:
+    case 9:
+    case 10:
+    case 11:
+        Bud(A,{4,0,0},V(11)*W,Op==11?Brown:C.Skin);
+        for(int I=0;I<3;++I)
+        {
+            const double D=11.-I*.9;
+            Ring(A,6.+I*5,5,D,D-.4,I==1?C.Trim:C.Armor,7);
+            Ring(F,3.+I*5,6,D-.7,D-1,C.Armor,7);
+        }
+        Ring(F,18,4,8.2,7,C.Trim);
+        if(Op!=5)
+            for(double D:{-1.,1.})
+                Spur(F,{13,5*D,0},{-12,14*D,0},Z,5,4,C.Trim,Op==11?Bone:C.Armor);
+        break;
+    case 13:
+        A.Box({8,0,0},{23,22,22},C.Skin);
+        Ring(A,20,7,8,7,C.Glow);
+        F.Box({10,0,0},{19,22,22},C.Skin);
+        F.Box({5,0,0},{6,24,24},C.Armor);
+        F.Box({20,0,0},{4,18,18},C.Trim);
+        break;
     }
-    if(Heavy)
-        F.Box({10,0,0},{13,15*W,14*W},Op==13?C.Skin:Metal);
+    // Catalyst's tentacles and Sentinel's independent engines replace the
+    // walking rig. No hidden boots in the idle, crouch or incapacitated pose.
+    if(Hovers(Op)) return;
+    const uint32 Under=Natural?C.Skin:Op==13?C.Glow:Ink;
+    Ring(T,0,40,9.1,6.6,Under);
+    Ring(S,0,40,7,5.5,Under);
+    Bud(T,{3,0,0},V(10)*W,Under);
+    Bud(S,{0,0,0},V(8)*W,Under);
+    auto Talons=[&](uint32 Tone,bool Blunt){
+        for(int J=-1;J<=1;++J)
+            B.Tube({11.,5.*J,-4},{25.-FMath::Abs(J)*3.,10.*J,-10},4.2,Blunt?3.:.25,Tone,7);
+    };
+    auto Sole=[&](uint32 Tone,double Breadth){
+        B.Box({4,0,-9},{30,Breadth,6},Tone);
+        Bud(B,{0,0,0},{12,Breadth*.5,10},Ink);
+    };
+    if(Feather)
+    {
+        Bud(T,{12,0,0},V(19,12,12)*W,Op==7?White:Brown);
+        Ring(T,23,6,11,10,C.Armor);
+        for(double D:{-1.,1.})
+            Spur(T,{8,5*D,0},{35,16*D,0},Z,6,6,C.Skin,Op==7?White:C.Trim);
+        Ring(S,2,33,6.8,6.2,0xB76532);
+        for(int I=0;I<4;++I)
+            Ring(S,8.+I*7,3,7.6,7.1,Op==7?C.Armor:C.Trim);
+        Spur(S,{-4,0,6},{23,0,6},Y,7,6,C.Trim,C.Armor);
+        Bud(B,{3,0,-3},{11,9,8},0xB76532);
+        Talons(Gold,false);
+        Spur(B,{-2,0,0},{-16,0,-8},Y,4,4,Brown,Gold);
+        return;
+    }
+    switch(Op)
+    {
+    case 0:
+        Ring(T,3,26,12,11,Metal);
+        Ring(T,18,6,12,12,C.Trim);
+        S.Box({14,0,0},{32,23,22},Metal);
+        S.Box({4,0,12},{19,20,9},C.Armor,R(-7,0,0));
+        S.Box({5,0,16},{4,15,4},C.Trim,R(-7,0,0));
+        Ring(S,28,6,11,10,C.Armor);
+        Sole(Ink,23);
+        B.Box({6,0,-2},{27,22,13},C.Armor);
+        Talons(Metal,true);
+        break;
+    case 1:
+        Bud(T,{17,0,0},{22,13,13},C.Armor);
+        Ring(T,19,8,13,12,C.Trim);
+        Bud(S,{17,0,0},{20,11,11},Teal);
+        Ring(S,15,9,12,12,C.Armor);
+        Sole(Teal,21);
+        Bud(B,{10,0,-2},{15,12,10},C.Trim);
+        Bud(B,{1,0,5},{12,11,7},C.Armor);
+        break;
+    case 2:
+        Ring(T,3,27,12,9,C.Armor);
+        Ring(T,19,4,12,11,Brown);
+        Ring(T,24,3,11,11,C.Trim);
+        Ring(S,0,15,9,8,Silk);
+        for(int I=0;I<5;++I)
+            Ring(S,12.+I*5,5.1,9.-.46*I,8.6-.46*I,I%2?Bone:0xC48758);
+        Bud(B,{5,0,-3},{15,8,8},C.Skin);
+        Talons(Bone,false);
+        Spur(B,{-4,0,-3},{-16,0,11},Y,4,5,C.Trim,Brown);
+        break;
+    case 3:
+        Ring(T,4,21,12,10,C.Armor,7);
+        for(int I=0;I<3;++I)
+        {
+            Ring(S,6.+I*8,7,11.-I,8.-I*.7,C.Armor,7);
+            Ring(S,13.+I*8,2,8.5-I*.7,8.5-I*.7,C.Glow,7);
+        }
+        Spur(S,{15,0,7},{-14,0,14},Y,8,5,C.Trim,C.Armor);
+        Bud(B,{3,0,-3},{14,11,10},C.Skin);
+        Talons(Bone,false);
+        break;
+    case 5:
+        Ring(T,1,26,12,11,0x384842,8);
+        Ring(T,23,6,12,12,C.Trim);
+        Ring(S,5,18,11,10,C.Armor,8);
+        for(int I=0;I<3;++I)
+            Ring(S,8.+I*6,2,11,11,C.Trim,8);
+        Sole(Brown,22);
+        Bud(B,{5,0,1},{14,11,10},C.Skin);
+        Talons(Bone,true);
+        break;
+    case 8:
+        Ring(T,8,25,10,7,Plum);
+        Ring(T,15,4,10,10,C.Trim);
+        Ring(S,-4,33,9,6,0x261E33);
+        Ring(S,3,4,9.7,9.7,Gold);
+        Spur(S,{14,0,7},{-10,0,13},Y,6,4,C.Armor,C.Trim);
+        Bud(B,{3,0,0},{12,7,8},Ink,R(-26,0,0));
+        B.Box({-5,0,-5},{7,9,14},Plum);
+        B.Tube({9,0,-5},{25,0,-9},6.7,2.,C.Armor,7);
+        break;
+    case 9:
+        Bud(T,{17,0,0},{19,10,10},C.Armor);
+        Ring(T,25,5,10,9,Ink);
+        Ring(S,0,32,8,5,C.Trim,6);
+        Spur(S,{24,0,4},{-9,0,13},Y,6,5,C.Skin,C.Armor);
+        Spur(S,{25,0,-4},{-12,0,-21},Y,5,6,C.Armor,C.Glow);
+        for(double D:{-1.,1.})
+            Spur(B,{-6,0,5},{23,9*D,-12},Y,5.5,7,C.Trim,C.Armor);
+        Spur(B,{3,0,4},{-17,0,-10},Y,4,5,C.Trim,C.Armor);
+        break;
+    case 10:
+        for(double D:{-1.,1.})
+        {
+            T.Tube({1,6*D,0},{36,5*D,0},8,5,Brown,7);
+            S.Tube({-2,4*D,0},{40,6*D,0},6,7,C.Skin,6);
+            Spur(S,{14,5*D,0},{-9,12*D,9},Y,6,6,C.Armor,C.Trim);
+            for(int I=-1;I<=1;++I)
+                B.Tube({1,5*D,1},{4.+I*19,(14.-4*FMath::Abs(I))*D,-10},7,2.3,C.Skin,6);
+        }
+        Spur(S,{37,0,7},{-6,0,11},Y,9,6,Brown,C.Skin);
+        break;
+    case 12:
+        Ring(T,2,22,12,11,Teal);
+        Ring(T,19,5,12,12,C.Trim);
+        for(int I=0;I<3;++I)
+            Ring(S,7.+I*7,5,9.,8.,I?White:C.Armor);
+        Bud(S,{2,0,6},{8,7,6},C.Trim);
+        Bud(B,{7,0,1},{15,10,8},White);
+        B.Box({5,0,-4},{30,16,5},C.Armor);
+        Spur(B,{-2,0,1},{-21,0,13},Y,5,5,C.Trim,White);
+        for(double P:{-4.,14.})
+        {
+            B.Tube({P,-11,-5},{P,11,-5},7,7,Ink,10);
+            B.Tube({P,-12,-5},{P,12,-5},4.8,4.8,C.Glow,10);
+            B.Tube({P,-13,-5},{P,13,-5},2.5,2.5,C.Trim,10);
+        }
+        break;
+    case 13:
+        T.Box({15,0,0},{27,25,24},C.Skin);
+        T.Box({28,0,0},{4,26,25},C.Armor);
+        S.Box({8,0,0},{21,24,23},C.Skin);
+        S.Box({28,0,0},{14,28,28},C.Skin);
+        S.Box({14,0,0},{8,27,26},C.Armor);
+        S.Box({5,0,13},{14,15,7},C.Trim,R(0,0,45));
+        B.Box({4,0,-4},{36,28,15},C.Skin);
+        B.Box({4,0,2},{33,29,6},C.Armor);
+        break;
+    }
 }
+}
+
+FTransform MantlePose(int32 Op,int32 Side,double Time,float Motion,float Pace,float Crouch)
+{
+    // Rotate around the attachment itself, never around the mesh centre. All
+    // offsets are visual only. Long soft silhouettes gather when crouching.
+    const double S=Side==0?-1.:1.;
+    const double Phase=Time*(1.85+.14*(Op%4))+.39*Op;
+    const double Wave=Motion*FMath::Sin(Phase+.45*S);
+    const double Flutter=Motion*FMath::Sin(Phase*1.79+.93*S);
+    const double Run=Pace*Motion;
+    const double Fold=FMath::Clamp(double(Crouch),0.,1.);
+    double Height=1.;
+    V Pivot(-11,12*S,42),Offset(0);
+    R Turn=R::ZeroRotator;
+    switch(Op)
+    {
+    case 0: Offset.Z=.65*Flutter+Run; break;
+    case 1:
+        Offset={3*Wave,S*(1.7*Flutter-2*Run),5*Flutter+6*Run};
+        Pivot={-11,46*S,49};
+        Turn={-7*Run+3*Wave,9*Wave,6*Flutter};
+        break;
+    case 2:
+    case 12:
+        Turn={-5*Wave-17*Run,6*Flutter,S*(4*Wave+7*Run)};
+        break;
+    case 3:
+    case 8:
+        Turn={-4*Wave,(-6*Wave+14*Run)*S,(3*Wave-9*Run)*S};
+        break;
+    case 4:
+        Pivot={0,9*S,-7};
+        Turn={-5*Wave-18*Run,8*Flutter,S*(6*Wave-3*Run)};
+        Height=1.-.63*Fold;
+        break;
+    case 5:
+    case 7:
+    case 11:
+        Pivot={0,10*S,3};
+        Turn={-2*Wave-10*Run,3*Flutter,S*(2*Wave+5*Run)};
+        Height=1.-.57*Fold;
+        break;
+    case 6:
+        Pivot={-3,22*S,5};
+        Turn={3*Wave-20*Run,0,4*Flutter};
+        Offset.Z=2.*Flutter;
+        Height=1.-.65*Fold;
+        break;
+    case 9: Turn={-4*Flutter+6*Run,-7*S*Wave,-5*S*Flutter}; break;
+    case 10:
+        Pivot={-18,36*S,60};
+        Turn={-5*Wave,6*Flutter,4*Wave*S};
+        break;
+    case 13:
+        Offset={Wave,1.8*Flutter*S,3*Wave};
+        Turn={0,4*Flutter,4*Wave*S};
+        break;
+    }
+    const V Stretch(1,1,Height);
+    const auto Q=Turn.Quaternion();
+    return FTransform(Q,Pivot-Q.RotateVector(Pivot*Stretch)+Offset,Stretch);
 }
 
 double Width(int32 Op)
@@ -854,7 +1234,7 @@ double Width(int32 Op)
 
 double Crown(int32 Op)
 {
-    constexpr double Heights[]={22,21,35,25,36,17,22,21,27,33,35,15,40,25};
+    constexpr double Heights[]={21,17,40,32,39,23,22,38,32,39,42,45,39,22};
     return Heights[Op];
 }
 
@@ -917,8 +1297,8 @@ void Build(FRig Mesh,int32 Op,uint32 Paint,int32 Insignia)
     case 12: Hare(Mesh,C); break;
     case 13: Golem(Mesh,C); break;
     }
-    Uniform(Mesh.Torso,Op,C,Width(Op));
-    Costume(Mesh.Torso,Op,C,Width(Op));
+    Wardrobe(Mesh,Op,C);
+    for(FVMesh& Piece:Mesh.Mantle) FVMInk::Finish(Piece,.48);
     Limbs(Mesh,Op,C,Width(Op));
     PathMarks(Mesh.Lower,Op,Insignia,false);
     FVMInk::Finish(Mesh.Head,.52);

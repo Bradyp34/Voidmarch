@@ -192,24 +192,24 @@ constexpr FBranch Branches[]={
             }
         }},
     {TEXT("Rally cry"),VMFollow::Heal,0x66FFD0,
-        TEXT("Heal pilots in 10 m for 18 HP. They run 27% faster for 3 s."),
-        TEXT("Heal pilots in 10 m for 30 HP. They run 27% faster for 5 s."),
+        TEXT("Pilots in 10 m gain 18 shield and 27% speed for 3 s."),
+        TEXT("Pilots in 10 m gain 30 shield and 27% speed for 5 s."),
         [](const FCast& C){
             C.Squad([&](AVMPilot& A){
-                A.Kit.Heal(C.Power(18,30));
+                A.Kit.Shield(C.Power(18,30));
                 Grant(A.Rush,C.Power(3,5));
             });
         }},
 
     // Mender / Adrenaline
     {TEXT("Vital drain"),VMFollow::Vortex,0xFF7299,
-        TEXT("Poison the weakest foe near the hit for 240. Heal 12 HP in 10 m."),
-        TEXT("Poison the weakest foe near the hit for 365. Heal 20 HP in 10 m."),
+        TEXT("Poison the weakest foe near the hit for 240. Give 12 shield in 10 m."),
+        TEXT("Poison the weakest foe near the hit for 365. Give 20 shield in 10 m."),
         [](const FCast& C){
             for(int I:C.Find(C.At,9,1,EPick::Weak))
             {
                 C.Hit(C.At,I,C.Power(240,365),VM::Toxic);
-                C.Squad([&](AVMPilot& A){A.Kit.Heal(C.Power(12,20));});
+                C.Squad([&](AVMPilot& A){A.Kit.Shield(C.Power(12,20));});
             }
         }},
     {TEXT("Field supplies"),VMFollow::Heal,0x79E9FF,
@@ -267,13 +267,13 @@ constexpr FBranch Branches[]={
                 C.Hit(C.At,I,C.Power(85,135)*(Lit(C.S.Foes[I])?2:1),VM::Heat);
         }},
     {TEXT("Cinder cage"),VMFollow::Shield,0xFFF085,
-        TEXT("Root 5 burning foes in 7 m for 2 s. Heal 4 HP per target."),
-        TEXT("Root 5 burning foes in 7 m for 3 s. Heal 6 HP per target."),
+        TEXT("Root 5 burning foes in 7 m for 2 s. Gain 4 shield per target."),
+        TEXT("Root 5 burning foes in 7 m for 3 s. Gain 6 shield per target."),
         [](const FCast& C){
             for(int I:C.Find(C.At,7,5,EPick::Burning))
             {
                 Hold(C.S.Foes[I],C.Power(2,3),true);
-                C.P.Kit.Heal(C.Power(4,6));
+                C.P.Kit.Shield(C.Power(4,6));
             }
         }},
 
@@ -303,11 +303,11 @@ constexpr FBranch Branches[]={
                 C.Hit(C.At,I,C.Power(95,145)*(C.S.Foes[I].RootTime>0?2:1),VM::Void);
         }},
     {TEXT("Gravity feed"),VMFollow::Shield,0x72E1FF,
-        TEXT("Each rooted foe in 7 m heals 4 HP and loads 8% ammo. Max 6."),
-        TEXT("Each rooted foe in 7 m heals 6 HP and loads 12% ammo. Max 6."),
+        TEXT("Rooted foes in 7 m grant 4 shield and load 8% ammo each. Max 6."),
+        TEXT("Rooted foes in 7 m grant 6 shield and load 12% ammo each. Max 6."),
         [](const FCast& C){
             const int N=C.Find(C.At,7,6,EPick::Rooted).Num();
-            C.P.Kit.Heal(N*C.Power(4,6));
+            C.P.Kit.Shield(N*C.Power(4,6));
             Reload(C.P,N*C.Power(8,12));
         }},
 
@@ -323,11 +323,11 @@ constexpr FBranch Branches[]={
             }
         }},
     {TEXT("Life conduit"),VMFollow::Heal,0x63EFBF,
-        TEXT("Each slowed foe near the hit heals pilots in 10 m for 4 HP. Max 5."),
-        TEXT("Each slowed foe near the hit heals pilots in 10 m for 6 HP. Max 5."),
+        TEXT("Pilots in 10 m gain 4 shield per slowed foe near the hit. Max 5."),
+        TEXT("Pilots in 10 m gain 6 shield per slowed foe near the hit. Max 5."),
         [](const FCast& C){
             const int N=C.Find(C.At,6,5,EPick::Slowed).Num();
-            if(N) C.Squad([&](AVMPilot& A){A.Kit.Heal(N*C.Power(4,6));});
+            if(N) C.Squad([&](AVMPilot& A){A.Kit.Shield(N*C.Power(4,6));});
         }},
 
     // Aegis / Repulsor
@@ -339,11 +339,11 @@ constexpr FBranch Branches[]={
                 C.Hit(C.Here,I,C.Power(95,155)*(C.S.Foes[I].Freeze>0?2:1),VM::Kinetic);
         }},
     {TEXT("Damping field"),VMFollow::Shield,0x61CFFF,
-        TEXT("Each stunned foe in 8 m heals 4 HP. Refresh your dash. Max 5."),
-        TEXT("Each stunned foe in 8 m heals 7 HP. Refresh your dash. Max 5."),
+        TEXT("Each stunned foe in 8 m grants 4 shield. Refresh your dash. Max 5."),
+        TEXT("Each stunned foe in 8 m grants 7 shield. Refresh your dash. Max 5."),
         [](const FCast& C){
             const int N=C.Find(C.Here,8,5,EPick::Frozen).Num();
-            C.P.Kit.Heal(N*C.Power(4,7));
+            C.P.Kit.Shield(N*C.Power(4,7));
             C.P.DashCooldown=0;
         }},
 
@@ -421,13 +421,13 @@ constexpr FBranch Branches[]={
 
     // Rime / Cold Snap
     {TEXT("Hailstones"),VMFollow::Frost,0x96DEFF,
-        TEXT("Strike 6 frozen foes in 8 m for 155 cold. Each hit heals 3 HP."),
-        TEXT("Strike 6 frozen foes in 8 m for 235 cold. Each hit heals 3 HP."),
+        TEXT("Strike 6 frozen foes in 8 m for 155 cold. Gain 3 shield per hit."),
+        TEXT("Strike 6 frozen foes in 8 m for 235 cold. Gain 3 shield per hit."),
         [](const FCast& C){
             for(int I:C.Find(C.Here,8,6,EPick::Frozen))
             {
                 C.Hit(C.Here,I,C.Power(155,235),VM::Cold);
-                C.P.Kit.Heal(3);
+                C.P.Kit.Shield(3);
             }
         }},
     {TEXT("Ice vault"),VMFollow::Shield,0xC9ACFF,
@@ -539,11 +539,11 @@ constexpr FBranch Branches[]={
             C.Chain(4,10,C.Power(140,215),VM::Toxic);
         }},
     {TEXT("Antidote"),VMFollow::Heal,0x72E5D8,
-        TEXT("Heal pilots in 10 m by 4 HP per poisoned foe in 7 m. Max 5."),
-        TEXT("Heal pilots in 10 m by 7 HP per poisoned foe in 7 m. Max 5."),
+        TEXT("Pilots in 10 m gain 4 shield per poisoned foe in 7 m. Max 5."),
+        TEXT("Pilots in 10 m gain 7 shield per poisoned foe in 7 m. Max 5."),
         [](const FCast& C){
             const int N=C.Find(C.Here,7,5,EPick::Poisoned).Num();
-            if(N) C.Squad([&](AVMPilot& A){A.Kit.Heal(N*C.Power(4,7));});
+            if(N) C.Squad([&](AVMPilot& A){A.Kit.Shield(N*C.Power(4,7));});
         }},
 
     // Harrier / Standoff
@@ -630,12 +630,12 @@ constexpr FBranch Branches[]={
             for(int I:C.Find(C.Here,8,4)) C.Hit(C.Here,I,Damage,VM::Heat);
         }},
     {TEXT("Hold the line"),VMFollow::Shield,0xFCE074,
-        TEXT("Guard pilots in 10 m for 2 s. Heal 24 HP if below half health."),
-        TEXT("Guard pilots in 10 m for 3 s. Heal 40 HP if below half health."),
+        TEXT("Guard pilots in 10 m for 2 s. Below half HP, gain 24 shield."),
+        TEXT("Guard pilots in 10 m for 3 s. Below half HP, gain 40 shield."),
         [](const FCast& C){
             C.Squad([&](AVMPilot& A){
                 Grant(A.Guard,C.Power(2,3));
-                if(A.Kit.HP<A.Kit.MaxHP()*.5f) A.Kit.Heal(C.Power(24,40));
+                if(A.Kit.HP<A.Kit.MaxHP()*.5f) A.Kit.Shield(C.Power(24,40));
             });
         }},
 
@@ -649,11 +649,11 @@ constexpr FBranch Branches[]={
                 C.Hit(C.Here,I,C.Power(120,185)*(Low?2:1),VM::Heat);
         }},
     {TEXT("Furnace heart"),VMFollow::Heal,0xFEE98E,
-        TEXT("Burning foes in 8 m heal 5 HP each and cut active by 1 s. Max 4."),
-        TEXT("Burning foes in 8 m heal 8 HP each and cut active by 1 s. Max 4."),
+        TEXT("Burning foes in 8 m grant 5 shield and cut active by 1 s. Max 4."),
+        TEXT("Burning foes in 8 m grant 8 shield and cut active by 1 s. Max 4."),
         [](const FCast& C){
             const int N=C.Find(C.Here,8,4,EPick::Burning).Num();
-            C.P.Kit.Heal(N*C.Power(5,8));
+            C.P.Kit.Shield(N*C.Power(5,8));
             Cut(C.P.Skill,N);
         }},
 };

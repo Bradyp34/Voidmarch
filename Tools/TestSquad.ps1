@@ -166,12 +166,12 @@ foreach($Peer in 'host','guest'){
     }
     $First=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY FIRST $Peer room=$Room guest=3 rank=1 insight=10\b")
     $Ranked=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY GATE $Peer room=$Room choices=1/3 ranks=1/2 insight=10/0 stale=blocked\b")
-    $Drain=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY PASS $Peer room=$Room combat=blocked effects=0/300 heal=27/0 hp=57 local=$LocalFlash\b")
+    $Drain=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY PASS $Peer room=$Room combat=blocked effects=0/300 shield=27/0 hp=30 local=$LocalFlash\b")
     $Refund=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY DASH $Peer room=$Room refunded=1\b")
     if($Refund.Count -ne 1 -or $First.Count -ne 1 -or $Ranked.Count -ne 1 -or $Drain.Count -ne 1 -or
        $First[0].LineNumber -le $Burst[0].LineNumber -or $Ranked[0].LineNumber -le $First[0].LineNumber -or
        $Drain[0].LineNumber -le $Ranked[0].LineNumber){
-        throw "Expected distinct mastery purchases, rejection of stale and in-combat requests, and one guest drain healing the host. Inspect $Log"
+        throw "Expected distinct mastery purchases, rejection of stale and in-combat requests, and one guest drain shielding the host. Inspect $Log"
     }
     $Dispatch=if($Peer -eq 'guest'){"VM EVADE REQUEST guest room=$Room\b"}else{"VM EVADE TRAVEL host room=$Room distance="}
     $DashStart=@(Select-String -LiteralPath $Log -Pattern $Dispatch)

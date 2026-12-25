@@ -16,10 +16,10 @@ constexpr FInfo Library[]={
     {TEXT("Ice wake"),TEXT("Dash"),TEXT("Freeze foes within 3 m for 1.5 s."),TEXT("Expand the freeze to 5 m."),TEXT("Uncommon"),0x82D6FF},
     {TEXT("Meteor swarm"),TEXT("Throw a grenade or cast a spell"),TEXT("Rain 135 fire on up to 3 visible foes."),TEXT("Cut active cooldown by 4 s."),TEXT("Rare"),0xFF7160},
     {TEXT("Star choir"),TEXT("Use your active ability"),TEXT("Stun 5 visible foes for 1 s and hit for 90."),TEXT("Cut ordnance cooldown by 4 s."),TEXT("Rare"),0xFADE68},
-    {TEXT("Glass thorns"),TEXT("Survive a damaging hit"),TEXT("Return 80 toxin to 2 visible foes."),TEXT("Heal 3 HP per thorn hit."),TEXT("Exotic"),0xAEFF64},
-    {TEXT("Heartbreak"),TEXT("Break a shield"),TEXT("Blast for 150 void in 4 m. Heal 5 HP."),TEXT("Gain 2 s of invulnerability."),TEXT("Exotic"),0xFF699C},
+    {TEXT("Glass thorns"),TEXT("Survive a damaging hit"),TEXT("Return 80 toxin to 2 visible foes."),TEXT("Gain 3 shield per thorn hit."),TEXT("Exotic"),0xAEFF64},
+    {TEXT("Heartbreak"),TEXT("Break a shield"),TEXT("Blast for 150 void in 4 m. Gain 5 shield."),TEXT("Gain 2 s of invulnerability."),TEXT("Exotic"),0xFF699C},
     {TEXT("Spore bloom"),TEXT("Every third kill"),TEXT("The body bursts for 125 toxin in 4 m."),TEXT("Blast twice as far."),TEXT("Uncommon"),0xB9FA60},
-    {TEXT("Frost bell"),TEXT("Reload an empty magazine"),TEXT("Release a 5 m shockwave for 84 cold."),TEXT("Heal 4 HP per chilled enemy, up to 12."),TEXT("Uncommon"),0x72E8F9},
+    {TEXT("Frost bell"),TEXT("Reload an empty magazine"),TEXT("Release a 5 m shockwave for 84 cold."),TEXT("Gain 4 shield per chilled enemy, up to 12."),TEXT("Uncommon"),0x72E8F9},
     {TEXT("Sinkhole"),TEXT("Last round of a magazine"),TEXT("Pull the pack to the hit for 92 void."),TEXT("Stun caught enemies for 1 s."),TEXT("Rare"),0xCE95FF},
     {TEXT("Storm pike"),TEXT("Get a melee kill"),TEXT("Electrocute three nearby foes for 120."),TEXT("Reload and recover your dash."),TEXT("Rare"),0xFFE667}
 };
@@ -126,7 +126,7 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
                 if(Id==Vortex) F.Freeze=FMath::Max(F.Freeze,F.Boss?.2f:1.f);
                 ++Hits;
             }
-            if(Id==Bell) P.Kit.Heal(4*FMath::Min(3,Hits));
+            if(Id==Bell) P.Kit.Shield(4*FMath::Min(3,Hits));
         }
         S.Burst(At,Reach,(Id==Bloom?125:Id==Bell?84:92)*Damage,Id==Bloom?VM::Toxic:Id==Bell?VM::Cold:VM::Void,&P,Id==Vortex,true);
         return;
@@ -137,7 +137,7 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
         Flash(At);
         if(Id==Blood)
         {
-            P.Kit.Heal(5);
+            P.Kit.Shield(5);
             if(Linked) P.Guard=FMath::Max(P.Guard,2.f);
             S.Burst(At,400*Range,150*Damage,VM::Void,&P,false,true);
         }
@@ -189,7 +189,7 @@ void Trigger(AVMPilot& P,int32 Id,FVector At,int32 Exclude)
         auto& F=S.Foes[Best];
         Struck.Add(Best);
         Flash(Center(F));
-        if(Id==Thorns && Linked) P.Kit.Heal(3);
+        if(Id==Thorns && Linked) P.Kit.Shield(3);
         if(Id==Choir) F.Freeze=FMath::Max(F.Freeze,F.Boss?.22f:1.f);
         const int Element=Id==Meteor?VM::Heat:Id==Thorns?VM::Toxic:VM::Shock;
         S.DamageFoe(Best,(Id==Meteor?135:Id==Spool?100:Id==Choir?90:Id==Spike?120:80)*Damage,Element,&P);

@@ -113,17 +113,17 @@ bool VMMastery::Test(AVMPilot& P)
 
         Prepare(3,Rank);
         Trigger(P,Tree,Here);
-        const int Drain=Rank==1?75:125,Heal=Rank==1?15:27;
-        Check(K.HP==50+Heal && K.Output.Effects==3*Drain && Mob[3].HP==3400 &&
+        const int Drain=Rank==1?75:125,Ward=Rank==1?15:27;
+        Check(K.HP==50 && K.Barrier==Ward && K.Output.Effects==3*Drain && Mob[3].HP==3400 &&
             Mob[0].HP==6000-Drain && Mob[1].HP==6000-Drain && Mob[2].HP==4000-Drain &&
-            Mob[2].Slow>0,TEXT("three unique drains, void slow and solo healing"));
+            Mob[2].Slow>0,TEXT("three unique drains, void slow and solo shield"));
         S.FightAge=3.99f;
         Trigger(P,Tree,Here);
-        Check(K.HP==50+Heal && K.DamageDone==Drain*3,TEXT("drain cooldown"));
+        Check(K.HP==50 && K.Barrier==Ward && K.DamageDone==Drain*3,TEXT("drain cooldown"));
         S.FightAge=4;
-        K.HP=K.MaxHP()-1;
+        K.HP=K.MaxHP()-1; K.Shield(FVMKit::BarrierCap);
         Trigger(P,Tree,Here);
-        Check(K.HP==K.MaxHP() && K.DamageDone==Drain*6,TEXT("drain health cap"));
+        Check(K.HP==K.MaxHP()-1 && K.Barrier==FVMKit::BarrierCap && K.DamageDone==Drain*6,TEXT("drain shield cap"));
     }
 
     Prepare(1,1);
@@ -155,10 +155,10 @@ bool VMMastery::Test(AVMPilot& P)
     Prepare(3,1);
     for(int I=0;I<4;++I) Mob[I].Arrival=0;
     Trigger(P,Tree,Here);
-    Check(K.HP==50 && !K.DamageDone,TEXT("no heal from empty drain"));
+    Check(K.HP==50 && !K.Barrier && !K.DamageDone,TEXT("no shield from empty drain"));
     Mob[0].Arrival=1;
     Trigger(P,Tree,Here);
-    Check(K.HP==55 && K.DamageDone==75,TEXT("one drain heals once"));
+    Check(K.HP==50 && K.Barrier==5 && K.DamageDone==75,TEXT("one drain shields once"));
 
     FActorSpawnParameters Params;
     Params.ObjectFlags|=RF_Transient;
@@ -174,20 +174,20 @@ bool VMMastery::Test(AVMPilot& P)
         Ally->Kit=FVMKit();
         Ally->Kit.HP=56; // 40% of 140, lower than the Mender's 50/115.
         Trigger(P,Tree,Here);
-        Check(K.HP==50 && Ally->Kit.HP==83 && !Ally->Kit.DamageDone,TEXT("lowest fraction and caster credit"));
+        Check(K.HP==50 && Ally->Kit.HP==56 && Ally->Kit.Barrier==27 && !Ally->Kit.DamageDone,TEXT("lowest fraction and caster credit"));
         Prepare(3,2);
-        Ally->Kit.HP=0;
+        Ally->Kit.HP=0; Ally->Kit.ClearBarrier();
         Trigger(P,Tree,Here);
-        Check(!Ally->Kit.HP && K.HP==77,TEXT("no revival"));
+        Check(!Ally->Kit.HP && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==27,TEXT("no revival"));
         Prepare(3,2);
         Ally->Kit.HP=10;
         S.Level.Solids.Add(FBox(Here+FVector(-100,85,-100),Here+FVector(100,95,100)));
         Trigger(P,Tree,Here);
-        Check(Ally->Kit.HP==10 && K.HP==77,TEXT("support respects cover"));
+        Check(Ally->Kit.HP==10 && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==27,TEXT("support respects cover"));
         Prepare(3,2);
         Ally->SetActorLocation(Here+FVector(0,1210,0),false,nullptr,ETeleportType::TeleportPhysics);
         Trigger(P,Tree,Here);
-        Check(Ally->Kit.HP==10 && K.HP==77,TEXT("support radius"));
+        Check(Ally->Kit.HP==10 && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==27,TEXT("support radius"));
     }
     if(Ally) Ally->Destroy();
 

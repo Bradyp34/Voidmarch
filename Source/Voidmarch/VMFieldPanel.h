@@ -67,7 +67,7 @@ void Glyph(int Id,float X,float Y,uint32 Tint,const L& Line)
             Draw({-8,-2,0,1,8,-2}); Draw({0,1,0,9}); break;
         case 4: case 18: // Bloom and spores
             Gem(0,-6,4); Gem(-6,0,4); Gem(6,0,4); Gem(0,6,4);
-            if(Id==18){Draw({0,-4,0,4},3);Draw({-4,0,4,0},3);}
+            if(Id==18) Gem(0,0,3);
             break;
         case 5: case 12: case 16: case 23: // Gravity
             Draw({-9,1,-5,-7,4,-8,9,-2,7,6,-2,9,-6,4,-3,-2,2,-3,4,1,1,3});
@@ -76,9 +76,10 @@ void Glyph(int Id,float X,float Y,uint32 Tint,const L& Line)
             break;
         case 6: // Rift
             Gem(0,0,5); Draw({-4,-9,-9,0,-4,9}); Draw({4,-9,9,0,4,9}); break;
-        case 7: case 9: // Heal
-            Draw({0,-8,0,8},5); Draw({-8,0,8,0},5);
-            if(Id==9){Draw({-10,-6,-6,-10}); Draw({10,6,6,10});}
+        case 7: case 9: // Aegis and Barrier pulse
+            Draw({0,-9,8,-6,7,3,0,10,-7,3,-8,-6,0,-9});
+            if(Id==7) Gem(0,-1,3);
+            else Draw({-5,1,-2,1,0,-4,2,1,5,1});
             break;
         case 8: // Breach
             Draw({-6,-8,-10,0,-6,8}); Draw({6,-8,10,0,6,8});
@@ -159,9 +160,17 @@ void Vitals(const AVMPilot& P,float H,bool BaseNow,const FPlates& Surface,const 
     Rect(A+10,Top+22,18,6,Health);
     Label(FString::FromInt(FMath::CeilToInt(K.HP)),A+104,Top+1,36,K.HP<40.f?Red:Paper,1,70);
     Label(FString::Printf(TEXT("of %.0f"),K.MaxHP()),A+113,Top+18,16,Muted,0,51);
-    Label(Ops[K.Op].Name,A+261,Top+13,21,Paper,1,94);
     // Major divisions are 25 HP, with a limit for high-vitality builds.
     constexpr float Span=248.f;
+    if(K.Barrier>0)
+    {
+        Glyph(7,A+181,Top+23,Ice,Line);
+        Label(FString::FromInt(FMath::CeilToInt(K.Barrier)),A+216,Top+8,23,Ice,1,24);
+        Label(FString::Printf(TEXT("%ds"),K.BarrierSeconds),A+261,Top+13,18,Paper,1,37);
+        Rect(A+15,Top+39,Span,4,0x264661);
+        Rect(A+15,Top+39,Span*K.Barrier/FVMKit::BarrierCap,4,Ice);
+    }
+    else Label(Ops[K.Op].Name,A+261,Top+13,21,Paper,1,94);
     Rect(A+15,Top+46,Span,12,0x3B354D);
     Rect(A+15,Top+46,Span*HP,12,Health);
     Rect(A+15,Top+46,Span*HP,2,Paper,.42f);

@@ -29,7 +29,7 @@ inline FString Affix(int32 Code)
     return FString::Printf(TEXT("%s %s%d%%"),Names[Type],Type==VMGear::Cooldown?TEXT("-"):TEXT("+"),Amount);
 }
 
-enum class EMeasure : uint8 { Damage,Heal,Magazine,Radius,Team,Reload,Swing,Cooldown };
+enum class EMeasure : uint8 { Damage,Barrier,Magazine,Radius,Team,Reload,Swing,Cooldown };
 
 struct FMetric
 {
@@ -40,7 +40,7 @@ struct FMetric
     {
         switch(Type)
         {
-        case EMeasure::Heal: return TEXT("Healing");
+        case EMeasure::Barrier: return TEXT("Shield");
         case EMeasure::Magazine: return TEXT("Magazine");
         case EMeasure::Radius: return TEXT("Radius");
         case EMeasure::Team: return TEXT("Targets");
@@ -66,7 +66,7 @@ struct FMetric
 
     int32 Trend(const FMetric& Previous) const
     {
-        // Never imply that healing is worse than damage. Round at the
+        // Never imply that shielding is worse than damage. Round at the
         // displayed precision so equal-looking values never show an arrow.
         if(Type!=Previous.Type || Type==EMeasure::Team) return 0;
         if(Duration() || Type==EMeasure::Radius)
@@ -101,12 +101,12 @@ inline FColumn Read(const FVMKit& K,EKind Slot)
         return {VM::Blades[K.Blade],Slot,K.BladeRoll,
             {{M::Damage,VMMelee::Damage(K)*(1+.01f*K.EdgePower)},{M::Radius,VMMelee::Radius(K)},
              {M::Swing,VMMelee::Stats[K.Blade].Interval}},K.BladeRoll.Level};
-    const bool Heal=K.Power==VMOrdnance::Mender;
+    const bool Ward=K.Power==VMOrdnance::Mender;
     const auto& Spell=VMOrdnance::Profiles[K.Power];
     const auto& Roll=K.PowerRoll;
     return {VM::Powers[K.Power],VM::IsGrenade(K.Power)?EKind::Grenade:EKind::Spell,Roll,
-        {{Heal?M::Heal:M::Damage,Spell.Amount(Heal?1.f:K.Payload,Roll)},
-         {Heal?M::Team:M::Radius,Spell.Radius(K.Payload,Roll)},
+        {{Ward?M::Barrier:M::Damage,Ward?FMath::Min(FVMKit::BarrierCap,Spell.Amount(1.f,Roll)):Spell.Amount(K.Payload,Roll)},
+         {Ward?M::Team:M::Radius,Spell.Radius(K.Payload,Roll)},
          {M::Cooldown,VMOrdnance::Cooldown(K.Power,Roll,K.OrdnanceRate)}},Roll.Level};
 }
 
@@ -163,7 +163,8 @@ inline bool Test()
        New.Values[2].Trend(Old.Values[2]) || Kit.PowerRoll.First!=405 || SwapIn.Roll.First!=308 ||
        Affix(308)!=TEXT("Root 0.8 s") || Affix(225)!=TEXT("Radius +25%")) return false;
     const auto Restore=Preview(Kit,{EKind::Spell,VMOrdnance::Mender});
-    if(Restore.Values[0].Trend(Old.Values[0]) || Restore.Values[1].Trend(Old.Values[1]) ||
+    if(Restore.Values[0].Type!=EMeasure::Barrier || Restore.Values[0].Value()!=TEXT("36") ||
+       Restore.Values[0].Trend(Old.Values[0]) || Restore.Values[1].Trend(Old.Values[1]) ||
        Restore.Values[2].Trend(Old.Values[2])!=-1 || Restore.Level!=0) return false;
 
     // Compare every displayed metric with the kit actually produced by
@@ -211,7 +212,7 @@ inline bool Test()
         !Switch.Visible() || Switch.Old!=VM::Kinetic || Switch.Next!=VM::Shock ||
         !Lost.Visible() || Lost.Next!=INDEX_NONE || VMLinkPanel::FChange(Pulse,Pulse).Visible() ||
         !Partial.Visible() || Partial.Next!=VM::Kinetic || Partial.After!=(1<<3)) return false;
-    UE_LOG(LogTemp,Display,TEXT("VM COMPARE gear=%d shatter=1 healing=1 links=5"),Count);
+    UE_LOG(LogTemp,Display,TEXT("VM COMPARE gear=%d shatter=1 shield=1 links=5"),Count);
     return true;
 }
 #endif

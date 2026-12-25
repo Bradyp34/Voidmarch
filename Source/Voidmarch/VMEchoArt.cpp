@@ -3,7 +3,7 @@
 #include "VMGame.h"
 #include "VMEcho.h"
 #include "VMEchoPower.h"
-#include "VMInk.h"
+#include "VMesh.h"
 #include "Kismet/GameplayStatics.h"
 
 // Mesh lifetimes belong to the existing props and arena actors. The replicated
@@ -20,18 +20,13 @@ struct FVMVaultView
         float Age=0,Duration=0,Radius=0,Spin=0;
     };
     int32 Room=INDEX_NONE;
-    TWeakObjectPtr<UProceduralMeshComponent> Dial,Orbit,Stone;
     TArray<FPulse> Pulses;
-    float Clock=0;
 };
 
 namespace VMEchoArt
 {
 using V=FVector;
-using R=FRotator;
-constexpr uint32 Ink=0x121225,Blue=0x343553,Gold=0xECA247,Ivory=0xFFF0CF;
 constexpr uint32 Spark=0xFFFFF2BF;
-constexpr uint32 Glow[]={0xFF56FFC0,0xFFD29FFF,0xFFFF7454,0xFF6AEAFF,0xFFFFCB55,0xFFFF60BA};
 
 static FVMVaultView& GetView(AVMState& S)
 {
@@ -76,120 +71,6 @@ static void Shard(FVMesh& M,V Center,V Axis,float Width,uint32 Base,uint32 Tip)
     M.Tube(Center,Center+Axis,Width,0,Tip,4);
 }
 
-static void Crown(FVMesh& M,int World,int Side,uint32 Tint)
-{
-    const V S(0,Side,0),Z=V::UpVector;
-    const V Knee=S*91+Z*105,Tip=S*99+Z*195;
-    M.Tube(S*49+Z*20,Knee,22,14,Blue,6);
-    M.Tube(Knee,Tip,14,7,Ink,6);
-    const V Front(-15,0,0);
-    M.Tube(S*50+Z*27+Front,Knee+Front,6,4,Gold,4);
-    M.Tube(Knee+Front,Tip+Front*.5,4,2,Tint,4);
-    M.Tube(Tip-Z*10,Tip+Z*4,12,13,Gold,6);
-    Shard(M,Tip+Z*24,Z*17,8,Tint,Spark);
-    // Regional finials keep the same silhouette at a distance.
-    switch(World)
-    {
-    case 0: // Earth, unfurling fronds
-        for(int I=0;I<3;++I)
-            Shard(M,Knee+Z*(27+I*24)+S*22,Z*22+S*(20-I*3),9,I==1?Tint:Blue,Ivory);
-        break;
-    case 1: // Luna, inward-facing crescents
-        {
-            FVMesh Moon;
-            Arc(Moon,29,6,7,Side>0?-80:100,160,Ivory);
-            Arc(Moon,21,2,3,Side>0?-47:133,94,Tint);
-            M.Append(Moon,FTransform(Knee+Z*48+S*13));
-        }
-        break;
-    case 2: // Mars, stepped vanes
-        for(int I=0;I<4;++I)
-        {
-            const V A=Knee+Z*(12+I*17)+S*8;
-            M.Tube(A,A+S*(17+I*6)+Z*15,8,4,I==3?Tint:Gold,4);
-        }
-        break;
-    case 3: // Europa, ice spires
-        Shard(M,Knee+S*21+Z*47,Z*48+S*9,11,Blue,Tint);
-        Shard(M,Knee+S*36+Z*39,Z*26+S*9,8,Tint,Spark);
-        break;
-    case 4: // Belt, offset satellites
-        for(int I=0;I<3;++I)
-            M.Oval(Knee+S*(I==1?37:23)+Z*(I*28+16),V(10,10,10),I==1?Tint:Gold,R(15,I*23,19),5,3);
-        break;
-    default: // Outer Ruins, broken teeth
-        for(int I=0;I<3;++I)
-            Shard(M,Knee+S*(15+I*11)+Z*(I*20+18),Z*(26-I*6),6,Gold,Tint);
-    }
-}
-
-uint32 Shrine(AVMState& S,USceneComponent* Parent,V Point,R Facing)
-{
-    const int Id=S.Run.Destination();
-    const int World=FMath::Clamp(VMTravel::Biome(Id),0,5);
-    const uint32 Tint=Id>=6?VMTravel::Place(Id).Tint:Glow[World];
-    const V Z=V::UpVector;
-    FVMesh Foot,Dial,Orbit,Stone;
-    Foot.Tube(-Z*8,Z*9,98,93,Ink,8);
-    Foot.Tube(Z*9,Z*14,93,88,Gold,8);
-    Foot.Tube(Z*14,Z*27,88,68,Blue,8);
-    Foot.Tube(Z*27,Z*31,68,63,Tint,8);
-    Foot.Tube(Z*31,Z*58,63,40,Ink,8);
-    Foot.Tube(Z*58,Z*64,40,49,Gold,8);
-    Foot.Tube(Z*64,Z*67,49,44,Ivory,8);
-    Foot.Tube(Z*67,Z*69,34,30,Tint,12);
-    for(int Side:{-1,1})
-    {
-        Crown(Foot,World,Side,Tint);
-        // Split chevron on the front of the stand.
-        Foot.Tube(V(-61,0,31),V(-42,Side*24,55),4,2,Spark,4);
-    }
-    for(int I=0;I<3;++I)
-    {
-        const double Angle=120.*I;
-        Arc(Dial,76,7,6,Angle+7,106,Gold);
-        Arc(Dial,68,2,3,Angle+12,96,Tint);
-        const V D=Radial(Angle);
-        Shard(Dial,D*73,D*12,6,Ivory,Spark);
-        for(int J=1;J<=5;++J)
-        {
-            const V Mark=Radial(Angle+J*20.);
-            Dial.Tube(Mark*74+V(-3.4,0,0),Mark*(J==3?82:77)+V(-3.4,0,0),1.6f,.7f,Spark,4);
-        }
-    }
-    for(int I=0;I<6;++I)
-    {
-        Arc(Orbit,57,3,4,I*60.+9,42,Tint);
-        const V D=Radial(I*60.);
-        Shard(Orbit,D*55,D*7,3,Gold,Spark);
-    }
-    // Suspended cut crystal. Windows between the outer cage and the core
-    // remain open even as the two armillary rings cross.
-    Shard(Stone,V::ZeroVector,Z*32,17,Tint,Spark);
-    for(int I=0;I<4;++I)
-    {
-        const V Out=R(0,90*I,0).Vector();
-        Stone.Tube(-Z*47,Out*27,1,5,Gold,4);
-        Stone.Tube(Out*27,Z*47,5,1,Ivory,4);
-        Shard(Stone,Out*32,Z*9,4,Spark,Tint);
-    }
-    FVMInk::Finish(Foot,.65);
-    FVMInk::Finish(Dial,.42);
-    FVMInk::Finish(Stone,.48);
-    auto* Stand=Foot.Attach(Parent);
-    Stand->SetRelativeLocationAndRotation(Point,Facing);
-    auto& View=GetView(S);
-    View.Dial=Dial.Attach(Stand,false);
-    View.Orbit=Orbit.Attach(Stand,false);
-    View.Stone=Stone.Attach(Stand,false);
-    View.Clock=0;
-    for(auto* Part:{View.Dial.Get(),View.Orbit.Get(),View.Stone.Get()})
-        Part->SetRelativeLocation(Z*152);
-    return Tint;
-}
-
-// Echo procs have hollow centers so a critical hit, for example, never paints
-// over the next weak point. Each trigger has a silhouette, each Echo its hue.
 static void Inscribe(FVMesh& M,int Id,bool Pickup)
 {
     const uint32 Tint=VMEchoPower::Info(Id).Color|0xFF000000u;
@@ -313,14 +194,6 @@ void Tick(AVMState& S,float Dt)
     auto& View=*S.VaultView;
     const auto* Local=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(&S,0));
     const float Motion=Local?FMath::Clamp(Local->Shake,0.f,1.f):1.f;
-    if(View.Dial.IsValid() && View.Orbit.IsValid() && View.Stone.IsValid())
-    {
-        View.Clock+=Motion*Dt;
-        const float T=View.Clock;
-        View.Dial->SetRelativeRotation(R(0,10*FMath::Sin(T),-18*T));
-        View.Orbit->SetRelativeRotation(R(24,40*FMath::Cos(T*.9f),49*T));
-        View.Stone->SetRelativeLocationAndRotation(V(0,0,152+6*FMath::Sin(2.5f*T)),R(0,55*T,0));
-    }
     for(auto& Pulse:View.Pulses)
     {
         if(Pulse.Duration<=0) continue;

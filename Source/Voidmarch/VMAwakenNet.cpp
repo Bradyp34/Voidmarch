@@ -59,6 +59,7 @@ void VMAwaken::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
                 P->Kit.Claimed=true;
                 P->Kit.Awakened=0;
                 P->Kit.HP=P->Kit.MaxHP();
+                P->Kit.ClearBarrier();
                 P->Guard=P->Buff=P->AwakeTime=0;
                 P->ForceNetUpdate();
             }

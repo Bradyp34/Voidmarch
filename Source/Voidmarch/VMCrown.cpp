@@ -17,7 +17,7 @@ constexpr FInfo Crowns[]={
     {TEXT("Rime"),0x6FDEFF,420,TEXT("A frost blast delays your next dash."),
         TEXT("Dash to freeze enemies within 7 m for 2 s."),Dash,4},
     {TEXT("Briar"),0x9AF15D,900,TEXT("Restores 25% health to nearby foes."),
-        TEXT("Melee hits heal 14 HP and poison nearby foes."),Melee,3},
+        TEXT("Melee hits grant 14 shield and poison nearby foes."),Melee,3},
     {TEXT("Eclipse"),0xC397FF,1100,TEXT("Speeds up nearby foes for 5 s."),
         TEXT("Grenades and spells boost speed and cut active cooldown by 4 s."),Cast,5},
     {TEXT("Bastion"),0xFFAC64,850,TEXT("Gives nearby foes a 25% shield."),

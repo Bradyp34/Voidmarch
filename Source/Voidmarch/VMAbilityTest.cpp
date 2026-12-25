@@ -149,12 +149,12 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
                 Check(S->AbilityEvents==Before+1,TEXT("immediate support or tactical impact"));
                 const auto& Target=S->Foes[1];
                 const bool Hit=Target.Shield<5000;
-                if(Id==7) Check(FMath::IsNearlyEqual(K.HP,Shake>0?20.f+56*1.27f*1.1f:76.f,.001f),
-                    TEXT("support restoration uses level and power bonus"));
+                if(Id==7) Check(K.HP==20 && FMath::IsNearlyEqual(K.Barrier,Shake>0?36.f*1.27f*1.1f:36.f,.001f),
+                    TEXT("shield uses level and power bonus"));
                 else switch(Op)
                 {
                 case 0: Check(Hit && Target.RecoilTravel.X>0 && Target.Freeze>0,TEXT("breach stagger")); break;
-                case 1: Check(K.HP==96 && !Hit,TEXT("restore pulse")); break;
+                case 1: Check(K.HP==20 && K.Barrier==50 && !Hit,TEXT("barrier pulse")); break;
                 case 2: Check(K.Ammo==K.MaxAmmo() && P->Energy==1 && !P->Grenade && P->Buff==7,TEXT("quick cycle")); break;
                 case 3: Check(Hit && Target.Burn>0 && P->Buff==5,TEXT("ignition rush")); break;
                 case 4: Check(Hit && P->Grenade==7.5f && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("aimed rift and refund")); break;
@@ -163,7 +163,7 @@ bool VMAbilityTest(AVMState* S,AVMPilot* P)
                 case 7: Check(Hit && Target.Slow==2.8f && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("aimed ice storm")); break;
                 case 8: Check(Hit && P->Guard==1.8f && Target.Pos.X<Eye.X+320,TEXT("pull and guard")); break;
                 case 9: Check(Hit && P->Buff==4 && P->CuePoint.Equals(Eye+Axis*311,1.),TEXT("surge strike")); break;
-                case 10: Check(Hit && Target.Burn>0 && K.HP==64,TEXT("toxic healing field")); break;
+                case 10: Check(Hit && Target.Burn>0 && K.HP==20 && K.Barrier==44,TEXT("toxic shield field")); break;
                 case 11:
                     Check(!P->FocusedShot() && P->Buff==8 && K.Ammo==K.MaxAmmo(),TEXT("focus refill"));
                     P->Scoped=true;

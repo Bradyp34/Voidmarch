@@ -28,6 +28,7 @@ using V=FVector;
 using R=FRotator;
 constexpr uint32 Carbon=0x162334, Steel=0x46566C;
 const FName FaceTag(TEXT("OperatorFace"));
+const FName MantleTag[]={FName(TEXT("OperatorMantleL")),FName(TEXT("OperatorMantleR"))};
 const FName TorsoTag(TEXT("OperatorTorso"));
 const FName StudioTag(TEXT("OperatorStudio"));
 const FName RankTag(TEXT("ArmoryRankPreview"));
@@ -98,11 +99,11 @@ struct FStance
     double Step,Spread,Raise,Pitch,Yaw,Roll;
 };
 constexpr FStance Stances[]={
-    {-11,19,1,-23,-52,-9}, {-4,14,-2,-32,-58,6}, {-15,19,4,-37,-48,9},
-    {9,20,2,-24,-58,-7}, {-2,14,-3,-16,-57,2}, {-6,21,1,-26,-57,8},
-    {-8,16,2,-14,-57,0}, {6,15,3,-32,-48,4}, {13,16,2,-36,-61,12},
-    {-12,21,3,-29,-54,8}, {-6,16,-2,-32,-60,-4}, {11,18,4,-17,-51,-9},
-    {-14,18,4,-37,-55,11}, {-7,19,0,-19,-56,-6}
+    {-11,21,-2,-18,-52,-9}, {-3,14,-4,-37,-58,6}, {-19,20,3,-43,-48,9},
+    {14,20,2,-24,-58,-7}, {-2,14,-5,-11,-57,2}, {-6,22,-3,-21,-57,8},
+    {-8,16,2,-8,-57,0}, {6,13,3,-32,-48,4}, {16,14,2,-42,-61,12},
+    {-19,22,3,-34,-54,8}, {-7,19,-3,-32,-60,-4}, {12,18,4,-14,-51,-9},
+    {-16,19,3,-40,-55,11}, {-5,21,-3,-14,-56,-6}
 };
 static_assert(UE_ARRAY_COUNT(Stances)==UE_ARRAY_COUNT(VMSpecies::Palette));
 
@@ -393,8 +394,8 @@ void AVMPilot::Showcase(float Dt)
             const uint32 C=Finish?VM::Paint[Finish]:VMSpecies::Palette[Item].Armor;
             const uint32 Glow=0xFF000000|VMSpecies::Palette[Item].Glow;
             const double Width=VMSpecies::Width(Item);
-            FVMesh Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower,Gun,Disk;
-            VMSpecies::Build({Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower},Item,C,Marks);
+            FVMesh Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower,Gun,Disk,Mantle[2];
+            VMSpecies::Build({Shell,Head,Eyes,Thigh,Shin,Boot,Upper,Lower,Mantle},Item,C,Marks);
             if(Marks)
             {
                 FVMesh Sleeve;
@@ -428,11 +429,17 @@ void AVMPilot::Showcase(float Dt)
             Held->ComponentTags.Add(RifleTag);
             for(double Side:{-1.,1.})
             {
-                V Hip(0,Side*11*Width,0), Ankle(StandPose.Step*Side,StandPose.Spread*Side*Width,-78);
-                V Knee=Joint(Hip,Ankle,V(1,Side*.18,0),41);
-                Link(Attach(Thigh),Hip,Knee,40,true);
-                Link(Attach(Shin),Knee,Ankle,40,true);
-                Attach(Boot,Ankle,R(0,Side*14+StandPose.Step*.56,0));
+                const int32 Index=Side>0?1:0;
+                Wear(Mantle[Index])->ComponentTags.Add(MantleTag[Index]);
+                if(!VMSpecies::Hovers(Item))
+                {
+                    const double Height=VMSpecies::Proportions[Item].Hip;
+                    const V Hip(0,Side*11*Width,Height),Ankle(StandPose.Step*Side,StandPose.Spread*Side*Width,-78);
+                    const V Knee=Joint(Hip,Ankle,V(1,Side*.18,0),41+Height*.48);
+                    Link(Attach(Thigh),Hip,Knee,40,true);
+                    Link(Attach(Shin),Knee,Ankle,40,true);
+                    Attach(Boot,Ankle,R(0,Side*14+StandPose.Step*.56,0));
+                }
                 FVMesh Glove;
                 VMArmory::GripModel(Glove,Side<0,C,Item);
                 auto* ArmPart=Wear(Upper);
@@ -520,13 +527,18 @@ void AVMPilot::Showcase(float Dt)
                 const double Rhythm=InspectTime*1.8/VMSpecies::Width(Item)+Item*.51;
                 const double Breath=Shake*FMath::Sin(Rhythm);
                 const double Shift=Shake*FMath::Sin(Rhythm*.51);
-                Part->SetRelativeLocationAndRotation(V(0,.47*Shift,.84*Breath),
+                const auto& Form=VMSpecies::Proportions[Item];
+                const double Lift=VMSpecies::Hovers(Item)?3.2:.84;
+                Part->SetRelativeLocationAndRotation(V(0,.47*Shift,Form.Hip+Lift*Breath),
                     R(Breath*1.31,Shift*3.8,Shift*1.54));
                 const double Nod=Item==0 || Item==3 || Item==5?-27.:Item==4?-19.:-23.;
-                const FTransform Rest(R(Nod,13,Stances[Item].Roll*.2),V(7,0,72),V(1.07));
+                const FTransform Rest(R(Nod,13,Stances[Item].Roll*.2),V(7,0,Form.HeadZ),V(Form.HeadSize));
                 for(USceneComponent* Head:Part->GetAttachChildren())
                     if(Head && Head->ComponentHasTag(FaceTag) && Head->GetNumChildrenComponents()>0)
                         AnimateFace(Head,Head->GetChildComponent(0),Rest,Item,InspectTime,Shake);
+                    else if(Head && (Head->ComponentHasTag(MantleTag[0]) || Head->ComponentHasTag(MantleTag[1])))
+                        Head->SetRelativeTransform(VMSpecies::MantlePose(Item,Head->ComponentHasTag(MantleTag[1])?1:0,
+                            InspectTime,Shake));
             }
             else if(Part && Marks && Part->ComponentHasTag(RankTag))
             {
@@ -581,8 +593,8 @@ void FVMBody::Refresh(AVMPilot* Pilot)
         LastOp=Kit.Op;
         LastCoat=Kit.Coat;
         const uint32 Paint=LastCoat?VM::Paint[LastCoat]:VMSpecies::Palette[LastOp].Armor;
-        FVMesh Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower;
-        VMSpecies::Build({Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower},LastOp,Paint,Marks);
+        FVMesh Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower,Mantle[2];
+        VMSpecies::Build({Shell,Head,Face,Thigh,Shin,Boot,Upper,Lower,Mantle},LastOp,Paint,Marks);
         Set(Torso,Shell);
         Set(Helmet,Head);
         Set(Eyes,Face,Helmet.Get());
@@ -591,6 +603,7 @@ void FVMBody::Refresh(AVMPilot* Pilot)
             auto& Limb=Side[J];
             FVMesh Glove;
             VMArmory::GripModel(Glove,J==0,Paint,LastOp);
+            Set(Limb.Mantle,Mantle[J],Torso.Get());
             Set(Limb.Thigh,Thigh); Set(Limb.Shin,Shin); Set(Limb.Boot,Boot);
             Set(Limb.Upper,Upper); Set(Limb.Lower,Lower); Set(Limb.Glove,Glove);
         }
@@ -684,18 +697,29 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     Gait+=Dt*Pace*(11+Speed*.005f);
     const double FootZ=-Pilot->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
     const float Lift=FMath::Sin(Gait);
-    const double H=89.-29.*Stance-3.8*Pace*FMath::Abs(Lift);
-    const V Hips(-4.*Stance-12.*Fall,1.85*Lift*Pace,FootZ+FMath::Lerp(H,22.,double(Fall)));
-    const double Pitch=FMath::Clamp(FRotator::NormalizeAxis(Pilot->GetBaseAimRotation().Pitch),-84.,84.);
+    const auto& Form=VMSpecies::Proportions[LastOp];
+    const bool Hover=VMSpecies::Hovers(LastOp);
+    const double H=89.+Form.Hip*(1.-.72*Stance)-29.*Stance-(Hover?0.:3.8*Pace*FMath::Abs(Lift));
+    const R View=Pilot->GetBaseAimRotation();
+    const double Pitch=FMath::Clamp(FRotator::NormalizeAxis(View.Pitch),-84.,84.);
+    const double Yaw=FRotator::NormalizeAxis(View.Yaw-Pilot->GetActorRotation().Yaw);
+    const V Camera=Pilot->GetActorTransform().InverseTransformPosition(Pilot->Origin());
+    const double ShoulderWeight=FMath::SmoothStep(0.,1.,double(Aim))*(1.-Fall);
+
+    // Meet the sight with the cheek. The shooting eye stays on the camera
+    // line across body sizes and the knees take the change in stance.
+    const V FreeHips(-4.*Stance-12.*Fall,1.85*Lift*Pace,FootZ+FMath::Lerp(H,22.,double(Fall)));
+    const V Hips=FMath::Lerp(FreeHips,Camera+V(-10,-4,-68.+9.*Stance),ShoulderWeight);
     const double Hinge=FMath::Max(0.,Pitch-24.)*.38+FMath::Min(0.,Pitch+24.)*.54;
-    const R Lean(Hinge*(1.-Fall)-11.*Stance-7.*Pace-8.*Fall,0,3.*Pace*Lift);
+    const R Lean((Hinge*(1.-Fall)-11.*Stance-7.*Pace)*(1.-.62*ShoulderWeight)-8.*Fall,0,3.*Pace*Lift);
     Torso->SetRelativeLocationAndRotation(Hips,Lean);
-    const V Head=Hips+Lean.RotateVector(V(2.1+Aim*3.1,4.7*Aim,67.-3.8*Aim));
+    const V RestHead=Hips+Lean.RotateVector(V(2.1,0,Form.HeadZ-5.));
+    const V Head=FMath::Lerp(RestHead,Camera+R(Pitch,Yaw,0).RotateVector(V(-5,-7,-2)),ShoulderWeight);
     const auto* PC=Pilot->GetWorld()->GetFirstPlayerController();
     const auto* Viewer=PC?Cast<AVMPilot>(PC->GetPawn()):nullptr;
     const float Motion=FMath::Clamp(Viewer?Viewer->Shake:1.f,0.f,1.f);
     const float Idle=Motion*(1-Aim)*(1-Fall)*(1-Pace);
-    const FTransform Neck(R(Pitch*.71-28.*Fall,0,Lean.Roll+7.*Aim),Head);
+    const FTransform Neck(R(Pitch*.71-28.*Fall,Yaw*ShoulderWeight,Lean.Roll+7.*Aim),Head,V(Form.HeadSize/1.07));
     AnimateFace(Helmet.Get(),Eyes.Get(),Neck,LastOp,Pilot->GetWorld()->GetTimeSeconds(),Idle);
 
     // Bring the stock to the shoulder and rotate the held weapon around the
@@ -715,8 +739,9 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     const double Recoil=Impulse*(1.-Impulse)*Aim*(.55+.6*Kit.Arm().Recoil);
     const double Strike=FMath::Sin(UE_DOUBLE_PI*Wave);
     const double Low=Sprint*.82+Fall*.88;
-    const R Orientation=R(Pitch-16.*Low-18.*Strike+1.7*Recoil,-4.*(1.-Aim)-12.*Low,
+    const R Carry=R(Pitch-16.*Low-18.*Strike+1.7*Recoil,-4.*(1.-Aim)-12.*Low,
         10.*Sprint-22.*Strike)+Pose.Rotation*.5;
+    const R Orientation=Carry+(R(Pitch,Yaw,0)-Carry).GetNormalized()*ShoulderWeight;
     const V Offset=V(24.5-1.1*Recoil,8.*(1.-Aim)+4.*Aim+7.*Strike,
         -12.4*(1.-Aim)-6.*Low-14.*Strike)+Pose.Offset*.6;
     V Origin=Head+Orientation.RotateVector(Offset);
@@ -730,6 +755,11 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     const V SupportWrist=Origin+Orientation.RotateVector(Pose.Support.TransformPosition(Cuff[0]));
     const V Reach=SupportWrist-Shoulders[0];
     Origin+=Reach.GetClampedToMaxSize(64.)-Reach;
+    // The same sight plane and eye relief as FVMGun::Animate. At full
+    // aim the receiver follows the actual view ray. Stock clearance and
+    // support-arm reach may adjust the carry pose, never the sight line.
+    const double EyeRelief=(Kit.Arm().Family==2?26.7:24.7)-1.55*Recoil;
+    Origin=FMath::Lerp(Origin,Camera+Orientation.Vector()*EyeRelief,ShoulderWeight);
     const FTransform Gun(Orientation,Origin);
     Rifle->SetRelativeTransform(Gun);
     Cell->SetRelativeTransform(Pose.Cell);
@@ -751,16 +781,21 @@ void FVMBody::Update(AVMPilot* Pilot,float Dt)
     {
         auto& Limb=Side[J];
         const double S=J==0?-1.:1.;
-        V Hip=Hips+V(0,S*11*Width,0);
-        double Height=FMath::Max(0.,S*Lift)*Pace*16.;
-        V Ankle(2.+6.*Stance,S*(12.7*Width+3.*Stance),FootZ+11.7+Height);
-        Ankle+=Velocity.GetSafeNormal2D()*(25.*S*Pace*FMath::Cos(Gait));
-        if(Airborne) Ankle+=V(-S*12,0,9+7*S);
-        Ankle=FMath::Lerp(Ankle,V(46.+8.*S,S*17.,FootZ+10.),double(Fall));
-        V Knee=Joint(Hip,Ankle,V(1,S*.18,.01),41);
-        Link(Limb.Thigh.Get(),Hip,Knee,40,true);
-        Link(Limb.Shin.Get(),Knee,Ankle,40,true);
-        Limb.Boot->SetRelativeLocationAndRotation(Ankle,R(-Height*.46+Fall*61,S*7.5,0));
+        Limb.Mantle->SetRelativeTransform(VMSpecies::MantlePose(LastOp,J,Pilot->GetWorld()->GetTimeSeconds(),
+            Motion,Pace,FMath::Max(Stance*.68f,Fall)));
+        if(!Hover)
+        {
+            V Hip=Hips+V(0,S*11*Width,0);
+            double Height=FMath::Max(0.,S*Lift)*Pace*16.;
+            V Ankle(2.+6.*Stance,S*(12.7*Width+3.*Stance),FootZ+11.7+Height);
+            Ankle+=Velocity.GetSafeNormal2D()*(25.*S*Pace*FMath::Cos(Gait));
+            if(Airborne) Ankle+=V(-S*12,0,9+7*S);
+            Ankle=FMath::Lerp(Ankle,V(46.+8.*S,S*17.,FootZ+10.),double(Fall));
+            V Knee=Joint(Hip,Ankle,V(1,S*.18,.01),41+Form.Hip*.48);
+            Link(Limb.Thigh.Get(),Hip,Knee,40,true);
+            Link(Limb.Shin.Get(),Knee,Ankle,40,true);
+            Limb.Boot->SetRelativeLocationAndRotation(Ankle,R(-Height*.46+Fall*61,S*7.5,0));
+        }
 
         const V Shoulder=Shoulders[J];
         FTransform Hand=J?Gun:Pose.Support*Gun;

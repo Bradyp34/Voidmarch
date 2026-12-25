@@ -87,7 +87,13 @@ bool VMEvolution::TestPower(AVMPilot& P)
             for(int I=0;I<6;++I) Before[I]=Mob[I].HP;
             const int Ammo=K.Ammo;
             const float HP=K.HP;
+            // Support openers already protect the pilot before their branch.
+            const float OpeningShield=K.Barrier;
             Strike();
+            auto Granted=[&](float Amount)
+            {
+                return K.HP==HP && K.Barrier==FMath::Min(FVMKit::BarrierCap,OpeningShield+Amount);
+            };
             const auto& A=Mob[0];
             const auto& Z=Mob[5];
             const auto& Hidden=Mob[6];
@@ -106,23 +112,23 @@ bool VMEvolution::TestPower(AVMPilot& P)
             case 2: Good=Struck==4 && Loss(0,Max?165:115); break;
             case 3: Good=P.Guard==Rank && K.Ammo==Ammo+(Max?13:8); break;
             case 4: Good=Struck==5 && Loss(0,Max?145:95) && P.Grenade==10 && A.Burn>0; break;
-            case 5: Good=K.HP==HP+(Max?30:18) && P.Rush==(Max?5:3); break;
-            case 6: Good=Struck==1 && Loss(1,1.35f*(Max?365:240)) && K.HP==HP+(Max?20:12); break;
+            case 5: Good=Granted(Max?30:18) && P.Rush==(Max?5:3); break;
+            case 6: Good=Struck==1 && Loss(1,1.35f*(Max?365:240)) && Granted(Max?20:12); break;
             case 7: Good=P.Energy==1 && P.Grenade==(Max?9:11); break;
             case 8: Good=Struck==(Max?5:3) && Loss(0,160); break;
             case 9: Good=A.Slow==Rank && Mob[4].RecoilTravel.X<0 && !Z.Slow; break;
             case 10: Good=Struck==1 && Loss(5,Max?425:275); break;
             case 11: Good=!P.DashCooldown && P.Rush==(Max?5:3) && P.Energy==1; break;
             case 12: Good=Struck==5 && Loss(0,1.35f*1.41f*(Max?270:170)); break;
-            case 13: Good=A.RootTime==Rank && K.HP==HP+(Max?30:20); break;
+            case 13: Good=A.RootTime==Rank && Granted(Max?30:20); break;
             case 14: Good=Struck==3 && Loss(5,1.35f*1.41f*(Max?235:155)) && Loss(0,0); break;
             case 15: Good=K.Ammo==Ammo+(Max?26:16) && P.Grenade==10; break;
             case 16: Good=Struck==6 && Loss(0,Max?290:190); break;
-            case 17: Good=K.HP==HP+(Max?36:24) && K.Ammo==Ammo+(Max?24:16); break;
+            case 17: Good=Granted(Max?36:24) && K.Ammo==Ammo+(Max?24:16); break;
             case 18: Good=Struck==5 && Loss(0,Max?185:120) && Mob[4].RecoilTravel.X<0; break;
-            case 19: Good=K.HP==HP+(Max?30:20); break;
+            case 19: Good=Granted(Max?30:20); break;
             case 20: Good=Struck==6 && Loss(0,Max?310:190); break;
-            case 21: Good=K.HP==HP+(Max?35:20) && !P.DashCooldown; break;
+            case 21: Good=Granted(Max?35:20) && !P.DashCooldown; break;
             case 22: Good=Struck==1 && Loss(5,Max?475:300) && K.Ammo==Ammo+8; break;
             case 23: Good=P.Grenade==(Max?10:12) && K.Ammo==Ammo+(Max?18:12); break;
             case 24: Good=Struck==(Max?5:3) && Loss(0,155); break;
@@ -131,7 +137,7 @@ bool VMEvolution::TestPower(AVMPilot& P)
             case 27: Good=K.Ammo==Ammo+(Max?13:8) && P.Grenade==11; break;
             case 28: Good=Struck==5 && Loss(0,Max?310:200); break;
             case 29: Good=A.Freeze==(Max?2.5f:1.5f) && P.Energy==1; break;
-            case 30: Good=Struck==6 && Loss(0,Max?235:155) && K.HP==HP+18; break;
+            case 30: Good=Struck==6 && Loss(0,Max?235:155) && Granted(18); break;
             case 31: Good=P.Guard==Rank && P.Grenade==10; break;
             case 32: Good=Struck==5 && Loss(0,Max?235:155); break;
             case 33: Good=P.Guard==Rank && !P.DashCooldown && P.Rush==(Max?6:4); break;
@@ -144,7 +150,7 @@ bool VMEvolution::TestPower(AVMPilot& P)
             case 40: Good=Struck==5 && Loss(0,Max?290:180); break;
             case 41: Good=P.Buff==(Max?5:3) && P.Energy==1; break;
             case 42: Good=Struck==4 && Loss(0,Max?215:140); break;
-            case 43: Good=K.HP==HP+(Max?35:20); break;
+            case 43: Good=Granted(Max?35:20); break;
             case 44: Good=Struck==1 && Loss(0,Max?390:265); break;
             case 45: Good=K.Ammo==Ammo+(Max?21:13) && !P.DashCooldown && P.Guard==(Max?2.5f:1.5f); break;
             case 46: Good=Struck==1 && Loss(5,Max?390:250); break;
@@ -154,9 +160,9 @@ bool VMEvolution::TestPower(AVMPilot& P)
             case 50: Good=Struck==5 && Loss(0,Max?340:220); break;
             case 51: Good=K.Ammo==Ammo+(Max?20:13); break;
             case 52: Good=Struck==4 && Loss(0,1.41f*((Max?170:110)+K.MaxHP()-HP)); break;
-            case 53: Good=P.Guard==Rank && K.HP==HP+(Max?40:24); break;
+            case 53: Good=P.Guard==Rank && Granted(Max?40:24); break;
             case 54: Good=Struck==6 && Loss(0,1.41f*(Max?370:240)); break;
-            case 55: Good=K.HP==HP+(Max?32:20) && P.Skill==10; break;
+            case 55: Good=Granted(Max?32:20) && P.Skill==10; break;
             }
             Check(Good,Card.Name);
         }
@@ -241,15 +247,15 @@ bool VMEvolution::TestPower(AVMPilot& P)
         Ally->Kit.HP=12;
         Ally->Rush=0;
         Strike();
-        Check(Ally->Kit.HP==30 && Ally->Rush==3,TEXT("nearby pilot receives Rally cry"));
-        Ally->Kit.HP=0;
+        Check(Ally->Kit.HP==12 && Ally->Kit.Barrier==18 && Ally->Rush==3,TEXT("nearby pilot receives Rally cry"));
+        Ally->Kit.HP=0; Ally->Kit.ClearBarrier();
         Ally->Rush=0;
         Strike();
-        Check(!Ally->Kit.HP && !Ally->Rush,TEXT("no revive"));
+        Check(!Ally->Kit.HP && !Ally->Kit.Barrier && !Ally->Rush,TEXT("no revive"));
         Ally->Kit.HP=12;
         S.Level.Solids.Add(FBox(Here+FVector(-100,85,-100),Here+FVector(100,95,100)));
         Strike();
-        Check(Ally->Kit.HP==12 && !Ally->Rush,TEXT("support respects cover"));
+        Check(Ally->Kit.HP==12 && !Ally->Kit.Barrier && !Ally->Rush,TEXT("support respects cover"));
         Reset(48);
         Strike();
         Check(K.DamageDone==420 && !Ally->Kit.DamageDone,TEXT("one bolt per pilot, credit to caster"));

@@ -123,7 +123,8 @@ void VMConversion::NetCheck(AVMState& S)
             if(Captain->Kit.Conversion!=T.CaptainMode || Guest->Kit.Conversion!=T.GuestMode ||
                 Guest->Progress().SeenConversions) return Fail(TEXT("personal selections or early discovery"));
             Move(2);
-            Captain->Act(6,2,Forward);
+            Captain->GateVote(R.Serial,1,INDEX_NONE);
+            Guest->GateVote(R.Serial,1,INDEX_NONE);
             if(R.Leg!=5 || R.Danger()!=1 || !S.Profile || S.Profile->Checkpoint.Leg!=5 ||
                 S.Profile->Checkpoint.ChoiceBits!=((2<<2)|(2<<8))) return Fail(TEXT("assault checkpoint"));
         }

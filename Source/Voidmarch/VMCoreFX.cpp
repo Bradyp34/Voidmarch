@@ -128,7 +128,12 @@ void Badge(FVMesh& M,int Id,const FPaint& C)
         }
         break;
     case Drain: Mark(-4,-4,2,5); Mark(-2,-5,4,4); break;
-    case Heal: Mark(0,-5,0,5); Mark(-5,0,5,0); break;
+    case Heal:
+        for(double S:{-1.,1.})
+        {
+            Mark(0,-5,4*S,-1); Mark(4*S,-1,4*S,3); Mark(4*S,3,0,5);
+        }
+        break;
     case Freeze:
         for(int I=0;I<3;++I)
         {
@@ -182,7 +187,7 @@ void Jewel(int Id,FVMesh& Gem,FVMesh& Sight,FVMesh& Ring)
 
 // The initial break follows the shooting plane. The secondary wave lives in
 // the world, so the fragments still point outward as the viewer strafes.
-void Cross(FVMesh& M,V A,V D,double Size,uint32 Light);
+void Crest(FVMesh& M,V A,V D,double Size,uint32 Light);
 
 void Fracture(FVMesh& M,int Id,const FPaint& C)
 {
@@ -193,17 +198,22 @@ void Fracture(FVMesh& M,int Id,const FPaint& C)
         const double Length=I%2?66.:92.;
         Kite(M,D*29,D*Length+Side*11,-X,I%2?4:8,C.Glow);
         Kite(M,D*62-Side*12,D*(Length+16)-Side*17,-X,2.8,C.Mid);
-        if(Id==Heal && I%2) Cross(M,D*90,-X,12,C.Glow);
+        if(Id==Heal && I%2) Crest(M,D*90,-X,12,C.Glow);
         if(Id==Freeze)
             for(double S:{-1.,1.}) Kite(M,D*52,D*74+Side*S*18,-X,5,C.Glow);
     }
 }
 
-void Cross(FVMesh& M,V A,V D,double Size,uint32 Light)
+void Crest(FVMesh& M,V A,V D,double Size,uint32 Light)
 {
     const V Side=Z^D;
-    M.Tube(A-Z*Size,A+Z*Size,Size*.27,Size*.27,Light,5);
-    M.Tube(A-Side*Size,A+Side*Size,Size*.27,Size*.27,Light,5);
+    for(double S:{-1.,1.})
+    {
+        const V Rim=A+Side*(Size*.8*S);
+        M.Tube(A-Z*Size,Rim-Z*(Size*.2),Size*.15,Size*.19,Light,3);
+        M.Tube(Rim-Z*(Size*.2),Rim+Z*(Size*.6),Size*.19,Size*.19,Light,3);
+        M.Tube(Rim+Z*(Size*.6),A+Z*Size,Size*.19,Size*.12,White,3);
+    }
 }
 
 void Wave(FVMesh& M,int Id,const FPaint& C)
@@ -267,7 +277,7 @@ void Wave(FVMesh& M,int Id,const FPaint& C)
             break;
         }
         case Heal:
-            Cross(M,D*77+Z*35,D,13,C.Glow);
+            Crest(M,D*77+Z*35,D,13,C.Glow);
             for(double S:{-1.,1.})
                 Kite(M,D*80+Z*6,D*72+Side*S*34+Z*25,Z,4,C.Glow);
             break;

@@ -14,7 +14,7 @@ constexpr FInfo Combos[]={
     {TEXT("Solar flare"),TEXT("Chain 180 shock to up to 4 foes"),8},
     {TEXT("Icebreaker"),TEXT("Shatter ice in 6 m and reset dash"),6},
     {TEXT("Starfall"),TEXT("Pull foes into a 220 fire blast"),8},
-    {TEXT("Lifeline"),TEXT("Heal 20 and guard allies in 10 m"),12},
+    {TEXT("Lifeline"),TEXT("Give 20 shield and guard to allies in 10 m"),12},
     {TEXT("Winter rot"),TEXT("Freeze and poison foes in 9 m"),9},
     {TEXT("Thunderhead"),TEXT("Gun hits add 40% shock for 4 s"),10}
 };
@@ -111,7 +111,7 @@ void Payoff(AVMPilot& P,int Pair,FVector At)
         for(auto* Ally:S.Team())
         {
             if(Ally->Kit.HP<=0 || FVector::Dist(At,Ally->GetActorLocation())>1000) continue;
-            Ally->Kit.Heal(20);
+            Ally->Kit.Shield(20);
             Ally->Guard=FMath::Max(Ally->Guard,2.5f);
         }
         break;

@@ -106,7 +106,7 @@ void VMMastery::Review(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bo
     {
         P.Skill=0;
         P.DashCooldown=1.5f;
-        K.Ammo=10; K.HP=50;
+        K.Ammo=10; K.HP=50; K.ClearBarrier();
         P.Act(4,0,Aim);
         Check(P.Skill>0 && P.LastMastery.IsValidIndex(Tree) && P.LastMastery[Tree]==S.FightAge,
             TEXT("active triggers class mastery"));
@@ -120,8 +120,8 @@ void VMMastery::Review(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,bo
             Check(!P.DashCooldown && K.Ammo==10+FMath::CeilToInt(K.MaxAmmo()*(Rank==1?.25f:.5f)),
                 TEXT("Flash step refreshes dash and refills rounds"));
         if(Path==3)
-            Check(K.Output.Effects==(Rank==1?180:300) && K.HP>=50+(Rank==1?15:27),
-                TEXT("Soul tether drains three foes and heals the caster"));
+            Check(K.Output.Effects==(Rank==1?180:300) && K.HP==50 && K.Barrier>=(Rank==1?15:27),
+                TEXT("Soul tether drains three foes and shields the caster"));
         UE_LOG(LogTemp,Display,TEXT("VM MASTERY CAST path=%d rank=%d effects=%d ammo=%d hp=%.0f"),
             Path,Rank,K.Output.Effects,K.Ammo,K.HP);
     }

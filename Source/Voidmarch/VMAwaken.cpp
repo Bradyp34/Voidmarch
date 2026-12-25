@@ -10,7 +10,7 @@
 namespace VMAwaken
 {
 static constexpr FInfo Powers[]={
-    {TEXT("Blood bond"),TEXT("Kill an enemy with a direct hit"),TEXT("Drain 3 foes. Heal the squad 4 HP per foe."),5.5f},
+    {TEXT("Blood bond"),TEXT("Kill an enemy with a direct hit"),TEXT("Drain 3 foes. Give the squad 4 shield per foe."),5.5f},
     {TEXT("Chain storm"),TEXT("Shoot an enemy in the eye"),TEXT("Shock up to 4 more enemies for 95 each."),3.f},
     {TEXT("Fire swarm"),TEXT("Throw a grenade or cast a spell"),TEXT("Hit 4 nearby foes for 120 fire damage each."),6.f},
     {TEXT("Cold snap"),TEXT("Finish a reload"),TEXT("Freeze nearby enemies and deal 90 damage."),5.f},
@@ -143,7 +143,7 @@ static void Cast(AVMPilot& P,int32 Id,int32 Index,FVector Dir)
         {
             if(Ally->Kit.HP<=0 || FVector::DistSquared(Ally->GetActorLocation(),From)>1200.*1200. ||
                 (Ally!=&P && !S.Clear(From,Ally->GetActorLocation()))) continue;
-            if(Id==0) Ally->Kit.Heal(4*Picks.Num());
+            if(Id==0) Ally->Kit.Shield(4*Picks.Num());
             else Ally->Guard=FMath::Max(Ally->Guard,3.f);
         }
     if(Id==10) P.Skill=FMath::Max(0.f,P.Skill-3.f);

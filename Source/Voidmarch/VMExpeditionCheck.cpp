@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMCheckpoint.h"
+#include "VMGate.h"
 #include "VMEconomy.h"
 
 namespace VMExpeditionTest
@@ -58,7 +59,7 @@ void Gather(AVMPilot* Pilot)
 struct FSession
 {
     FString Phase;
-    int32 Gate=-1,Acknowledged=-1,BeforeWipe=-1;
+    int32 Gate=-1,Balance=-1,BeforeWipe=-1;
     bool Ready=false,Done=false;
     void Fail(const TCHAR* Why)
     {
@@ -102,18 +103,13 @@ struct FSession
     {
         const auto& R=S->Run;
         if(Guest->LastRoom!=R.Serial || Guest->LastStage!=R.Stage) return;
-        if(R.Stage==VM::Gate && R.Departure() && R.World!=Gate && Guest->Near(2))
+        if(R.Stage==VM::Gate && R.Departure() && R.World!=Gate && VMGate::Invited(*Guest))
         {
+            // Join the host's vote from the spawn area.
+            Guest->Interact();
+            if(Guest->Screen!=VM::Departure || Guest->Count()!=2) return Fail(TEXT("remote departure invitation"));
             Gate=R.World;
-            Guest->Notice.Reset();
-            Guest->Act(6,2,FVector::ForwardVector);
-        }
-        // Acknowledge only after the host rejects this specific request.
-        if(R.Stage==VM::Gate && Gate==R.World && Acknowledged!=Gate &&
-            Guest->Notice.Contains(TEXT("host chooses")))
-        {
-            Acknowledged=Gate;
-            Guest->Stance(false,true);
+            Guest->Choose(1);
             UE_LOG(LogTemp,Display,TEXT("VM EXPEDITION GUEST REQUEST world=%d"),R.World);
         }
         if(AtFourthStop(R) && Matches(Guest->Kit,true,3))
@@ -197,6 +193,11 @@ struct FSession
                 return Fail(TEXT("wipe settlement"));
             return Pass(R,true);
         }
+        if(Balance>=0)
+        {
+            if(R.Stage==VM::Gate) return;
+            return CheckDeparture(R,Host,Guest);
+        }
         if(R.Stage==VM::Fight && R.Leg==1)
         {
             if(!R.ShortVisit()) return Fail(TEXT("expected six-room visit"));
@@ -209,6 +210,13 @@ struct FSession
             Host->Menu(VM::RouteMap);
             if(Host->Count()!=3 || Host->RoutePreviews.Num()!=3) return Fail(TEXT("depot exit choices"));
             Host->Choose(R.World%3);
+            if(VMGate::View(*Host).Seconds<=0) return Fail(TEXT("no ready timer"));
+            if(R.World==2)
+            {
+                S->GateCloses=S->GetServerWorldTimeSeconds()-.001;
+                VMGate::Tick(*S);
+            }
+            else Guest->GateVote(R.Serial,2,INDEX_NONE); // Tie favors the lower risk.
             if(R.Leg!=5 || R.Stage!=VM::Fight || R.Route!=R.World%3)
                 return Fail(TEXT("missing assault choice"));
             return ClearRoom(S,Host,Guest);
@@ -220,9 +228,11 @@ struct FSession
             Gather(Guest);
             Host->Menu(VM::RouteMap);
             if(Host->Count()!=1 || Host->RoutePreviews.Num()!=1) return Fail(TEXT("locked final boss chart"));
-            Guest->Act(6,2,FVector::ForwardVector);
+            Guest->GateVote(R.Serial,0,INDEX_NONE);
             if(R.Leg!=5 || R.Stage!=VM::Gate) return Fail(TEXT("guest advanced the chart"));
             Host->Choose(0);
+            if(Host->Screen!=VM::EchoVault) return Fail(TEXT("missing personal trial"));
+            Host->Choose(2);
             if(R.Leg!=6 || R.Stage!=VM::Fight || !R.FinalBoss() || R.Route!=3 || R.Danger()!=R.World%3)
                 return Fail(TEXT("final boss difficulty changed"));
             UE_LOG(LogTemp,Display,TEXT("VM EXPEDITION FINAL world=%d leg=%d danger=%d"),R.World,R.Leg,R.Danger());
@@ -234,37 +244,29 @@ struct FSession
             Gate=R.World;
             Gather(Host);
             Guest->SetActorLocation(S->Level.Start+FVector(0,0,94));
-            Host->Act(6,2,FVector::ForwardVector);
-            if(R.Stage!=VM::Gate || Host->Screen==VM::Departure || !Host->Notice.Contains(TEXT("Gather")))
-                return Fail(TEXT("host bypassed gathering"));
-            Gather(Guest);
+            Guest->GateVote(R.Serial,1,INDEX_NONE);
+            if(Guest->GateBallot || S->GateCloses>0) return Fail(TEXT("distant start"));
+            Host->Menu(VM::Departure);
+            if(Host->Selected!=0 || Host->Count()!=2) return Fail(TEXT("departure options"));
+            Balance=R.Points;
+            Host->Choose(Phase==TEXT("extract") && R.World==1?0:1);
+            if(S->GateCloses<=0 || VMGate::View(*Host).Ready!=1) return Fail(TEXT("departure countdown"));
             S->ForceNetUpdate();
             return;
         }
-        if(!Guest->Scoped) return;
-        if(!Host->Near(2) || !Guest->Near(2) || Host->Screen==VM::Departure)
-            return Fail(TEXT("guest request changed the host choice"));
-        Host->Act(6,2,FVector::ForwardVector);
-        if(Host->Screen!=VM::Departure || Host->Selected!=0 || Host->Count()!=2)
-            return Fail(TEXT("departure options"));
-        // A guest stepping away during review must prevent committing the choice.
-        Guest->SetActorLocation(S->Level.Start+FVector(0,0,94));
-        Host->Choose(1);
-        if(R.Stage!=VM::Gate || R.World!=Gate || Host->Screen==VM::Departure)
-            return Fail(TEXT("gathering not rechecked"));
-        Gather(Guest);
-        Host->Act(6,2,FVector::ForwardVector);
-        if(Host->Screen!=VM::Departure) return Fail(TEXT("reopen departure"));
-        const int32 Points=R.Points;
-        if(Phase==TEXT("extract") && R.World==1)
+    }
+    void CheckDeparture(FVMRun& R,AVMPilot* Host,AVMPilot* Guest)
+    {
+        const int32 Points=Balance;
+        Balance=-1;
+        // Gate is the departure world. R.World has advanced on a push.
+        if(Phase==TEXT("extract") && Gate==1)
         {
-            Host->Choose(0);
             if(R.Stage!=VM::Extracted || R.CanResume || R.Stake || R.Points!=Points+8 ||
                 R.Settled!=8 || R.Forfeit || !Disk(R,false))
                 return Fail(TEXT("extraction settlement"));
             return Pass(R,true);
         }
-        Host->Choose(1);
         const int32 World=Gate+1;
         if(R.Stage!=VM::Fight || R.World!=World || R.Leg!=1 || R.Pushes!=World ||
             R.Stake!=World*(World+2) || R.Points!=Points || !R.CanResume ||

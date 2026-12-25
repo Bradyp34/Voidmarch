@@ -15,7 +15,7 @@ struct FBladeArt
     int32 Limit;
 };
 constexpr FBladeArt Arts[]={
-    {{TEXT("Reap"),TEXT("Drain 5 HP per enemy within 5 m, up to 20 HP."),0xFF6046},100,500,8},
+    {{TEXT("Reap"),TEXT("Gain 5 shield per enemy within 5 m, up to 20."),0xFF6046},100,500,8},
     {{TEXT("Aftershock"),TEXT("Push back enemies within 6 m and stun them for 1 second."),0xFFB343},155,600,8},
     {{TEXT("Live wire"),TEXT("Shock up to 5 enemies. Lightning jumps up to 6 m."),0x69BBFF},160,600,5},
     {{TEXT("Icefall"),TEXT("Freeze enemies within 5 m for 2 seconds."),0x7EF7FF},115,500,8},
@@ -102,6 +102,6 @@ void Release(AVMPilot& P,int32 Blade,int32 Primary,FVector At,float Factor,TArra
         }
         S.DamageFoe(Index,Damage,VMMelee::Stats[Blade].Element,&P);
     }
-    if(Blade==0 && !Hit.IsEmpty()) P.Kit.Heal(5.f*FMath::Min(Hit.Num(),4));
+    if(Blade==0 && !Hit.IsEmpty()) P.Kit.Shield(5.f*FMath::Min(Hit.Num(),4));
 }
 }

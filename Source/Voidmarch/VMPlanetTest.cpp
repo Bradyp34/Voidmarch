@@ -164,12 +164,10 @@ void VMPlanetTest(AVMState* S,float Dt)
         {
             // The middle exit commits to Medium for room 5 and its final boss.
             const bool Ship=R.Leg==6;
-            Local->Act(6,2,FVector::ForwardVector);
-            if(Ship)
-            {
-                if(Local->Screen!=VM::Departure || R.Stage!=VM::Gate){Fail(TEXT("ship decision"));return;}
-                Local->Choose(0);
-            }
+            const int Slot=Ship || R.Path(1)>2?0:1;
+            const int Serial=R.Serial;
+            for(auto* P:Crew) P->GateVote(Serial,Slot,INDEX_NONE);
+            if(R.Stage==VM::Gate){Fail(TEXT("crew readiness"));return;}
         }
         return;
     }

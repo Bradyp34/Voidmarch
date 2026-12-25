@@ -184,6 +184,7 @@ void AVMState::Snapshot()
     {
         Profile->Crew.Add(P->Participant);
         Profile->Kits.Add(P->Kit);
+        Profile->Kits.Last().ClearBarrier();
         Profile->Timers.Add(FVector(P->Skill,P->Grenade,P->Buff));
     }
     Run.CanResume=true;
@@ -236,6 +237,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
     auto RestoreKit=[&](AVMPilot* P,int32 Id)
     {
         P->Kit=Id<0?Profile->Inventory:Profile->Kits[Id];
+        P->Kit.ClearBarrier();
         // A base selection made after banking wins over the checkpoint.
         P->Kit.Coat=P->SelectedCoat();
     };

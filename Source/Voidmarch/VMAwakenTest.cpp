@@ -101,7 +101,7 @@ bool VMAwaken::Test(AVMPilot& P)
         Check(P.AwakeTime==Info(Id).Cooldown && K.DamageDone==Damage,TEXT("no repeat casts"));
         switch(Id)
         {
-        case 0: Check(K.HP==62 && Damage==225,TEXT("heal for each drain")); break;
+        case 0: Check(K.HP==50 && K.Barrier==12 && Damage==225,TEXT("shield for each drain")); break;
         case 1: Check(Mob[0].HP==5000 && Damage==380,TEXT("chain skips original target")); break;
         case 2: Check(Mob[0].Burn>0 && !Mob[4].Burn,TEXT("burn only four")); break;
         case 3: Check(Mob[0].Freeze==2.35f && Mob[1].Freeze==.5f,TEXT("boss thaws sooner")); break;

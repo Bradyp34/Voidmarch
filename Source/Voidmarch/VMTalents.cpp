@@ -28,8 +28,8 @@ struct FPath
 constexpr FPath Paths[][2]={
     {{EPath::Ramjet,TEXT("Ramjet"),TEXT("+@% damage within 4 m"),12},
      {EPath::Retort,TEXT("Retort"),TEXT("Taking a hit cuts tactical cooldown by @s"),1}},
-    {{EPath::Triage,TEXT("Triage"),TEXT("Heal @ extra HP on allies below half health"),10},
-     {EPath::Adrenaline,TEXT("Adrenaline"),TEXT("Your heals grant +35% damage for @s"),1.2f}},
+    {{EPath::Triage,TEXT("Triage"),TEXT("Give @ extra shield to allies below half HP"),10},
+     {EPath::Adrenaline,TEXT("Adrenaline"),TEXT("Your support casts grant +35% damage for @s"),1.2f}},
     {{EPath::Tailwind,TEXT("Tailwind"),TEXT("Weak hits grant +27% move speed for @s"),.7f},
      {EPath::Crosswind,TEXT("Crosswind"),TEXT("Using ordnance cuts tactical cooldown by @s"),1.5f}},
     {{EPath::Flashpoint,TEXT("Flashpoint"),TEXT("Heat kills erupt for @ damage in 3.5 m"),30},
@@ -37,7 +37,7 @@ constexpr FPath Paths[][2]={
     {{EPath::LongOrbit,TEXT("Long Orbit"),TEXT("Void hits slow for @s"),1},
      {EPath::Reclaimer,TEXT("Reclaimer"),TEXT("Killing slowed foes restores @s of ordnance"),1}},
     {{EPath::Repulsor,TEXT("Repulsor"),TEXT("Tactical blasts nearby foes for @ shock"),45},
-     {EPath::BorrowedLight,TEXT("Borrowed Light"),TEXT("Breaking a shield restores @ HP"),8}},
+     {EPath::BorrowedLight,TEXT("Borrowed Light"),TEXT("Break an enemy shield to gain @ shield"),8}},
     {{EPath::GridFault,TEXT("Grid Fault"),TEXT("Shield breaks burst for @ shock in 4 m"),35},
      {EPath::SurgeReturn,TEXT("Surge Return"),TEXT("Shock kills cut tactical cooldown by @s"),1.5f}},
     {{EPath::Brittle,TEXT("Brittle"),TEXT("+@% damage to slowed or frozen enemies"),10},
@@ -46,7 +46,7 @@ constexpr FPath Paths[][2]={
      {EPath::Veil,TEXT("Veil"),TEXT("+@% damage while guard is active"),10}},
     {{EPath::WideArc,TEXT("Wide Arc"),TEXT("+@% melee impact radius"),15},
      {EPath::Flourish,TEXT("Flourish"),TEXT("Melee kills grant +35% damage for @s"),1}},
-    {{EPath::SharedRoots,TEXT("Shared Roots"),TEXT("Kills heal each living squad member by @ HP"),1},
+    {{EPath::SharedRoots,TEXT("Shared Roots"),TEXT("Kills give every standing pilot @ shield"),1},
      {EPath::SporeRing,TEXT("Spore Ring"),TEXT("Tactical deals @ extra toxin damage nearby"),40}},
     {{EPath::Standoff,TEXT("Standoff"),TEXT("+@% damage beyond 12 m"),9},
      {EPath::Rangefinder,TEXT("Rangefinder"),TEXT("Aimed weak kills cut tactical cooldown by @s"),1.5f}},
@@ -134,7 +134,7 @@ static void ResolvePath(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool Bro
         if(Critical) P.Rush=FMath::Max(P.Rush,A.Value);
         return;
     case EPath::BorrowedLight:
-        if(BrokeShield) K.Heal(A.Value);
+        if(BrokeShield) K.Shield(A.Value);
         return;
     case EPath::GridFault:
         if(BrokeShield) P.State->Burst(Core,400,A.Value,VM::Shock,&P);
@@ -172,7 +172,7 @@ static void ResolvePath(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool Bro
         if(P.IsMelee) P.Buff=FMath::Max(P.Buff,A.Value);
         break;
     case EPath::SharedRoots:
-        for(auto* Member:P.State->Team()) if(Member->Kit.HP>0) Member->Kit.Heal(A.Value);
+        for(auto* Member:P.State->Team()) if(Member->Kit.HP>0) Member->Kit.Shield(A.Value);
         break;
     case EPath::Rangefinder:
         if(Critical && P.Scoped) Recharge(P.Skill,A.Value);
@@ -191,22 +191,25 @@ void Resolve(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield)
 }
 float Wound(AVMPilot& P,float Damage)
 {
+    float Refund=0;
     for(const FActive A:{FActive(P.Kit),FActive(P.Kit,true)})
     {
-        if(A.Id==EPath::Retort && Damage>0) Recharge(P.Skill,A.Value);
+        if(A.Id==EPath::Retort) Refund=A.Value;
         if(A.Id==EPath::LastStand && P.Kit.HP<P.Kit.MaxHP()*.5f) Damage*=1-A.Value*.01f;
     }
+    if(Refund>0 && Damage>P.Kit.Barrier) Recharge(P.Skill,Refund);
     return Damage;
 }
 
-void Heal(const FVMKit& Caster,AVMPilot& Target,float Amount)
+void Shield(const FVMKit& Caster,AVMPilot& Target,float Amount)
 {
+    if(Target.Kit.HP<=0) return;
     for(const FActive A:{FActive(Caster),FActive(Caster,true)})
     {
         if(A.Id==EPath::Triage && Target.Kit.HP<Target.Kit.MaxHP()*.5f) Amount+=A.Value;
-        if(A.Id==EPath::Adrenaline && Target.Kit.HP<Target.Kit.MaxHP()) Target.Buff=FMath::Max(Target.Buff,A.Value);
+        if(A.Id==EPath::Adrenaline) Target.Buff=FMath::Max(Target.Buff,A.Value);
     }
-    Target.Kit.Heal(Amount);
+    Target.Kit.Shield(Amount);
 }
 
 float MeleeRadius(const FVMKit& K,float Radius)
@@ -242,7 +245,7 @@ void Tactical(AVMPilot& P)
 
 #if !UE_BUILD_SHIPPING
 // One inactive control plus each rank. Trigger the actual damage, melee,
-// tactical and healing paths, and check observable results independently.
+// tactical and shield paths, and check observable results independently.
 bool Test(AVMState* S,AVMPilot* P)
 {
     if(!S || !P || !S->Test || !S->HasAuthority() || S->GetNetMode()!=NM_Standalone ||
@@ -309,12 +312,15 @@ bool Test(AVMState* S,AVMPilot* P)
         case EPath::Ramjet:
             HitTarget(); Check(F.HP,400-12*R); break;
         case EPath::Retort:
+            K.Shield(20);
+            P->Wound(20); Check(P->Skill,15); Check(K.HP,30);
+            P->Guard=0;
             P->Wound(20); Check(P->Skill,15-R); break;
         case EPath::Triage:
         case EPath::Adrenaline:
             K.HP=10; K.Power=7; P->Grenade=0;
             P->UseSkill(3,Axis);
-            Check(K.HP,66+(Branch?0:10*R));
+            Check(K.HP,10); Check(K.Barrier,36+(Branch?0:10*R));
             Check(P->Buff,Branch?1.2f*R:0.f);
             break;
         case EPath::Tailwind:
@@ -333,7 +339,7 @@ bool Test(AVMState* S,AVMPilot* P)
         case EPath::Repulsor:
             F.Pos=Eye-FVector(0,0,42); CastTactical(); Check(F.HP,500-45*R); break;
         case EPath::BorrowedLight:
-            F.Shield=1; HitTarget(); HitTarget(); Check(K.HP,30+8*R); break;
+            F.Shield=1; HitTarget(); HitTarget(); Check(K.HP,30); Check(K.Barrier,8*R); break;
         case EPath::GridFault:
             F.Shield=1; Other.Shield=3.5f; HitTarget();
             // Breaking a second shield must not trigger a third hit.
@@ -365,7 +371,7 @@ bool Test(AVMState* S,AVMPilot* P)
         case EPath::Flourish:
             F.HP=1; P->UseSkill(2,Axis); Check(P->Buff,R); break;
         case EPath::SharedRoots:
-            F.HP=1; HitTarget(); Check(K.HP,33+R); break;
+            F.HP=1; HitTarget(); Check(K.HP,30); Check(K.Barrier,3+R); break;
         case EPath::SporeRing:
             F.Pos=Eye-FVector(0,0,42); CastTactical(); Check(F.HP,410-40*R); break;
         case EPath::Standoff:

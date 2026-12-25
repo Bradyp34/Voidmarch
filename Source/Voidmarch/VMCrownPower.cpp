@@ -65,7 +65,7 @@ void Use(AVMPilot& P,EAction Action,int32 Contact)
     if(Id==Ember || Id==Storm || Id==Rime || Id==Briar)
     {
         Targets=Gather(S,Id,Contact,At);
-        // An empty blast spends nothing. A fatal Briar swing still heals.
+        // An empty blast spends nothing. A fatal Briar swing still shields.
         if(Targets.IsEmpty() && Id!=Briar) return;
     }
 
@@ -94,7 +94,7 @@ void Use(AVMPilot& P,EAction Action,int32 Contact)
         }
         break;
     case Briar:
-        P.Kit.Heal(14);
+        P.Kit.Shield(14);
         for(int32 I:Targets) S.DamageFoe(I,90,VM::Toxic,&P);
         break;
     case Eclipse:
@@ -230,8 +230,8 @@ bool TestPower(AVMPilot& P)
                 !F[2].Freeze && F[3].Freeze==3 && F[4].Freeze==2,TEXT("freeze, resistance and immunity"));
             break;
         case Briar:
-            Check(K.HP==39 && F[0].HP==Life-90 && F[4].HP==Life-90 && (F[4].ElementMarks&2) &&
-                F[4].Instigator.Get()==&P,TEXT("one heal per swing and poison attribution"));
+            Check(K.HP==25 && K.Barrier==14 && F[0].HP==Life-90 && F[4].HP==Life-90 && (F[4].ElementMarks&2) &&
+                F[4].Instigator.Get()==&P,TEXT("one shield per swing and poison attribution"));
             break;
         case Eclipse: Check(P.Skill==7 && P.Rush==3,TEXT("active refund and speed")); break;
         case Bastion: Check(P.Guard==1.6f && P.Buff==3,TEXT("reload guard and overdrive")); break;
@@ -284,9 +284,9 @@ bool TestPower(AVMPilot& P)
     Check(F[0].HP==0 && F[3].Shield<75 && F[3].HP==Life,TEXT("fatal eye hit still arcs into shields"));
     Reset(Briar);
     F[0].HP=0;
-    K.HP=K.MaxHP()-5;
+    K.HP=K.MaxHP()-5; K.Shield(FVMKit::BarrierCap-1);
     Trigger();
-    Check(K.HP==K.MaxHP() && F[4].HP==Life-90,TEXT("fatal melee hit heals to cap"));
+    Check(K.HP==K.MaxHP()-5 && K.Barrier==FVMKit::BarrierCap && F[4].HP==Life-90,TEXT("fatal melee hit shields to cap"));
     Reset(Eclipse);
     P.Skill=1;
     P.Rush=8;

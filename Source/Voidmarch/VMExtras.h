@@ -24,7 +24,7 @@ struct FArtifact
     uint32 Color;
 };
 inline constexpr FArtifact Artifacts[]={
- {TEXT("Siphon"),TEXT("Recover 5 HP on a kill"),0xFE7089},
+ {TEXT("Siphon"),TEXT("Gain 5 shield on a kill"),0xFE7089},
  {TEXT("Arc web"),TEXT("Weak hits arc to a second enemy"),0x6FE4FF},
  {TEXT("Spare fuse"),TEXT("Kills recharge ordnance by 1.2s"),0xFFC273},
  {TEXT("Flash frost"),TEXT("Fresh magazines freeze the first target"),0x99EEFF},
@@ -38,12 +38,12 @@ inline constexpr FArtifact Artifacts[]={
  {TEXT("Ion leech"),TEXT("Breaking a shield grants two seconds of guard"),0x72F3EC}
 };
 inline constexpr const TCHAR* Traits[]={
- TEXT("Plated kit   /   16% less damage"),TEXT("Field medic   /   double room healing"),
+ TEXT("Plated kit   /   16% less damage"),TEXT("First shield   /   15 shield at fight start"),
  TEXT("Light frame   /   faster sprint recovery"),TEXT("Heat sink   /   stronger incendiary hits"),
  TEXT("Rift core   /   void siphons tactical time"),TEXT("Reactive plate   /   16% less damage"),
  TEXT("Hard shell   /   shock breaks shields faster"),TEXT("Insulated   /   frost lasts longer"),
  TEXT("Null cloak   /   brief guard on void kills"),TEXT("Synchronized   /   melee restores ammo"),
- TEXT("Field graft   /   heal on kill"),TEXT("Eagle eye   /   tighter spread"),
+ TEXT("Field graft   /   3 shield per kill"),TEXT("Eagle eye   /   tighter spread"),
  TEXT("Momentum   /   energy on kill"),TEXT("Heavy rig   /   16% less damage")
 };
 inline constexpr const TCHAR* Augments[]={TEXT("Prospector   /   Start with 45 salvage"),TEXT("Combat rig   /   12% more damage"),TEXT("Bandolier   /   20% more rounds"),TEXT("Flux relay   /   25% stronger ordnance")};

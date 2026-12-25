@@ -24,9 +24,22 @@ namespace VMSpecies
         {0xAF8155,0xEBC887,0x75B2FF,0x504E5B}  // Bastion
     };
 
+    // Relative to the solved hip. Torso height and face size are cosmetic.
+    struct FProportions { double Hip,HeadSize,HeadZ; };
+    inline constexpr FProportions Proportions[]={
+        {-4,1.09,70}, {-14,1.24,72}, {3,1.04,72}, {0,1.07,72},
+        {0,1.13,72}, {-12,1.16,70}, {-4,1.19,71}, {3,1.04,74},
+        {2,1.05,73}, {4,1.07,72}, {1,1.11,73}, {2,1.08,72},
+        {-7,1.13,70}, {-8,.97,69}
+    };
+    static_assert(UE_ARRAY_COUNT(Proportions)==UE_ARRAY_COUNT(Palette));
+    constexpr bool Hovers(int32 Op){return Op==4 || Op==6;}
+    FTransform MantlePose(int32 Op,int32 Side,double Time,float Motion,float Pace=0,float Crouch=0);
+
     struct FRig
     {
         FVMesh &Torso,&Head,&Eyes,&Thigh,&Shin,&Boot,&Upper,&Lower;
+        FVMesh (&Mantle)[2];
     };
     // Both the owner and the remote suit use this key to invalidate cached
     // geometry when a specialization advances, or vanishes upon extraction.

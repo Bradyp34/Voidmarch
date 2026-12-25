@@ -78,7 +78,7 @@ bool Test(AVMState* S,AVMPilot* P)
             Resolve(*P,F,VM::Heat,false,false);
             Check(K.HP==20,TEXT("body kill"));
             Resolve(*P,F,VM::Heat,true,false);
-            Check(K.HP==24,TEXT("weak kill"));
+            Check(K.HP==20 && K.Barrier==4,TEXT("weak kill"));
             K.HP=0;
             Resolve(*P,F,VM::Heat,true,false);
             Check(!K.HP,TEXT("no self revive"));

@@ -25,7 +25,7 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     constexpr int Tree=VMBuild::Class;
     constexpr int Complete=(1<<0)|(1<<1)|(1<<3)|(1<<7)|(1<<8)|(1<<11)|(1<<14)|(1<<15)|(1<<18);
     constexpr int Base=Tree*32+VMBuild::FirstMastery;
-    constexpr int HostLife=30,Damage=300,Healing=27;
+    constexpr int HostLife=30,Damage=300,ShieldAmount=27;
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     auto& R=S.Run;
@@ -69,7 +69,7 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
                 K.Growth[Tree]=Complete;
                 K.Insights=17;
                 K.Money=100;
-                K.HP=Pilot==&Captain?HostLife:K.MaxHP();
+                K.ClearBarrier(); K.HP=Pilot==&Captain?HostLife:K.MaxHP();
                 K.Damage=1;
                 Pilot->Buff=0;
                 Pilot->LastMastery.Reset();
@@ -187,7 +187,7 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
        (Host && Guest.MasteryFlash>0)) return Fail(TEXT("host credit or private feedback leaked"));
     // Each pilot, the targets and the cosmetic multicast arrive independently.
     if(S.Foes.Num()!=3) return Fail(TEXT("lost target"));
-    if(G.Output.Effects==T.GuestEffects || C.HP==HostLife || (!Host && Guest.MasteryFlash<=0)) return;
+    if(G.Output.Effects==T.GuestEffects || !C.Barrier || (!Host && Guest.MasteryFlash<=0)) return;
     for(const auto& F:S.Foes)
     {
         if(F.HP==1000) return;
@@ -195,9 +195,9 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     }
     if((!Host && Guest.MasteryLast!=3) || G.Output.Effects-T.GuestEffects!=Damage ||
         G.DamageDone-T.GuestDamage!=Damage || !G.Output.Valid(G.DamageDone) ||
-        C.HP!=HostLife+Healing || G.HP!=G.MaxHP()) return Fail(TEXT("drain credit or ally healing"));
-    UE_LOG(LogTemp,Display,TEXT("VM MASTERY PASS %s room=%d combat=blocked effects=0/%d heal=%d/0 hp=%d local=%d"),
-        Peer,R.Serial,Damage,Healing,int(C.HP),int(Guest.MasteryFlash>0));
+        C.HP!=HostLife || C.Barrier!=ShieldAmount || G.Barrier!=0 || G.HP!=G.MaxHP()) return Fail(TEXT("drain credit or ally shield"));
+    UE_LOG(LogTemp,Display,TEXT("VM MASTERY PASS %s room=%d combat=blocked effects=0/%d shield=%d/0 hp=%d local=%d"),
+        Peer,R.Serial,Damage,ShieldAmount,int(C.HP),int(Guest.MasteryFlash>0));
     if(!Host)
     {
         Guest.DashCooldown=2;

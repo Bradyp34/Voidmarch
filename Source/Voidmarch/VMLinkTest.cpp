@@ -88,7 +88,7 @@ bool VMLink::Test(AVMState& S,AVMPilot& P)
         if(E==VM::Kinetic) Check(F.RecoilTravel.Y>0,TEXT("knockback"));
         if(E==VM::Void) Check(F.RecoilTravel.Y<0,TEXT("pull"));
         if(E==VM::Cold) Check(F.Freeze==2 && F.ControlLock>2,TEXT("freeze"));
-        if(E==VM::Toxic) Check(K.HP==108 && F.Burn>0,TEXT("leech cap"));
+        if(E==VM::Toxic) Check(K.HP==90 && K.Barrier==18 && F.Burn>0,TEXT("leech cap"));
         if(E==VM::Heat) Check(F.Burn>=3.5f && F.BurnDamage>=9,TEXT("ignite"));
         const int Damage=K.DamageDone;
         Disarm(P); Arm(P,1); Hit(P,0);

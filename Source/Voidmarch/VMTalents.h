@@ -17,7 +17,7 @@ namespace VMTalents
     float Hit(const AVMPilot& P,const FVMFoe& F,float Amount);
     void Resolve(AVMPilot& P,FVMFoe& F,int Element,bool Critical,bool BrokeShield);
     float Wound(AVMPilot& P,float Damage);
-    void Heal(const FVMKit& Caster,AVMPilot& Target,float Amount);
+    void Shield(const FVMKit& Caster,AVMPilot& Target,float Amount);
     float MeleeRadius(const FVMKit& K,float Radius);
     float TacticalRadius(const FVMKit& K,float Radius);
     void Tactical(AVMPilot& P);

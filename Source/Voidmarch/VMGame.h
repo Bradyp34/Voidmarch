@@ -134,6 +134,34 @@ struct FVMKit
     UPROPERTY() int32 Frags=0;
     UPROPERTY() int32 Ammo=32;
     UPROPERTY() float HP=140;
+    // Combat-only protection. Replicate it through the kit, never serialize it
+    // into an expedition checkpoint. Only the server advances the clock.
+    UPROPERTY(Transient) float Barrier=0;
+    UPROPERTY(Transient) int32 BarrierSeconds=0;
+    float BarrierTime=0;
+    static constexpr float BarrierCap=75.f;
+    static constexpr int32 BarrierDuration=8;
+    void ClearBarrier(){Barrier=BarrierTime=0; BarrierSeconds=0;}
+    void Shield(float Amount)
+    {
+        if(HP<=0 || Amount<=0) return;
+        Barrier=FMath::Min(BarrierCap,Barrier+Amount);
+        BarrierTime=BarrierSeconds=BarrierDuration;
+    }
+    void AdvanceBarrier(float Dt)
+    {
+        if(Barrier<=0) return;
+        BarrierTime-=Dt;
+        if(BarrierTime<=0 || HP<=0) ClearBarrier();
+        else BarrierSeconds=FMath::CeilToInt(BarrierTime);
+    }
+    float Absorb(float Incoming)
+    {
+        const float Blocked=FMath::Min(Barrier,FMath::Max(0.f,Incoming));
+        Barrier-=Blocked;
+        if(Barrier<=0) ClearBarrier();
+        return Incoming-Blocked;
+    }
     UPROPERTY() float Damage=1;
     UPROPERTY() float Mag=1;
     UPROPERTY() float Handling=1;
@@ -538,6 +566,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
     UPROPERTY(Replicated) FVMRun Run;
+    UPROPERTY(Replicated) double GateCloses=0;
     UPROPERTY(Replicated) TArray<FVMDrop> Drops;
     TMap<int32,TWeakObjectPtr<AActor>> FieldModels;
     int32 DropId=0;
@@ -717,6 +746,10 @@ public:
     // Pending votes belong to this pilot in this room only. The final
     // majority choice is saved on the run, never an individual vote.
     UPROPERTY(Replicated) int32 JunctionBallot=0;
+    UPROPERTY(Replicated) int32 GateBallot=0;
+    UPROPERTY(Replicated) int32 GateEcho=INDEX_NONE;
+    int32 GatePick=0;
+    UFUNCTION(Server,Reliable) void GateVote(int32 Serial,int32 Route,int32 Trial);
     UPROPERTY(Replicated) float Reload=0;
     UPROPERTY(Replicated) float Grenade=0;
     // The support hand is busy only for the throw. The ability cooldown can

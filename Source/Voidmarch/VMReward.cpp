@@ -31,7 +31,7 @@ constexpr const TCHAR* PowerText[]={
     TEXT("Poison a group and eat through armor."),
     TEXT("Pull nearby enemies into a void blast."),
     TEXT("Drag enemies together across a wider area."),
-    TEXT("Restore health to you and your squad."),
+    TEXT("Give standing pilots 36 base shield for 8s. Stacks to 75."),
     TEXT("Freeze enemies in a cryo burst on contact."),
     TEXT("Bounce a timed charge that pulls enemies inward."),
     TEXT("A concentrated shock strike breaks shields."),
@@ -98,7 +98,7 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
         }
         if(Kind==EKind::Artifact) return {Kind,Relics[Roll.RandRange(0,Relics.Num()-1)]};
         // Advance through a shuffled deck by stop so one roll cannot
-        // flood a planet with reload cards. Healing glyphs skip payload.
+        // flood a planet with reload cards. Shield glyphs skip payload.
         int Deck[]={0,1,2,3,4,6,7,8,9,10,11,12,13,5};
         const int Count=UE_ARRAY_COUNT(Deck)-int(K.Power==7);
         FRandomStream Order(int32(uint32(R.Seed)^uint32(R.World+1)*0x54c7b1adu^uint32(K.Op+1)*0x37fa2d9bu));

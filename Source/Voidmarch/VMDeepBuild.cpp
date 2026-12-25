@@ -79,8 +79,8 @@ int Score(const FVMRun& R,const FVMKit& K,const VMReward::FCard& C)
     case EKind::Path:
         // Vanguard uses Retort and Shield relay for a defensive follow-up.
         if(LinkPilot()) return 200+int(C.Id==1)+int(C.Mod==2);
-        // Adrenaline, then Vital drain. An eye shot after Restore pulse
-        // heals and attacks, even without a teammate to support.
+        // Adrenaline, then Vital drain. An eye shot after Barrier pulse
+        // shields and attacks, even without a teammate to support.
         return 200+int(C.Id==1)+int(C.Mod==1);
     case EKind::Surge:
     {
@@ -108,7 +108,7 @@ int Score(const FVMRun& R,const FVMKit& K,const VMReward::FCard& C)
     case EKind::Spell:
     {
         if(C.Id!=K.Power || C.Id!=VMOrdnance::Mender) return -1;
-        // Compare potential healing per second, including both affixes.
+        // Compare potential shield per second, including both affixes.
         const float Ratio=C.Roll.Strength()*K.PowerRoll.Recharge()/
             (K.PowerRoll.Strength()*C.Roll.Recharge());
         return Ratio>1.05f?FMath::Min(90,50+FMath::RoundToInt(80*(Ratio-1))):-1;
@@ -137,7 +137,7 @@ bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VM
 
 bool Shop(AVMPilot& P,FVMKit& Expected,int& Spent)
 {
-    // The Vanguard has no innate heal. Pay for a top-up before looking for
+    // Pay for a health top-up before looking for
     // missing pieces on the stock page. Use the same Choose path as players.
     const int HealCost=Expected.Price(6);
     if(Expected.MaxHP()-Expected.HP>=30 && Expected.Money>=HealCost)
@@ -193,8 +193,8 @@ void Spend(AVMPilot& P)
     {
         const int Tree=VMBuild::Tree(K,Panel);
         if(Tree<0) continue;
-        // Low-health healing, damage and guard. The class fork also learns
-        // the other Mender passive, Triage, for critical health recovery.
+        // Low-health protection, damage and guard. The class fork also learns
+        // the other Mender passive, Triage, for stronger shields when wounded.
         for(int Row:{14,15,18,0,1,Tree==VMBuild::Class?4:3,7,8,11})
         {
             if(!K.Insights) break;

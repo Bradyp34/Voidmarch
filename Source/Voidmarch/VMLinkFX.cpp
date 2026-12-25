@@ -126,7 +126,7 @@ void Forge(int32 Element,FVMesh& Shell,FVMesh& Trail)
         }
         break;
     case VM::Toxic:
-        // Hooked pods open around the target, shedding sap and healing motes.
+        // Hooked pods open around the target, shedding sap and shield motes.
         for(int I=0;I<5;++I)
         {
             const V D=Ray(90.+I*72.),T=X^D;
