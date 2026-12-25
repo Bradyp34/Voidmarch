@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Objective bonuses
+
+- [VOID-84](Verification/VOID-84.md) adds an optional time challenge to the second room of all ten destinations. Beat the clock together and each squad member can compare six rewards and take one. The original three choices remain available.
+- Missing the time limit leaves completed rings and charged rods intact. Look for glowing targets and a warning when cover blocks your shot. Inactive rods let shots pass through.
+- All LAN players need this build. Older linear expeditions keep their original rules.
+
 ### Development playtest · Perfect dodges
 
 - [VOID-83](Verification/VOID-83.md) gives each of the 14 operators a different counter. Escape an incoming hit at the last moment to earn one counter per dash.

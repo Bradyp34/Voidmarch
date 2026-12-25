@@ -8,6 +8,12 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Earn extra choices in room 2 · VOID-84
+
+The squad starts a bonus timer with its first successful objective action. Finish the objective in time to unlock three more choices at the reward cache. Clear the remaining enemies at your own pace. On the Asteroid Belt and Neptune, your rings and rods stay complete even if the clock runs out.
+
+At the cache, click a tab or use **Tab** or **LB / RB** to compare both pages. Each player takes **one** reward. Hard offers an elite option on each page. [Objective guide and Windows tests](Verification/VOID-84.md)
+
 ## Dodge at the last second · VOID-83
 
 When a white arrow appears on the red warning arc, dash sideways out of the attack. Use **Left Alt**, **D-pad down** or **double-tap B** while grounded. You can still get hit. A clean escape triggers your operator’s counter automatically.
@@ -287,7 +293,7 @@ The **Records** panel shows the seed, first clear, elapsed expedition time and c
 | Luna | Stand in each gold ring and shoot its dish. | Leave the fault lane or jump just before impact. |
 | Mars | Carry the two central cells to their matching sinks. | Jump the dust front or take cover. |
 | Europa | Melee the glowing anchors in order. | Move to either hollow or leave the twin floes. |
-| Asteroid Belt | Collect ore from three rings in any order with no timer. | Leave the row of craters, then dodge the perpendicular debris. |
+| Asteroid Belt | Collect ore from three rings in any order. | Leave the row of craters, then dodge the perpendicular debris. |
 | Outer Ruins | Shoot the three runes, then retrace the last two steps of the pattern. | Stand between the rails of the rift lattice. |
 
 [Repeat visit tests and pacing](Verification/VOID-42.md)
