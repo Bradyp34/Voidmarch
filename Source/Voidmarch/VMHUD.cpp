@@ -20,6 +20,7 @@
 #include "VMSurge.h"
 #include "VMPairPanel.h"
 #include "VMReactionPanel.h"
+#include "VMLinkPanel.h"
 #include "VMFollowPanel.h"
 #include "VMEvolutionPanel.h"
 #include "VMCrownPanel.h"
@@ -189,6 +190,7 @@ void AVMHUD::DrawHUD()
     const bool Tour=VMObjective::Tour(S);
     const bool ComboTour=VMPair::Practice(*S);
     const bool ReactionTour=VMReaction::Practice(*S);
+    const bool LinkTour=VMLink::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
     const bool BossTour=VMRupture::Practice(*S);
     const bool MasteryTour=VMMastery::Practice(*S);
@@ -729,7 +731,8 @@ void AVMHUD::DrawHUD()
         }
         const int Pickup=Focus<0?P->NearestDrop():-1;
         // Keep confirmations clear of the swap card at large HUD sizes.
-        if(Pickup>=0 || Focus>=0) NoticeTop=H-88;
+        if(Pickup>=0) NoticeTop=H-52;
+        else if(Focus>=0) NoticeTop=H-88;
         for(const auto& D:S->Drops)
         {
             bool CacheItem=D.Cost>0;
@@ -883,9 +886,12 @@ void AVMHUD::DrawHUD()
         }
         if(ChargedBoss && K.HP>0 && !Large) VMJunctionPanel::Battle(*P,32,149,Rect,Label);
         const VMPairPanel::FNotice Combo(*P);
+        const bool ShowAmmo=Fade<.98f || BaseNow || P->Reload>0;
         if(!Large && R.Stage==Fight && K.HP>0)
         {
-            VMReactionPanel::Notice(*P,W,H,Rect,Label);
+            const bool LinkShown=R.WaveBand>0 && R.Countdown<=0 && !VMRange::Active(*S) &&
+                VMLinkPanel::Field(*P,W,H,ShowAmmo,Rect,Line,Label);
+            VMReactionPanel::Notice(*P,W,H,LinkShown,Rect,Label);
             VMFollowPanel::Notice(*P,W,H,Rect,Label);
         }
         const bool ComboShown=!Large && Combo.Pair>=0;
@@ -943,7 +949,6 @@ void AVMHUD::DrawHUD()
             Label(P->SurgeLinked?TEXT("EVOLVED"):TEXT("SURGE"),290,Top+8,15,Accent,1,72);
             Rect(36,Top+34,265*TimeLeft/1.25f,2,Accent);
         }
-        const bool ShowAmmo=Fade<.98f || BaseNow || P->Reload>0;
         const bool Converted=!BaseNow && K.Conversion!=VMConversion::Stock;
         const bool TraitShown=!Large && K.HP>0 && VMWeaponTrait::Enabled(*P) &&
             (ShowAmmo || VMWeaponTrait::Flash(*P)>0 || VMWeaponTrait::Hits(*P)>0);
@@ -1580,6 +1585,12 @@ void AVMHUD::DrawHUD()
         VMReward::Apply(Pick,After);
         if(!Symbol && Pick.Kind!=EKind::Path)
         {
+            const VMLinkPanel::FChange Links(K,After);
+            if(Links.Visible())
+            {
+                const bool Reactions=VMReactionPanel::ReadyMask(K)!=VMReactionPanel::ReadyMask(After);
+                Links.Draw(*P,A-296,B+(Reactions?51:87),592,32,Rect,Line,Label);
+            }
             VMReactionPanel::Compare(K,After,A,B+87,Rect,Label);
             VMComparePanel::Compare(K,Pick,Right,Info,End-Right,Bottom-Info,UI,Rect,Line,Label);
             if(Pick.Kind==EKind::Gun)
@@ -1740,7 +1751,7 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<76;++I)
                 Rect(521+4*I,0,4.25f,H,VMUI::Deep,1.f-FMath::SmoothStep(0.f,75.f,float(I)));
             UI.Sky(505,H,true,Line);
-            Label(MasteryTour?TEXT("MASTERY PRACTICE"):RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
+            Label(LinkTour?TEXT("ELEMENTAL LINKS"):MasteryTour?TEXT("MASTERY PRACTICE"):RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
                 TEXT("S O L A R    E X P E D I T I O N"),183,49,17,Gold,0,445);
             Label(TEXT("VOIDMARCH"),173,73,85,Paper,0,470);
             Line(180,169,555,169,Ice,2,.85f);
@@ -1792,7 +1803,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=MasteryTour?TEXT("Choose a rank 1 mastery to try in the next fight."):RelicTour?TEXT("The first relic in each pair starts awakened."):
+        if(Page==Launch) Hint=LinkTour?TEXT("Pick a matching weapon and ordnance pair to practice."):MasteryTour?TEXT("Choose a rank 1 mastery to try in the next fight."):RelicTour?TEXT("The first relic in each pair starts awakened."):
             BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
@@ -2448,7 +2459,13 @@ void AVMHUD::DrawHUD()
                     {
                         Main=Worlds[I];
                         Detail=HuntTour?VMCrown::Info(I).Name:ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Terrain[I];
-                        if(BossTour)
+                        if(LinkTour)
+                        {
+                            Main=VMLink::Name(I);
+                            Detail=Elements[I];
+                            Tint=Tints[I];
+                        }
+                        else if(BossTour)
                         {
                             Main=VMTravel::PoolName(I);
                             Detail=FString::Printf(TEXT("Stop %02d"),I+1);
@@ -2961,7 +2978,7 @@ void AVMHUD::DrawHUD()
             const float A=77;
             const float Span=103;
             const float Mid=Splash?548:608;
-            Label(BossTour?TEXT("BOSS PRACTICE"):HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            Label(LinkTour?TEXT("LINK PRACTICE"):BossTour?TEXT("BOSS PRACTICE"):HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("%d of 6 stops open"),R.Furthest+1),
                 643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
@@ -2985,7 +3002,7 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    %s    Room %d"),R.StopName(R.SavedWorld),R.SavedLeg),49,614,19,Mint);
-            else Label(BossTour?TEXT("Practice a boss at Mission launch. Campaign saves are off."):HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
+            else Label(LinkTour?TEXT("Try a charged shot at Mission launch. Campaign saves are off."):BossTour?TEXT("Practice a boss at Mission launch. Campaign saves are off."):HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Land on Earth or Luna. Extract or push on after each stop."),49,614,19,Paper,0,578);
         }
         if(EchoArchive || EchoPack)
@@ -3042,6 +3059,8 @@ void AVMHUD::DrawHUD()
         {
             const float Span=FMath::Min(648.f,W-752),L=(W+694-Span)*.5f,T=H-387;
             const auto& Card=StockGear.GetValue();
+            const VMLinkPanel::FChange Links(K,VMComparePanel::PreviewKit(K,Card));
+            Links.Draw(*P,L,T-41,Span,36,Rect,Line,Label);
             VMComparePanel::Compare(K,Card,L,T,Span,178,UI,Rect,Line,Label);
             VMComparePanel::BonusEffect(Card,L,T+182,Span,62,UI,Rect,Line,Label);
             UI.Plate(L,T+248,Span,42,0x32324A,0x14182C);
@@ -3116,6 +3135,8 @@ void AVMHUD::DrawHUD()
             Spec(TEXT("GEAR"),Line2,181,Paper);
             Spec(TEXT("PATHS"),Line3,206,Gold);
         }
+        else if(Page==Launch && LinkTour && Selected<6)
+            VMLinkPanel::Practice(*P,Selected,W,H,Rect,Line,Label);
         else if(Page==Launch && MasteryTour && Selected<6)
             VMMastery::PracticePanel(Selected,W,H,UI,Line,Label);
         else if(Page==Launch && RelicTour && Selected<6)
@@ -3250,6 +3271,11 @@ void AVMHUD::DrawHUD()
             {
                 Label(VMTalents::Benefit(K.Op,Selected%2,1),51,619,19,Paper,0,590);
                 Label(TEXT("Practice only    /    7 s active cooldown    /    No saves"),51,659,17,Ice,0,590);
+            }
+            else if(LinkTour && Selected<6)
+            {
+                Label(TEXT("Use your ordnance, then shoot an enemy."),51,619,19,Paper,0,590);
+                Label(TEXT("Practice only. Your campaign is unchanged."),51,659,17,Ice,0,590);
             }
             else if(ReactionTour && Selected<VMReaction::Count)
             {

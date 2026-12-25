@@ -11,6 +11,7 @@
 #include "VMMasteryReview.h"
 #include "VMMasteryArt.h"
 #include "VMEvadeArt.h"
+#include "VMLinkFX.h"
 #include "VMEvadeReview.h"
 #include "VMAwakenArt.h"
 #include "VMRuptureArt.h"
@@ -240,6 +241,12 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMLinkReview")))
+    {
+        extern void VMLinkReview(AVMState&,AVMPilot&,APlayerController&,int,bool);
+        VMLinkReview(*this,*P,*PC,Step,Snaps);
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMBonusReview")))
@@ -2332,6 +2339,9 @@ void AVMState::Verify(float Dt)
                     if(VMFollow::Practice(*this))
                         Check(P->Kit.Path==World%2 && P->Kit.Evolution==World/2 && P->Kit.Rank==(World<2?1:3) && VMFollow::IdFor(P->Kit)==2*P->Kit.Op+World%2 &&
                             VMFollow::Remaining(*P)<=0,TEXT("practice grants exactly one selected class path"));
+                    if(VMLink::Practice(*this))
+                        Check(VMLink::Element(P->Kit)==World && (VMLink::Mask(P->Kit)&2) &&
+                            P->Kit.Ammo==P->Kit.MaxAmmo() && !Run.CanResume,TEXT("practice starts with the matching weapon and ordnance"));
                     if(VMReaction::Practice(*this))
                     {
                         const int Expected=VMReaction::Match(VMReaction::Element(P->Kit,1),P->Kit.Arm().Element);
@@ -2687,6 +2697,9 @@ void AVMState::Verify(float Dt)
             Check(VMReport::Test(*this,*P),TEXT("damage breakdown, final hits and counter advice"));
             Check(VMWeaponTrait::Test(*this,*P),TEXT("found gun signatures, ownership and combat results"));
             Check(VMWeaponTraitFX::Test(*this),TEXT("weapon signature art and cleanup"));
+            Check(LinkSounds.Num()==2 && !LinkSounds.Contains(nullptr),TEXT("link arm and release sounds"));
+            Check(VMLink::Test(*this,*P),TEXT("elemental link activation, ownership and reset"));
+            Check(VMLinkFX::Test(*this),TEXT("elemental link animation and cleanup"));
             Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));
             Check(VMCrown::TestCombat(*P),TEXT("six elite attacks and counterplay"));
             Check(VMCrown::TestArt(*this),TEXT("six crown models, charging and warnings"));

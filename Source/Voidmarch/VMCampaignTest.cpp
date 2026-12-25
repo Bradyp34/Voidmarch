@@ -5,6 +5,7 @@
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
 #include "VMDeepBuild.h"
+#include "VMLink.h"
 #include "VMEcho.h"
 #include "VMCrown.h"
 #include "VMJunction.h"
@@ -118,6 +119,7 @@ struct FTest
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
     const bool Deep=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMDeepRun"));
     const bool Invest=Deep && FParse::Param(FCommandLine::Get(),TEXT("VMInvest"));
+    const bool Links=Invest && VMDeepBuild::LinkPilot();
     int32 Taken=0,Shots=0,Dealt=0,Other=0;
     int32 BossStart=INDEX_NONE;
     const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
@@ -251,6 +253,13 @@ struct FTest
         if(!R.CanResume || R.SavedLeg!=Leg || R.SavedWorld!=World || R.SavedCount!=1)
             return TEXT("missing entry checkpoint");
         if(Conversion.Enabled() && !Conversion.Entry(S,P)) return TEXT("conversion on room entry");
+        if(Links)
+        {
+            const auto& K=P.Kit;
+            if(K.Op!=0 || VMLink::Charged(P) || VMLink::Rest(P)>0) return TEXT("link state on room entry");
+            UE_LOG(LogTemp,Display,TEXT("VM DEEP KIT world=%d leg=%d op=%d gun=%d power=%d blade=%d element=%d mask=%d"),
+                World,Leg,K.Op,K.Gun,K.Power,K.Blade,VMLink::Element(K),VMLink::Mask(K));
+        }
         const int Completed=World;
         if(R.Furthest!=FMath::Clamp(Completed,2,5) || R.ClearMask!=(1<<Completed)-1 ||
             R.Pushes!=World || R.Stake!=World*(World+2) || R.Victories!=0)
@@ -506,6 +515,7 @@ struct FTest
             auto Expected=P.Kit;
             if(Combat)
             {
+                if(Links && !VMDeepBuild::Shop(P,Expected,Spent)) return TEXT("link pilot stock purchase");
                 for(int Slot:{3,4})
                 {
                     const int Cost=76+13*Expected.Purchases+32*(Slot==3?Expected.CycleBuys:Expected.DamageBuys);
@@ -693,14 +703,16 @@ struct FTest
             }
             if(!Combat) { Next(EStep::Launch); break; }
             if(!At(S,P,*PC,0,Dt)) break;
-            P.Interact(); P.Choose(1);
-            if(P.Kit.Op!=1) return TEXT("select Mender");
+            P.Interact(); P.Choose(Links?0:1);
+            if(P.Kit.Op!=(Links?0:1)) return TEXT("operator selection");
             Next(EStep::Armory);
             break;
         case EStep::Armory:
             if(!At(S,P,*PC,1,Dt)) break;
             P.Interact(); P.Choose(0); P.Choose(0); P.Menu(VM::None);
-            if(P.Kit.Gun!=0 || P.Kit.Power!=7) return TEXT("equip starter pulse rifle");
+            if(P.Kit.Gun!=0 || P.Kit.Power!=(Links?0:7)) return TEXT("equip starter pulse rifle");
+            if(Links && (P.Kit.Blade!=0 || P.Kit.Alt || P.Kit.Trait || VMLink::Mask(P.Kit)))
+                return TEXT("plain Vanguard loadout");
             Next(EStep::Launch);
             break;
         case EStep::Launch:

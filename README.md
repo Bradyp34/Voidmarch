@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Charge a special shot · VOID-85
+
+Match your gun's element with your ordnance, melee weapon or active ability. At least one item in the pair has to come from the run. A found Kinetic gun on Vanguard, for example, lets you charge **Hammerfall** with Breach pulse, a Shatter grenade or a Chainblade hit.
+
+Watch for **Next hit** above your ammo. Your next direct gun hit releases the effect. A miss keeps the charge. Check the gear comparison before swapping and open **Bag → Reactions** for the moves that work with your loadout.
+
+Use **Link practice.cmd** to try all six effects on a separate profile. [Guide and Windows checks](Verification/VOID-85.md)
+
 ## Earn extra choices in room 2 · VOID-84
 
 The squad starts a bonus timer with its first successful objective action. Finish the objective in time to unlock three more choices at the reward cache. Clear the remaining enemies at your own pace. On the Asteroid Belt and Neptune, your rings and rods stay complete even if the clock runs out.

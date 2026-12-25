@@ -1,6 +1,7 @@
 # A loss is a balance result. A stall, early exit, skipped room or assertion is a test failure.
 param(
     [switch]$Packaged, [switch]$Invest, [switch]$Counter, [switch]$Bonus,
+    [switch]$Links, [switch]$PlainLinks,
     [ValidateRange(1,2147483647)][int]$Seed=483404,
     [ValidateSet('Easy','Medium','Hard')][string]$Risk='Easy'
 )
@@ -14,6 +15,10 @@ if($Bonus){
     if(!$Invest){throw 'The bonus comparison needs the invested build policy.'}
     $Mode+='-Bonus'
 }
+if($Links -or $PlainLinks){
+    if(!$Invest){throw 'The Vanguard gear policy needs -Invest.'}
+    $Mode+=if($PlainLinks){'-PlainLinks'}else{'-Links'}
+}
 $Dir="$Root\Saved\Deep\$Seed-$Risk-$Mode-$([guid]::NewGuid().ToString('N'))"
 [IO.Directory]::CreateDirectory($Dir) | Out-Null
 $Log="$Dir\Campaign.log"
@@ -22,6 +27,8 @@ $ArgsLine+="-game -nullrhi -nosound -unattended -NoP4 -NoSplash -VMVerify -VMCam
 if($Invest){$ArgsLine+=' -VMInvest'}
 if($Counter){$ArgsLine+=' -VMCounterPilot'}
 if($Bonus){$ArgsLine+=' -VMBonusPilot'}
+if($Links -or $PlainLinks){$ArgsLine+=' -VMLinkPilot'}
+if($PlainLinks){$ArgsLine+=' -VMNoLinks'}
 if($Risk -ne 'Easy'){$ArgsLine+=" -VM$($Risk)Probe"}
 $ArgsLine+=" -UserDir=""$Dir"" -abslog=""$Log"""
 "$Risk $Mode seed=$Seed log=$Log"
@@ -54,6 +61,18 @@ if($Counter){
     $Counters=@(Select-String -LiteralPath $Log -SimpleMatch 'VM EVADE SUCCESS ').Count
     if($Counters -gt $Dashes){throw "More counters than dashes. Inspect $Log"}
     "Dashes=$Dashes Counters=$Counters"
+}
+if($Links -or $PlainLinks){
+    $Entries=@(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP KIT ')
+    $Linked=@($Entries | Where-Object {$_.Line -match 'element=[0-5] mask=[1-9]'})
+    $Attempts=@(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP PRIMER ')
+    $Hits=@(Select-String -LiteralPath $Log -SimpleMatch 'VM LINK HIT element=')
+    if($Entries.Count -ne ($Rooms+[int](!$Won)) -or ($Entries.Line -notmatch 'op=0 ') -or
+        ($Entries[0].Line -notmatch 'gun=0 power=0 blade=0 element=-1 mask=0') -or
+        ($PlainLinks -and $Hits.Count) -or ($Hits.Count -and !$Linked.Count)){
+        throw "Vanguard loadout or link activation mismatch. Inspect $Log"
+    }
+    "Linked rooms=$($Linked.Count) primer attempts=$($Attempts.Count) hits=$($Hits.Count)"
 }
 foreach($Marker in Select-String -LiteralPath $Log -Pattern 'VM CAMPAIGN (PUSH|EXTRACT) |VM DEEP END '){
     $Marker.Line -replace '^.*LogTemp: Display: ',''

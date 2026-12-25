@@ -3,12 +3,56 @@
 #include "VMGame.h"
 #include "VMAwaken.h"
 #include "VMBuild.h"
+#include "VMFabricator.h"
+#include "VMLink.h"
 #include "VMOrdnance.h"
 
 namespace VMDeepBuild
 {
+bool LinkPilot()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("VMLinkPilot")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("VMDeepRun")) && FParse::Param(FCommandLine::Get(),TEXT("VMInvest"));
+    return Enabled;
+}
+
 namespace
 {
+// Estimate sustained fire with reloads. The pilot aims at eyes, so value
+// the center ray more highly than the less reliable outside pellets.
+float Sustained(const FVMKit& K)
+{
+    const float Volley=K.Arm().Impact*K.Strength()*(1+.65f*(K.Arm().Lanes-1));
+    return Volley*K.MaxAmmo()/(K.Period()*K.MaxAmmo()+K.ReloadTime());
+}
+
+int GearScore(const FVMKit& K,const VMReward::FCard& C)
+{
+    auto After=K;
+    if(!VMReward::Apply(C,After)) return -1;
+    constexpr int Ordnance=1<<1,Melee=1<<2,Tactical=1<<3;
+    const int Old=VMLink::Mask(K),New=VMLink::Mask(After);
+    const bool Gun=C.Kind==VMReward::EKind::Gun,Blade=C.Kind==VMReward::EKind::Melee;
+    const int Level=Gun?K.GunRoll.Level:Blade?K.BladeRoll.Level:K.PowerRoll.Level;
+    const float Ratio=Gun?Sustained(After)/Sustained(K):1.f;
+    // Prefer a new ranged primer. A close-range partner still earns a
+    // switch and melee contacts count even when another primer is on cooldown.
+    if(New && !Old) return 160+((New&Ordnance)?20:(New&Tactical)?15:0)+int(Gun);
+    if(Old && !New) return -1;
+    if((New&Ordnance) && !(Old&Ordnance)) return 132;
+    if(New&~Old) return 107;
+    if(Gun)
+    {
+        if(Ratio>1.08f) return FMath::Min(123,66+FMath::RoundToInt(90*(Ratio-1)));
+        if(!Old && !Level && Ratio>.80f) return 79;
+        return -1;
+    }
+    if(C.Id==VMOrdnance::Mender && !Blade) return -1;
+    if(New && !(New&(Blade?Melee:Ordnance))) return -1;
+    if(C.Tier<=Level) return -1;
+    return New?71+FMath::Min(20,4*(C.Tier-Level)):Level?30:60;
+}
+
 // A solo Mender hitting eyes with the Pulse rifle can reliably trigger
 // Arc spool, Sunstamp and the reload pair. Don't plan around melee kills.
 int SurgeScore(int Id)
@@ -29,9 +73,12 @@ int SurgeScore(int Id)
 int Score(const FVMRun& R,const FVMKit& K,const VMReward::FCard& C)
 {
     using VMReward::EKind;
+    if(LinkPilot() && C.Roll.Level) return GearScore(K,C);
     switch(C.Kind)
     {
     case EKind::Path:
+        // Vanguard uses Retort and Shield relay for a defensive follow-up.
+        if(LinkPilot()) return 200+int(C.Id==1)+int(C.Mod==2);
         // Adrenaline, then Vital drain. An eye shot after Restore pulse
         // heals and attacks, even without a teammate to support.
         return 200+int(C.Id==1)+int(C.Mod==1);
@@ -86,6 +133,41 @@ int Pick(const FVMRun& R,const FVMKit& K,const VMReward::FHand& Cards)
 bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VMReward::FCard& Current)
 {
     return Score(R,K,Next)>Score(R,K,Current);
+}
+
+bool Shop(AVMPilot& P,FVMKit& Expected,int& Spent)
+{
+    // The Vanguard has no innate heal. Pay for a top-up before looking for
+    // missing pieces on the stock page. Use the same Choose path as players.
+    const int HealCost=Expected.Price(6);
+    if(Expected.MaxHP()-Expected.HP>=30 && Expected.Money>=HealCost)
+    {
+        P.Choose(6);
+        Expected.Heal(60);
+        Spent+=HealCost;
+    }
+    const auto& R=P.State->Run;
+    const int Stop=R.World*12+R.Leg;
+    int Slot=INDEX_NONE,Best=0;
+    for(int I=0;I<4;++I)
+    {
+        const auto Offer=VMFabricator::Offer(R,Expected,I);
+        if(Offer.Sold || !Offer.Card.Roll.Level || Spent+Offer.Price>Expected.Money) continue;
+        const int Value=GearScore(Expected,Offer.Card);
+        if(Value>Best){Best=Value;Slot=I;}
+    }
+    if(Slot==INDEX_NONE) return true;
+    const auto Offer=VMFabricator::Offer(R,Expected,Slot);
+    if(!VMReward::Apply(Offer.Card,Expected)) return false;
+    if(Expected.StockStop!=Stop) Expected.StockSold=Expected.StockFallback=0;
+    Expected.StockStop=Stop;
+    Expected.StockSold|=1<<Slot;
+    Spent+=Offer.Price;
+    P.Panel=1;
+    P.Choose(Slot);
+    P.Panel=0;
+    UE_LOG(LogTemp,Display,TEXT("VM DEEP STOCK world=%d slot=%d item=%d price=%d"),R.World,Slot,Offer.Card.Id,Offer.Price);
+    return P.Screen==VM::Shop && VMFabricator::Offer(R,P.Kit,Slot).Sold;
 }
 
 void Spend(AVMPilot& P)

@@ -1,6 +1,7 @@
 #include "VMEvadeNet.h"
 #if !UE_BUILD_SHIPPING
 #include "VMEvade.h"
+#include "VMLink.h"
 #include "VMGame.h"
 #include "VMMove.h"
 #include "Engine/World.h"
@@ -9,7 +10,7 @@
 // guest then requests an ordinary dash. Only the host stages the impacts.
 void VMEvade::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EStep {Setup,Ready,Travel,Impact,Receipt,Done};
+    enum EStep {Setup,Ready,Travel,Impact,Receipt,Links,Done};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -19,6 +20,7 @@ void VMEvade::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     };
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
+    if(T.Step==Links){VMLink::NetCheck(S,Captain,Guest);return;}
     if(T.Step==Done) return;
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
@@ -127,6 +129,6 @@ void VMEvade::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         return Fail(TEXT("expected a single guest counter"));
     UE_LOG(LogTemp,Display,TEXT("VM EVADE PASS %s room=%d bites=2 damage=0/100 hp=100 local=%d"),
         Peer,R.Serial,int(Guest.EvadeFlash>0));
-    T.Step=Done;
+    T.Step=Links;
 }
 #endif
