@@ -3,9 +3,9 @@
 #include "VMGame.h"
 #include "VMFamily.h"
 
-// Continue the two-process blade replay. The encounter driver is suspended in
-// VMNetCheck. Stage a locked attack, then use the ordinary guest melee RPC to
-// interrupt it. Compare the actual projected field and damage on both peers.
+// Continue the two-process blade replay. The encounter ticks before this
+// observer, so a replicated countdown can already have advanced. Compare
+// the locked field and the guest's actual melee damage on both peers.
 void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
     enum EStep {Setup,Ready,Channel,Result,Done};
@@ -21,12 +21,23 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(T.Step==Done) return;
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
+    constexpr float Health=6000.f;
     auto Fail=[&](const TCHAR* Why)
     {
-        UE_LOG(LogTemp,Error,TEXT("VM RUPTURE FAIL %s %s step=%d room=%d"),Peer,Why,int(T.Step),S.Run.Serial);
+        UE_LOG(LogTemp,Error,TEXT("VM RUPTURE FAIL %s %s step=%d room=%d foes=%d hostDelta=%d guestDelta=%d"),
+            Peer,Why,int(T.Step),S.Run.Serial,S.Foes.Num(),
+            Captain.Kit.Output.Melee-T.HostMelee,Guest.Kit.Output.Melee-T.GuestMelee);
+        if(!S.Foes.IsEmpty())
+        {
+            const auto& Boss=S.Foes[0];
+            UE_LOG(LogTemp,Display,TEXT("VM RUPTURE STATE %s boss=%d phase=%d cast=%.4f/%.4f resolve=%d/%d stagger=%.4f hp=%.4f loss=%d zones=%d"),
+                Peer,int(Boss.Boss),int(Boss.RupturePhase),Boss.RuptureTime,Boss.RuptureWindow,
+                int(Boss.Resolve),int(Boss.MaxResolve),Boss.BrokenTime,Boss.HP,
+                FMath::RoundToInt(Health-Boss.HP),Field(S,Boss).Num());
+        }
         T.Step=Done;
     };
-    if(S.Run.Stage!=VM::Fight || S.Run.Leg!=5 || S.Foes.Num()!=2)
+    if(S.Run.Stage!=VM::Fight || S.Run.Leg!=5 || (T.Step==Setup && S.Foes.Num()!=2))
         return Fail(TEXT("wrong encounter"));
     const double Now=S.GetWorld()->GetTimeSeconds();
     if(T.Step!=Setup && Now>T.Deadline) return Fail(TEXT("missing replicated step"));
@@ -37,8 +48,6 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         if(!Host) Guest.Stance(true,false);
         T.Step=Ready;
     }
-    constexpr float Health=6000.f;
-    auto& F=S.Foes[0];
     if(T.Step==Ready)
     {
         if(Host)
@@ -53,7 +62,12 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
                 P.Z=S.Level.Floor(P);
                 return P.GridSnap(1.);
             };
-            F=FVMFoe();
+            // Retire both blade targets. The spear sweep can only hit this
+            // boss, so every point of new melee credit must match its loss.
+            S.Pending=0;
+            S.Run.Remaining=1;
+            S.Foes.Reset();
+            auto& F=S.Foes.AddDefaulted_GetRef();
             F.Boss=true;
             F.Family=VMFamily::At(S.Run.Destination());
             const auto* Clan=VMFamily::Find(F.Family);
@@ -73,10 +87,13 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         }
         T.Step=Channel;
     }
+    if(T.Step==Channel && !Host && S.Foes.Num()==2) return;
+    if(S.Foes.Num()!=1) return Fail(TEXT("expected an isolated boss"));
+    auto& F=S.Foes[0];
     if(T.Step==Channel)
     {
         if(!F.Boss || !F.RupturePhase) return;
-        if(F.HP!=Health || F.Phase()!=1 || F.RupturePhase!=1 || F.RuptureTime!=3.f ||
+        if(F.HP!=Health || F.Phase()!=1 || F.RupturePhase!=1 || F.RuptureTime<=0 || F.RuptureTime>3.f ||
            F.RuptureWindow!=3.f || F.Resolve!=1 || F.MaxResolve!=4 || F.BrokenTime>0 ||
            F.Family!=VMFamily::At(S.Run.Destination()) || Second(S,F) || F.RuptureSource!=F.Pos)
             return Fail(TEXT("wrong locked attack"));
@@ -105,12 +122,15 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     const int Damage=Guest.Kit.Output.Melee-T.GuestMelee;
     if(Host && Damage>0) Guest.ForceNetUpdate();
     if(!Damage || F.BrokenTime<=0) return;
-    if(!F.Boss || F.RuptureTime!=0 || F.RupturePhase || F.Resolve || F.BrokenTime!=Stagger ||
-       F.HP<=0 || Damage!=FMath::RoundToInt(Health-F.HP) || Captain.Kit.Output.Melee!=T.HostMelee ||
-       !Field(S,F).IsEmpty())
-        return Fail(TEXT("incorrect break or damage attribution"));
-    UE_LOG(LogTemp,Display,TEXT("VM RUPTURE PASS %s room=%d breaker=guest phase=0 resolve=0 damage=%d"),
-        Peer,S.Run.Serial,Damage);
+    // A guest RPC can run before the host simulates this frame (capped at
+    // 75 ms). Replication of the two actor channels can take longer still.
+    if(!F.Boss || F.RuptureTime!=0 || F.RupturePhase || F.Resolve || F.BrokenTime>Stagger ||
+       (Host && F.BrokenTime<Stagger-.075f) || !Field(S,F).IsEmpty())
+        return Fail(TEXT("incorrect broken state"));
+    if(F.HP<=0 || Damage<=0 || Damage!=FMath::RoundToInt(Health-F.HP) || Captain.Kit.Output.Melee!=T.HostMelee)
+        return Fail(TEXT("incorrect melee attribution"));
+    UE_LOG(LogTemp,Display,TEXT("VM RUPTURE PASS %s room=%d breaker=guest phase=0 resolve=0 damage=%d stagger=%.4f"),
+        Peer,S.Run.Serial,Damage,F.BrokenTime);
     T.Step=Done;
 }
 #endif

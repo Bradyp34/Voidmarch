@@ -81,9 +81,9 @@ static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VMSpecies::Palette));
 // one crescent and brighten as the nearest impact approaches.
 struct FAttackArcs
 {
-    struct FArc { FVector2D Dir; float Progress; };
+    struct FArc { FVector2D Dir; float Progress; bool Split; };
     TArray<FArc,TInlineAllocator<4>> Arcs;
-    void Add(FVector2D Dir,float Progress)
+    void Add(FVector2D Dir,float Progress,bool Split=false)
     {
         if(Dir.IsNearlyZero()) return;
         int Faintest=0;
@@ -92,13 +92,15 @@ struct FAttackArcs
             auto& Arc=Arcs[I];
             if((Arc.Dir|Dir)>.87)
             {
-                if(Arc.Progress<Progress) Arc=FArc{Dir,Progress};
+                if(Arc.Progress<Progress || (Split && !Arc.Split)) Arc.Dir=Dir;
+                Arc.Progress=FMath::Max(Arc.Progress,Progress);
+                Arc.Split=Arc.Split || Split;
                 return;
             }
             if(Arcs[Faintest].Progress>Arc.Progress) Faintest=I;
         }
-        if(Arcs.Num()<4) Arcs.Add(FArc{Dir,Progress});
-        else if(Arcs[Faintest].Progress<Progress) Arcs[Faintest]=FArc{Dir,Progress};
+        if(Arcs.Num()<4) Arcs.Add(FArc{Dir,Progress,Split});
+        else if(Arcs[Faintest].Progress<Progress) Arcs[Faintest]=FArc{Dir,Progress,Split};
     }
 
     template<class FLine>
@@ -109,6 +111,30 @@ struct FAttackArcs
             const FVector2D Side(-Arc.Dir.Y,Arc.Dir.X);
             const float Alpha=.62f+.38f*Arc.Progress;
             const float Width=(Contrast?6.f:4.f)+2*Arc.Progress;
+            // Frame the boss instead of drawing an opaque bar over its eye.
+            // The centre stays clear as the player lifts the gun into ADS.
+            if(Arc.Split)
+            {
+                const double Radius=174.-12.*Arc.Progress;
+                for(double Sign:{-1.,1.})
+                {
+                    auto Edge=[&](int I){
+                        const double Angle=.36+.046*I;
+                        return FVector2D(X,Y)+(Arc.Dir*FMath::Cos(Angle)+Side*(Sign*FMath::Sin(Angle)))*Radius;
+                    };
+                    // Paint each layer in one pass. Thick canvas lines can
+                    // ignore alpha and obscure the thinner adjacent segments.
+                    for(int Pass=0;Pass<2;++Pass)
+                    for(int I=0;I<6;++I)
+                    {
+                        const FVector2D A=Edge(I),B=Edge(I+1);
+                        const float Size=(Width+1)*(1.f-.145f*I);
+                        const uint32 Hue=Pass==0?0x480810:I==0?(Contrast?0xFFFFFF:0xFFBA84):0xFF3934;
+                        Line(A.X,A.Y,B.X,B.Y,Hue,Size+(Pass==0?3.f:0.f));
+                    }
+                }
+                continue;
+            }
             auto At=[&](int I)
             {
                 const float A=.045f*I;
@@ -528,7 +554,7 @@ void AVMHUD::DrawHUD()
                         const float Full=Broken?VMRupture::Stagger:F.RuptureWindow;
                         if(Casting && VMRupture::Threatens(*S,F,*P))
                             Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
-                                1.f-FMath::Clamp(CastLeft/FMath::Max(.01f,Full),0.f,1.f));
+                                1.f-FMath::Clamp(CastLeft/FMath::Max(.01f,Full),0.f,1.f),true);
                         Field.Plate(X-202,108,404,60,Hue,8);
                         const FString Title=Broken?FString(TEXT("Staggered")):
                             FString(VMRupture::Name(R.Destination(),VMRupture::Second(*S,F)));
@@ -728,7 +754,12 @@ void AVMHUD::DrawHUD()
             if(CanParry) VMBladePanel::Prompt(*P,ParryX,Y+47,Rect,Label);
             if(BladeFeedback) VMBladePanel::Status(*P,X,H-42,Rect,Label);
             for(const auto& Arc:Incoming.Arcs)
-                Labels.Add(FVector2D(X,Y)+Arc.Dir*100.-FVector2D(0,16));
+            {
+                const FVector2D Origin=FVector2D(X,Y)-FVector2D(0,16);
+                if(!Arc.Split) Labels.Add(Origin+Arc.Dir*100.);
+                else for(double Side:{-78.,78.})
+                    Labels.Add(Origin+Arc.Dir*148.+FVector2D(-Arc.Dir.Y,Arc.Dir.X)*Side);
+            }
             if(P->MessageTime>0 && !P->Notice.IsEmpty())
                 for(float Side:{-122.f,0.f,122.f}) Labels.Add(FVector2D(X+Side,NoticeTop));
             if(R.Stage==Fight && K.HP>0 && P->Revive<=0)
