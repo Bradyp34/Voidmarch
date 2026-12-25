@@ -11,6 +11,7 @@
 #include "VMVisit.h"
 #include "VMCacheLayout.h"
 #include "VMRelic.h"
+#include "VMAwakenPanel.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
 #include "VMConversionPanel.h"
@@ -178,6 +179,7 @@ void AVMHUD::DrawHUD()
     const bool ReactionTour=VMReaction::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
     const bool BossTour=VMRupture::Practice(*S);
+    const bool RelicTour=VMAwaken::Practice(*S);
     const bool HuntTour=VMCrown::Practice(*S);
     const bool CoreRange=VMCore::Practice(*S);
     const bool BladeRange=VMBlade::Practice(*S);
@@ -843,33 +845,38 @@ void AVMHUD::DrawHUD()
         const bool ComboShown=!Large && Combo.Pair>=0;
         const bool SurgeShown=!Large && !BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
             P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds();
-        const float NoticeHeight=ComboShown?56.f:SurgeShown?38.f:0.f;
+        // Keep the relic in one place even when all three echoes trigger.
+        const float RelicHeight=!Large && K.HP>0 && (R.Stage==Fight || (R.Stage==Gate && Fade<.45f))?
+            VMAwakenPanel::Field(*P,R,H,Field,Rect,Line,Label):0.f;
+        const float NoticeHeight=RelicHeight+(ComboShown?56.f:SurgeShown?38.f:0.f);
         if(R.Stage==Fight && K.HP>0 && P->EchoRoom==R.Serial)
         {
             int Row=0;
+            const float Pitch=FMath::Clamp((H-264-NoticeHeight-274)/3.f,25.f,33.f);
             const double Now=GetWorld()->GetTimeSeconds();
             for(int Id=0;Id<P->EchoFeedback.Num();++Id)
             {
                 const float Left=float(P->EchoFeedback[Id]-Now);
                 if(Left<=0 || !(K.Echoes&(1<<Id))) continue;
-                const float Top=H-294-33*Row-NoticeHeight; // Clear guard, overdrive and Surge.
+                const float Top=H-261-Pitch*(Row+1)-NoticeHeight;
                 ++Row;
                 const auto& Power=VMEchoPower::Info(Id);
-                Field.Plate(32,Top,278,30,Power.Color,6);
-                Diamond(54,Top+15,6,Power.Color);
-                Label(Power.Name,75,Top+4,17,Paper,0,153);
-                Label(TEXT("ECHO"),290,Top+5,15,Power.Color,1);
-                Rect(35,Top+28,266*FMath::Clamp(Left/1.45f,0.f,1.f),2,Power.Color);
+                const float Center=Top+(Pitch-3)*.5f;
+                Field.Plate(32,Top,278,Pitch-3,Power.Color,6);
+                Diamond(54,Center,6,Power.Color);
+                Label(Power.Name,75,Center-11,17,Paper,0,153);
+                Label(TEXT("ECHO"),290,Center-10,15,Power.Color,1);
+                Rect(35,Top+Pitch-5,266*FMath::Clamp(Left/1.45f,0.f,1.f),2,Power.Color);
             }
         }
         // One short receipt above the ability rows, clear of the reticle,
         // objective and attack warnings. A new event replaces the old one.
-        if(ComboShown) Combo.Draw(K,H,Rect,Line,Label,Diamond);
+        if(ComboShown) Combo.Draw(K,H-RelicHeight,Rect,Line,Label,Diamond);
         else if(SurgeShown)
         {
             const auto& Power=VMSurge::Info(P->SurgeFlash);
             const uint32 Accent=P->SurgeLinked?Gold:Power.Color;
-            const float Top=H-297;
+            const float Top=H-297-RelicHeight;
             const float TimeLeft=FMath::Clamp(float(P->SurgeUntil-GetWorld()->GetTimeSeconds()),0.f,1.25f);
             Field.Plate(32,Top,278,36,Accent,6);
             VMSurge::Glyph(P->SurgeFlash,P->SurgeLinked,61,Top+18,.47f,Line,Diamond);
@@ -1360,15 +1367,7 @@ void AVMHUD::DrawHUD()
                     Slash(0,I*12-8,D*16,I*12+1,4);
             }
             if(Card.Kind==EKind::Artifact)
-            {
-                for(int D:{-1,1})
-                {
-                    Slash(0,-20,D*16,-10); Slash(0,20,D*16,10);
-                    Slash(D*16,-10,D*16,10); Slash(0,0,D*16,-10);
-                }
-                Slash(0,0,0,20);
-                Diamond(CX,CY-10*Scale,4*Scale,C);
-            }
+                VMAwakenPanel::Glyph(Card.Id,CX,CY,1.84f*Scale,C,Line);
         };
 
         const float Left=X+VMCacheLayout::Left,Right=X+36,End=X+660;
@@ -1460,6 +1459,11 @@ void AVMHUD::DrawHUD()
             {
                 Label(VMReward::Detail(Card,K),A,B+74,19,Paper,0,491);
                 Label(TEXT("After your active    ")+VMFollow::Step(*P,2*K.Op+Card.Id),A,B+104,18,C,0,491);
+            }
+            else if(Card.Kind==EKind::Artifact)
+            {
+                Label(Artifacts[Card.Id].Benefit,A,B+74,19,Paper,0,491);
+                Label(FString(TEXT("Awaken to gain "))+VMAwaken::Info(Card.Id).Name,A,B+104,18,C,0,491);
             }
             else Label(VMReward::Detail(Card,K),A,B+83,22,On?C:Paper,0,491);
         }
@@ -1589,10 +1593,14 @@ void AVMHUD::DrawHUD()
         }
         else if(Pick.Kind==EKind::Artifact)
         {
-            TitleLine(TEXT("Passive relic"));
-            InfoLine(0,Artifacts[Pick.Id].Benefit);
-            InfoLine(1,TEXT("Keep your weapon and ordnance."));
-            Choice.Key(P->Button(PackKey),TEXT("Review active relics in your inventory"),Pad,Info+141,61,572);
+            const auto& Extra=VMAwaken::Info(Pick.Id);
+            Label(FString(TEXT("Awakened power    "))+Extra.Name,Pad,Info+14,21,Accent,0,403);
+            Label(VMAwakenPanel::Cooldown(Pick.Id),End-22,Info+17,17,Muted,1,161);
+            Line(Pad,Info+49,End-22,Info+49,VMChoiceUI::Edge,1);
+            InfoLine(0,Extra.Trigger);
+            InfoLine(1,Extra.Effect);
+            Choice.Key(P->Button(PackKey),TEXT("Open your bag at a gate to awaken one relic for free."),Pad,Info+141,61,572);
+            Label(TEXT("Every relic you collect keeps its passive effect."),Pad,Bottom+9,18,Muted,0,579);
         }
         Line(Left,Y+305,End,Y+305,VMChoiceUI::Edge,1);
         Choice.Key(PadInput?TEXT("D-pad"):TEXT("W  S"),TEXT("Browse"),Left,Y+327,72,198);
@@ -1613,6 +1621,7 @@ void AVMHUD::DrawHUD()
         const bool ModArchive=Page==Archive && Section==7;
         const bool ModShop=Page==Shop && Section==2;
         const bool ReactionPack=Page==Backpack && Section==VMBuild::Tabs(K);
+        const bool RelicPack=Page==Backpack && !Section;
         const bool EchoPack=Page==Backpack && Section==P->PageTabs()-1;
         const int Start=P->First;
         const int Selected=FMath::Clamp(P->Selected,0,FMath::Max(0,Rows-1));
@@ -1649,7 +1658,7 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<76;++I)
                 Rect(521+4*I,0,4.25f,H,VMUI::Deep,1.f-FMath::SmoothStep(0.f,75.f,float(I)));
             UI.Sky(505,H,true,Line);
-            Label(BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
+            Label(RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
                 TEXT("S O L A R    E X P E D I T I O N"),183,49,17,Gold,0,445);
             Label(TEXT("VOIDMARCH"),173,73,85,Paper,0,470);
             Line(180,169,555,169,Ice,2,.85f);
@@ -1701,7 +1710,8 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+        if(Page==Launch) Hint=RelicTour?TEXT("The first relic in each pair starts awakened."):
+            BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
@@ -1710,11 +1720,7 @@ void AVMHUD::DrawHUD()
             VMRange::Enabled(*S)?TEXT("Weapon range paused"):S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
             R.Points,R.Points==1?TEXT("point"):TEXT("points"),R.Victories,R.Victories==1?TEXT("extraction"):TEXT("extractions"));
-        if(Page==Backpack)
-        {
-            const TCHAR* Note=VMRelic::Complete(K)?TEXT("Field crates now offer Vital shards"):TEXT("Effects last for this run");
-            Hint=FString::Printf(TEXT("%d of %d relics active     /     %s"),VMRelic::Active(K),VMRelic::Count,Note);
-        }
+        if(RelicPack) VMAwakenPanel::Header(K,R.Stage==Gate,UI,Line,Label);
         if(P->PageTabs()>1)
         {
             constexpr const TCHAR* Books[]={TEXT("Operators"),TEXT("Guns"),TEXT("Gear"),TEXT("Augments"),TEXT("Finishes"),TEXT("Run finds"),TEXT("Echoes"),TEXT("Mods")};
@@ -1726,7 +1732,7 @@ void AVMHUD::DrawHUD()
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
                     Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
                     Page==Shop?(I==2?TEXT("Free conversions"):I?TEXT("Rotating stock"):TEXT("Upgrades & services")):
-                    Page==Archive?Books[I]:Page==Backpack?(I==Tabs-1?TEXT("Echoes"):I==Tabs-2?TEXT("Reactions"):VMBuild::Tab(K,I)):Panels[I];
+                    Page==Archive?Books[I]:Page==Backpack?(!I?TEXT("Relics"):I==Tabs-1?TEXT("Echoes"):I==Tabs-2?TEXT("Reactions"):VMBuild::Tab(K,I)):Panels[I];
                 const float L=48+Span*I;
                 const bool ActiveTab=Section==I;
                 UI.Plate(L,149,Span-3,37,ActiveTab?Gold:0x252841,ActiveTab?0xFFDA87:0x1A1C32,6);
@@ -1936,13 +1942,21 @@ void AVMHUD::DrawHUD()
             }
             if(!EchoSlot) Label(TEXT("None"),L+122,T+574,18,Muted);
             Label(TEXT("RELICS"),L+24,T+610,16,Glow);
+            const int Awakened=VMAwaken::Active(Kit);
+            if(Awakened>=0)
+            {
+                const auto& Item=Artifacts[Awakened];
+                VMAwakenPanel::Glyph(Awakened,L+122,T+620,.87f,Item.Color,Line);
+                Label(FString::Printf(TEXT("Awakened    %s"),Item.Name),L+139,T+609,18,Item.Color,0,339);
+            }
             Label(FString::Printf(TEXT("%d of %d"),VMRelic::Active(Kit),VMRelic::Count),L+626,T+610,17,Muted,1);
             int Shown=0;
             for(int I=0;I<VMRelic::Count;++I) if(Kit.Has(I))
             {
                 const float Left=L+30+(Shown%4)*152,Top=T+641+(Shown/4)*32;
-                Diamond(Left,Top+11,5,Artifacts[I].Color);
-                Label(Artifacts[I].Name,Left+16,Top,18,Paper,0,124);
+                if(I==Awakened) UI.Gem(Left,Top+11,9,Gold,true);
+                else Diamond(Left,Top+11,5,Artifacts[I].Color);
+                Label(Artifacts[I].Name,Left+16,Top,18,I==Awakened?Artifacts[I].Color:Paper,0,124);
                 ++Shown;
             }
             if(!Shown) Label(TEXT("No relics equipped"),L+24,T+641,19,Muted);
@@ -2206,6 +2220,14 @@ void AVMHUD::DrawHUD()
                     Line2=Entry.Second;
                     Line3=Entry.Third;
                     Status=Entry.Status;
+                    if(Entry.Known && Entry.Relic)
+                    {
+                        const auto& Power=VMAwaken::Info(Entry.Id);
+                        Caption=FString(TEXT("RELIC      AWAKENED POWER    "))+Power.Name;
+                        Line2=Power.Trigger;
+                        Line3=Power.Effect;
+                        Status=TEXT("Awaken one relic in your bag at a gate. All passives stay.");
+                    }
                     VMFinds::Draw(Entry,R,W,H,Rect,Label,Line,Diamond);
                 }
             }
@@ -2305,6 +2327,21 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Launch)
             {
+                if(RelicTour && I<6)
+                {
+                    if(!Visible) continue;
+                    UI.Row(48,Top,595,46,On,Artifacts[2*I].Color,Line);
+                    for(int J=0;J<2;++J)
+                    {
+                        const int Id=2*I+J;
+                        const float Left=80+J*219;
+                        const auto& Relic=Artifacts[Id];
+                        VMAwakenPanel::Glyph(Id,Left,Top+23,1.13f,Relic.Color,Line);
+                        Label(Relic.Name,Left+25,Top+10,22,J?Muted:Paper,0,159);
+                    }
+                    Label(Worlds[I],623,Top+12,18,On?Gold:Muted,1,101);
+                    continue;
+                }
                 if(I==6)
                 {
                     Main=TEXT("Continue expedition");
@@ -2615,24 +2652,10 @@ void AVMHUD::DrawHUD()
                 Locked=!Choice.Active && !Choice.Ready;
                 Tint=Choice.Active?Mint:VMBuild::Tree(K,Section)<0?Gold:Ice;
             }
-            if(Page==Backpack && !Section)
+            if(RelicPack)
             {
-                const auto& A=Artifacts[I];
-                const bool Concealed=!K.Has(I) && !(R.SeenRelics&(1<<I));
-                Main=Concealed?TEXT("???"):A.Name;
-                Detail=Concealed?TEXT("Undiscovered relic"):A.Benefit;
-                Locked=!K.Has(I);
-                Tint=Concealed?Muted:A.Color;
-                MainSpace=172;
-                if(On)
-                {
-                    Caption=Locked?TEXT("ARTIFACT    /    NOT FOUND"):TEXT("ARTIFACT    /    ACTIVE");
-                    Heading=Concealed?TEXT("Unknown relic"):A.Name;
-                    Line1=Concealed?TEXT("Claim this relic in an expedition to reveal it."):A.Benefit;
-                    Line2=FString::Printf(TEXT("%d kills    /    %d weak hits"),K.Frags,K.WeakHits);
-                    Line3=FString::Printf(TEXT("%d damage dealt    /    %d taken"),K.DamageDone,K.DamageTaken);
-                    Accent=Tint;
-                }
+                if(Visible) VMAwakenPanel::Row(K,R,I,Top,On,UI,Line,Label);
+                continue;
             }
             if(Page==Records)
             {
@@ -2679,7 +2702,7 @@ void AVMHUD::DrawHUD()
             else if(Equipped) UI.Symbol(6,77,Top+23,Mint,Line);
             else if(ReactionPack && VMReactionPanel::Available(K,I))
                 Dot(77,Top+23,6,Mint);
-            else if((Page==Backpack && !Section && !Locked) || (Page==Launch && I<6 && !Locked))
+            else if(Page==Launch && I<6 && !Locked)
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-(EchoArchive || (Page==Backpack && Section)?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+(Splash?7:10),Splash?26:22,On?Paper:Locked?Muted:0xE3E3F3,0,MainSpace);
@@ -2747,6 +2770,10 @@ void AVMHUD::DrawHUD()
             UI.Plate(657,209+Step*Start,7,9*Step,Ice,0x619CBB,3);
             Label(FString::Printf(TEXT("%d to %d of %d"),Start+1,End,Rows),643,681,17,Muted,1);
             if(Detached) Label(Selected<Start?TEXT("Selection above"):TEXT("Selection below"),49,681,17,Ice);
+            else if(RelicPack)
+                Label(VMRelic::Complete(K)?FString(TEXT("All relics collected. Crates now offer Vital shards.")):
+                    FString::Printf(TEXT("%d of %d relics collected this run"),VMRelic::Active(K),VMRelic::Count),
+                    49,681,17,Ice,0,406);
         }
         if(Departing && !Tour)
         {
@@ -2790,7 +2817,24 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("Ship bonus    /    Keep %d points    /    Lose %d"),R.Stake/2,(R.Stake+1)/2),51,476,20,Gold,0,590);
             Label(TEXT("Banked points and unlocked worlds stay yours."),51,514,19,Mint,0,590);
         }
-        if(Splash && (CoreRange || BladeRange))
+        if(Splash && RelicTour)
+        {
+            Label(TEXT("AWAKEN A RELIC"),49,486,17,Gold);
+            Label(TEXT("Solo practice"),641,486,17,Muted,1);
+            for(int I=0;I<6;++I)
+            {
+                const float Left=49+I*101;
+                UI.Plate(Left,520,88,52,VMUI::Slate,VMUI::Deep,9);
+                for(int J=0;J<2;++J)
+                {
+                    const int Id=2*I+J;
+                    VMAwakenPanel::Glyph(Id,Left+24+J*40,546,1.32f,Artifacts[Id].Color,Line);
+                }
+            }
+            Label(TEXT("Choose a pair at Mission launch to try all 12 relics."),49,597,20,Paper,0,590);
+            Label(TEXT("Campaign saves are off during practice."),49,631,18,Muted,0,590);
+        }
+        else if(Splash && (CoreRange || BladeRange))
         {
             Rect(49,438,594,194,0x102235,.95f);
             Rect(49,438,4,194,Ice);
@@ -2832,7 +2876,7 @@ void AVMHUD::DrawHUD()
                     L,Mid+33,16,Open?Paper:Muted,.5f,95);
             }
         }
-        if(Splash && !CoreRange && !BladeRange)
+        if(Splash && !CoreRange && !BladeRange && !RelicTour)
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    %s    Room %d"),R.StopName(R.SavedWorld),R.SavedLeg),49,614,19,Mint);
@@ -2843,9 +2887,9 @@ void AVMHUD::DrawHUD()
             VMEchoPanel::Details(*P,W,EchoArchive?Selected:VMEcho::Item(K,Selected),EchoArchive,Rect,Line,Label);
         else if(ReactionPack) VMReactionPanel::Guide(*P,W,Selected,Rect,Line,Label,Dot);
         else if(Page==Backpack && Section) VMBuild::Draw(*P,W,Selected,UI,Rect,Line,Label,Diamond);
-        const float BagOffset=Page==Backpack && !Section?VMCorePanel::BagOffset(K):0.f;
-        if(Page==Backpack && !Section)
+        if(RelicPack)
         {
+            const float BagOffset=VMCorePanel::BagOffset(K);
             const float L=W-659,T=H-654+BagOffset;
             if(BagOffset>0) NoticeTop=H-67;
             VMCorePanel::Equipment(K,L,T,UI,Rect,Line,Label);
@@ -2887,14 +2931,7 @@ void AVMHUD::DrawHUD()
                 }
             }
             VMPairPanel::Bag(K,L,T+185,Rect,Line,Label,Diamond);
-            UI.Panel(L,T+333,172,202,Ice,Line);
-            auto Stat=[&](int Row,const TCHAR* Name,const FString& Value){
-                Label(Name,L+20,T+347+Row*61,16,Ice,0,140);
-                Label(Value,L+20,T+368+Row*61,23,Paper,0,140);
-            };
-            Stat(0,TEXT("MOVEMENT"),FString::Printf(TEXT("%.0f%%"),VMBuild::MoveSpeed(K)*100));
-            Stat(1,TEXT("MELEE"),FString::Printf(TEXT("+%d%%"),K.EdgePower));
-            Stat(2,TEXT("ARMOR"),N(K.Armor));
+            VMAwakenPanel::Bag(K,R,Selected,L,T+333,UI,Rect,Line,Label);
         }
         if(StockGear.IsSet())
         {
@@ -2963,12 +3000,14 @@ void AVMHUD::DrawHUD()
             Spec(TEXT("GEAR"),Line2,157,Paper);
             Spec(TEXT("PATHS"),Line3,185,Gold);
         }
+        else if(Page==Launch && RelicTour && Selected<6)
+            VMAwakenPanel::Practice(Selected,W,H,UI,Line,Label);
         else if(Page==Launch && !Tour)
             VMAtlas::Panel(R,W,H,Selected,UI,Rect,Line,Label);
         else if(!Heading.IsEmpty() && W>=1170)
         {
             const float L=W-477;
-            const float T=H-321+BagOffset;
+            const float T=H-321;
             UI.Panel(L,T,428,202,Accent,Line);
             Label(Caption,L+23,T+17,16,Accent,0,380);
             Label(Heading,L+22,T+45,31,Paper,0,380);
@@ -3058,7 +3097,12 @@ void AVMHUD::DrawHUD()
         }
         else if(Page==Launch)
         {
-            if(HuntTour && Selected<6)
+            if(RelicTour && Selected<6)
+            {
+                Label(TEXT("Start at the gate. Use the exit map to enter room 5."),51,619,19,Paper,0,590);
+                Label(TEXT("Practice only. Your campaign is unchanged."),51,659,17,Ice,0,590);
+            }
+            else if(HuntTour && Selected<6)
             {
                 Label(TEXT("Stolen power    /    No campaign saves"),51,619,17,Ice,0,590);
                 Label(VMCrown::Info(Selected).Power,51,659,19,Paper,0,590);
@@ -3096,10 +3140,13 @@ void AVMHUD::DrawHUD()
             Label(TEXT("Listening for input. Press Esc or Menu to cancel."),50,Bottom+1,19,Gold,0,585);
         else
         {
-            const bool Inspect=(Page==Launch && !Tour && Selected>0 && Selected<6) || ReactionPack || (Page==Archive && Section>=5) || (EchoPack && (R.Stage!=Gate || !K.EchoBank));
+            const bool Inspect=(Page==Launch && !Tour && Selected>0 && Selected<6) || ReactionPack || (Page==Archive && Section>=5) ||
+                (EchoPack && (R.Stage!=Gate || !K.EchoBank)) ||
+                (RelicPack && (R.Stage!=Gate || K.HP<=0 || !K.Has(Selected) || VMAwaken::Active(K)==Selected));
             UI.Key(49,Bottom,151,PadInput?TEXT("D-pad"):TEXT("W  S"),Page==Shop || Inspect?TEXT("Inspect"):TEXT("Browse"),Rect,Label);
             if(!Inspect || ModShop)
                 UI.Key(204,Bottom,146,PadInput?TEXT("A"):TEXT("Enter"),ModShop?TEXT("Fit"):Page==Shop?TEXT("Buy"):
+                    RelicPack?(VMAwaken::Active(K)>=0?TEXT("Switch"):TEXT("Awaken")):
                     Page==Records?TEXT("Close"):TEXT("Select"),Rect,Label);
             if(P->PageTabs()>1)
                 UI.Key(353,Bottom,145,PadInput?TEXT("LB  RB"):TEXT("Tab"),PadInput?TEXT("Tabs"):TEXT("Next tab"),Rect,Label);

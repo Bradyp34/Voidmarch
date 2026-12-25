@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMAwaken.h"
 #include "VMRange.h"
 #include "VMReaction.h"
 #include "VMArchive.h"
@@ -57,6 +58,12 @@ void AVMPilot::Menu(int32 Id)
     Panel=Id==VM::Bench?VMArmory::Overview:0;
     if(Id==VM::Keys && PadActive) Panel=1;
     Selected=0;
+    if(Id==VM::Backpack && State && State->Run.Stage==VM::Gate && Kit.Relics)
+    {
+        const int Current=VMAwaken::Active(Kit);
+        Selected=Current>=0?Current:int32(FMath::CountTrailingZeros(uint32(Kit.Relics)));
+        First=FMath::Clamp(Selected-4,0,FMath::Max(0,Count()-9));
+    }
     if(Id==VM::EchoVault && State && Kit.EchoTrial>=0)
         Selected=Kit.EchoTrial==VMEcho::Offer(State->Run,Kit,1)?1:0;
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
@@ -276,8 +283,8 @@ void AVMPilot::Choose(int32 Slot)
             else Tell(State->Run.Stage!=VM::Gate?TEXT("Spend after the squad claims rewards"):TEXT("Check prerequisites and price"),6);
             return;
         }
-        const auto& Relic=VM::Artifacts[Slot];
-        Tell(Kit.Has(Slot)?FString(Relic.Benefit):FString(TEXT("Find this relic in a mystery cache")),6);
+        if(State->Run.Stage==VM::Gate && Kit.Has(Slot) && VMAwaken::Active(Kit)!=Slot)
+            Act(96,Slot,FVector::ForwardVector);
         return;
     }
     if(Screen==VM::Keys)
@@ -425,6 +432,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     if(Action==92){VMEcho::Accept(*this,Value);return;}
     if(Action==93){VMEcho::Toggle(*this,Value);return;}
     if(Action==94){VMJunction::Commit(*this,Value);return;}
+    if(Action==96){VMAwaken::Choose(*this,Value);return;}
     if(Action==95){VMConversion::Equip(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)

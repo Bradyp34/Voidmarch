@@ -21,6 +21,11 @@ HIT FEEDBACK
 The number beside a target adds up the pellets that hit it. A gold spark marks an eye shot. Gold chevrons mean armor. A split shield means you broke through. A red X means a kill. Only you see your numbers.
 Listen for attacks from the sides and behind you. Cover muffles distant sounds. A short click warns you when your magazine runs low.
 
+RELIC AWAKENINGS
+Once the squad has claimed its rewards, open the bag with I or D-pad up. On the Relics tab, select a relic you own and confirm. You keep every passive and can awaken one extra power at a time. Switching is free until you leave the gate. Each player chooses separately.
+With Flash frost awakened, finish reloading near a pack to freeze it. With Starling, dash through a line of enemies. Watch the icon above your dash for the next activation.
+To try all twelve without changing your run, open Relic practice.cmd. Choose Play and use the gold globe at Mission launch. Choose a pairing, open your bag to switch if you like, then use the exit gate and pick a risk.
+
 BOSS FIGHTS
 In a new expedition, each stop has six rooms. Watch for bosses in rooms 3 and 6. The gate shows the risk and reward tier. You find out what you earned when you open the cache.
 

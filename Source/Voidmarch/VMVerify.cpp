@@ -4,6 +4,8 @@
 #include "VMFollow.h"
 #include "VMEvolution.h"
 #include "VMRupture.h"
+#include "VMAwaken.h"
+#include "VMAwakenArt.h"
 #include "VMRuptureArt.h"
 #include "VMCrown.h"
 #include "VMRange.h"
@@ -231,6 +233,11 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMAwakeReview")))
+    {
+        VMAwaken::Review(*this,*P,*PC,Step,Snaps);
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMRuptureReview")))
@@ -2315,7 +2322,27 @@ void AVMState::Verify(float Dt)
                         Check(P->Kit.Surges==(3<<(2*Pair)) && P->Kit.SurgeBank==P->Kit.Surges &&
                             VMSurge::Slots(Run)>=2 && !P->Combo.ReadyAt,TEXT("practice grants exactly the chosen pair"));
                     }
-                    if(VMRupture::Practice(*this))
+                    if(VMAwaken::Practice(*this))
+                    {
+                        const int Primary=2*World;
+                        Check(Run.World==World && Run.Cache() && Run.Stage==VM::Gate && P->Kit.Claimed &&
+                            P->Kit.Relics==VMRelic::FullMask && VMAwaken::Active(P->Kit)==Primary &&
+                            P->Kit.Money==200 && !Run.CanResume && !Run.Remaining,
+                            TEXT("practice grants exactly one awakening and all twelve relics"));
+                        P->Menu(VM::Backpack);
+                        Check(P->Panel==0 && P->Selected==Primary && P->Count()==VMRelic::Count,
+                            TEXT("the bag opens on the selected awakening"));
+                        P->Choose(Primary+1);
+                        Check(VMAwaken::Active(P->Kit)==Primary+1 && P->Kit.Money==200 && P->Kit.Relics==VMRelic::FullMask,
+                            TEXT("switching awakenings is free and preserves all passives"));
+                        P->Menu(VM::None);
+                        P->Interact();
+                        Check(P->Screen==VM::RouteMap && P->Count()==3,TEXT("relic practice opens the gate from the drop point"));
+                        P->Choose(World%3);
+                        Check(Run.Stage==VM::Fight && Run.Leg==5 && Run.Danger()==World%3 && !Run.CanResume &&
+                            VMAwaken::Active(P->Kit)==Primary+1,TEXT("each practice route carries the new awakening into combat"));
+                    }
+                    else if(VMRupture::Practice(*this))
                     {
                         Check(Run.World==World && Run.Branched() && Run.Stage==VM::Fight && Run.FinalBoss() &&
                             Run.Danger()==1 && Pending==1 && Run.Remaining==1 && !Run.CanResume,
@@ -2621,6 +2648,8 @@ void AVMState::Verify(float Dt)
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
+            Check(VMAwaken::TestArt(*this),TEXT("relic visuals, lifetime and reduced motion"));
+            Check(VMAwaken::Test(*P),TEXT("relic awakenings and cooldowns"));
             Check(VMRupture::Test(*P),TEXT("boss attack counters and stagger window"));
             Check(VMRupture::TestShapes(),TEXT("distinct interruptible attacks and escape routes"));
             Check(VMRupture::TestArt(*this),TEXT("arena patterns, impact silhouettes and motion preferences"));

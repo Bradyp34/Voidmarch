@@ -1,4 +1,5 @@
 #include "VMCheckpoint.h"
+#include "VMAwaken.h"
 #include "VMEvolution.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
@@ -30,7 +31,8 @@ constexpr uint32 Magic=0x50434D56; // VMCP
 // v4 adds item rolls, alternate abilities and the revised starter masks.
 // v5 persists a host itinerary and independent discovery for each pilot.
 // v6 adds a permanent-for-this-run choice to each pilot's kit.
-constexpr uint32 Version=6;
+// v7 stores each pilot's awakened relic. The encounter schedule stays unchanged.
+constexpr uint32 Version=7;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -47,7 +49,7 @@ bool ValidKit(const FVMKit& K)
     auto Factor=[](float N){return N>0 && N<=1000;};
     for(int Count:{K.BladeKills,K.AirCritKills,K.PrecisionKills,K.HeatKills,K.SkillFeats,K.TraitFeats})
         if(Count<0 || Count>1000000) return false;
-    if(!K.Output.Valid(K.DamageDone)) return false;
+    if(!K.Output.Valid(K.DamageDone) || !VMAwaken::Valid(K)) return false;
     return K.Conversion>=0 && K.Conversion<=3 && VMEcho::Valid(K) && VMBuild::Valid(K) && !(K.FoundUpgrades>>VMArchive::UpgradeCount) &&
         !(K.Relics>>UE_ARRAY_COUNT(VM::Artifacts)) && K.StockStop>=0 && K.StockStop<=72 && K.StockStop%4==0 &&
         K.StockSold>=0 && K.StockSold<64 && (!K.StockSold || K.StockStop) &&
@@ -249,6 +251,12 @@ EStatus Decode(TArray<uint8>& Bytes,UVMProfile*& Out)
         Account.Conquered=Account.Visited=Account.ClearMask;
         const int32 Saved=Candidate->Checkpoint.World;
         if(Account.CanResume && Saved>=0 && Saved<6) Account.Visited|=1<<Saved;
+    }
+    if(Tag!=Magic || Schema<7)
+    {
+        // Existing relics keep their passives until the pilot chooses one at a gate.
+        Candidate->Inventory.Awakened=0;
+        for(auto& K:Candidate->Kits) K.Awakened=0;
     }
     if(!Valid(*Candidate)) return EStatus::Damaged;
     VMArchive::Restore(Account);
@@ -476,6 +484,33 @@ bool Test()
         if(Valid(*P)) return false;
         P->Kits=Kits;
     }
+    // Relic ownership and awakening are personal, including the legacy solo kit.
+    {
+        const auto Kits=P->Kits;
+        const auto Inventory=P->Inventory;
+        P->Kits[0].Relics=1; P->Kits[0].Awakened=1;
+        P->Kits[1].Relics=1<<11; P->Kits[1].Awakened=12;
+        P->Inventory.Relics=17; P->Inventory.Awakened=5;
+        TArray<uint8> Packed;
+        if(!Encode(P,Packed)) return false;
+        auto V6=Packed;
+        V6[4]=6;
+        UVMProfile* Restored=nullptr;
+        if(Decode(Packed,Restored)!=EStatus::Good || Restored->Kits.Num()!=2 ||
+            Restored->Kits[0].Awakened!=1 || Restored->Kits[1].Awakened!=12 ||
+            Restored->Inventory.Awakened!=5) return false;
+        if(Decode(V6,Restored)!=EStatus::Good || Restored->Kits.Num()!=2 ||
+            Restored->Kits[0].Awakened || Restored->Kits[1].Awakened || Restored->Inventory.Awakened ||
+            Restored->Kits[0].Relics!=1 || Restored->Kits[1].Relics!=(1<<11) || Restored->Inventory.Relics!=17)
+            return false;
+        P->Kits[0].Awakened=12;
+        if(Valid(*P)) return false; // The captain owns this relic, the guest does not.
+        P->Kits=Kits;
+        P->Inventory.Awakened=13;
+        if(Valid(*P)) return false;
+        P->Inventory=Inventory;
+        UE_LOG(LogTemp,Display,TEXT("VM AWAKEN CHECKPOINT crew=2 legacy=ok unowned=rejected"));
+    }
     // Exercise the actual tagged serializer, independent of the route generator's
     // tests. A previous six-room save must stay linear even on an alternate seed.
     {
@@ -616,6 +651,7 @@ bool TestLegacy(AVMState& S)
     const bool V2=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointV2"));
     const bool Linear=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointLinear"));
     const bool Paths=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointPaths"));
+    const bool Evolved=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointEvolved"));
     auto Progress=[V2,Linear,Paths](const FVMRun& R)
     {
         return R.Itinerary==(Paths?VMTravel::Roll(481537):0) && R.VisitVersion==(Paths?7:Linear?6:0) &&
@@ -637,7 +673,8 @@ bool TestLegacy(AVMState& S)
         return false;
     const FVMKit Kit=P->Kits[0];
     if(Kit.Op!=1 || Kit.Gun!=2 || Kit.Ammo!=3 || Kit.HP!=93 || Kit.Money!=137 ||
-        Kit.Relics!=17 || !Kit.Claimed || Kit.Path!=(Paths?1:-1) || Kit.Rank!=(Paths?2:0) || Kit.Evolution) return false;
+        Kit.Relics!=17 || Kit.Awakened || !Kit.Claimed || Kit.Path!=(Paths?1:-1) || Kit.Rank!=(Paths?2:0) ||
+        Kit.Evolution!=(Evolved?2:0)) return false;
     const FVector Timers=P->Timers[0];
     auto Drop=P->Field[0];
     S.Profile=P;

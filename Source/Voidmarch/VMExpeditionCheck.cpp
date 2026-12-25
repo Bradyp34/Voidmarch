@@ -19,6 +19,7 @@ FVMKit Kit(bool Guest,int32 WorldsCleared)
     K.Path=Guest?1:0;
     K.Rank=1;
     K.Relics=Guest?4:32;
+    K.Awakened=Guest?3:6;
     K.HP=K.MaxHP();
     K.Ammo=K.MaxAmmo();
     K.Money=Guest?73:101;
