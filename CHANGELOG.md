@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Development playtest · Class path evolutions
+
+- [VOID-79](Verification/VOID-79.md) adds 56 evolutions across 14 operators. Each path gets two possible follow-up effects. The last rank strengthens your chosen effect.
+- Compare evolutions at a boss cache or in Class practice. The Kit and Squad screens show your choice. Checkpoints keep it with the correct player. Use matching builds for LAN.
+
 ### Development playtest · Destination atlas
 
 - [VOID-78](Verification/VOID-78.md) adds Deimos, Io, Titan and Neptune. The game chooses one of 16 routes at launch. Six stops keep a full expedition at 36 rooms.

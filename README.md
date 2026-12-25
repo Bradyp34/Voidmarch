@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Evolve your class move · VOID-79
+
+Every operator has two paths. The first time you take a path from a boss cache, it adds a follow-up to your active. The second time, choose one of two new effects. The third pick upgrades the effect you chose and raises your path’s passive to rank 3. You can always take another reward and wait until the next boss to decide.
+
+Try **Vanguard** with **Ramjet**. Use **Breach pulse** and land a melee hit within six seconds. Pick **Battering ram** if you like lining enemies up for a piercing strike. Pick **Lockdown** if you want to pin a group in place for your squad. Open **Class practice.cmd** to try either one on a separate profile.
+
+[Practice guide, screenshots and verification](Verification/VOID-79.md)
+
 ## Ten destinations · VOID-78
 
 The game picks one destination at each stop. Inspect the atlas at **Mission launch** and select **Start expedition**. The next destination appears when you reach the ship. You decide whether to push on and which risks to take along the way.
@@ -285,7 +293,7 @@ Compare the attack patterns on different routes. Watch for burning, acid, ice or
 
 ![A three-card reward chest in the Windows build](Verification/VOID-36-Cache.png)
 
-Try **Pyre** on Earth. Save Ember for a cluster and finish an enemy with heat. At the first boss chest, choose **Flashpoint** to make heat kills explode or **Bellows** to hit burning and poisoned enemies harder. Every operator has two exclusive paths. You can take the third card to decide later. Once chosen, a path stays with you for the expedition. Bosses offer its next rank up to rank III. Press **I** to review your build.
+Try **Pyre** on Earth. Save Ember for a cluster and finish an enemy with heat. At the first boss chest, choose **Flashpoint** to make heat kills explode or **Bellows** to hit burning and poisoned enemies harder. Every operator has two exclusive paths. You can take the third card to decide later. Once chosen, a path stays with you for the expedition. The next path pick evolves the follow-up. One more pick upgrades it to rank 3. Press **I** to review your build.
 
 Enemies close in during reloads and arrive in tighter groups. Watch the flanks and keep moving after a ranged attack lines up. Clearing a room restores less health, so a heal at the depot may be worth more than another damage upgrade.
 
@@ -436,6 +444,7 @@ After the editor target builds, run the following from the project root in Power
 .\Tools\TestPlanets.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged
 .\Tools\TestCampaign.ps1 -Packaged -Combat
+.\Tools\TestRisk.ps1 -Seed 483404
 .\Tools\TestVisits.ps1
 .\Tools\TestExpedition.ps1
 .\Tools\TestSquad.ps1
@@ -447,6 +456,8 @@ After the editor target builds, run the following from the project root in Power
 - **Verify** drives a seeded run with a disposable test profile. Add `-Pictures` to render offscreen and capture frames. Packaged captures go to `Play/Windows/Voidmarch/Saved/Review`. Omit `-Packaged` for editor game mode.
 - **TestRoutes** runs three additional seeds. **TestSquad** starts two processes on loopback. These scripts refresh their respective reports in [Verification](Verification/). Review any changes before committing.
 - **TestPlanets** checks each stop on a seeded route in solo and on two loopback peers. Run with seeds 481537 and 100004 to visit all ten destinations. **TestDestinations** captures a landing, skyline and both bosses at every destination. [Test scope](Verification/VOID-78.md)
+- **TestEvolutions** follows the choice of a second rank through to a third-rank boss cache and exercises eight class moves through combat input. Use `-Packaged -Capture` for Windows gameplay frames.
+- **TestRisk** compares Easy, Medium and Hard in three live combat simulations on one seed. The automated pilot follows the same gear policy and chooses the same risk at both gates. Compare time, damage taken, salvage, XP and points. A wipe records the last room reached.
 - **TestHandling** checks six weapon families against multiple camera timesteps, FOVs and projection sizes. Use `.\Tools\TestHandling.ps1 -Capture` for the fixed input replay. Add `-Packaged` to either mode to use the Windows Development build.
 - **TestCampaign** pushes through all six stops on Easy, Hard and mixed paths. Add `-Combat` for one opening stop and extraction using normal wave timing, damage and movement. Use `-Seed 483404` to reproduce the default run. Omit `-Packaged` to use the editor. [Expedition checks](Verification/VOID-40.md)
 - **TestExpedition** runs a host and a guest through three sessions with full process restarts. [Check the expected balances and older save formats](Verification/VOID-41.md).
