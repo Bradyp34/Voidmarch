@@ -30,6 +30,7 @@ class UProceduralMeshComponent;
 class USoundWave;
 class AVMPilot;
 namespace VMCrown { struct FVisual; }
+namespace VMRupture { struct FVisual; }
 namespace VMFieldAudio { struct FMixer; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
@@ -390,6 +391,19 @@ struct FVMFoe
     UPROPERTY() uint8 Family=0;
     UPROPERTY() int32 Crown=INDEX_NONE;
     UPROPERTY() float CrownCast=0;
+    // A boss locks one pattern to the ground. Clients reconstruct the same
+    // geometry from these two points, independent of later pilot movement.
+    UPROPERTY() FVector_NetQuantize10 RuptureSource=FVector::ZeroVector;
+    UPROPERTY() FVector_NetQuantize10 RuptureTarget=FVector::ZeroVector;
+    UPROPERTY() float RuptureTime=0;
+    UPROPERTY() float RuptureWindow=0;
+    UPROPERTY() float BrokenTime=0;
+    UPROPERTY() uint8 RupturePhase=0;
+    UPROPERTY() uint8 Resolve=0;
+    UPROPERTY() uint8 MaxResolve=0;
+    int32 LastRupture=0;
+    float RuptureTail=0;
+    TArray<TWeakObjectPtr<AVMPilot>> RuptureHits;
     UPROPERTY() FVector_NetQuantize10 CrownPoint=FVector::ZeroVector;
     float CrownRest=1.1f,CrownHaste=0;
     bool CrownRepeat=false;
@@ -526,6 +540,7 @@ public:
     TSharedPtr<VMScore::FPlayer> Score;
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
+    TSharedPtr<VMRupture::FVisual> RuptureView;
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
     UPROPERTY(Replicated) TArray<FVMDebrief> History;
@@ -536,6 +551,7 @@ public:
     UPROPERTY() TArray<TObjectPtr<USoundWave>> ReactionSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> FollowSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> CrownSounds;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> RuptureSounds;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> FieldSounds;
     TSharedPtr<VMFieldAudio::FMixer> FieldMixer;
     FVMLevel Level;
@@ -589,6 +605,7 @@ public:
     UFUNCTION(NetMulticast,Reliable) void ComboFX(AVMPilot* Pilot,int32 Pair,FVector_NetQuantize10 At,int32 Room);
     UFUNCTION(NetMulticast,Unreliable) void ReactionFX(AVMPilot* Pilot,AVMPilot* Partner,int32 Kind,FVector_NetQuantize10 At,int32 Room);
     float ReactionSoundAt=0;
+    UFUNCTION(NetMulticast,Reliable) void RuptureCue(int32 Room,uint8 Event);
     UFUNCTION(NetMulticast,Reliable) void CrownFX(int32 Id,int32 Event,FVector_NetQuantize10 At,AVMPilot* Pilot,int32 Room);
     UFUNCTION(NetMulticast,Reliable) void FollowFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room,int32 Choice,int32 Rank);
     void Verify(float Dt);
@@ -712,6 +729,7 @@ public:
     void Showcase(float Dt);
     bool SawTitle=false;
     bool IsMelee=false;
+    bool StruckSeal=false;
     bool Proc=false;
     TArray<double> LastGrowth;
     TArray<double> EchoTimers;

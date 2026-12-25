@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMRupture.h"
 #include "VMControls.h"
 #include "VMInterface.h"
 #include "VMFieldPanel.h"
@@ -150,6 +151,7 @@ void AVMHUD::DrawHUD()
     const bool ComboTour=VMPair::Practice(*S);
     const bool ReactionTour=VMReaction::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
+    const bool BossTour=VMRupture::Practice(*S);
     const bool HuntTour=VMCrown::Practice(*S);
     const bool CoreRange=VMCore::Practice(*S);
     const bool BladeRange=VMBlade::Practice(*S);
@@ -517,7 +519,29 @@ void AVMHUD::DrawHUD()
                     Line(X-190,24,X-110,24,Red,2.5f);
                     VMCrownPanel::Mark(X-177,45,11,Gold,Line);
                     Label(F.Name(R.Destination()),X-154,31,23,Paper,0,236);
-                    VMReactionPanel::Hint(*P,F,X,109,Rect,Label);
+                    const bool Casting=F.RupturePhase && F.RuptureTime>0;
+                    const bool Broken=F.BrokenTime>0;
+                    if(Casting || Broken)
+                    {
+                        const uint32 Hue=Broken?Mint:Gold;
+                        const float CastLeft=Broken?F.BrokenTime:F.RuptureTime;
+                        const float Full=Broken?VMRupture::Stagger:F.RuptureWindow;
+                        if(Casting && VMRupture::Threatens(*S,F,*P))
+                            Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
+                                1.f-FMath::Clamp(CastLeft/FMath::Max(.01f,Full),0.f,1.f));
+                        Field.Plate(X-202,108,404,60,Hue,8);
+                        const FString Title=Broken?FString(TEXT("Staggered")):
+                            FString(VMRupture::Name(R.Destination(),VMRupture::Second(*S,F)));
+                        Label(Title,X-189,111,20,Hue,0,221);
+                        Label(FString::Printf(TEXT("%.1f s"),CastLeft),X+189,113,17,Paper,1,65);
+                        if(Casting)
+                            for(int Segment=0;Segment<F.MaxResolve;++Segment)
+                                Rect(X+117-(F.MaxResolve-Segment)*12,118,9,9,Segment<F.Resolve?Gold:0x504656);
+                        Label(Broken?TEXT("Squad deals 35% more damage"):TEXT("Shoot the eye or use melee to interrupt"),
+                            X-189,134,17,Paper,0,378);
+                        Bar(X-189,157,378,CastLeft/FMath::Max(.01f,Full),Hue,3);
+                    }
+                    else VMReactionPanel::Hint(*P,F,X,109,Rect,Label);
                     Label(Defense,X+189,35,16,Tone,1);
                     Bar(X-190,65,380,F.HP/F.MaxHP,Red,7);
                     if(F.Shield>0) Bar(X-190,59,380,F.Shield/F.MaxShield,Ice,4);
@@ -1646,7 +1670,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+        if(Page==Launch) Hint=BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
@@ -2264,7 +2288,12 @@ void AVMHUD::DrawHUD()
                     {
                         Main=Worlds[I];
                         Detail=HuntTour?VMCrown::Info(I).Name:ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Terrain[I];
-                        if(ClassTour)
+                        if(BossTour)
+                        {
+                            Main=VMTravel::PoolName(I);
+                            Detail=FString::Printf(TEXT("Stop %02d"),I+1);
+                        }
+                        else if(ClassTour)
                         {
                             Main=I<2?VMTalents::Name(K.Op,I):VMEvolution::Info(2*K.Op+I%2,I/2,3).Name;
                             Detail=I<2?FString(TEXT("Base move")):FString(VMTalents::Name(K.Op,I%2))+TEXT("    Rank 3");
@@ -2287,7 +2316,15 @@ void AVMHUD::DrawHUD()
                         I>0 && !Tour?FString::Printf(TEXT("Push deeper from %s."),Worlds[I-1]):FString(Terrain[I]);
                     Line2=I==6?Detail:FString::Printf(TEXT("%s    /    %s"),Tour?TEXT("Objective"):TEXT("Featured objective"),*VMObjective::Title(I));
                     Line3=I==6?FString(TEXT("The host resumes the saved loadouts.")):Tour?FString::Printf(TEXT("Boss hazard    /    %s"),VMArena::AttackTitle(I)):FString(TEXT("Six rooms. Bosses in rooms 3 and 6."));
-                    if(HuntTour && I<6)
+                    if(BossTour && I<6)
+                    {
+                        Caption=TEXT("BOSS PRACTICE");
+                        Heading=Main;
+                        Line1=TEXT("Fight one boss on Medium without reinforcements.");
+                        Line2=TEXT("Shoot the eye or use melee during the windup.");
+                        Line3=TEXT("Break the cast for 35% extra damage or dodge the blast.");
+                    }
+                    else if(HuntTour && I<6)
                     {
                         const auto& Elite=VMCrown::Info(I);
                         Caption=TEXT("CROWN HUNT    /    ")+FString(Worlds[I]).ToUpper();
@@ -2744,7 +2781,7 @@ void AVMHUD::DrawHUD()
             const float A=77;
             const float Span=103;
             const float Mid=Splash?548:608;
-            Label(HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            Label(BossTour?TEXT("BOSS PRACTICE"):HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("%d of 6 stops open"),R.Furthest+1),
                 643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
@@ -2760,7 +2797,7 @@ void AVMHUD::DrawHUD()
                 if(I==Highlight) Diamond(L,Mid,20,Ice);
                 Dot(L,Mid,Reveal?(Id==1?5:Id==5?7:9):7,Tone);
                 if(Id==4) Line(L-14,Mid+4,L+14,Mid-4,Open?Gold:Muted,1.4f);
-                Label(Tour?FString(Worlds[I]):Reveal?FString(R.StopName(I)):FString::Printf(TEXT("Stop %d"),I+1),
+                Label(BossTour?FString::Printf(TEXT("Stop %d"),I+1):Tour?FString(Worlds[I]):Reveal?FString(R.StopName(I)):FString::Printf(TEXT("Stop %d"),I+1),
                     L,Mid+33,16,Open?Paper:Muted,.5f,95);
             }
         }
@@ -2768,7 +2805,7 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    %s    Room %d"),R.StopName(R.SavedWorld),R.SavedLeg),49,614,19,Mint);
-            else Label(HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
+            else Label(BossTour?TEXT("Practice a boss at Mission launch. Campaign saves are off."):HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Land on Earth or Luna. Extract or push on after each stop."),49,614,19,Paper,0,578);
         }
         if(EchoArchive || EchoPack)

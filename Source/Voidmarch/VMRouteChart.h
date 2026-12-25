@@ -43,7 +43,7 @@ void Draw(const AVMPilot& Pilot,float Width,float Height,float Time,TRect& Rect,
         N.FinalBoss()?TEXT("Final showdown"):N.Boss()?TEXT("Boss encounter"):TEXT("Break the blockade");
     constexpr const TCHAR* Pressure[]={TEXT("Low pressure"),TEXT("Mixed threats"),TEXT("High pressure")};
     constexpr const TCHAR* Prize[]={TEXT("Standard reward"),TEXT("Enhanced reward available"),TEXT("Elite reward available")};
-    constexpr const TCHAR* Risk[]={TEXT("More time to recover between attacks."),TEXT("Specialists fight alongside regular troops."),
+    constexpr const TCHAR* Risk[]={TEXT("More time to recover between attacks."),TEXT("Faster attacks leave less time to recover."),
         TEXT("Expect coordinated attacks from multiple angles.")};
     constexpr const TCHAR* Income[]={TEXT("Standard salvage and XP"),TEXT("More salvage and XP"),TEXT("Most salvage and XP")};
     auto Box=[&](float A,float B,float W,float H,uint32 Color,float Alpha=1){Rect(X+A,Y+B,W,H,Color,Alpha);};

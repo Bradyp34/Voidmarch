@@ -21,6 +21,13 @@ HIT FEEDBACK
 The number beside a target adds up the pellets that hit it. A gold spark marks an eye shot. Gold chevrons mean armor. A split shield means you broke through. A red X means a kill. Only you see your numbers.
 Listen for attacks from the sides and behind you. Cover muffles distant sounds. A short click warns you when your magazine runs low.
 
+BOSS FIGHTS
+In a new expedition, each stop has six rooms. Watch for bosses in rooms 3 and 6. The gate shows the risk and reward tier. You find out what you earned when you open the cache.
+
+When the boss starts charging, watch the gold segments underneath its health. Shoot the glowing eye or hit the boss with melee. Empty the segments to stop the attack and deal 35% more damage for a moment. Your squad can help. If time is running out, dash clear of the marked ground. Watch for a second wave of impacts.
+
+Try Boss practice.cmd for a solo fight on a separate profile. Choose Play, use the gold globe at Mission launch and pick a stop. The game rolls the destination and boss. Practice uses Medium without reinforcements.
+
 CROWN HUNTS
 On Medium and Hard, watch for a crown after the depot. When it lights up, shoot the enemy in the eye or land a melee hit to interrupt its attack. Kill it to give everyone its power for the rest of the planet. Hold Tab to review the effect. Each player has a separate cooldown.
 
@@ -95,7 +102,7 @@ After a wipe, read the top hit first. It shows what downed you and how to avoid 
 Use the same build on every PC. Your squad can see your leading damage source and what downed you in Records. Only you see your last three hits.
 
 EARTH POWER JUNCTION
-Start a fresh Earth expedition. In room 2, follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
+If the squad lands on Earth, enter room 2. Follow the gold cables near the landing area and press E at the turbine. Pick 1 or 2 and confirm with Enter or use the D-pad and A. Each player can vote and change their vote until one circuit has more than half the squad. Leaving without a majority keeps the standard fight. You can wait until the room is clear. Walk past it for the usual boss fight.
 Shelter halves damage inside a fixed turquoise field for the first 18 seconds. Overload marks the ground for lightning. Get everyone outside the red circle within 2.6 seconds to stun enemies left inside. Win for a stronger boss cache.
 
 ECHO VAULTS

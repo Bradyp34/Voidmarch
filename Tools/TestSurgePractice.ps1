@@ -1,8 +1,8 @@
-# Verify that all five standalone practice modes deploy to every world without a save.
+# Verify that all six standalone practice modes deploy to every world without a save.
 $ErrorActionPreference='Stop'
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Game=(Resolve-Path "$Root/Play/Windows/Voidmarch/Binaries/Win64/Voidmarch.exe").Path
-foreach($Mode in 'Original','Combo','Reaction','Follow','Crown'){
+foreach($Mode in 'Original','Combo','Reaction','Follow','Crown','Boss'){
   $Out="$Root\Saved\TourChecks\"+[guid]::NewGuid().ToString("N")
   [IO.Directory]::CreateDirectory($Out) | Out-Null
   $Log="$Out\$Mode.log"
