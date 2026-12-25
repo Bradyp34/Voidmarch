@@ -1016,6 +1016,26 @@ void AVMState::Simulate(float Dt)
         const bool Special=F.Boss && (F.RupturePhase || F.BrokenTime>0);
         const bool Locked=Special && VMRupture::Tick(*this,F,Dt);
         if(F.HP<=0) continue;
+        // Freezing movement does not pause poison or fire. Count every
+        // interval crossed during a long frame, capped at status expiry.
+        if(F.Burn>0 && Dt>0)
+        {
+            F.BurnTick-=FMath::Min(F.Burn,Dt);
+            F.Burn=FMath::Max(0.f,F.Burn-Dt);
+            const int32 Element=(F.ElementMarks&3)==1?VM::Heat:VM::Toxic;
+            while(F.BurnTick<=UE_KINDA_SMALL_NUMBER && F.HP>0)
+            {
+                F.BurnTick+=.25f;
+                DamageFoe(Index,F.BurnDamage,Element,F.Instigator.Get(),false,true);
+            }
+            if(F.Burn<=UE_KINDA_SMALL_NUMBER || F.HP<=0)
+            {
+                F.Burn=F.BurnTick=0;
+                F.ElementMarks&=~3;
+                F.Instigator.Reset();
+            }
+            if(F.HP<=0) continue;
+        }
         if(F.Freeze>0)
         {
             if(F.CrownCast>0) VMCrown::Tick(*this,F,Dt);
@@ -1027,16 +1047,6 @@ void AVMState::Simulate(float Dt)
         if (F.Slow<=0) F.ElementMarks&=~12;
         F.Flinch=FMath::Max(0.f,F.Flinch-6*Dt);
         F.PathTime-=Dt;
-        if (F.Burn>0)
-        {
-            const int32 Previous=FMath::CeilToInt(4*F.Burn);
-            F.Burn=FMath::Max(0.f,F.Burn-Dt);
-            const bool Burning=(F.ElementMarks&3)==1;
-            if (Previous>FMath::CeilToInt(4*F.Burn))
-                DamageFoe(Index,3.f,Burning?VM::Heat:VM::Toxic,F.Instigator.Get(),false,true);
-            if (F.Burn<=0) F.ElementMarks&=~3;
-            if (F.HP<=0) continue;
-        }
 
         if(VMRange::Active(*this) && !(VMBlade::Practice(*this) && Index==0 && F.Attack>0)) continue;
         if(Locked) continue;

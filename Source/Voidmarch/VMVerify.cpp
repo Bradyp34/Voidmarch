@@ -1,10 +1,15 @@
 #include "VMGame.h"
+#include "VMMasteryPractice.h"
 #include "VMComparePanel.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMEvolution.h"
 #include "VMRupture.h"
 #include "VMAwaken.h"
+#include "VMPeriodicTest.h"
+#include "VMMastery.h"
+#include "VMMasteryReview.h"
+#include "VMMasteryArt.h"
 #include "VMAwakenArt.h"
 #include "VMRuptureArt.h"
 #include "VMCrown.h"
@@ -233,6 +238,11 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMMasteryReview")))
+    {
+        VMMastery::Review(*this,*P,*PC,Step,Snaps);
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMAwakeReview")))
@@ -2322,7 +2332,30 @@ void AVMState::Verify(float Dt)
                         Check(P->Kit.Surges==(3<<(2*Pair)) && P->Kit.SurgeBank==P->Kit.Surges &&
                             VMSurge::Slots(Run)>=2 && !P->Combo.ReadyAt,TEXT("practice grants exactly the chosen pair"));
                     }
-                    if(VMAwaken::Practice(*this))
+                    if(VMMastery::Practice(*this))
+                    {
+                        const int Tree=World<3?VMBuild::Class:int(VMSurge::Spool);
+                        const int Path=World%3+1;
+                        constexpr int Leaves[]={3,11,18};
+                        const auto& Kit=P->Kit;
+                        Check(Run.World==World && Run.Cache() && Run.Stage==VM::Gate && Kit.Claimed &&
+                            VMBuild::Valid(Kit) && VMBuild::Tree(Kit,1)==Tree && VMBuild::Mastery(Kit,Tree)==Path &&
+                            VMBuild::Rank(Kit,Tree)==1 && Kit.Insights==10 && Kit.Money==200 && !Run.CanResume && !Run.Remaining,
+                            TEXT("practice grants exactly one rank 1 mastery"));
+                        P->Menu(VM::Backpack);
+                        P->Panel=1;
+                        P->Choose(Leaves[Path-1]);
+                        Check(VMBuild::Rank(Kit,Tree)==2 && !Kit.Insights && Kit.Money==200 && VMBuild::Valid(Kit),
+                            TEXT("practice upgrades the selected mastery through the bag"));
+                        P->Menu(VM::None);
+                        P->Interact();
+                        Check(P->Screen==VM::RouteMap && P->Count()==3,TEXT("mastery practice starts at the exit gate"));
+                        P->Choose(World%3);
+                        Check(Run.Stage==VM::Fight && Run.Leg==5 && Run.Danger()==World%3 && !Run.CanResume &&
+                            VMBuild::Valid(Kit) && VMBuild::Mastery(Kit,Tree)==Path && VMBuild::Rank(Kit,Tree)==2,
+                            TEXT("mastery practice carries rank 2 into combat"));
+                    }
+                    else if(VMAwaken::Practice(*this))
                     {
                         const int Primary=2*World;
                         Check(Run.World==World && Run.Cache() && Run.Stage==VM::Gate && P->Kit.Claimed &&
@@ -2648,6 +2681,9 @@ void AVMState::Verify(float Dt)
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
+            Check(VMMastery::TestArt(*this),TEXT("mastery visuals and sounds"));
+            Check(VMMastery::Test(*P),TEXT("mastery impacts, movement and team healing"));
+            Check(VMPeriodic::Test(*P),TEXT("sustained fire and toxin tick timing"));
             Check(VMAwaken::TestArt(*this),TEXT("relic visuals, lifetime and reduced motion"));
             Check(VMAwaken::Test(*P),TEXT("relic awakenings and cooldowns"));
             Check(VMRupture::Test(*P),TEXT("boss attack counters and stagger window"));

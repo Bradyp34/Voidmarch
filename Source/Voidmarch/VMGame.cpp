@@ -1,6 +1,8 @@
 #include "VMGame.h"
+#include "VMMasteryPractice.h"
 #include "VMAwaken.h"
 #include "VMAwakenArt.h"
+#include "VMMasteryArt.h"
 #include "VMRelic.h"
 #include "VMRupture.h"
 #include "VMPair.h"
@@ -229,6 +231,9 @@ void AVMState::BeginPlay()
         for(const TCHAR* Cue:{TEXT("Bind"),TEXT("Pulse"),TEXT("Bloom"),TEXT("Rend")})
             AwakeSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Awaken/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Bolt"),TEXT("Step"),TEXT("Link")})
+            MasterySounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Mastery/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Gather"),TEXT("Break"),TEXT("Sunder")})
             RuptureSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Ruptures/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -279,6 +284,7 @@ void AVMState::EndPlay(const EEndPlayReason::Type Reason)
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
     VMAwaken::Reset(*this);
+    VMMastery::Reset(*this);
     BladeFX.Reset();
     VMScore::Stop(*this);
     Lobby.Stop(*this);
@@ -319,6 +325,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->DeploymentPoint=P->GetActorLocation();
     P->JunctionBallot=0;
     P->LastGrowth.Reset();
+    P->LastMastery.Reset();
+    P->MasteryFlash=0; P->MasteryLast=INDEX_NONE;
     P->EchoTimers.Reset();
     P->Combo={};
     P->Follow={};
@@ -434,6 +442,7 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==3) K.Payload+=.25f;
         }
         if(VMRange::Enabled(*this)) VMRange::Start(*this);
+        else if(VMMastery::Practice(*this)) VMMastery::Prepare(*this,World);
         else if(VMAwaken::Practice(*this))
         {
             Run.VisitVersion=FVMRun::CurrentVisit;
@@ -545,6 +554,7 @@ void AVMState::Rebuild()
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
     VMAwaken::Reset(*this);
+    VMMastery::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
     RuptureView.Reset();
@@ -768,7 +778,8 @@ void AVMState::Tick(float Dt)
         else if(!Paused)
         {
             if(Run.Stage==VM::Fight && !RoomMesh) VMEncounter::Advance(Run,Level,T);
-            if(Run.Stage!=VM::Fight || Run.WaveBand>0) RunClock+=Dt;
+            // Shopping and squad discussions should never raise the next wave's threat.
+            if(Run.Stage==VM::Fight && Run.WaveBand>0) RunClock+=Dt;
             Run.Elapsed=int32(RunClock);
             if(Run.Stage==VM::Fight)
             {
@@ -844,6 +855,7 @@ void AVMState::Tick(float Dt)
         VMCore::Visuals(*this,Dt);
         VMBlade::Visuals(*this,Dt);
         VMAwaken::Draw(*this,Dt);
+        VMMastery::Draw(*this,Dt);
     }
     VMObjective::Render(this,Dt);
     VMArena::Visuals(this,Dt);

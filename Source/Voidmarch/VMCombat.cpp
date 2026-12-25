@@ -48,7 +48,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     const bool Shielded=F.Shield>0;
     const bool FreshTarget=F.HP>=F.MaxHP && F.Shield>=F.MaxShield;
     const int32 BaseTrait=P && !P->Kit.Trait?P->Kit.Op:INDEX_NONE;
-    if(P && !P->Proc)
+    if(P && !P->Proc && !Periodic)
     {
         Amount=VMTalents::Hit(*P,F,Amount);
         Amount=VMTraits::Hit(*P,F,Amount,Element,Critical);
@@ -57,7 +57,11 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     if(P && Shielded) Amount*=1.f+.01f*P->Kit.ShieldBreach;
     if(Element==VM::Heat || Element==VM::Toxic)
     {
+        // Keep the original first tick (11 heat pulses or 6 toxin pulses).
+        // The latest hit owns the remaining damage, even across elements.
+        if(F.Burn<=0) F.BurnTick=Element==VM::Heat?.10f:.25f;
         F.Burn=Element==VM::Heat?2.6f:1.5f;
+        F.BurnDamage=3.f*(P?P->Kit.Damage:1.f);
         F.ElementMarks=(F.ElementMarks&~3)|(Element==VM::Heat?1:2);
         F.Instigator=P;
         if(BaseTrait==3 && Element==VM::Heat) Amount*=1.35f;
@@ -68,7 +72,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         F.ElementMarks=(F.ElementMarks&~12)|(Element==VM::Cold?4:8);
         if(BaseTrait==4 && Element==VM::Void) P->Skill=FMath::Max(0.f,P->Skill-.45f);
     }
-    if(P && P->FirstShot && P->Kit.Has(3) && !P->Proc)
+    if(P && P->FirstShot && P->Kit.Has(3) && !P->Proc && !Periodic)
     {
         F.Freeze=F.Boss?.32f:1.3f;
         P->FirstShot=false;
@@ -152,7 +156,9 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         else if(P && !Periodic && !P->Proc) VMCrown::Use(*P,VMCrown::Kill,I);
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
-    if(!P || P->Proc) return;
+    // A finishing pulse still counts toward kill perks. Suppress on-hit
+    // effects on all other pulses and keep the normal secondary hit guard.
+    if(!P || P->Proc || (Periodic && F.HP>0)) return;
     const bool DirectKill=F.HP<=0;
     const bool Broken=Shielded && F.Shield<=0;
     if(F.HP<=0)
@@ -161,11 +167,11 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         if(P->IsMelee) VMSurge::Trigger(*P,VMSurge::Spike,Core,I);
         if(Third) VMSurge::Trigger(*P,VMSurge::Bloom,Core,I);
     }
-    VMTraits::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
+    VMTraits::Resolve(*P,F,SourceElement,Critical,Shielded && F.Shield<=0);
     if(Critical && P->Kit.WeakHits%3==0) VMSurge::Trigger(*P,VMSurge::Spool,Core,I);
     if(Broken) VMSurge::Trigger(*P,VMSurge::Blood,Core);
     TGuardValue<bool> Chain(P->Proc,true);
-    VMTalents::Resolve(*P,F,Element,Critical,Shielded && F.Shield<=0);
+    VMTalents::Resolve(*P,F,SourceElement,Critical,Shielded && F.Shield<=0);
     if(Detonate) Burst(Core,465,124,VM::Heat,P);
     if(Critical && P->Kit.Has(1))
     {

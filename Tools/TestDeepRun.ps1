@@ -1,0 +1,40 @@
+# A loss is a balance result. A stall, early exit, skipped room or assertion is a test failure.
+param(
+    [switch]$Packaged, [switch]$Invest,
+    [ValidateRange(1,2147483647)][int]$Seed=483404,
+    [ValidateSet('Easy','Medium','Hard')][string]$Risk='Easy'
+)
+$ErrorActionPreference='Stop'
+$Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+$Game=if($Packaged){(Get-Item "$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe").FullName}
+      else{& "$PSScriptRoot\FindUnreal.ps1" -Tool Commandlet}
+$Mode=if($Invest){'Build'}else{'Basic'}
+$Dir="$Root\Saved\Deep\$Seed-$Risk-$Mode-$([guid]::NewGuid().ToString('N'))"
+[IO.Directory]::CreateDirectory($Dir) | Out-Null
+$Log="$Dir\Campaign.log"
+$ArgsLine=if($Packaged){''}else{"""$Root\Voidmarch.uproject"" "}
+$ArgsLine+="-game -nullrhi -nosound -unattended -NoP4 -NoSplash -VMVerify -VMCampaign -VMCampaignCombat -VMDeepRun -VMSeed=$Seed -UseFixedTimeStep -FPS=60"
+if($Invest){$ArgsLine+=' -VMInvest'}
+if($Risk -ne 'Easy'){$ArgsLine+=" -VM$($Risk)Probe"}
+$ArgsLine+=" -UserDir=""$Dir"" -abslog=""$Log"""
+"$Risk $Mode seed=$Seed log=$Log"
+$Player=Start-Process -FilePath $Game -ArgumentList $ArgsLine -WindowStyle Hidden -Wait -PassThru
+if($Player.ExitCode -or !(Test-Path -LiteralPath $Log) -or
+    (Select-String -LiteralPath $Log -Pattern 'VM FAIL|VM TIMEOUT|VM CAMPAIGN FAIL|Fatal error|Error:' -Quiet)){
+    throw "Live expedition failed. Inspect $Log"
+}
+$Summary=Select-String -LiteralPath $Log -Pattern 'VM DEEP END result=(wipe|extract) invested=(\d) rooms=(\d+) world=(\d+) leg=(\d+) seconds=(\d+)'
+if(!$Summary -or @($Summary).Count -ne 1){throw "Missing expedition result. Inspect $Log"}
+$Fields=$Summary.Matches[0].Groups
+$Won=$Fields[1].Value -eq 'extract'
+$Rooms=[int]$Fields[3].Value
+$Detail=@(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP ROOM ')
+if(([int]$Fields[2].Value -ne [int]$Invest.IsPresent) -or $Rooms -ne $Detail.Count -or
+    $Rooms -ne (6*[int]$Fields[4].Value+[int]$Fields[5].Value-1+[int]$Won) -or
+    ($Won -and ($Rooms -ne 36 -or !(Select-String -LiteralPath $Log -SimpleMatch 'routes=1 rooms=36 errors=0' -Quiet))) -or
+    ($Invest -and @(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP BUILD ').Count -ne $Rooms)){
+    throw "Progress mismatch. Inspect $Log"
+}
+foreach($Marker in Select-String -LiteralPath $Log -Pattern 'VM CAMPAIGN (PUSH|EXTRACT) |VM DEEP END '){
+    $Marker.Line -replace '^.*LogTemp: Display: ',''
+}

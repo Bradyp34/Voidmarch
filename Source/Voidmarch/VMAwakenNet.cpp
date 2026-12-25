@@ -1,13 +1,14 @@
 #include "VMAwaken.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
+#include "VMMasteryNet.h"
 
 // Continue after the guest interrupts a boss. Stance and Act are reliable
 // RPCs on the same pilot. Each sprint change acknowledges the preceding
 // request, including a rejected choice that produces no replicated update.
 void VMAwaken::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EStep {Setup,Gate,Equip,Selected,Fight,Receipt,Done};
+    enum EStep {Setup,Gate,Equip,Selected,Fight,Receipt,Done,Failed};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -17,7 +18,8 @@ void VMAwaken::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     };
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
-    if(T.Step==Done) return;
+    if(T.Step==Done){VMMastery::NetCheck(S,Captain,Guest);return;}
+    if(T.Step==Failed) return;
     constexpr int32 Web=1,Carapace=8,Spare=0;
     constexpr int32 HostMask=1<<Web,GuestMask=(1<<Carapace)|(1<<Spare);
     constexpr int32 Power=145;
@@ -33,7 +35,7 @@ void VMAwaken::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             Peer,Why,int(T.Step),R.Serial,R.Stage,C.Relics,G.Relics,int(C.Awakened),int(G.Awakened),
             Captain.AwakeTime,Guest.AwakeTime,Captain.AwakeFlash,Guest.AwakeFlash,
             C.Output.Effects-T.HostEffects,G.Output.Effects-T.GuestEffects,S.Foes.IsEmpty()?-1.f:S.Foes[0].HP);
-        T.Step=Done;
+        T.Step=Failed;
     };
     if(R.Leg!=5) return Fail(TEXT("unexpected room"));
     const double Now=S.GetWorld()->GetTimeSeconds();
