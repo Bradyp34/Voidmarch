@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Relic awakenings
+
+- [VOID-81](Verification/VOID-81.md) adds a second effect to each of the twelve relics. Awaken one in the bag after the squad claims rewards. Switch for free between fights. Each pilot keeps their own choice.
+- Older saves keep all existing relics. Open your bag at the next gate to pick an awakening. Use matching builds for LAN.
+- Open **Relic practice.cmd** to try the powers on a separate profile.
+
 ### Development playtest · Boss fights
 
 - [VOID-80](Verification/VOID-80.md) gives the twenty regional bosses distinct shapes and attacks. Listen for the charge and watch the ground. Shoot the eye or use melee to interrupt the attack and give the whole squad 35% bonus damage for 2.4 seconds.

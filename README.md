@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Awaken a relic · VOID-81
+
+When the squad finishes claiming rewards, open the bag with **I** or **D-pad up**. Choose an owned relic and confirm. You keep all your passive bonuses and can switch one awakened power for free at each gate. Each pilot decides independently.
+
+Try **Flash frost** to freeze a pack when you finish reloading. Switch to **Starling** to slash through enemies on a ground dash. **Bounty** rewards saving salvage for a stronger opening hit.
+
+Open **Relic practice.cmd** to try all twelve on a separate profile. [Playtest guide and verification](Verification/VOID-81.md)
+
 ## Interrupt a boss · VOID-80
 
 Each destination has six rooms. Choose your risk after rooms 1 and 4. The gate shows a reward tier and how long your choice lasts. Find out who you’re fighting in the room and what you’ve earned at the cache.

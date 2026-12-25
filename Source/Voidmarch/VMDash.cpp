@@ -1,5 +1,6 @@
 #include "VMDash.h"
 #include "VMGame.h"
+#include "VMAwaken.h"
 #include "VMSurge.h"
 #include "VMEchoPower.h"
 #include "VMFollow.h"
@@ -33,6 +34,7 @@ namespace VMDash
         VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
         VMFollow::Try(P,VMFollow::Dash);
         VMCrown::Use(P,VMCrown::Dash);
+        VMAwaken::Fire(P,VMAwaken::Dash,Source->Force.GetSafeNormal());
         VMEchoPower::Fire(P,VMEchoPower::Dash,P.GetActorLocation(),INDEX_NONE,Source->Force.GetSafeNormal());
         return true;
     }

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMAwaken.h"
 #include "VMPair.h"
 #include "VMScore.h"
 #include "VMBuild.h"
@@ -87,6 +88,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,PrimeTime);
     DOREPLIFETIME(AVMPilot,PrimeWeak);
     DOREPLIFETIME(AVMPilot,Cargo);
+    DOREPLIFETIME(AVMPilot,AwakeTime);
     DOREPLIFETIME(AVMPilot,JunctionBallot);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
@@ -111,6 +113,7 @@ void AVMPilot::BeginPlay()
 void AVMPilot::FaceStart_Implementation()
 {
     ResetDash();
+    AwakeFlash=0; AwakeLast=INDEX_NONE;
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
     Recoil={};
@@ -156,6 +159,7 @@ void AVMPilot::Tick(float Dt)
     VMHit::Tick(*this,bFreeze?0.f:Dt);
     VMWeaponTrait::Tick(*this,bFreeze?0.f:Dt);
     VMBlade::Tick(*this,bFreeze?0.f:Dt);
+    if(!bFreeze && AwakeFlash>0) AwakeFlash=FMath::Max(0.f,AwakeFlash-Dt);
     if(HasAuthority() && Kit.HP>0 && !LastStand.IsEmpty()) VMReport::Clear(*this);
     if(!bFreeze && GetNetMode()!=NM_DedicatedServer) ReloadAudio();
     if(!IsLocallyControlled()) return;
@@ -374,7 +378,7 @@ void AVMPilot::Drive(float Dt)
 {
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
     VMCore::Tick(*this,Dt);
-    Dec(DashCooldown);
+    Dec(DashCooldown); Dec(AwakeTime);
     Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
@@ -388,6 +392,7 @@ void AVMPilot::Drive(float Dt)
             if(Empty) VMEchoPower::Fire(*this,VMEchoPower::Empty,Origin());
             VMFollow::Try(*this,VMFollow::Reload);
             VMCrown::Use(*this,VMCrown::Reload);
+            VMAwaken::Fire(*this,VMAwaken::Reload);
         }
     }
     if(Sprinting && GetVelocity().Size2D()>300)

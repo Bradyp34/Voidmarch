@@ -31,6 +31,7 @@ class USoundWave;
 class AVMPilot;
 namespace VMCrown { struct FVisual; }
 namespace VMRupture { struct FVisual; }
+namespace VMAwaken { struct FVisual; }
 namespace VMFieldAudio { struct FMixer; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
@@ -90,6 +91,8 @@ struct FVMKit
     UPROPERTY() int32 Perk=-1;
     UPROPERTY() int32 Coat=0;
     UPROPERTY() int32 Relics=0;
+    // One owned relic can grant its extra power. Zero is an empty slot.
+    UPROPERTY() int32 Awakened=0;
     UPROPERTY() int32 Surges=0;
     UPROPERTY() int32 SurgeBank=0;
     UPROPERTY() int32 Insights=0;
@@ -541,6 +544,10 @@ public:
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
     TSharedPtr<VMRupture::FVisual> RuptureView;
+    TSharedPtr<VMAwaken::FVisual> AwakeView;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> AwakeSounds;
+    UFUNCTION(NetMulticast,Unreliable) void AwakeBurst(int32 Room,AVMPilot* Pilot,int32 Id,
+        FVector_NetQuantize10 From,FVector_NetQuantize10 At,const TArray<FVector>& Targets);
     UFUNCTION(NetMulticast,Unreliable) void Trail(AVMPilot* Shooter,uint8 Element,int32 Room,const TArray<FVMContact>& Contacts);
     UPROPERTY(Replicated) TArray<FVMFoe> Foes;
     UPROPERTY(Replicated) TArray<FVMDebrief> History;
@@ -687,6 +694,9 @@ public:
     // be reduced by perks or outlive the equipped payload after a pickup.
     UPROPERTY(Replicated) float ThrowTime=0;
     float ThrowPhase() const {return ThrowTime>0?1.f-ThrowTime/.55f:0.f;}
+    UPROPERTY(Replicated) float AwakeTime=0;
+    float AwakeFlash=0;
+    int32 AwakeLast=INDEX_NONE;
     UPROPERTY(Replicated) float Skill=0;
     UPROPERTY(Replicated) float TacticalTime=0;
     UPROPERTY(Replicated) int32 CastPower=0;

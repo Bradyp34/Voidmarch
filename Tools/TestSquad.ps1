@@ -14,9 +14,9 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
     if($Server.HasExited -or (Get-Date) -gt $Limit){throw "Host did not start, see $ServerLog"}
     Start-Sleep 1
 }
-$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=30 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
+$Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=35 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -156,9 +156,16 @@ foreach($Peer in 'host','guest'){
     $Signature=$Channel[0].Matches[0].Groups[1].Value+" damage="+$Broken[0].Matches[0].Groups[1].Value
     if($Rupture -and $Rupture -ne $Signature){throw "Peers disagree on the boss pattern or break damage. Inspect $ClientLog and $ServerLog"}
     $Rupture=$Signature
+    $Picked=@(Select-String -LiteralPath $Log -Pattern "VM AWAKE GATE $Peer room=$Room choices=1/8 unowned=blocked\b")
+    $LocalFlash=[int]($Peer -eq 'guest')
+    $Burst=@(Select-String -LiteralPath $Log -Pattern "VM AWAKE PASS $Peer room=$Room choices=1/8 combat=blocked effects=0/145 hp=855 local=$LocalFlash\b")
+    if($Picked.Count -ne 1 -or $Burst.Count -ne 1 -or $Picked[0].LineNumber -le $Broken[0].LineNumber -or
+       $Burst[0].LineNumber -le $Picked[0].LineNumber){
+        throw "Expected distinct relics at the gate, both denied changes and one Carapace burst credited only to the guest. Inspect $Log"
+    }
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

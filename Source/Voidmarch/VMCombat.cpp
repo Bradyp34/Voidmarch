@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMAwaken.h"
 #include "VMBuild.h"
 #include "VMArchive.h"
 #include "VMSurge.h"
@@ -45,6 +46,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         VMReaction::Prime(*this,*P,F,Element):INDEX_NONE;
     const auto Setter=F.PrimedBy;
     const bool Shielded=F.Shield>0;
+    const bool FreshTarget=F.HP>=F.MaxHP && F.Shield>=F.MaxShield;
     const int32 BaseTrait=P && !P->Kit.Trait?P->Kit.Op:INDEX_NONE;
     if(P && !P->Proc)
     {
@@ -151,6 +153,7 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         FX(Core,Core,VM::Tints[Element],F.Size()*79,-1);
     }
     if(!P || P->Proc) return;
+    const bool DirectKill=F.HP<=0;
     const bool Broken=Shielded && F.Shield<=0;
     if(F.HP<=0)
     {
@@ -187,6 +190,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
         VMReaction::Resolve(*this,*P,I,Reaction,Origin);
         ReactionFX(P,Setter.Get(),Reaction,Origin,Run.Serial);
     }
+    if(!Periodic && P->Kit.Awakened && Initial>F.HP+F.Shield)
+        VMAwaken::Hit(*P,I,Critical,FreshTarget,DirectKill);
 }
 void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPilot* P,bool Pull,bool Quiet,const FVMRoll& Roll)
 {
@@ -244,8 +249,10 @@ void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
     Kit.DamageTaken+=Loss;
     if(Kit.HP<=Damage && Kit.Has(5))
     {
-        Kit.Relics&=~(1<<5);
         Kit.HP=35; Guard=3;
+        VMAwaken::Fire(*this,VMAwaken::Heart);
+        Kit.Relics&=~(1<<5);
+        if(Kit.Awakened==6) Kit.Awakened=0;
         VMReport::Record(*this,Threat,Loss,true,false);
         Tell(TEXT("Second heart consumed   /   Guard active"),13);
         return;
@@ -253,6 +260,7 @@ void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
     Kit.HP=FMath::Max(0.f,Kit.HP-Damage);
     if(Damage>0) VMReport::Record(*this,Threat,Loss,false,Kit.HP<=0);
     Guard=.35f;
+    if(Damage>0 && Kit.HP>0) VMAwaken::Fire(*this,VMAwaken::Wound);
     if(Damage>0 && Kit.HP>0) VMTraits::Injured(*this);
     if(Damage>0 && Kit.HP>0) VMSurge::Trigger(*this,VMSurge::Thorns,Origin());
     Tell(Kit.HP>0?FString():FString(TEXT("Downed   /   Signal for help")),8);
@@ -495,6 +503,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         VMTalents::Ordnance(*this);
         VMFollow::Try(*this,VMFollow::Ordnance);
         VMCrown::Use(*this,VMCrown::Cast);
+        VMAwaken::Fire(*this,VMAwaken::Ordnance);
         VMSurge::Trigger(*this,VMSurge::Meteor,Here);
         if(I==VMOrdnance::Mender)
         {
@@ -541,6 +550,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         if(Skill>0)
         {
             VMFollow::Arm(*this);
+            VMAwaken::Fire(*this,VMAwaken::Tactical);
             VMEchoPower::Fire(*this,VMEchoPower::Tactical,Here);
             VMBuild::Activate(*this,VMBuild::Class,Here);
             VMSurge::Trigger(*this,VMSurge::Choir,Here);

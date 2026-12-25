@@ -1,4 +1,7 @@
 #include "VMGame.h"
+#include "VMAwaken.h"
+#include "VMAwakenArt.h"
+#include "VMRelic.h"
 #include "VMRupture.h"
 #include "VMPair.h"
 #include "VMReaction.h"
@@ -223,6 +226,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Bind"),TEXT("Pulse"),TEXT("Bloom"),TEXT("Rend")})
+            AwakeSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Awaken/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Gather"),TEXT("Break"),TEXT("Sunder")})
             RuptureSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Ruptures/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -272,6 +278,7 @@ void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
+    VMAwaken::Reset(*this);
     BladeFX.Reset();
     VMScore::Stop(*this);
     Lobby.Stop(*this);
@@ -321,6 +328,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     VMReport::Clear(*P);
     VMCore::Reset(*P);
     VMBlade::Reset(*P);
+    P->AwakeTime=P->AwakeFlash=0;
+    P->AwakeLast=INDEX_NONE;
     P->CrownUntil=P->CrownFlash=0;
     P->CrownReceipt=P->CrownSerial=INDEX_NONE;
     P->NextReaction=0;
@@ -425,6 +434,24 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==3) K.Payload+=.25f;
         }
         if(VMRange::Enabled(*this)) VMRange::Start(*this);
+        else if(VMAwaken::Practice(*this))
+        {
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.Itinerary=VMTravel::Roll(Run.Seed);
+            Run.ChoiceBits=2<<2;
+            SetRoom(4,3,false);
+            Pending=OpeningBudget=Run.Remaining=0;
+            Run.Stage=VM::Gate;
+            for(auto* P:Team())
+            {
+                P->Kit.Relics=VMRelic::FullMask;
+                P->Kit.Awakened=2*World+1;
+                P->Kit.Claimed=true;
+                P->Kit.Money=200;
+                P->SetActorLocation(Level.Stations[2]-FVector(148,0,-92),false,nullptr,ETeleportType::TeleportPhysics);
+            }
+            ForceNetUpdate();
+        }
         else if(VMRupture::Practice(*this))
         {
             Run.VisitVersion=FVMRun::CurrentVisit;
@@ -517,6 +544,7 @@ void AVMState::Rebuild()
 {
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
+    VMAwaken::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
     RuptureView.Reset();
@@ -815,6 +843,7 @@ void AVMState::Tick(float Dt)
     {
         VMCore::Visuals(*this,Dt);
         VMBlade::Visuals(*this,Dt);
+        VMAwaken::Draw(*this,Dt);
     }
     VMObjective::Render(this,Dt);
     VMArena::Visuals(this,Dt);

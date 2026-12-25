@@ -1,6 +1,7 @@
 #include "VMRupture.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
+#include "VMAwaken.h"
 #include "VMFamily.h"
 
 // Continue the two-process blade replay. The encounter ticks before this
@@ -8,7 +9,7 @@
 // the locked field and the guest's actual melee damage on both peers.
 void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EStep {Setup,Ready,Channel,Result,Done};
+    enum EStep {Setup,Ready,Channel,Result,Done,Failed};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -18,7 +19,8 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     };
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
-    if(T.Step==Done) return;
+    if(T.Step==Done){VMAwaken::NetCheck(S,Captain,Guest);return;}
+    if(T.Step==Failed) return;
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     constexpr float Health=6000.f;
@@ -35,7 +37,7 @@ void VMRupture::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
                 int(Boss.Resolve),int(Boss.MaxResolve),Boss.BrokenTime,Boss.HP,
                 FMath::RoundToInt(Health-Boss.HP),Field(S,Boss).Num());
         }
-        T.Step=Done;
+        T.Step=Failed;
     };
     if(S.Run.Stage!=VM::Fight || S.Run.Leg!=5 || (T.Step==Setup && S.Foes.Num()!=2))
         return Fail(TEXT("wrong encounter"));
