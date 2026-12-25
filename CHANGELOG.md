@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Redline
+
+- [VOID-87](Verification/VOID-87.md) adds six optional combat modules. Visit the fabricator in room 4 to compare two offers and decide whether to trade protection for damage.
+- A marker above your abilities shows the trigger, remaining charges or cooldown. Each effect has a distinct sound and impact.
+- Launch **Redline practice.cmd** to try one immediately. Use matching builds in LAN games.
+
 ### Development playtest · Ready up together
 
 - [VOID-86](Verification/VOID-86.md) brings voting and personal trials to the exit. Half the squad starts a 12-second timer and unanimous readiness advances immediately. The same rules apply to extraction.

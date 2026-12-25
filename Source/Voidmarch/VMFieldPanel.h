@@ -168,7 +168,7 @@ void Vitals(const AVMPilot& P,float H,bool BaseNow,const FPlates& Surface,const 
         Label(FString::FromInt(FMath::CeilToInt(K.Barrier)),A+216,Top+8,23,Ice,1,24);
         Label(FString::Printf(TEXT("%ds"),K.BarrierSeconds),A+261,Top+13,18,Paper,1,37);
         Rect(A+15,Top+39,Span,4,0x264661);
-        Rect(A+15,Top+39,Span*K.Barrier/FVMKit::BarrierCap,4,Ice);
+        Rect(A+15,Top+39,Span*K.Barrier/K.ShieldLimit(),4,Ice);
     }
     else Label(Ops[K.Op].Name,A+261,Top+13,21,Paper,1,94);
     Rect(A+15,Top+46,Span,12,0x3B354D);

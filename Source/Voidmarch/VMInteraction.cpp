@@ -10,6 +10,7 @@
 #include "VMControls.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
+#include "VMRedlineShop.h"
 #include "VMConversion.h"
 #include "VMRouteMap.h"
 #include "VMSurge.h"
@@ -127,7 +128,9 @@ int32 AVMPilot::Count() const
         case VM::ReviewCrew:return 2;
         case VM::Records:return State?FMath::Max(1,State->History.Num()):1;
         case VM::Loot:return 3;
-        case VM::Shop:return Panel==2?(State && State->Run.ShortVisit()?4:3):Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
+        case VM::Shop:
+            if(Panel==VMRedlineShop::Panel) return PageTabs()>Panel?(Kit.Redline?3:2):0;
+            return Panel==2?(State && State->Run.ShortVisit()?4:3):Panel?VMFabricator::Slots:int32(UE_ARRAY_COUNT(VM::Prices));
         case VM::Settings:return Panel?int(VMControls::DisplayRows):int(VMControls::GameplayRows);
         case VM::Keys:return VM::BindCount+1-BindAction(0);
         case VM::Backpack:return Panel==VMBuild::Tabs(Kit)?int(VMReaction::Count):
@@ -150,6 +153,19 @@ void AVMPilot::Choose(int32 Slot)
         if(!Near(0) || MapSerial!=State->Run.Serial || Kit.Claimed){Menu(VM::None);return;}
         if(!Panel) Act(10+VM::Loot,Slot,FVector::ForwardVector);
         else if(State->Run.BonusCache()) Act(97,MapSerial*4+Slot,FVector::ForwardVector);
+        return;
+    }
+    if(Screen==VM::Shop && Panel==VMRedlineShop::Panel)
+    {
+        const auto& R=State->Run;
+        if(!Near(0) || MapSerial!=R.Serial || R.Stage!=VM::Gate || !R.Cache() || !R.ShortVisit())
+        {Menu(VM::None);return;}
+        if(Slot!=VMRedlineShop::Toggle)
+        {
+            if(VMRedlineShop::Offer(R,Kit,Slot)==Kit.Redline){Tell(TEXT("Module already installed"),6);return;}
+            if(Kit.Money<VMRedline::Price){Tell(TEXT("More salvage required"),6);return;}
+        }
+        Act(VMRedlineShop::Action,VMRedlineShop::Code(R,Kit,Slot),FVector::ForwardVector);
         return;
     }
     if(Screen==VM::Shop && Panel==2)
@@ -435,6 +451,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
     if(Action==94){VMJunction::Commit(*this,Value);return;}
     if(Action==96){VMAwaken::Choose(*this,Value);return;}
     if(Action==95){VMConversion::Equip(*this,Value);return;}
+    if(Action==VMRedlineShop::Action){VMRedlineShop::Purchase(*this,Value);return;}
     if(Action==8){Rescue.Reset(); Revive=0;return;}
     if(Action==7)
     {
@@ -503,6 +520,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         ForceNetUpdate();
         return;
     }
+    if(Page==VM::Shop && IsLocallyControlled() && Screen==VM::Shop && Panel==VMRedlineShop::Panel) return;
     if(Page==VM::Shop && Value>=100)
     {
         VMFabricator::Purchase(*this,Value-100);

@@ -11,6 +11,7 @@
 #include "VMEchoLayout.h"
 #include "VMJunctionLayout.h"
 #include "VMConversion.h"
+#include "VMRedlineShop.h"
 #include "VMSpeciesArt.h"
 #include "VMArmory.h"
 #include "VMTactics.h"
@@ -82,6 +83,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME_CONDITION(AVMPilot,Follow,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,TraitProgress,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,LinkCharge,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AVMPilot,RedlineState,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,LastStand,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,CrownUntil,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
@@ -392,6 +394,7 @@ void AVMPilot::Drive(float Dt)
     Dec(DashCooldown); Dec(AwakeTime);
     if(State->Run.Stage==VM::Fight) Kit.AdvanceBarrier(Dt);
     else Kit.ClearBarrier();
+    VMRedline::Tick(*this,Dt);
     Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
@@ -630,12 +633,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             State->Sound(6,.34f);
             return;
         }
+        const bool RedlinePage=Screen==VM::Shop && Panel==VMRedlineShop::Panel;
         FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
         for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow)
         {
             PadActive=false;
             if(Vote>=0) return;
-            if(Screen==VM::RouteMap) Selected=I; else Choose(I+First);
+            if(Screen==VM::RouteMap || RedlinePage) Selected=I; else Choose(I+First);
             return;
         }
         int32 VX=0,VY=0;
@@ -699,12 +703,24 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 State->Sound(6,.34f);
                 return;
             }
+            if(RedlinePage && Clicked)
+            {
+                // Pin the preview while the pointer crosses the other offers.
+                if(VMRedlineShop::Confirm(Next,VX/Scale)) Choose(Selected);
+                else if(const int Row=VMRedlineShop::Hit(Next); Row>=0 && Row<CountNow)
+                {
+                    PadActive=false;
+                    Selected=Row;
+                    State->Sound(6,.26f);
+                }
+                return;
+            }
             const int32 Row=Screen==VM::Loot ?
                 VMCacheLayout::Hit((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale) :
                 Screen==VM::Bench?VMArmory::Hit(Panel,Next):
                 (Next.X>=48 && Next.X<=643?FMath::FloorToInt((Next.Y-209)/52):INDEX_NONE);
             const bool Inspect=Screen==VM::Backpack && Panel;
-            if(Screen!=VM::RouteMap && (Inspect?Clicked:Pointing) && Row>=0 && Row<9 && Row+First<Count())
+            if(!RedlinePage && Screen!=VM::RouteMap && (Inspect?Clicked:Pointing) && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
                 if(Vote>=0 && Row+First!=Vote) return;

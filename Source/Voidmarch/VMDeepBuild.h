@@ -9,6 +9,7 @@ class AVMPilot;
 namespace VMDeepBuild
 {
     bool LinkPilot();
+    bool RedlinePilot();
     bool Shop(AVMPilot& P,FVMKit& Expected,int& Spent);
     int Pick(const FVMRun& R,const FVMKit& K,const VMReward::FHand& Cards);
     bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VMReward::FCard& Current);

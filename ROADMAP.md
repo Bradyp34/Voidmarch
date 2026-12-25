@@ -30,7 +30,13 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-86 · Squad gates, shields and operator silhouettes**
+**Current focus · VOID-87 · Redline modules**
+
+[VOID-87](Verification/VOID-87.md) adds a personal tradeoff at each depot. Compare taking a module with buying health or an upgrade. Track whether a module changes your weapon choices and when you decide to switch it off.
+
+VOID-88 tracks an idle player blocking the exit ballot before the squad finishes collecting rewards. Preserve each player's choices and pay experience once when the squad moves on.
+
+**VOID-86 · Squad gates, shields and operator silhouettes**
 
 [VOID-86](Verification/VOID-86.md) combines route voting, optional personal trials and readiness. Test a split vote, an interrupted countdown and an extraction tie. Track whether the depot remains reachable after losing health early. Check if players recognize each other by silhouette while running, jumping and casting.
 

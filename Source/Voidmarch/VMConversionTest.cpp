@@ -222,7 +222,7 @@ void VMConversionTest(AVMState& S,AVMPilot& P,APlayerController& PC,int Frame,bo
     Key(34,EKeys::Gamepad_RightShoulder);
     if(Frame==40)
     {
-        Check(P.Screen==VM::Shop && P.Panel==2 && P.PageTabs()==3 && P.Count()==4,TEXT("three fabricator tabs and four conversion rows"));
+        Check(P.Screen==VM::Shop && P.Panel==2 && P.PageTabs()==4 && P.Count()==4,TEXT("four fabricator tabs and four conversion rows"));
         Check(!K.Conversion && !R.SeenConversions,TEXT("menu does not discover or equip"));
         Photo(TEXT("62-Depot"));
     }

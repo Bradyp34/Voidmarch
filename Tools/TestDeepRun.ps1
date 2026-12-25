@@ -1,11 +1,13 @@
 # A loss is a balance result. A stall, early exit, skipped room or assertion is a test failure.
 param(
     [switch]$Packaged, [switch]$Invest, [switch]$Counter, [switch]$Bonus,
-    [switch]$Links, [switch]$PlainLinks,
+    [switch]$Links, [switch]$PlainLinks, [switch]$Redline,
     [ValidateRange(1,2147483647)][int]$Seed=483404,
     [ValidateSet('Easy','Medium','Hard')][string]$Risk='Easy'
 )
 $ErrorActionPreference='Stop'
+# The paired baseline is the same seed and options with -Invest -Links.
+if($Redline){$Invest=$true; $Links=$true}
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Game=if($Packaged){(Get-Item "$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidmarch.exe").FullName}
       else{& "$PSScriptRoot\FindUnreal.ps1" -Tool Commandlet}
@@ -19,6 +21,7 @@ if($Links -or $PlainLinks){
     if(!$Invest){throw 'The Vanguard gear policy needs -Invest.'}
     $Mode+=if($PlainLinks){'-PlainLinks'}else{'-Links'}
 }
+if($Redline){$Mode+='-Redline'}
 $Dir="$Root\Saved\Deep\$Seed-$Risk-$Mode-$([guid]::NewGuid().ToString('N'))"
 [IO.Directory]::CreateDirectory($Dir) | Out-Null
 $Log="$Dir\Campaign.log"
@@ -29,6 +32,7 @@ if($Counter){$ArgsLine+=' -VMCounterPilot'}
 if($Bonus){$ArgsLine+=' -VMBonusPilot'}
 if($Links -or $PlainLinks){$ArgsLine+=' -VMLinkPilot'}
 if($PlainLinks){$ArgsLine+=' -VMNoLinks'}
+if($Redline){$ArgsLine+=' -VMRedlinePilot'}
 if($Risk -ne 'Easy'){$ArgsLine+=" -VM$($Risk)Probe"}
 $ArgsLine+=" -UserDir=""$Dir"" -abslog=""$Log"""
 "$Risk $Mode seed=$Seed log=$Log"
@@ -74,6 +78,41 @@ if($Links -or $PlainLinks){
     }
     "Linked rooms=$($Linked.Count) primer attempts=$($Attempts.Count) hits=$($Hits.Count)"
 }
+# Include the last, lost fight. Read each delta once across planet resets.
+$Defense=@(Select-String -LiteralPath $Log -Pattern 'VM DEEP DEFENSE world=(\d+) leg=(\d+) module=([0-6]) bursts=(\d+) damage=(\d+) absorbed=(\d+) taken=(\d+) result=(clear|wipe)')
+$Deals=@(Select-String -LiteralPath $Log -Pattern 'VM DEEP DEAL world=(\d+) leg=4 offers=([1-6]),([1-6]) prior=([0-6]) equipped=([0-6]) salvage=(\d+) spent=(\d+)')
+if($Defense.Count -ne ($Rooms+[int](!$Won)) -or $Deals.Count -ne ([int]$Redline.IsPresent*[math]::Floor(($Rooms+2)/6))){
+    throw "Missing defense or depot evidence. Inspect $Log"
+}
+$Equipped=$Spent=$Bursts=$Damage=$Absorbed=$Taken=0
+for($Index=0;$Index -lt $Defense.Count;++$Index){
+    $Row=$Defense[$Index].Matches[0].Groups
+    $World=[int][math]::Floor($Index/6)
+    $Leg=1+$Index%6
+    if([int]$Row[1].Value -ne $World -or [int]$Row[2].Value -ne $Leg -or
+        [int]$Row[3].Value -ne $Equipped -or ($Row[8].Value -eq 'wipe') -ne ($Index -eq $Rooms) -or
+        (!$Equipped -and ([int]$Row[4].Value -or [int]$Row[5].Value))){
+        throw "Unexpected module or room at world $World leg $Leg. Inspect $Log"
+    }
+    $Bursts+=[int]$Row[4].Value
+    $Damage+=[int]$Row[5].Value
+    $Absorbed+=[int]$Row[6].Value
+    $Taken+=[int]$Row[7].Value
+    if($Redline -and $Leg -eq 4 -and $Index -lt $Rooms){
+        $Deal=$Deals[$World].Matches[0].Groups
+        $Next=[int]$Deal[5].Value
+        $Price=[int]$Deal[7].Value
+        if([int]$Deal[1].Value -ne $World -or [int]$Deal[4].Value -ne $Equipped -or
+            $Price -gt [int]$Deal[6].Value -or ($Price -gt 0) -ne ($Next -ne $Equipped) -or
+            ($Price -and $Next -notin [int]$Deal[2].Value,[int]$Deal[3].Value)){
+            throw "Unexpected module purchase at world $World. Inspect $Log"
+        }
+        $Equipped=$Next
+        $Spent+=$Price
+        $Deals[$World].Line -replace '^.*LogTemp: Display: ',''
+    }
+}
+"Redline spent=$Spent bursts=$Bursts damage=$Damage | Shield absorbed=$Absorbed HP damage=$Taken"
 foreach($Marker in Select-String -LiteralPath $Log -Pattern 'VM CAMPAIGN (PUSH|EXTRACT) |VM DEEP END '){
     $Marker.Line -replace '^.*LogTemp: Display: ',''
 }

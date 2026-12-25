@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=35 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK|REDLINE) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -72,6 +72,7 @@ $CoreSignatures=@{}
 $BladeDamage=$null
 $Rupture=$null
 $LinkDamage=$null
+$RedlineModules=$null
 foreach($Peer in 'host','guest'){
     $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
     $Prime=@(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR PRIME $Peer guest needs melee")
@@ -189,9 +190,23 @@ foreach($Peer in 'host','guest'){
     $Signature=$Linked[0].Matches[0].Groups[1].Value
     if($LinkDamage -and $LinkDamage -ne $Signature){throw "Link damage differs on host and guest. Inspect $Log"}
     $LinkDamage=$Signature
+    $DepotRoom=[int]$Room+1
+    $FightRoom=[int]$Room+2
+    $Bought=@(Select-String -LiteralPath $Log -Pattern "VM REDLINE BUY $Peer room=$DepotRoom modules=(([1-6])/([1-6])) spent=90/90 stale=blocked\b")
+    $Shielded=@(Select-String -LiteralPath $Log -Pattern "VM REDLINE PASS $Peer room=$FightRoom modules=([1-6]/[1-6]) active=0/1 caps=75/25 hit=50 hp=100/62\.5 combat=blocked\b")
+    if($Bought.Count -ne 1 -or $Shielded.Count -ne 1 -or $Bought[0].LineNumber -le $Linked[0].LineNumber -or
+        $Shielded[0].LineNumber -le $Bought[0].LineNumber){
+        throw "Expected personal Redline purchases and different shields on the next deployment. Inspect $Log"
+    }
+    $Pair=$Bought[0].Matches[0].Groups
+    if($Pair[2].Value -eq $Pair[3].Value -or $Pair[1].Value -ne $Shielded[0].Matches[0].Groups[1].Value -or
+        ($RedlineModules -and $RedlineModules -ne $Pair[1].Value)){
+        throw "Expected distinct retained Redline modules matching on both peers. Inspect $ClientLog and $ServerLog"
+    }
+    $RedlineModules=$Pair[1].Value
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK|REDLINE) PASS|VM REDLINE BUY|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

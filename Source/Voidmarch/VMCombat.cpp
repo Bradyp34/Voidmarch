@@ -235,6 +235,7 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
             const FVector At=Hit.Pos+FVector(0,0,(Hit.Type==0?42:100)*Hit.Size());
             FX(At,At,VM::Tints[Element],0,9);
         }
+        VMRedline::Melee(*P,BladeContact);
         VMLink::Arm(*P,2);
         VMFollow::Try(*P,VMFollow::Melee,BladeContact);
         VMCrown::Use(*P,VMCrown::Melee,BladeContact);
@@ -249,6 +250,7 @@ void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
     // An attack that actually connected is never a dodge, even with guard.
     if(Damage>0) VMEvade::Cancel(*this);
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
+    if(Kit.Overclocked()) Damage*=1.25f;
     Damage=VMTraits::Incoming(*this,Damage);
     if(VMJunction::Protected(*this)) Damage*=.5f;
     Damage/=1.f+.01f*Kit.Armor;
@@ -256,7 +258,9 @@ void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
     Damage=VMTalents::Wound(*this,Damage);
     // Only damage that reaches flesh contributes to injury triggers, the
     // postmortem and lethal-hit saves. Retain the usual impact grace period.
+    const float BeforeShield=Damage;
     Damage=Kit.Absorb(Damage);
+    RedlineAbsorbed+=FMath::RoundToInt(BeforeShield-Damage);
     if(Damage<=0){Guard=.35f;return;}
     const int32 Loss=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
     Kit.DamageTaken+=Loss;
@@ -310,6 +314,7 @@ void AVMPilot::Shoot(FVector D)
     TGuardValue<bool> Fresh(FirstShot,Kit.Ammo==Kit.MaxAmmo());
     const bool OpeningRound=FirstShot && !Practice && VMSurge::Owned(Kit,VMSurge::Sun);
     Kit.Ammo--;
+    const bool MagazineEnd=Kit.Ammo==0;
     const bool LastRound=!Kit.Ammo && !Practice && VMSurge::Owned(Kit,VMSurge::Vortex);
     const FVector Start=Origin();
     const bool Piercing=Arm.Family==2 || Arm.Family==4 || (FocusedShot() && Arm.Family!=5);
@@ -441,6 +446,8 @@ void AVMPilot::Shoot(FVector D)
         VMWeaponTrait::Record(*this,WeakContact!=INDEX_NONE?WeakContact:Shot.Foe,WeakContact!=INDEX_NONE);
     if(Shot.Foe!=INDEX_NONE) VMLink::Hit(*this,Shot.Foe);
     Shot.Resolve(*this);
+    VMRedline::Shot(*this,Shot.Foe!=INDEX_NONE && WeakContact!=INDEX_NONE?WeakContact:Shot.Foe,
+        WeakContact!=INDEX_NONE,MagazineEnd);
     if(WeakContact!=INDEX_NONE)
     {
         VMFollow::Try(*this,VMFollow::Eye,WeakContact);
@@ -508,6 +515,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         ThrowTime=.55f;
         CastPower=I;
         Grenade=VMOrdnance::Cooldown(I,Kit.PowerRoll,Kit.OrdnanceRate);
+        VMRedline::Arm(*this,VMRedline::Rimeburst);
         VMLink::Arm(*this,1);
         VMTalents::Ordnance(*this);
         VMFollow::Try(*this,VMFollow::Ordnance);
@@ -559,6 +567,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         CastTactical(D);
         if(Skill>0)
         {
+            VMRedline::Arm(*this,VMRedline::SkyVolley);
             VMLink::Arm(*this,3);
             VMFollow::Arm(*this);
             VMAwaken::Fire(*this,VMAwaken::Tactical);

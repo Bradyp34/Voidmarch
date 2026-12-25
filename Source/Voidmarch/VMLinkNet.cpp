@@ -3,6 +3,7 @@
 #include "VMGame.h"
 #include "VMNav.h"
 #include "VMConversion.h"
+#include "VMRedline.h"
 #include "VMWeaponTrait.h"
 #include "Engine/World.h"
 
@@ -10,7 +11,7 @@
 // both players on the same weapon. Only the guest sends a live fire request.
 void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EStep {Setup,Charge,Aim,Receipt,Done};
+    enum EStep {Setup,Charge,Aim,Receipt,RedlineCheck,Done};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -21,6 +22,7 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
     if(T.Step==Done) return;
+    if(T.Step==RedlineCheck){VMRedline::NetCheck(S,Captain,Guest);return;}
     const bool Host=S.HasAuthority();
     const TCHAR* Peer=Host?TEXT("host"):TEXT("guest");
     const auto& R=S.Run;
@@ -183,6 +185,6 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     }
     UE_LOG(LogTemp,Display,TEXT("VM LINK PASS %s room=%d shots=1 bursts=0/1 effects=0/%d splash=%d cooling=1"),
         Peer,R.Serial,Out.Effects,FMath::RoundToInt(Splash));
-    T.Step=Done;
+    T.Step=RedlineCheck;
 }
 #endif
