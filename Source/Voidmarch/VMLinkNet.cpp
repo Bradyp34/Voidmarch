@@ -1,6 +1,7 @@
 #include "VMLink.h"
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
+#include "VMNav.h"
 #include "VMConversion.h"
 #include "VMWeaponTrait.h"
 #include "Engine/World.h"
@@ -26,12 +27,12 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     auto& C=Captain.Kit;
     auto& G=Guest.Kit;
     constexpr float Life=3000.f;
-    const FVector Height(0,0,42);
+    const FVector Height(0,0,44);
     auto Fail=[&](const TCHAR* Why)
     {
-        UE_LOG(LogTemp,Error,TEXT("VM LINK FAIL %s %s step=%d room=%d charge=%d/%d shots=%d effects=%d rest=%.2f bursts=%d/%d"),
+        UE_LOG(LogTemp,Error,TEXT("VM LINK FAIL %s %s step=%d room=%d charge=%d/%d shots=%d effects=%d rest=%.2f bursts=%d/%d ammo=%d/%d"),
             Peer,Why,int(T.Step),R.Serial,Captain.LinkCharge.Slot,Guest.LinkCharge.Slot,G.Shots,G.Output.Effects,
-            Rest(Guest),Captain.LinkBursts-T.HostBursts,Guest.LinkBursts-T.GuestBursts);
+            Rest(Guest),Captain.LinkBursts-T.HostBursts,Guest.LinkBursts-T.GuestBursts,G.Ammo,G.MaxAmmo());
         T.Step=Done;
     };
     if(R.Stage!=VM::Fight || R.Leg!=5 || !R.WaveBand || R.Countdown>0) return Fail(TEXT("wrong encounter"));
@@ -55,22 +56,34 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             // The exact endpoint of a dash can vary with frame timing.
             // Find two visible targets, keeping the second clear of the sight.
             FVector Center=Here,Other=Here;
-            for(double Distance:{350.,260.,180.,120.})
+            // The AI grounds frozen enemies before each tick. Place both
+            // bodies on that surface before the guest gets the first packet.
+            for(double Distance:{710.,590.,460.,350.,280.,220.})
             {
-                Center=Here+Forward*Distance;
-                if(!S.Clear(Here,Center)) continue;
-                Other=Center+Side*(S.Clear(Center,Center+Side*150.)?150.:-150.);
-                if(S.Clear(Center,Other)) break;
-                Other=Here;
+                Center=VMNav::Project(Here+Forward*Distance,S.Level,36.f)+Height;
+                if(((Center-Here).GetSafeNormal()|Forward)<.84 || !S.Clear(Here,Center)) continue;
+                for(double Offset:{160.,-160.,230.,-230.})
+                {
+                    const FVector Try=VMNav::Project(Center+Side*Offset,S.Level,36.f)+Height;
+                    if(FMath::Abs((Try-Center)|Side)<120. || FVector::Dist(Center,Try)>400.) continue;
+                    if(S.Clear(Center,Try)){Other=Try;break;}
+                }
+                if(!Other.Equals(Here)) break;
             }
             if(Other.Equals(Here)) return Fail(TEXT("blocked test lane"));
             S.Pending=0;
             S.Run.Remaining=2;
+            // Reused indices still have the previous encounter's animated hit
+            // volumes until Visuals sees a new generation for those indices.
+            int32 Generation=1;
+            for(const auto& F:S.Foes) Generation=FMath::Max(Generation,F.Reinforcement+1);
             S.Foes.Reset();
             for(const FVector& At:{Center,Other})
             {
                 auto& F=S.Foes.AddDefaulted_GetRef();
+                F.Reinforcement=Generation;
                 F.Pos=At-Height;
+                F.Source=Here;
                 F.Arrival=1;
                 F.HP=F.MaxHP=Life;
                 F.Freeze=60;
@@ -79,6 +92,13 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             {
                 Pilot->Kit=FVMKit();
                 Equip(Pilot->Kit,VM::Kinetic);
+                // Previous exercises share this room. Clear their pending
+                // follow-ups so only the rifle and Hammerfall can deal damage.
+                Pilot->Follow={};
+                Pilot->Combo={};
+                Pilot->CrownUntil=0;
+                VMCore::Reset(*Pilot);
+                VMBlade::Reset(*Pilot);
                 VMConversion::Reset(*Pilot);
                 VMWeaponTrait::Reset(*Pilot);
                 Pilot->Buff=Pilot->FireTimer=Pilot->Reload=Pilot->Swing=0;
@@ -97,6 +117,13 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     {
         // Refresh the two live collision models before giving the guest a
         // replicated signal to shoot, even on a zero-latency loopback.
+        if(S.Puppets.Num()!=2 || !S.Puppets[0].Actor.IsValid() ||
+           S.Puppets[0].Reinforcement!=S.Foes[0].Reinforcement) return;
+        const FVector Ray=(S.Foes[0].Pos+Height-S.Foes[0].Source).GetSafeNormal();
+        float Weak;
+        const float HitRange=VMConversion::Intersect(S.Foes[0],S.Puppets[0].Model,Guest.Origin(),Ray,0,Weak);
+        if(HitRange>=S.Trace(Guest.Origin(),Ray,10000.f))
+            return Fail(TEXT("target not on the scoped firing line"));
         Arm(Captain,1);
         Arm(Guest,1);
         T.Step=Aim;
@@ -113,7 +140,9 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         UE_LOG(LogTemp,Display,TEXT("VM LINK ARM %s room=%d guest=1 captain=%d"),Peer,R.Serial,int(Charged(Captain)));
         if(!Host)
         {
-            Guest.Act(0,0,(S.Foes[0].Pos+Height-Guest.Origin()).GetSafeNormal());
+            // Use the replicated start of the lane so both processes test
+            // the same ray while the camera finishes smoothing the dash.
+            Guest.Act(0,0,(S.Foes[0].Pos+Height-S.Foes[0].Source).GetSafeNormal());
             Guest.Stance(false,false);
         }
         T.Step=Receipt;
@@ -123,6 +152,10 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     if(G.Shots<2 || Guest.Scoped) return;
     if(Host)
     {
+        // Prove the actual gunshot consumed the charge before attempting
+        // to bypass the cooldown. A missed shot must fail this check.
+        if(Charged(Guest) || G.Output.Gun<=0 || Guest.LinkBursts!=T.GuestBursts+1)
+            return Fail(TEXT("scoped shot missed or did not release"));
         // Try an immediate second charge and hit with a different matching slot.
         Arm(Guest,2);
         Hit(Guest,0);
@@ -131,14 +164,23 @@ void VMLink::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     // The two kits, enemies and cosmetic multicast arrive independently.
     if(!Host && (Guest.LinkBursts==T.GuestBursts || S.Foes[1].HP==Life || Rest(Guest)<=0)) return;
     const auto& Out=G.Output;
-    const float Splash=90.f*G.Strength();
-    const float Bonus=220.f*G.Strength()+Splash;
+    // Health is floating point. DamageFoe rounds each hit separately for
+    // the report. The scoped rifle may hit the weak spot on the near target.
+    const float Strength=G.Strength();
+    const float Bullet=G.Arm().Impact*Strength*(G.WeakHits?1.84f:1.f);
+    const float Direct=220.f*Strength,Splash=90.f*Strength;
+    const int32 Bonus=FMath::RoundToInt(Direct)+FMath::RoundToInt(Splash);
     if(G.Shots!=2 || G.Ammo!=G.MaxAmmo()-1 || Charged(Guest) || Rest(Guest)<=0 || Rest(Guest)>Cooldown ||
-        Guest.LinkBursts!=T.GuestBursts+1 || Out.Gun<=0 || !Out.Valid(G.DamageDone) ||
-        FMath::Abs(Out.Effects-Bonus)>1.f || G.DamageDone!=Out.Gun+Out.Effects ||
-        !FMath::IsNearlyEqual(Life-S.Foes[1].HP,Splash,.01f) ||
-        FMath::Abs(Life-S.Foes[0].HP-220.f*G.Strength()-Out.Gun)>.51f)
-        return Fail(TEXT("shot credit, cooldown or multiplicity"));
+       Guest.LinkBursts!=T.GuestBursts+1) return Fail(TEXT("shot count or cooldown"));
+    if(G.WeakHits>1 || Out.Gun!=FMath::RoundToInt(Bullet) || Out.Effects!=Bonus ||
+       !Out.Valid(G.DamageDone) || G.DamageDone!=Out.Gun+Out.Effects ||
+       !FMath::IsNearlyEqual(S.Foes[0].HP,Life-Bullet-Direct,.01f) ||
+       !FMath::IsNearlyEqual(S.Foes[1].HP,Life-Splash,.01f))
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM LINK DAMAGE %s strength=%.3f gun=%d/%.2f effects=%d/%d total=%d losses=%.3f/%.3f"),
+            Peer,Strength,Out.Gun,Bullet,Out.Effects,Bonus,G.DamageDone,Life-S.Foes[0].HP,Life-S.Foes[1].HP);
+        return Fail(TEXT("damage credit or target health"));
+    }
     UE_LOG(LogTemp,Display,TEXT("VM LINK PASS %s room=%d shots=1 bursts=0/1 effects=0/%d splash=%d cooling=1"),
         Peer,R.Serial,Out.Effects,FMath::RoundToInt(Splash));
     T.Step=Done;

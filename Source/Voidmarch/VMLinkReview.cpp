@@ -1,6 +1,7 @@
 #include "VMGame.h"
 #if !UE_BUILD_SHIPPING
 #include "VMBuild.h"
+#include "VMLinkFX.h"
 #include "VMReward.h"
 #include "VMReaction.h"
 #include "VMObjective.h"
@@ -147,7 +148,16 @@ void VMLinkReview(AVMState& S,AVMPilot& P,APlayerController& PC,int Frame,bool C
             K.Output.Effects>PriorDamage && K.Output.Valid(K.DamageDone),TEXT("direct impact"));
         Seen|=1<<E;
     }
-    if(Beat==105 && Scene<6) Photo(FString::Printf(TEXT("Hit-%d"),E));
+    if(Capture && Scene<6)
+    {
+        // Drive the actual arena tick, including guns with no trait effect active.
+        if(Beat==105)
+        {
+            Check(VMLinkFX::VisibleAge(S,E)>.09f,TEXT("impact visible and animating"));
+            Photo(FString::Printf(TEXT("Hit-%d"),E));
+        }
+        if(Beat==143) Check(VMLinkFX::VisibleAge(S,E)<0,TEXT("impact expired"));
+    }
     if(Beat==130)
     {
         P.Shoot(D);

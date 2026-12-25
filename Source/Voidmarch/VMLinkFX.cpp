@@ -347,6 +347,15 @@ void Tick(AVMState& S,float Dt)
 }
 
 #if !UE_BUILD_SHIPPING
+float VisibleAge(const AVMState& S,int32 Element)
+{
+    if(S.LinkEffects)
+        for(const auto& Hit:S.LinkEffects->Pool)
+            if(Hit.Element==Element && Hit.Shell.IsValid() && Hit.Shell->IsRegistered() && Hit.Shell->IsVisible() &&
+               Hit.Trail.IsValid() && Hit.Trail->IsRegistered() && Hit.Trail->IsVisible()) return Hit.Age;
+    return -1.f;
+}
+
 bool Test(AVMState& S)
 {
     using namespace Art;

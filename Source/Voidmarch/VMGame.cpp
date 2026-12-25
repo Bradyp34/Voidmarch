@@ -747,7 +747,7 @@ void AVMState::Tick(float Dt)
         Displayed=Run.Stage;
     }
     VMEchoArt::Tick(*this,Dt);
-    if(TraitEffects)
+    if(TraitEffects || LinkEffects)
     {
         const auto* Local=GetNetMode()==NM_Standalone?Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0)):nullptr;
         VMWeaponTraitFX::Tick(*this,Local && Local->Screen!=VM::None?0.f:Dt);
