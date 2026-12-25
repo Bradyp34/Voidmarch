@@ -80,6 +80,7 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME_CONDITION(AVMPilot,Combo,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,Follow,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,TraitProgress,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AVMPilot,LinkCharge,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,LastStand,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AVMPilot,CrownUntil,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,PrimeFoe);
@@ -160,6 +161,7 @@ void AVMPilot::Tick(float Dt)
     if(DashCooldown>0 && (Kit.HP<=0 || State->Run.Stage>=VM::Lost)) CancelDash();
     VMHit::Tick(*this,bFreeze?0.f:Dt);
     VMWeaponTrait::Tick(*this,bFreeze?0.f:Dt);
+    VMLink::Tick(*this,bFreeze?0.f:Dt);
     VMBlade::Tick(*this,bFreeze?0.f:Dt);
     if(!bFreeze && EvadeFlash>0) EvadeFlash=FMath::Max(0.f,EvadeFlash-Dt);
     if(!bFreeze && MasteryFlash>0) MasteryFlash=FMath::Max(0.f,MasteryFlash-Dt);

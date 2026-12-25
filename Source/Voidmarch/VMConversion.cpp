@@ -225,6 +225,7 @@ bool Bounce(AVMPilot& P,const FVector& Direction,float Distance,const FVector& N
         Secondary(P,Path.Foe,Energy*(Arm.Family==5?.42f:1.f),Arm.Element,Path.Weak,EVMSource::BankShot);
         // A banked center ray replaces the entire trigger pull.
         VMWeaponTrait::Record(P,Path.Foe,Path.Weak);
+        VMLink::Hit(P,Path.Foe);
         if(!Path.Weak) VMFollow::Try(P,VMFollow::Shot,Path.Foe);
     }
     // Launchers retain their splash at the terminal contact, never on the

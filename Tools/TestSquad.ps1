@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=35 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -71,6 +71,7 @@ $TraitDamage=$null
 $CoreSignatures=@{}
 $BladeDamage=$null
 $Rupture=$null
+$LinkDamage=$null
 foreach($Peer in 'host','guest'){
     $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
     $Prime=@(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR PRIME $Peer guest needs melee")
@@ -179,9 +180,18 @@ foreach($Peer in 'host','guest'){
         $Counter[0].LineNumber -le $DashStart[0].LineNumber){
         throw "Expected two simultaneous bites, one guest counter and private guest confirmation. Inspect $Log"
     }
+    $Armed=@(Select-String -LiteralPath $Log -Pattern "VM LINK ARM $Peer room=$Room guest=1 captain=$CaptainCharge\b")
+    $Linked=@(Select-String -LiteralPath $Log -Pattern "VM LINK PASS $Peer room=$Room shots=1 bursts=0/1 (effects=0/[1-9]\d* splash=[1-9]\d*) cooling=1\b")
+    if($Armed.Count -ne 1 -or $Linked.Count -ne 1 -or $Counter[0].LineNumber -ge $Armed[0].LineNumber -or
+       $Armed[0].LineNumber -ge $Linked[0].LineNumber){
+        throw "Expected private link charges and one guest Hammerfall with cooldown after the dodge. Inspect $Log"
+    }
+    $Signature=$Linked[0].Matches[0].Groups[1].Value
+    if($LinkDamage -and $LinkDamage -ne $Signature){throw "Link damage differs on host and guest. Inspect $Log"}
+    $LinkDamage=$Signature
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE|LINK) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

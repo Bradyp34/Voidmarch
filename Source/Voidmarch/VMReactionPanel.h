@@ -1,6 +1,7 @@
 #pragma once
 #include "VMGame.h"
 #include "VMReaction.h"
+#include "VMLinkPanel.h"
 #include "VMChoiceUI.h"
 #include "Engine/World.h"
 
@@ -127,7 +128,7 @@ void Hint(const AVMPilot& P,const FVMFoe& F,float X,float Top,const R& Rect,cons
 }
 
 template<class R,class T>
-void Notice(const AVMPilot& P,float W,float H,const R& Rect,const T& Label)
+void Notice(const AVMPilot& P,float W,float H,bool Compact,const R& Rect,const T& Label)
 {
     const int Id=P.LastReaction;
     if(Id<0 || Id>=VMReaction::Count || P.ReactionRoom!=P.State->Run.Serial) return;
@@ -135,6 +136,15 @@ void Notice(const AVMPilot& P,float W,float H,const R& Rect,const T& Label)
     if(Left<=0) return;
     const uint32 C=Color(Id);
     const float Top=H-211;
+    if(Compact)
+    {
+        Rect(W-318,Top,286,29,VMChoiceUI::Panel,.96f);
+        Rect(W-318,Top,3,29,C);
+        Label(P.SharedReaction?TEXT("SQUAD REACTION"):TEXT("REACTION"),W-306,Top+4,16,C,0,112);
+        Label(VMReaction::Name(Id),W-45,Top+3,18,VM::Paper,1,139);
+        Rect(W-315,Top+27,283*FMath::Clamp(Left/1.65f,0.f,1.f),2,C);
+        return;
+    }
     Rect(W-339,Top,307,59,VMChoiceUI::Panel,.96f);
     Rect(W-339,Top,4,59,C);
     Label(P.SharedReaction?TEXT("SQUAD REACTION"):TEXT("REACTION"),W-322,Top+6,15,C);
@@ -155,11 +165,9 @@ void Guide(const AVMPilot& P,float W,int Id,const R& Rect,const L& Line,const T&
     const float X=W-680;
     const uint32 C=Color(Id);
     const VMChoiceUI::TPaint UI(Rect,Line,Label,0.f);
-    UI.Tile(48,542,595,129,VMChoiceUI::Panel,12,.97f);
-    Dot(74,569,6,Mint);
-    Label(TEXT("Green dots mark reactions you can trigger on your own."),94,557,19,Mint,0,530);
-    Label(TEXT("A teammate can land either hit."),69,595,19,Paper,0,552);
-    Label(TEXT("Fire is listed as Incendiary on guns."),69,627,18,Muted,0,552);
+    Dot(60,535,5,Mint);
+    Label(TEXT("Green dots mark solo reactions. Teammates can land either hit."),77,523,18,Mint,0,563);
+    VMLinkPanel::Guide(P,Rect,Line,Label);
 
     UI.Frame(X,53,620,653,C,false);
     Rect(X,53,184,4,C);
@@ -184,14 +192,17 @@ void Guide(const AVMPilot& P,float W,int Id,const R& Rect,const L& Line,const T&
         const FString Action=Slot<0?FString::Printf(TEXT("Find a %s weapon or ask a teammate"),ElementName(Type)):Move(P,K,Slot);
         Label(Action,X+93,Y+34,21,Slot<0?Gold:Paper,0,472);
     }
-    Label(TEXT("YOUR LOADOUT"),X+30,499,16,Ice,0,549);
+    Label(TEXT("YOUR LOADOUT"),X+30,499,16,Ice,0,218);
+    Label(TEXT("Fire is listed as Incendiary on guns."),X+589,499,16,Muted,1,328);
+    const int Linked=VMLink::Mask(K);
     for(int I=0;I<4;++I)
     {
         const int Type=VMReaction::Element(K,I);
         const float Y=538+38*I;
         UI.Cap(P.Button(VMReaction::Button(I)),X+30,Y-5,86);
-        Label(VMReaction::Item(K,I),X+138,Y-2,20,Paper,0,280);
-        Label(ElementName(Type),X+588,Y-1,18,Type<0?Mint:Tints[Type],1,143);
+        Label(VMReaction::Item(K,I),X+138,Y-2,20,Paper,0,276);
+        if(Linked && (!I || (Linked&(1<<I)))) VMLinkPanel::Mark(X+437,Y+10,Tints[Type],Line,.94f);
+        Label(ElementName(Type),X+588,Y-1,18,Type<0?Mint:Tints[Type],1,131);
     }
 }
 }

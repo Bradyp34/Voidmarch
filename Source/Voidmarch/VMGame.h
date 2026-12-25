@@ -23,6 +23,7 @@
 #include "VMBlade.h"
 #include "VMTravel.h"
 #include "VMEvade.h"
+#include "VMLink.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -551,6 +552,9 @@ public:
     void SecureWorld();
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<FVMTraitEffects> TraitEffects;
+    TSharedPtr<struct FVMLinkEffects> LinkEffects;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> LinkSounds;
+    UFUNCTION(NetMulticast,Unreliable) void LinkImpact(AVMPilot* Shooter,int32 Room,uint8 Element,FVector_NetQuantize10 At,FVector_NetQuantize10 End);
     TSharedPtr<VMBlade::FPool> BladeFX;
     UFUNCTION(NetMulticast,Reliable) void BladeBurst(int32 Room,AVMPilot* Pilot,int32 Blade,bool Parry,bool Art,
         FVector_NetQuantize10 From,FVector_NetQuantize10 At,const TArray<FVector>& Targets);
@@ -868,6 +872,9 @@ public:
     UFUNCTION(Server,Reliable) void Stance(bool Fast,bool Ads);
     UFUNCTION(Client,Reliable) void Tell(const FString& Text,int32 Cue);
     UPROPERTY(Replicated) FVMWeaponProgress TraitProgress;
+    UPROPERTY(ReplicatedUsing=OnRep_LinkCharge) FVMLinkCharge LinkCharge;
+    UFUNCTION() void OnRep_LinkCharge(const FVMLinkCharge& Previous);
+    int32 LinkBursts=0;
     UPROPERTY(Replicated) FVMCore OrdnanceCore;
     TSharedPtr<FVMCoreVisual> CoreVisual;
     float CoreLeft=0;

@@ -157,6 +157,7 @@ void AVMState::TryDrop(AVMPilot* P,int32 Id)
     }
     else
     {
+        VMLink::Disarm(*P);
         FVMDrop Old; Drops.RemoveAt(I);
         if(D.Gun>=0)
         {

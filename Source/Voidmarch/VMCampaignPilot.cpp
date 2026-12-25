@@ -7,6 +7,9 @@
 #include "VMArena.h"
 #include "VMRupture.h"
 #include "VMVisit.h"
+#include "VMDeepBuild.h"
+#include "VMLink.h"
+#include "VMMelee.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
@@ -168,6 +171,8 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
        P->Screen!=VM::None || P->Kit.HP<=0) return;
     P->Auto=false;
     const bool Deep=VMCampaignInput::DeepRun();
+    const bool Links=Deep && VMDeepBuild::LinkPilot();
+    const int Partners=Links?VMLink::Mask(P->Kit):0;
     // Only the single-landing tests deliberately take an opening hit.
     if(!S->Run.WaveBand){P->AddMovementInput(FVector::ForwardVector);return;}
     if(!Deep && S->Run.Leg==1 && P->Kit.DamageTaken==0) return;
@@ -281,6 +286,14 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
             if(!ShootNode && !Task.Melee && FVector::Dist2D(Here,Goal)>(DeepTask?85.:Hold?140.:50.))
                 Move=(S->Waypoint(Here,Goal,55)-Here).GetSafeNormal2D();
         }
+        else if(Partners && Target && Target->Arrival>=1)
+        {
+            // Move into spell range between telegraphs. With only a blade
+            // match, approach a normal enemy closely enough for a swipe.
+            const double Range=Partners==(1<<2) && !Target->Boss?185.:1550.;
+            if(FVector::Dist2D(Here,Target->Pos)>Range)
+                Move=(S->Waypoint(Here,Target->Pos,55)-Here).GetSafeNormal2D();
+        }
     }
     if(!Move.IsNearlyZero()) P->AddMovementInput(Move);
 
@@ -305,14 +318,43 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
     const bool Heal=Ready && P->Kit.MaxHP()-P->Kit.HP>=42;
     const bool Glyph=Heal && P->Kit.Power==7 && P->Grenade<=0;
     const bool Restore=Heal && !Glyph && P->Kit.Op==1 && P->Skill<=0;
-    const bool Aim=Ready && (Target || ShootNode) && !Glyph && !Restore && !Task.Melee && !Task.Race && P->Kit.Ammo>0;
+    // Schedule identical attempts with or without the effect enabled. Allow
+    // time to land a follow-up and recover before spending the next primer.
+    int Action=0;
+    if(Links && Ready && Target && Target->Arrival>=1 && !ShootNode && !Task.Melee &&
+        !Task.Race && !Glyph && Aligned && P->Kit.Ammo>0)
+    {
+        static int Room=INDEX_NONE;
+        static float Next=0;
+        if(Room!=S->Run.Serial){Room=S->Run.Serial; Next=0;}
+        const auto& Blade=VMMelee::Stats[P->Kit.Blade];
+        const double Distance=FVector::Dist(Eye,AimAt);
+        const bool Swing=Distance<Blade.Reach+.75f*Blade.Radius;
+        const bool Pulse=P->Skill<=0 && Closest<620;
+        const bool Cast=P->Grenade<=0 && Distance<1775;
+        if(S->RunClock>=Next)
+        {
+            if(Swing && (Partners&(1<<2))) Action=2;
+            else if(Pulse && (Partners&(1<<3))) Action=3;
+            else if(Cast && (Partners&(1<<1))) Action=1;
+            if(Action)
+            {
+                Next=S->RunClock+VMLink::Cooldown+1.5f;
+                UE_LOG(LogTemp,Display,TEXT("VM DEEP PRIMER world=%d leg=%d slot=%d element=%d"),
+                    S->Run.World,S->Run.Leg,Action,VMLink::Element(P->Kit));
+            }
+        }
+        if(!Action && Pulse && !(Partners&(1<<3))) Action=3;
+        if(!Action && Cast && !(Partners&(1<<1))) Action=1;
+    }
+    const bool Aim=Ready && !Action && (Target || ShootNode) && !Glyph && !Restore && !Task.Melee && !Task.Race && P->Kit.Ammo>0;
     if(Deep)
     {
         Key(VM::JumpKey,Task.Jump && P->GetCharacterMovement()->IsMovingOnGround());
-        Key(VM::MeleeKey,Ready && Task.Melee && Aligned && !Glyph && !Restore);
+        Key(VM::MeleeKey,Action==2 || (Ready && Task.Melee && Aligned && !Glyph && !Restore));
     }
-    Key(VM::CastKey,Glyph);
-    Key(VM::SkillKey,Restore);
+    Key(VM::CastKey,Glyph || Action==1);
+    Key(VM::SkillKey,Restore || Action==3);
     Key(VM::ReloadKey,Ready && !Glyph && !Restore && !Task.Melee && P->Kit.Ammo==0);
     Key(VM::AimKey,Aim);
     const bool Fire=Aim && (ShootNode || (Target && Target->Arrival>=1)) && Aligned && P->Aim>=1 && P->FireTimer<=0;

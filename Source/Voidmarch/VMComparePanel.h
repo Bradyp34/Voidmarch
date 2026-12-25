@@ -1,6 +1,7 @@
 #pragma once
 #include "VMGame.h"
 #include "VMInterface.h"
+#include "VMLinkPanel.h"
 #include "VMFieldPanel.h"
 #include "VMMelee.h"
 #include "VMOrdnance.h"
@@ -109,7 +110,7 @@ inline FColumn Read(const FVMKit& K,EKind Slot)
          {M::Cooldown,VMOrdnance::Cooldown(K.Power,Roll,K.OrdnanceRate)}},Roll.Level};
 }
 
-inline FColumn Preview(const FVMKit& K,const FCard& Card)
+inline FVMKit PreviewKit(const FVMKit& K,const FCard& Card)
 {
     FVMKit Next=K;
     if(Card.Kind==EKind::Gun)
@@ -121,7 +122,12 @@ inline FColumn Preview(const FVMKit& K,const FCard& Card)
     }
     else if(Card.Kind==EKind::Melee){Next.Blade=Card.Id;Next.BladeRoll=Card.Roll;}
     else {Next.Power=Card.Id;Next.PowerRoll=Card.Roll;}
-    return Read(Next,Card.Kind);
+    return Next;
+}
+
+inline FColumn Preview(const FVMKit& K,const FCard& Card)
+{
+    return Read(PreviewKit(K,Card),Card.Kind);
 }
 
 // Reorder the presentation only. Common bonuses occupy the same position
@@ -190,7 +196,22 @@ inline bool Test()
             ++Count;
         }
     }
-    UE_LOG(LogTemp,Display,TEXT("VM COMPARE gear=%d shatter=1 healing=1"),Count);
+    // Test real floor swaps, including an unrolled starter. The preview must
+    // keep a link when one of several possible triggers is replaced.
+    FVMKit Start;
+    Start.Power=1;
+    const FCard Rifle{EKind::Gun,0,0,1,FVMRoll::Make(Seed,VMGear::Firearm,0,1)};
+    const FCard Rail{EKind::Gun,2,0,1,FVMRoll::Make(Seed,VMGear::Firearm,2,1)};
+    const auto Pulse=PreviewKit(Start,Rifle);
+    const auto Shocked=PreviewKit(Pulse,Rail);
+    const auto Starter=PreviewKit(Shocked,{EKind::Gun,0});
+    const auto Pike=PreviewKit(Pulse,{EKind::Melee,3});
+    const VMLinkPanel::FChange Gain(Start,Pulse),Switch(Pulse,Shocked),Lost(Shocked,Starter),Partial(Pulse,Pike);
+    if(!Gain.Visible() || Gain.Old!=INDEX_NONE || Gain.Next!=VM::Kinetic ||
+        !Switch.Visible() || Switch.Old!=VM::Kinetic || Switch.Next!=VM::Shock ||
+        !Lost.Visible() || Lost.Next!=INDEX_NONE || VMLinkPanel::FChange(Pulse,Pulse).Visible() ||
+        !Partial.Visible() || Partial.Next!=VM::Kinetic || Partial.After!=(1<<3)) return false;
+    UE_LOG(LogTemp,Display,TEXT("VM COMPARE gear=%d shatter=1 healing=1 links=5"),Count);
     return true;
 }
 #endif
@@ -288,7 +309,8 @@ void Compare(const FVMKit& K,const FCard& Card,float L,float T,float Width,float
     const VMUI::FBrush& UI,const TRect& Rect,const TLine& Line,const TLabel& Label,const FString& Key={})
 {
     using namespace VM;
-    FColumn Old=Read(K,Card.Kind),New=Preview(K,Card);
+    const auto Next=PreviewKit(K,Card);
+    FColumn Old=Read(K,Card.Kind),New=Read(Next,Card.Kind);
     AlignBonuses(Old.Roll,New.Roll);
     const float W=(Width-5)*.5f;
     const bool Field=!Key.IsEmpty(),Roomy=Height>=165;
@@ -316,13 +338,17 @@ void Compare(const FVMKit& K,const FCard& Card,float L,float T,float Width,float
         else Glyph(Col.Kind,Left+29,IconY,C,Line);
         const float NameL=Left+53;
         const float HeaderY=IconY-(Roomy?25.f:22.f);
-        Label(I?(Field?TEXT("FOUND"):TEXT("OFFER")):TEXT("EQUIPPED"),
-            NameL,HeaderY,16,C,0,I?54:84);
-        const float Tag=NameL+(I?58:88);
+        const bool Prompt=I && Field;
+        if(!Prompt) Label(I?TEXT("OFFER"):TEXT("EQUIPPED"),NameL,HeaderY,16,C,0,I?54:84);
+        const float Tag=NameL+(Prompt?0:I?58:88);
         Rect(Tag,HeaderY,52,20,C,.16f);
         const FString Level=Col.Level?FString::Printf(TEXT("Lv %d"),Col.Level):FString(TEXT("Base"));
         Label(Level,Tag+26,HeaderY,16,Paper,.5f,46);
-        if(I && Field) Action(Key,TEXT("Equip"),Right-11,HeaderY-1,Gold,UI,Rect,Line,Label);
+        if(Prompt) Action(Key,TEXT("Equip"),Right-11,HeaderY-1,Gold,UI,Rect,Line,Label);
+        const int Slot=Col.Kind==EKind::Gun?0:Col.Kind==EKind::Melee?2:1;
+        const int Id=VMReaction::Element(I?Next:K,Slot);
+        const float End=Right-12-(Prompt?FMath::Clamp(Key.Len()*8.f+12,24.f,62.f)+60:0);
+        Label(Id==INDEX_NONE?TEXT("Support"):Elements[Id],End,HeaderY,16,Id==INDEX_NONE?Mint:Tints[Id],1,End-Tag-59);
         Label(Col.Name,NameL,HeaderY+(Roomy?23:20),Roomy?24:22,Paper,0,Right-NameL-10);
         const float Step=(W-18)/3;
         const float Mid=(Top+BonusY-Gap)*.5f;
@@ -435,14 +461,17 @@ void Pickup(const AVMPilot& P,const FVMDrop& D,float X,float Y,float H,
     // confirmation messages. A large HUD uses the one-line bonus strip.
     const bool Notice=P.MessageTime>0 && !P.Notice.IsEmpty();
     const float Width=FMath::Clamp(X*2-636,580.f,608.f);
-    const float Height=FMath::Min(202.f,H-(Notice?95:55)-Y-105);
+    const VMLinkPanel::FChange Links(P.Kit,PreviewKit(P.Kit,Item));
+    const float LinkHeight=Links.Visible()?30.f:0.f;
+    const float Height=FMath::Min(202.f,H-(Notice?59:55)-Y-105-LinkHeight);
     const float Footer=!D.Roll.Level?0.f:Height>=188?(D.Gun>=0?30.f:44.f):26.f;
     const float Body=FMath::Min(Height-Footer,166.f);
     const float L=X-Width*.5f,Top=Y+105;
     for(float Side:{-.34f,0.f,.34f})
         for(float Row:{.18f,.55f,.88f})
-            Labels.Add(FVector2D(X+Side*Width,Top+Row*(Body+Footer)));
+            Labels.Add(FVector2D(X+Side*Width,Top+Row*(Body+Footer+LinkHeight)));
     Compare(P.Kit,Item,L,Top,Width,Body,UI,Rect,Line,Label,P.Button(VM::UseKey));
     if(Footer>0) BonusEffect(Item,L,Top+Body,Width,Footer,UI,Rect,Line,Label);
+    Links.Draw(P,L,Top+Body+Footer+2,Width,LinkHeight-2,Rect,Line,Label);
 }
 }

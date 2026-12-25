@@ -235,6 +235,7 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
             const FVector At=Hit.Pos+FVector(0,0,(Hit.Type==0?42:100)*Hit.Size());
             FX(At,At,VM::Tints[Element],0,9);
         }
+        VMLink::Arm(*P,2);
         VMFollow::Try(*P,VMFollow::Melee,BladeContact);
         VMCrown::Use(*P,VMCrown::Melee,BladeContact);
     }
@@ -333,7 +334,8 @@ void AVMPilot::Shoot(FVector D)
 #if !UE_BUILD_SHIPPING
     // Keep multi-projectile spread paired in automated replays. A local
     // stream isolates the comparison from unrelated effects and menu time.
-    static const bool Replay=FParse::Param(FCommandLine::Get(),TEXT("VMEconomy"));
+    static const bool Replay=FParse::Param(FCommandLine::Get(),TEXT("VMEconomy")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("VMLinkPilot"));
     FRandomStream Spread;
     if(Replay && State->Test)
         Spread.Initialize(int32(uint32(Run.Seed) ^ (uint32(Kit.Shots)*0x9e3779b9u) ^ (uint32(Run.World)<<24)));
@@ -433,6 +435,7 @@ void AVMPilot::Shoot(FVector D)
     // Splash, burns and the follow-up projectiles never charge a trait.
     if(Shot.Foe!=INDEX_NONE)
         VMWeaponTrait::Record(*this,WeakContact!=INDEX_NONE?WeakContact:Shot.Foe,WeakContact!=INDEX_NONE);
+    if(Shot.Foe!=INDEX_NONE) VMLink::Hit(*this,Shot.Foe);
     Shot.Resolve(*this);
     if(WeakContact!=INDEX_NONE)
     {
@@ -508,6 +511,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         ThrowTime=.55f;
         CastPower=I;
         Grenade=VMOrdnance::Cooldown(I,Kit.PowerRoll,Kit.OrdnanceRate);
+        VMLink::Arm(*this,1);
         VMTalents::Ordnance(*this);
         VMFollow::Try(*this,VMFollow::Ordnance);
         VMCrown::Use(*this,VMCrown::Cast);
@@ -557,6 +561,7 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         CastTactical(D);
         if(Skill>0)
         {
+            VMLink::Arm(*this,3);
             VMFollow::Arm(*this);
             VMAwaken::Fire(*this,VMAwaken::Tactical);
             VMEchoPower::Fire(*this,VMEchoPower::Tactical,Here);

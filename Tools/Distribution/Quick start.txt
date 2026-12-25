@@ -66,6 +66,11 @@ Battering ram   Use the same move to pierce enemies in a line.
 Lockdown        Use the same move to root a group around the impact.
 Retort          Fire one shot. Press V, then press R and finish reloading for protection.
 
+ELEMENTAL LINKS
+Match your gun's element with your ordnance, melee weapon or active ability. At least one item in the matching pair must be found during the expedition. Look for the link symbol beside your ammo or check Reactions in your bag.
+Cast matching ordnance or use a matching active to charge your next gun hit. For a matching blade, land a melee hit. Listen for the click and look for NEXT HIT. Misses keep the charge. The link needs five seconds to recharge after a hit. Swapping equipment, going down or leaving the room clears a pending shot.
+For practice, open Link practice.cmd. Choose Play and use the gold globe at Mission launch. Pick an effect. Leave the landing area, use Q, then shoot an enemy. Each preset comes with a matching weapon and ordnance. This launcher has its own profile.
+
 ELEMENTAL REACTIONS
 Hit one enemy with two different elements within three seconds. You can land both hits yourself or let a teammate finish. Look above the enemy for a follow-up button. Open the bag with I and pick Reactions to see the moves your gear and active ability can perform. Green dots mark combinations you can make alone.
 

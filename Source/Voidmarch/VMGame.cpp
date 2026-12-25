@@ -13,6 +13,7 @@
 #include "VMFieldAudio.h"
 #include "VMRange.h"
 #include "VMWeaponTraitFX.h"
+#include "VMLinkFX.h"
 #include "VMScore.h"
 #include "VMEcho.h"
 #include "VMEchoArt.h"
@@ -229,6 +230,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Arm"),TEXT("Release")})
+            LinkSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Links/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Bind"),TEXT("Pulse"),TEXT("Bloom"),TEXT("Rend")})
             AwakeSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Awaken/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -287,6 +291,7 @@ void AVMState::EndPlay(const EEndPlayReason::Type Reason)
 {
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
+    VMLinkFX::Reset(*this);
     VMAwaken::Reset(*this);
     VMEvade::Reset(*this);
     VMMastery::Reset(*this);
@@ -339,6 +344,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->FollowReceipt=INDEX_NONE;
     VMHit::Reset(*P);
     VMWeaponTrait::Reset(*P);
+    P->LinkCharge={};
     VMReport::Clear(*P);
     VMCore::Reset(*P);
     VMBlade::Reset(*P);
@@ -494,6 +500,11 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             }
             SetRoom(2,1);
         }
+        else if(VMLink::Practice(*this))
+        {
+            for(auto* P:Team()) VMLink::Equip(P->Kit,World);
+            SetRoom(2,1);
+        }
         else if(VMReaction::Practice(*this))
         {
             for(auto* P:Team()) VMReaction::Equip(P->Kit,World);
@@ -559,6 +570,7 @@ void AVMState::Rebuild()
 {
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
+    VMLinkFX::Reset(*this);
     VMAwaken::Reset(*this);
     VMEvade::Reset(*this);
     VMMastery::Reset(*this);
@@ -739,6 +751,7 @@ void AVMState::Tick(float Dt)
     {
         const auto* Local=GetNetMode()==NM_Standalone?Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0)):nullptr;
         VMWeaponTraitFX::Tick(*this,Local && Local->Screen!=VM::None?0.f:Dt);
+        VMLinkFX::Tick(*this,Local && Local->Screen!=VM::None?0.f:Dt);
     }
     VMJunctionArt::Tick(*this,Dt);
     if(VMRange::Active(*this)) VMRange::Tick(*this,Dt);
