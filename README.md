@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Risk your shield for more firepower · VOID-87
+
+In room 4, open the fabricator's **Redline** tab. Try Splitstream if you like dashing into a fight, or Faultbreaker if you're building around melee. Each depot offers two modules. Spend 90 salvage to install one. A replacement costs another 90.
+
+While yours is active, your shield tops out at **25** and you take **25% more damage**. You can turn it off or back on for free at a depot. Each pilot decides independently. **Redline practice.cmd** lets you try all six effects without changing your campaign.
+
+[Module guide and playtest](Verification/VOID-87.md)
+
 ## Ready up together · VOID-86
 
 Once everyone has claimed a reward, any pilot can start a vote at the exit. Pick a route. In rooms 1 and 5, choose one of two personal trials or **Skip**. With a vote open, **Enter** or **D-pad Right** brings up the ballot from anywhere. Confirm again to withdraw your vote before departure.
