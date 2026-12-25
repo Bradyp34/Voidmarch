@@ -9,6 +9,7 @@ NAMES = {
     'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis'),
     'ClassMoves': ('Drive', 'Ward', 'Quake', 'Splinter', 'Surge', 'Mantle'),
     'Field': ('Pounce', 'Crush', 'Lock', 'Shatter', 'Plate', 'Low'),
+    'Ruptures': ('Gather', 'Break', 'Sunder'),
     'Crowns': ('Charge', 'Crack', 'Claim')
 }[group]
 src = Path(ue.Paths.project_saved_dir()).resolve() / group

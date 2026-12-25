@@ -677,6 +677,344 @@ namespace VMCritter
         }
     }
 
+    // The shoulders carry each species' secondary silhouette. These parts
+    // share the crest joints, so spreading a pair costs no extra draw calls.
+    void LeaderMantle(M& Wing,const FPigment& P,int Region,int S,bool Second)
+    {
+        const V Front=V::ForwardVector,Root=V::ZeroVector,Up=V::UpVector;
+        const uint32 Gleam=(P.Glow&0xffffffu)|0x45000000u;
+        auto At=[S](int Y,int Z,int X=-8){return V(X,Y*S,Z);};
+        auto Blade=[&](V A,V B,float Width,bool Ivory=false)
+        {
+            Scute(Wing,P,A,B,Front,Width,Width*.48f,Ivory);
+        };
+        auto Spine=[&](V A,V B,float Width)
+        {
+            Blade(A,B,Width,true);
+            Wing.Tube(A+Front*(Width*.44),FMath::Lerp(A,B,.85)+Front*(Width*.19),
+                Width*.14f,.3f,Gleam,4);
+        };
+        // Hard edged dark and light facets alternate on the bent horns.
+        auto Horn=[&](V A,V B,V C,V D)
+        {
+            Wing.Tube(A,B,9,14,P.Hide,7);
+            Wing.Tube(B,C,14,9,P.Shell,7);
+            Wing.Tube(FMath::Lerp(B,C,.76),C,10.7f,10,P.Bone,7);
+            Wing.Tube(C,D,10,0,P.Bone,7);
+            Spine(B+Front*11,C+Front*9,5);
+        };
+        auto Pennant=[&](V A,V B,float Radius)
+        {
+            const V Neck=FMath::Lerp(A,B,.68);
+            Wing.Tube(A,Neck,Radius*.50f,Radius*.25f,P.Hide,6);
+            Wing.Tube(Neck,B,Radius*.72f,Radius,Gleam,6);
+            Wing.Tube(B,B-Up*(Radius*2),Radius,0,P.Bone,6);
+        };
+        // Two-sided membrane between the rigid fingers of a wing.
+        auto Sail=[&](V A,V B,V C)
+        {
+            const V Bend=FMath::Lerp(A,FMath::Lerp(B,C,.48),.71)+Front*4;
+            auto Face=[&](V X,V Y,V Z,uint32 Dye)
+            {
+                if((((Y-X)^(Z-X))|Front)<0) Swap(Y,Z);
+                Wing.Tri(X,Y,Z,Dye);
+                Wing.Tri(X,Z,Y,P.Hide);
+            };
+            Face(A,B,Bend,P.Shell);
+            Face(A,Bend,C,P.Rim);
+        };
+
+        switch(Region)
+        {
+        case 0:
+            if(!Second) // Thornback. Bramble combs with a long forward barb.
+            {
+                const V Fork=At(51,34,2);
+                Horn(Root,At(33,24),Fork,At(72,55,13));
+                for(int I=0;I<3;++I)
+                {
+                    const V A=FMath::Lerp(Fork,Root,I*.16);
+                    Spine(A,A+At(31,-8-I*6,7),11-I);
+                    Blade(A,A+At(6,21,-8),5,true);
+                }
+            }
+            else // Spore Matriarch. Thick caps with a lit band under the gills.
+            {
+                for(int I=0;I<2;++I)
+                {
+                    const V Cap=I?At(44,23,6):At(60,52);
+                    const int Rim=I?17:24;
+                    Wing.Tube(Root,Cap,9,6,P.Bone,7);
+                    Wing.Tube(Cap-Up*6,Cap,Rim*.53f,Rim,P.Hide,9);
+                    Wing.Tube(Cap,Cap+Up*3,Rim,Rim,Gleam,9);
+                    Wing.Tube(Cap+Up*3,Cap+Up*15,Rim,Rim*.49f,P.Shell,9);
+                    Wing.Tube(Cap+Up*15,Cap+Up*17,Rim*.5f,Rim*.36f,P.Rim,9);
+                    for(int J=-1;J<=1;++J)
+                    {
+                        const V Tip=Cap+At(J*10,-3,Rim-7);
+                        Pennant(Tip,Tip-Up*(J?11:17),3);
+                    }
+                }
+            }
+            break;
+        case 1:
+            if(!Second) // Eclipse Hound. Hooked ears enclosing a strip of night sky.
+            {
+                const V Ear=At(75,42);
+                Horn(Root,At(32,4),At(55,8),Ear);
+                Blade(Ear,At(40,25,0),7,true);
+                Spine(At(47,9,4),At(42,44,5),7);
+            }
+            else // Pale Oracle. Ivory eclipse wheel, interrupted at the bottom.
+            {
+                const V Hub=At(52,20);
+                const auto Rim=[&](double T)
+                {
+                    return V(0,S*FMath::Cos(T),FMath::Sin(T));
+                };
+                for(int I=0;I<12;++I)
+                {
+                    const V A=Rim(-.9+.40*I),B=Rim(-.9+.40*(I+1));
+                    Wing.Tube(Hub+A*29,Hub+B*29,4,4,P.Bone,6);
+                    Wing.Tube(Hub+A*23,Hub+B*23,1.7f,1.7f,Gleam,4);
+                    if(I%3==1) Blade(Hub+A*31,Hub+A*41,4,true);
+                }
+                Wing.Oval(Hub,V(10,15,15),P.Hide,R::ZeroRotator,10,6);
+                Wing.Oval(Hub+Front*6,V(5,11,11),P.Rim,R::ZeroRotator,8,5);
+                Wing.Oval(Hub+Front*10,V(2,7,7),Gleam,R::ZeroRotator,8,5);
+            }
+            break;
+        case 2:
+            if(!Second) // Iron Caliph. Layered solar armor over its pauldrons.
+            {
+                const V Hinge=At(41,20);
+                Wing.Tube(Root,Hinge,12,15,P.Shell,8);
+                for(int I=0;I<4;++I)
+                {
+                    const V Tip=At(52+7*I,62-19*I);
+                    Blade(Hinge,Tip,13,I==1);
+                    Wing.Tube(Hinge+Front*6,Tip+Front,3,1,Gleam,5);
+                }
+            }
+            else // Dune Reaper. A long, forward-curving paired scythe.
+            {
+                Horn(Root,At(28,9),At(60,16),At(91,52,14));
+                Blade(At(35,13),At(70,51,7),12,true);
+                Spine(At(59,17,1),At(75,38,24),7);
+            }
+            break;
+        case 3:
+            if(!Second) // Hoarfrost. Frosted membrane and broken ice fringe.
+            {
+                const V Long=At(87,41),Short=At(67,-5);
+                Sail(Root,Long,Short);
+                Blade(Root,Long,13,true);
+                Spine(Root,Short,9);
+                for(int I=0;I<4;++I)
+                {
+                    const V A=FMath::Lerp(Long,Short,.21*I)+Front*3;
+                    Pennant(A,A-Up*(14+(I%2)*12),4);
+                }
+            }
+            else // Glacier Jaw. Stark, narrow ice tusks curled toward its prey.
+            {
+                Horn(Root,At(41,7),At(67,19,11),At(61,49,45));
+                for(int I=0;I<3;++I)
+                    Blade(At(32+I*8,10,8),At(39+I*8,34-I*3,41-I*4),6,I==1);
+            }
+            break;
+        case 4:
+            if(!Second) // Pile Driver. Massive stepped hydraulic hammer heads.
+            {
+                const V Head=At(62,26);
+                Wing.Tube(Root,Head,11,15,P.Shell,8);
+                Wing.Box(Head,V(28,26,41),P.Hide);
+                for(int H:{-1,1})
+                {
+                    Wing.Box(Head+Up*(19*H),V(33,31,10),P.Rim);
+                    Wing.Box(Head+Up*(12*H),V(30,28,4),Gleam);
+                }
+                for(int I=-1;I<=1;++I)
+                    Wing.Box(Head+Front*15+Up*(6*I),V(4,19,3),P.Bone,R(0,0,21*S));
+            }
+            else // Rail Marshal. Paired long-barrel rail cannons.
+            {
+                const V Breech=At(39,14);
+                Wing.Tube(Root,Breech,10,14,P.Hide,8);
+                for(int I=0;I<2;++I)
+                {
+                    const V End=At(75-I*7,47-I*23,26);
+                    const V Axis=(End-Breech).GetSafeNormal();
+                    Wing.Tube(Breech,End,10,7,P.Shell,8);
+                    Wing.Tube(End-Axis*8,End,9,9,P.Rim,8);
+                    Wing.Tube(End,End+Axis*2,7,7,P.Hide,8);
+                    Wing.Tube(End+Axis*2,End+Axis*3,5,5,P.Glow,8);
+                    Wing.Tube(Breech+Front*12,End+Front*8,3,1,Gleam,5);
+                }
+            }
+            break;
+        case 5:
+            if(!Second) // The Last Warden. A split kite shield and a rune boss.
+            {
+                const V Hub=At(57,27);
+                Wing.Tube(Root,Hub,8,13,P.Hide,7);
+                for(int H:{-1,1})
+                {
+                    Blade(Hub,Hub+Up*(38*H),21,true);
+                    Blade(Hub,Hub+At(21*H,0,0),16);
+                }
+                Wing.Tube(Hub+Front*6,Hub+Front*16,19,14,P.Hide,4);
+                Wing.Tube(Hub+Front*16,Hub+Front*17,12,12,Gleam,4);
+                Wing.Tube(Hub+Front*17,Hub+Front*18,7,7,P.Shell,4);
+            }
+            else // Choir of Ash. A suspended organ of resonant bells.
+            {
+                const V Apex=At(46,40),End=At(78,27);
+                Wing.Tube(Root,Apex,7,5,P.Shell,6);
+                Wing.Tube(Apex,End,5,4,P.Bone,6);
+                for(int I=0;I<3;++I)
+                {
+                    const V Hook=FMath::Lerp(Apex,End,.5*I);
+                    const V Lip=Hook-Up*(41-9*I);
+                    Wing.Tube(Hook,Lip,4,7,P.Hide,7);
+                    Wing.Tube(Lip+Up*10,Lip,5,8,P.Rim,7);
+                    Wing.Tube(Lip,Lip-Up*4,8,9,Gleam,7);
+                    Pennant(Lip,Lip-Up*13,3);
+                }
+            }
+            break;
+        case 6:
+            if(!Second) // Vesper. Scalloped, three-fingered bat wings.
+            {
+                const V Joint=At(49,41);
+                Spine(Root,Joint,11);
+                for(int I=0;I<3;++I)
+                {
+                    const V Tip=At(92-14*I,35-17*I,-12);
+                    Spine(Joint,Tip,6);
+                    Sail(Joint,Tip,I<2?At(78-14*I,18-17*I,-12):Root);
+                }
+            }
+            else // The Hollow Moon. Levitating fragments of a broken geode.
+            {
+                const V Hub=At(56,11,0);
+                for(int I=0;I<6;++I)
+                {
+                    const V Out=V(0,S*FMath::Cos(I*UE_PI/3),FMath::Sin(I*UE_PI/3));
+                    const V Tan=Out^Front;
+                    const V Face=Hub+Out*22;
+                    Blade(Face-Tan*9,Face+Tan*13,9,I%2==0);
+                    Wing.Tube(Face-Out*8-Tan*5,Face-Out*8+Tan*8,2,1,Gleam,4);
+                }
+                Wing.Box(Hub,V(6,10,10),P.Glow,R(0,0,45));
+            }
+            break;
+        case 7:
+            if(!Second) // Sulfur Regent. A sweeping shelf of molten columns.
+            {
+                const V Edge=At(72,44);
+                Blade(Root,Edge,16);
+                for(int I=0;I<4;++I)
+                {
+                    const V A=FMath::Lerp(Root,Edge,1.-I*.13)+Front*5;
+                    const V B=A-Up*(18+5*I);
+                    Wing.Tube(A,B,8,7,P.Hide,6);
+                    Wing.Tube(B,B-Up*4,7,6,Gleam,6);
+                    Pennant(B-Up*4,B-Up*(I%2?15:23),4);
+                }
+            }
+            else // Basalt King. Tilted slabs split by a lava seam.
+            {
+                const V Slab=At(57,13),Axis=V(0,.28*S,.96);
+                Wing.Tube(Root,Slab,12,16,P.Hide,6);
+                Wing.Tube(Slab-Axis*24,Slab+Axis*14,13,20,P.Hide,6);
+                Wing.Tube(Slab+Axis*14,Slab+Axis*19,20,18,P.Glow,6);
+                Wing.Tube(Slab+Axis*19,Slab+Axis*38,19,16,P.Shell,6);
+                for(int H:{-1,1})
+                    Blade(Slab+Front*14,Slab+At(24*H,22+H*11,21),9,true);
+            }
+            break;
+        case 8:
+            if(!Second) // Bog Leviathan. Serrated catfish fins.
+            {
+                const V Pivot=At(39,11);
+                Wing.Tube(Root,Pivot,10,12,P.Shell,6);
+                V End=At(66,53);
+                Spine(Pivot,End,8);
+                for(int I=0;I<3;++I)
+                {
+                    const V Next=At(82-5*I,30-22*I);
+                    Sail(Pivot,End,Next);
+                    Spine(Pivot,Next,7);
+                    End=Next;
+                }
+            }
+            else // The Drowned Eye. Glass floats and weighted tentacles.
+            {
+                const V Float=At(57,27,4);
+                Wing.Tube(Root,Float,6,7,P.Shell,7);
+                Wing.Oval(Float,V(14,18,23),P.Hide,R::ZeroRotator,8,5);
+                Wing.Oval(Float+Front*5,V(12,16,18),P.Rim,R::ZeroRotator,8,5);
+                for(int I=-1;I<=1;++I)
+                {
+                    const V A=Float+At(I*10,0,12),B=A+At(I*6,-23,-2);
+                    Wing.Tube(A+Up*7,B,3,2,Gleam,6);
+                    Pennant(B,B-Up*(I?15:34),4);
+                }
+            }
+            break;
+        case 9:
+            if(!Second) // Breaker Ray. Long sweeping fins with a luminous fork.
+            {
+                const V Tip=At(98,22,-15),Heel=At(48,-3,-4);
+                Sail(Root,Tip,Heel);
+                Spine(Root,Tip,13);
+                Blade(Heel,At(95,7,-12),7,true);
+                Wing.Tube(Heel,Root,7,9,P.Shell,6);
+            }
+            else // Tempest Crown. Horns conduct through a series of air gaps.
+            {
+                const V Node=At(51,22,6);
+                Spine(Root,Node,10);
+                for(int H:{-1,1})
+                {
+                    const V Joint=Node+At(17,13*H,1);
+                    Blade(Node,Joint,8,true);
+                    const V Bend=Joint+At(-11,10*H,0);
+                    Wing.Tube(Joint,Bend,3,2,Gleam,5);
+                    Spine(Bend,Bend+At(24,11*H,0),7);
+                }
+                Wing.Oval(Node+Front*8,V(5,7,7),P.Glow,R::ZeroRotator,7,4);
+            }
+            break;
+        }
+    }
+
+    // Raised, segmented iris surround. Its inner edge sits just outside the
+    // damageable eye. A dark rim keeps the gold visible against white skies.
+    void ApertureMesh(M& Lens,const FPigment& P,float Radius)
+    {
+        const V X=V::ForwardVector;
+        const auto Arc=[](float T){return V(0,FMath::Cos(T),FMath::Sin(T));};
+        for(int I=0;I<6;++I)
+        {
+            const float Angle=UE_PI*I/3;
+            const V Out=Arc(Angle);
+            const V Base=(X*.27+Out*1.21)*Radius;
+            const V Tip=(X*.16+Out*1.85)*Radius;
+            Scute(Lens,P,Base,Tip,X,Radius*.23f,Radius*.14f,true);
+            Lens.Tube(Base+X*Radius*.16,Tip+X*Radius*.02,
+                Radius*.10f,.3f,0xFFFFEB6A,4);
+            for(int J=0;J<3;++J)
+            {
+                const V A=(Arc(Angle-.45f+.30f*J)*1.18+X*.36)*Radius;
+                const V B=(Arc(Angle-.15f+.30f*J)*1.18+X*.36)*Radius;
+                Lens.Tube(A,B,Radius*.14f,Radius*.14f,P.Hide,6);
+                Lens.Tube(A+X*Radius*.12,B+X*Radius*.12,Radius*.08f,Radius*.08f,0xFFFFEB6A,5);
+            }
+        }
+    }
+
     constexpr float Height[] = {44.f, 105.f, 125.f};
     constexpr float EyeRadius[] = {10.f, 14.f, 15.f};
     const V Focus[] = {V(34,0,6),V(43,0,31),V(36,0,0)};
@@ -693,6 +1031,8 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
         if(Part.IsValid()) Part->DestroyComponent();
         Part.Reset();
     }
+    if (Aperture.IsValid()) Aperture->DestroyComponent();
+    Aperture.Reset();
     if (Iris.IsValid()) Iris->DestroyComponent();
     if (Body.IsValid()) Body->DestroyComponent();
     if (!Root) return;
@@ -746,7 +1086,8 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
             const int Side=J*2-1;
             Shoulders[J]=V(-18,(Kind==0?16:Kind==1?31:26)*Side,Kind==0?12:Kind==1?34:27);
             Regalia(Wings[J],P,Family-1,Side,bBoss,bBoss && VMFamily::Second(*Clan,Kind));
-            if(!bBoss) Main.Append(Wings[J],FTransform(R::ZeroRotator,Shoulders[J],V(K)));
+            if(bBoss) LeaderMantle(Wings[J],P,Family-1,Side,VMFamily::Second(*Clan,Kind));
+            else Main.Append(Wings[J],FTransform(R::ZeroRotator,Shoulders[J],V(K)));
         }
     }
     else if (bBoss) Mantle(Main,P,Kind,Variant%4);
@@ -755,6 +1096,12 @@ void FVMCreature::Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int
     Body = Main.Attach(Root);
     if(Clan && bBoss)
     {
+        M Lens;
+        ApertureMesh(Lens,P,Kind==0?14.f:18.f);
+        FVMInk::Finish(Lens,.52);
+        Aperture=Lens.Attach(Body.Get(),false);
+        Aperture->SetRelativeLocation(Focus[Kind]);
+        Aperture->SetVisibility(false);
         for(int J=0;J<2;++J)
         {
             FVMInk::Finish(Wings[J],.86);
@@ -910,5 +1257,75 @@ void FVMCreature::Animate(float Dt, float Move01, float Attack01, float Flinch01
             Pose.Roll = -Side*(7*Sway+5+Windup*13);
         }
         Limb[I]->SetRelativeLocationAndRotation(Location,Pose);
+    }
+}
+
+void FVMCreature::Rupture(float Charge,float Broken,float Time,float Motion)
+{
+    using namespace VMCritter;
+    if(!Aperture.IsValid() || !Iris.IsValid()) return;
+    const bool Charging=Charge>0 && Broken<=0;
+    Aperture->SetVisibility(Charging);
+    if(!Charging && Broken<=0) return;
+
+    const float Power=FMath::Clamp(Charge,0.f,1.f);
+    const float Open=Charging?FMath::SmoothStep(0.f,.13f,Power):0.f;
+    const float Drop=FMath::SmoothStep(0.f,.30f,Broken);
+    const float Weight=FMath::Clamp(Motion,0.f,1.f);
+    const float Pulse=FMath::Sin(3.7f*Time+Phase)*Weight;
+    const float Recoil=FMath::SmoothStep(.78f,1.f,Broken)*Weight;
+
+    // Only rotate and scale the optical parts around their authored focus.
+    // Aim and collision stay identical for the host and every motion setting.
+    if(Charging)
+    {
+        const float Spin=Weight*(18*Open+89*Power*Power+3*Pulse);
+        Aperture->SetRelativeRotation(R(0,0,Spin));
+        const float Spread=1+.13f*(1-Open)+Pulse*.018f;
+        Aperture->SetRelativeScale3D(V(1,Spread,Spread));
+    }
+    const float Match=(Kind==0?14.f:18.f)/EyeRadius[Kind];
+    const float Wide=FMath::Lerp(1.f,Match,Open+.7f*Drop);
+    Iris->SetRelativeScale3D(V(1+.08f*Open,Wide,Wide*(1-.44f*Recoil)));
+    Iris->SetRelativeRotation(R(0,0,(Kind==2?-36:12)*Open+17*Drop));
+
+    for(int J=0;J<2;++J)
+    {
+        const int Side=2*J-1;
+        if(Crest[J].IsValid())
+        {
+            // The lifted pose uncovers the glowing optical ring. When it
+            // breaks, the entire mantle folds down in a single heavy fall.
+            const float Splay=Open*(9+7*Power+2*Pulse);
+            const float Sink=Drop*(Kind==0?14:28);
+            Crest[J]->SetRelativeRotation(R(6*Open-14*Drop,
+                Side*(-10*Open+12*Drop),Side*(9-Splay+Sink-6*Recoil)));
+        }
+        if(Kind==0)
+        {
+            // Spread the mandibles and leave the six contact feet planted.
+            if(Limb[6+J].IsValid())
+                Limb[6+J]->SetRelativeRotation(R(-9*Open-12*Drop,Side*(41*Open+7*Drop),Side*9*Drop));
+        }
+        else if(Kind==1)
+        {
+            // Brace the arms wide, then let the gauntlets hang.
+            if(Limb[J].IsValid())
+                Limb[J]->SetRelativeRotation(R((77+Pulse*3)*Open+8*Drop,
+                    Side*(24*Open-6*Drop),-Side*(5+11*Open)));
+        }
+        else
+        {
+            for(int I=J;I<4;I+=2)
+            {
+                const int Half=I<2?1:-1;
+                const float Fold=Open*(32+3*Half*Pulse);
+                if(Limb[I].IsValid())
+                    Limb[I]->SetRelativeRotation(R(Half*Fold-19*Drop,
+                        Side*(Fold+15*Drop),Side*Half*(10*Open+17*Drop)));
+                if(Limb[I+4].IsValid())
+                    Limb[I+4]->SetRelativeRotation(R((22+Half*Pulse*6)*Open-9*Drop,0,-Side*21*Open));
+            }
+        }
     }
 }

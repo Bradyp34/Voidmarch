@@ -45,6 +45,9 @@ foreach ($Effect in 'Pounce Crush Lock Shatter Plate Low'.Split(' ')) {
 foreach ($Effect in 'Charge Crack Claim'.Split(' ')) {
     $Required += "Content/Audio/Crowns/$Effect.uasset"
 }
+foreach ($Effect in 'Gather Break Sunder'.Split(' ')) {
+    $Required += "Content/Audio/Ruptures/$Effect.uasset"
+}
 foreach ($Effect in 'Drive Ward Quake Splinter Surge Mantle'.Split(' ')) {
     $Required += "Content/Audio/ClassMoves/$Effect.uasset"
 }

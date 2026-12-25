@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=30 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -70,6 +70,7 @@ $ReactionDamage=$null
 $TraitDamage=$null
 $CoreSignatures=@{}
 $BladeDamage=$null
+$Rupture=$null
 foreach($Peer in 'host','guest'){
     $Log=if($Peer -eq 'host'){$ServerLog}else{$ClientLog}
     $Prime=@(Select-String -LiteralPath $Log -SimpleMatch "VM PAIR PRIME $Peer guest needs melee")
@@ -146,9 +147,18 @@ foreach($Peer in 'host','guest'){
     $Damage=$Blade[0].Matches[0].Groups[1].Value
     if($BladeDamage -and $BladeDamage -ne $Damage){throw "Peers disagree on returned damage in $Log"}
     $BladeDamage=$Damage
+    $Channel=@(Select-String -LiteralPath $Log -Pattern "VM RUPTURE LIVE $Peer room=$Room phase=1 resolve=1/4 (zones=[1-9]\d* field=[\d,|-]+)")
+    $Broken=@(Select-String -LiteralPath $Log -Pattern "VM RUPTURE PASS $Peer room=$Room breaker=guest phase=0 resolve=0 damage=([1-9]\d*)\b")
+    if($Channel.Count -ne 1 -or $Broken.Count -ne 1 -or $Channel[0].LineNumber -le $Blade[0].LineNumber -or
+       $Broken[0].LineNumber -le $Channel[0].LineNumber){
+        throw "Expected a boss channel then a guest melee interruption after the blade replay. Inspect $Log"
+    }
+    $Signature=$Channel[0].Matches[0].Groups[1].Value+" damage="+$Broken[0].Matches[0].Groups[1].Value
+    if($Rupture -and $Rupture -ne $Signature){throw "Peers disagree on the boss pattern or break damage. Inspect $ClientLog and $ServerLog"}
+    $Rupture=$Signature
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

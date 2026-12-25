@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Boss fights
+
+- [VOID-80](Verification/VOID-80.md) gives the twenty regional bosses distinct shapes and attacks. Listen for the charge and watch the ground. Shoot the eye or use melee to interrupt the attack and give the whole squad 35% bonus damage for 2.4 seconds.
+- Harder routes give you less time and require more hits. Other players can help break the same charge. Use the same build on every PC.
+- Try **Boss practice.cmd** for a solo fight on a separate profile.
+
 ### Development playtest · Class path evolutions
 
 - [VOID-79](Verification/VOID-79.md) adds 56 evolutions across 14 operators. Each path gets two possible follow-up effects. The last rank strengthens your chosen effect.

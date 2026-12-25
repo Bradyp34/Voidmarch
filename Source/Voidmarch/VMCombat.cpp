@@ -6,6 +6,7 @@
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMCrown.h"
+#include "VMRupture.h"
 #include "VMRange.h"
 #include "VMEchoPower.h"
 #include "VMJunction.h"
@@ -36,6 +37,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
     // Keep the original element for kill credit. Ticks deal neutral damage so they cannot refresh themselves.
     const int32 Element=Periodic?VM::Kinetic:SourceElement;
     FVMFoe& F=Foes[I];
+    if(F.Boss && (F.RupturePhase || F.BrokenTime>0))
+        Amount*=VMRupture::Strike(*this,F,P,Critical,Periodic,Amount);
     if(F.CrownCast>0 && P && Amount>0 && !Periodic && !P->Proc && (Critical || P->IsMelee))
         VMCrown::Break(*this,F,*P);
     const int32 Reaction=P && !Periodic && !P->Proc && Amount>0?
@@ -277,6 +280,7 @@ void AVMPilot::Shoot(FVector D)
     if(FireTimer>(IsLocallyControlled()?0.f:.03f) || Reload>0 || Swing>0 || Kit.Ammo<=0) return;
     const auto& Arm=Kit.Arm();
     TGuardValue<EVMSource> SourceScope(DamageSource,EVMSource::Gun);
+    TGuardValue<bool> SealScope(StruckSeal,false);
     const bool Settled=FireTimer<-.080f || Kit.Ammo==Kit.MaxAmmo();
     const bool Continuous=IsLocallyControlled()?HeldTrigger:!Settled;
     FireTimer=VMHandling::AfterShot(FireTimer,Kit.Period()*(Buff>0?.77f:1),Continuous);

@@ -255,7 +255,9 @@ void Step(AVMState* S,float Dt)
                 P->Wound(18.f+5*R.ArenaPhase+R.Leg*.4f,FVMThreat::Arena(R));
     }
     R.ArenaTime=Next;
-    if(Armed) return;
+    // Finish promises already shown to the squad, but never start a
+    // competing floor puzzle during a signature cast or its punish window.
+    if(Armed || Boss->RupturePhase || Boss->BrokenTime>0) return;
     if(R.ArenaCycle && R.ArenaTime>-(5.3f-.8f*R.ArenaPhase)) return;
     TArray<AVMPilot*> Crew=S->Team();
     Crew.RemoveAll([](const AVMPilot* P){return P->Kit.HP<=0;});

@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMRupture.h"
 #include "VMPair.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
@@ -222,6 +223,9 @@ void AVMState::BeginPlay()
     Lobby.Begin(*this);
     VMPair::LoadSounds(*this);
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Gather"),TEXT("Break"),TEXT("Sunder")})
+            RuptureSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Ruptures/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Pounce"),TEXT("Crush"),TEXT("Lock"),TEXT("Shatter"),TEXT("Plate"),TEXT("Low")})
             FieldSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Field/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -421,6 +425,14 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             if(K.Perk==3) K.Payload+=.25f;
         }
         if(VMRange::Enabled(*this)) VMRange::Start(*this);
+        else if(VMRupture::Practice(*this))
+        {
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.Itinerary=VMTravel::Roll(Run.Seed);
+            Run.ChoiceBits=(2<<2)|(2<<8);
+            SetRoom(6,3,false);
+            Pending=OpeningBudget=Run.Remaining=1;
+        }
         else if(VMCrown::Practice(*this))
         {
             Run.VisitVersion=6;
@@ -507,6 +519,7 @@ void AVMState::Rebuild()
     VMWeaponTraitFX::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
+    RuptureView.Reset();
     VMObjective::Clear(this);
     JunctionView.Reset();
     ConversionView.Reset();

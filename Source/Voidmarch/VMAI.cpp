@@ -10,6 +10,9 @@
 #include "VMMove.h"
 #include "VMBeast.h"
 #include "VMFamily.h"
+#include "VMRupture.h"
+#include "VMRuptureArt.h"
+#include "Kismet/GameplayStatics.h"
 #include "VMObjective.h"
 #include "VMMantle.h"
 #include "Components/CapsuleComponent.h"
@@ -848,6 +851,12 @@ void AVMState::SpawnFoe(bool Boss)
     FRandomStream Roll;
     FVMFoe F=VMNav::MakeFoe(Run,SpawnIndex,FMath::Max(0,Party.Num()-1),Boss,Roll,VMObjective::Tour(this));
 
+    if(Boss && VMRupture::Practice(*this))
+    {
+        // Give a starting gun time to learn both patterns at any depth.
+        F.HP=F.MaxHP=5000;
+        if(F.Shield>0) F.Shield=F.MaxShield=750;
+    }
     const auto Pads=Run.Destination()==0 && Run.Hold() && Run.Charge<1?
         VMObjective::Nodes(this):TArray<VMObjective::FNode>();
     const auto* Pad=Pads.FindByPredicate([](const auto& N){return N.Active;});
@@ -1002,6 +1011,11 @@ void AVMState::Simulate(float Dt)
         if(F.RootTime>0 && F.Vaulting() && F.Attack<=.27f) F.Interrupt();
         F.RootTime=FMath::Max(0.f,F.RootTime-Dt);
         F.CrownHaste=FMath::Max(0.f,F.CrownHaste-Dt);
+        // Once announced, a ground strike keeps its clock even if another
+        // status effect freezes the caster. A break explicitly cancels it.
+        const bool Special=F.Boss && (F.RupturePhase || F.BrokenTime>0);
+        const bool Locked=Special && VMRupture::Tick(*this,F,Dt);
+        if(F.HP<=0) continue;
         if(F.Freeze>0)
         {
             if(F.CrownCast>0) VMCrown::Tick(*this,F,Dt);
@@ -1025,6 +1039,7 @@ void AVMState::Simulate(float Dt)
         }
 
         if(VMRange::Active(*this) && !(VMBlade::Practice(*this) && Index==0 && F.Attack>0)) continue;
+        if(Locked) continue;
         if(F.Crown>=0)
         {
             VMCrown::Tick(*this,F,Dt);
@@ -1060,8 +1075,9 @@ void AVMState::Simulate(float Dt)
             F.Sequence=0;
             F.Wait=FMath::Min(F.Wait,.18f);
             WaveClock=FMath::Min(WaveClock,.32f);
-            FX(Muzzle,Muzzle,0xFF401F,177,VMFieldAudio::Roar);
+            if(!F.Family) FX(Muzzle,Muzzle,0xFF401F,177,VMFieldAudio::Roar);
         }
+        if(!Special && F.Boss && Phase>F.LastRupture && VMRupture::Tick(*this,F,Dt)) continue;
         const float Tempo=(F.CrownHaste>0?1.35f:1.f)*(1+.12f*Phase)*(F.Slow>0?.62f:1.f)*(Aggressive?1.16f:1.f);
         const bool Visible=Clear(Muzzle,Aim,2);
         const bool CanStrike=Visible && (T!=2 || Clear(Muzzle,Feet+FVector(0,0,14),2));
@@ -1354,6 +1370,7 @@ void AVMState::Visuals(float Dt)
         if (Puppets[I].Actor.IsValid()) Puppets[I].Actor->Destroy();
     }
     Puppets.SetNum(Foes.Num());
+    bool PatternVisible=false;
     for (int32 I=0; I<Foes.Num(); ++I)
     {
         const FVMFoe& F=Foes[I];
@@ -1417,5 +1434,19 @@ void AVMState::Visuals(float Dt)
         VMNav::RenderAttacks(Puppet,F,Level);
         Puppet.Model.Animate(PoseDelta,F.Speed,F.Attack,F.Flinch,PoseTime);
         if(F.Crown>=0 || Puppet.CrownArt) VMCrown::Visual(*this,Puppet,F,Dt);
+        if(F.Boss && F.Family && GetNetMode()!=NM_DedicatedServer)
+        {
+            const auto* Local=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0));
+            const float Motion=Local?FMath::Clamp(Local->Shake,0.f,1.f):1.f;
+            const float Charge=F.RupturePhase && F.RuptureTime>0 && F.RuptureWindow>0?
+                FMath::Clamp(1.f-F.RuptureTime/F.RuptureWindow,.01f,1.f):0.f;
+            Puppet.Model.Rupture(Charge,F.BrokenTime/VMRupture::Stagger,PoseTime,Motion);
+            if(F.RupturePhase && Run.Stage==VM::Fight)
+            {
+                VMRupture::Draw(*this,F,Motion);
+                PatternVisible=true;
+            }
+        }
     }
+    if(!PatternVisible && RuptureView) VMRupture::Hide(*this);
 }

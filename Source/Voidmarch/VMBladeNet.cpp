@@ -2,13 +2,14 @@
 #if !UE_BUILD_SHIPPING
 #include "VMGame.h"
 #include "VMMove.h"
+#include "VMRupture.h"
 
 // Continue the two-process squad check after the final core receipt. The
 // guest picks up a spear and swings via normal RPCs. Only the incoming dart
 // is staged, so the server must see a real parry window to reflect it.
 void VMBladeNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EPhase {Setup,Pickup,Arm,Swing,Receipt,Done};
+    enum EPhase {Setup,Pickup,Arm,Swing,Receipt,RuptureCheck,Done};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -20,6 +21,7 @@ void VMBladeNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
     if(T.Phase==Done) return;
+    if(T.Phase==RuptureCheck){VMRupture::NetCheck(S,Captain,Guest);return;}
     constexpr int32 Blade=2;
     constexpr float Life=8192.f;
     const bool Host=S.HasAuthority();
@@ -128,6 +130,6 @@ void VMBladeNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         return Fail(TEXT("invalid melee credit"));
     UE_LOG(LogTemp,Display,TEXT("VM BLADE PASS %s room=%d blade=%d parries=0/1 arts=0/1 damage=%d private=1"),
         Peer,S.Run.Serial,Blade,O.BladeDamage);
-    T.Phase=Done;
+    T.Phase=RuptureCheck;
 }
 #endif

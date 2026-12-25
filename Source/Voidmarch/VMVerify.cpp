@@ -3,6 +3,8 @@
 #include "VMReaction.h"
 #include "VMFollow.h"
 #include "VMEvolution.h"
+#include "VMRupture.h"
+#include "VMRuptureArt.h"
 #include "VMCrown.h"
 #include "VMRange.h"
 #include "VMFieldAudio.h"
@@ -229,6 +231,97 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMRuptureReview")))
+    {
+        // Each pair of boss rooms shares an itinerary. Use the campaign's
+        // actual leader, arena and attack selection in a disposable profile.
+        constexpr int Beats=112;
+        static int Mask=0;
+        const int Slot=(Step-1)/Beats, Beat=(Step-1)%Beats;
+        if(Slot>=20)
+        {
+            Check(Mask==0xfffff,TEXT("all twenty named bosses"));
+            UE_LOG(LogTemp,Display,TEXT("VM RUPTURE REVIEW bosses=20 casts=40 errors=%d"),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);
+            return;
+        }
+        const int Dest=Slot/2;
+        const bool Finale=Slot%2!=0;
+        if(Beat==0)
+        {
+            P->Menu(VM::None);
+            P->Kit=FVMKit();
+            Run.World=0;
+            while(Run.World<5 && VMTravel::Pools[Run.World][0]!=Dest && VMTravel::Pools[Run.World][1]!=Dest)
+                ++Run.World;
+            Run.Seed=100000;
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            do { Run.Itinerary=VMTravel::Roll(++Run.Seed); } while(Run.Destination()!=Dest && Run.Seed<101000);
+            Run.ChoiceBits=(3<<2)|(3<<8);
+            Run.Junction=0;
+            SetRoom(Finale?6:3,3,false);
+            Run.Remaining=1;
+            Run.WaveBand=3;
+            Pending=0;
+            FRandomStream Random;
+            auto& Boss=Foes.Add_GetRef(VMNav::MakeFoe(Run,0,0,true,Random));
+            Boss.HP=6400; Boss.MaxHP=10000; Boss.Arrival=1;
+            Boss.Shield=Boss.MaxShield=0;
+            Boss.Wait=10;
+            const FVector Here=Level.Start+FVector(480,0,0);
+            P->SetActorLocation(FVector(Here.X,Here.Y,Level.Floor(Here)+92),false,nullptr,ETeleportType::TeleportPhysics);
+            Boss.Pos=Here+FVector(760,0,0);
+            Boss.Pos.Z=Level.Floor(Boss.Pos);
+            Boss.Yaw=180;
+            P->Guard=0;
+            P->MessageTime=0;
+            PC->SetControlRotation(FRotator(-4,0,0));
+            Mask|=1<<(2*Dest+int(VMRupture::Second(*this,Boss)));
+        }
+        if(Foes.Num()!=1){ Check(false,TEXT("missing test boss")); return; }
+        auto& B=Foes[0];
+        auto Snap=[&](const TCHAR* What){
+            Photo(FString::Printf(TEXT("80-%02d-%s"),Slot,What));
+        };
+        if(Beat==15)
+            Check(B.RupturePhase==1 && B.Resolve==4 && VMRupture::WarningVisible(*this),TEXT("first phase charge"));
+        if(Beat==16) Snap(TEXT("Charge"));
+        if(Beat==19) { B.RuptureTime=.12f; PC->SetControlRotation(FRotator(-24,0,0)); }
+        // Move into the second wave so the impact is visible beyond the camera.
+        if(Beat==30) VMRupture::Tick(*this,B,.47f);
+        if(Beat==39) Snap(TEXT("Impact"));
+        if(Beat==49)
+        {
+            Check(P->Kit.DamageTaken>0 && B.RuptureHits.Num()==1,TEXT("single impact on stationary pilot"));
+            VMRupture::Tick(*this,B,3.f);
+            B.Attack=0; B.Wait=10; B.HP=3100; B.Freeze=0;
+            P->WantsScope=true;
+            P->Stance(false,true);
+            Run.ArenaTime=0;
+        }
+        if(Beat>=50 && Beat<93 && Puppets.Num() && Puppets[0].Actor.IsValid())
+        {
+            const FVector Aim=(Puppets[0].Model.WeakSpot()-P->Origin()).GetSafeNormal();
+            PC->SetControlRotation(Aim.Rotation());
+            if(Beat==61)
+            {
+                Check(P->Aim==1.f && P->Scoped,TEXT("sight fully raised"));
+                Snap(TEXT("Eye"));
+            }
+            if(Beat>=62 && Beat%7==0 && B.RuptureTime>0) P->Act(0,0,Aim);
+        }
+        if(Beat==93)
+        {
+            P->WantsScope=false;
+            P->Stance(false,false);
+            PC->SetControlRotation(FRotator(-4,0,0));
+            Check(B.BrokenTime>0 && B.LastRupture==2 && !B.RupturePhase &&
+                !VMRupture::WarningVisible(*this),TEXT("eye shots cancel second phase"));
+        }
+        if(Beat==108) Snap(TEXT("Stagger"));
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMEvolutionReview")))
@@ -2222,7 +2315,16 @@ void AVMState::Verify(float Dt)
                         Check(P->Kit.Surges==(3<<(2*Pair)) && P->Kit.SurgeBank==P->Kit.Surges &&
                             VMSurge::Slots(Run)>=2 && !P->Combo.ReadyAt,TEXT("practice grants exactly the chosen pair"));
                     }
-                    if(VMCrown::Practice(*this))
+                    if(VMRupture::Practice(*this))
+                    {
+                        Check(Run.World==World && Run.Branched() && Run.Stage==VM::Fight && Run.FinalBoss() &&
+                            Run.Danger()==1 && Pending==1 && Run.Remaining==1 && !Run.CanResume,
+                            TEXT("practice grants exactly one boss encounter"));
+                        SpawnFoe(true);
+                        Check(Foes.Num()==1 && Foes[0].Boss && Foes[0].Family==Run.Destination()+1 &&
+                            Foes[0].MaxHP==5000,TEXT("one opponent at practice strength"));
+                    }
+                    else if(VMCrown::Practice(*this))
                     {
                         Check(Run.World==World && Run.Stage==VM::Fight && Run.Leg==5 && Run.Furthest==5 &&
                             !Run.CanResume && VMCrown::Offer(Run,5,Run.Route)==World && VMCrown::Active(*this)<0,
@@ -2519,6 +2621,9 @@ void AVMState::Verify(float Dt)
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
+            Check(VMRupture::Test(*P),TEXT("boss attack counters and stagger window"));
+            Check(VMRupture::TestShapes(),TEXT("distinct interruptible attacks and escape routes"));
+            Check(VMRupture::TestArt(*this),TEXT("arena patterns, impact silhouettes and motion preferences"));
             Check(VMEvolution::TestChoices(),TEXT("class evolution offers, rank locks and legacy paths"));
             Check(VMEvolution::TestPower(*P),TEXT("evolved moves, both ranks and protected targets"));
             Check(VMEvolution::TestArt(*this),TEXT("evolved effects, sight clearance and reduced motion"));
