@@ -18,6 +18,7 @@ bool VMFollow::Test(AVMPilot& P)
     TGuardValue<float> AmmoTimer(P.Grenade,0),Active(P.Skill,0),Energy(P.Energy,1),DashTime(P.DashCooldown,0),Speed(P.Rush,0);
     TGuardValue<float> Hit(P.HitMark,0),Damage(P.ShownDamage,0);
     TGuardValue<int32> CountFX(P.FollowBursts,0),Last(P.FollowReceipt,INDEX_NONE),LastRoom(P.FollowRoom,INDEX_NONE);
+    TGuardValue<int32> ReceiptChoice(P.FollowChoice,0),ReceiptRank(P.FollowRank,0);
     TGuardValue<bool> Proc(P.Proc,false),Crit(P.Crit,false);
     S.Run.Stage=VM::Fight;
     S.Run.World=0;
@@ -68,7 +69,7 @@ bool VMFollow::Test(AVMPilot& P)
             Arm(P);
             ++S.Run.Serial;
             Try(P,Need,0);
-            S.FollowFX(&P,Id,P.Origin(),S.Run.Serial-1);
+            S.FollowFX(&P,Id,P.Origin(),S.Run.Serial-1,K.Evolution,K.Rank);
             Check(!Remaining(P) && P.FollowBursts==Before,TEXT("old room and stale receipt"));
             Arm(P);
             K.HP=0;
@@ -81,6 +82,14 @@ bool VMFollow::Test(AVMPilot& P)
             Try(P,Need,Contact?0:INDEX_NONE);
             Check(!Remaining(P) && P.FollowBursts==Before+1 && P.FollowReceipt==Id && P.FollowRoom==S.Run.Serial,TEXT("once before deadline"));
         }
+    for(int Move:{10,24})
+    {
+        P.DashCooldown=2;
+        S.FollowFX(&P,Move,P.Origin(),S.Run.Serial,1,3);
+        Check(P.DashCooldown==2,TEXT("attack branch preserves spent dash"));
+        S.FollowFX(&P,Move,P.Origin(),S.Run.Serial,2,3);
+        Check(!P.DashCooldown && P.FollowChoice==2 && P.FollowRank==3,TEXT("evolved dash refunds prediction"));
+    }
     for(auto& FX:S.Effects) if(auto* Actor=FX.Actor.Get()) Actor->Destroy();
     UE_LOG(LogTemp,Display,TEXT("VM FOLLOW windows=%d paths=%d errors=%d"),Checks,Count,Errors);
     return !Errors;
@@ -105,8 +114,11 @@ void VMFollow::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         {
             Captain.Kit.Op=Captain.Kit.Path=0;
             Captain.Kit.Rank=1;
+            Captain.Kit.Evolution=0;
             Guest.Kit.Op=2;
-            Guest.Kit.Path=Guest.Kit.Rank=1;
+            Guest.Kit.Path=1;
+            Guest.Kit.Rank=3;
+            Guest.Kit.Evolution=2;
             Guest.Kit.Power=7;
             Guest.Kit.PowerRoll=FVMRoll();
             Guest.Kit.Alt=Guest.Kit.OrdnanceRate=0;
@@ -114,14 +126,14 @@ void VMFollow::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             Guest.Skill=Guest.Swing=Guest.Reload=Guest.Grenade=0;
             Arm(Captain);
             Guest.ForceNetUpdate();
-            S.FollowFX(&Guest,5,Guest.Origin(),S.Run.Serial-1);
+            S.FollowFX(&Guest,5,Guest.Origin(),S.Run.Serial-1,2,3);
         }
         T.Stage=Cast;
     }
     if(!Host && (Captain.Follow.Id!=INDEX_NONE || Captain.Follow.Until!=0)) return Fail(TEXT("captain timer leaked"));
     if(T.Stage==Cast)
     {
-        if(IdFor(Captain.Kit)!=0 || IdFor(Guest.Kit)!=5 || Guest.Kit.Power!=7) return;
+        if(IdFor(Captain.Kit)!=0 || IdFor(Guest.Kit)!=5 || Guest.Kit.Power!=7 || Guest.Kit.Evolution!=2 || Guest.Kit.Rank!=3) return;
         if(!Host) Guest.Act(4,0,Guest.GetControlRotation().Vector());
         T.Stage=AwaitPrompt;
         return;
@@ -141,9 +153,10 @@ void VMFollow::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     }
     if(Guest.FollowBursts<1 || Guest.Follow.Id>=0 || Guest.Grenade<=0) return;
     if(Guest.FollowBursts!=1 || Captain.FollowBursts || Guest.FollowReceipt!=5 ||
-        Guest.FollowRoom!=S.Run.Serial || Guest.Grenade>12.1f || (Host && Remaining(Captain)<=0))
+        Guest.FollowRoom!=S.Run.Serial || Guest.FollowChoice!=2 || Guest.FollowRank!=3 ||
+        Guest.Kit.Evolution!=2 || Captain.Kit.Evolution || Guest.Grenade>12.1f || (Host && Remaining(Captain)<=0))
         return Fail(TEXT("wrong payoff or owner"));
-    UE_LOG(LogTemp,Display,TEXT("VM FOLLOW PASS %s room=%d guest=Crosswind bursts=0/1 private=1"),Peer,S.Run.Serial);
+    UE_LOG(LogTemp,Display,TEXT("VM FOLLOW PASS %s room=%d guest=Crosswind bursts=0/1 private=1 evolution=2 rank=3"),Peer,S.Run.Serial);
     T.Stage=Done;
 }
 #endif

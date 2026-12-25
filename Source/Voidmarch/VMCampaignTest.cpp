@@ -422,12 +422,13 @@ struct FTest
             {
                 if(!Boss() || C.Tier!=P.Kit.Rank+1 || (P.Kit.Path>=0 && C.Id!=P.Kit.Path))
                     return TEXT("invalid operator path");
-                if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2)) Pick=I;
+                const int Evolution=P.Kit.Path<0?0:P.Kit.Evolution?P.Kit.Evolution:1+(Plan/2)%2;
+                if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2) && C.Mod==Evolution) Pick=I;
                 ++Paths;
             }
             if(C.Kind==EKind::Gun && ((S.Run.Leg==1 && C.Id==P.Kit.Gun) || !VMArchive::MayDrop(S.Run,1,C.Id))) return TEXT("invalid gun offer");
         }
-        if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Path<0?2:1):0)) return TEXT("missing specialization");
+        if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Evolution?1:2):0)) return TEXT("missing specialization");
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
         if(Combat && !Paths) Pick=Keep;
         auto Expected=P.Kit;

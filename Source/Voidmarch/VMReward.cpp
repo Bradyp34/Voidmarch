@@ -1,4 +1,5 @@
 #include "VMReward.h"
+#include "VMEvolution.h"
 #include "VMSurge.h"
 #include "VMPressure.h"
 #include "VMGame.h"
@@ -108,8 +109,13 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
 
     if(R.Boss() && K.Rank<3)
     {
-        for(int Branch=0;Branch<2;++Branch)
-            if(K.Path<0 || K.Path==Branch) Cards[N++]={EKind::Path,Branch,0,K.Rank+1};
+        // Two paths first, then two mutually exclusive evolutions of the
+        // chosen move. Older saves can still branch at their final rank.
+        if(K.Path<0)
+            for(int Path=0;Path<2;++Path) Cards[N++]={EKind::Path,Path,0,1};
+        else if(!K.Evolution)
+            for(int Mod=1;Mod<=2;++Mod) Cards[N++]={EKind::Path,K.Path,Mod,K.Rank+1};
+        else Cards[N++]={EKind::Path,K.Path,K.Evolution,K.Rank+1};
     }
     // At least one pick never requires surrendering equipment. The first
     // room introduces both equipment slots. Later rooms can omit guns.
@@ -196,7 +202,9 @@ FString Name(const FCard& C,const FVMKit& K)
         return VMSurge::Owned(K,VMSurge::Partner(C.Id))?
             FString::Printf(TEXT("%s  +  %s"),VMSurge::Info(C.Id).Name,VMSurge::Info(VMSurge::Partner(C.Id)).Name):
             FString(VMSurge::Info(C.Id).Name);
-    case EKind::Path: return VMTalents::Name(K.Op,C.Id);
+    case EKind::Path:
+        if(C.Mod) return VMEvolution::Info(2*K.Op+C.Id,C.Mod,C.Tier).Name;
+        return VMTalents::Name(K.Op,C.Id);
     default: return Names[C.Id];
     }
 }
@@ -215,7 +223,9 @@ FString Detail(const FCard& C,const FVMKit& K)
         const auto& S=VMSurge::Info(C.Id);
         return FString::Printf(TEXT("%s  /  %s"),S.Trigger,S.Effect);
     }
-    case EKind::Path: return VMTalents::Benefit(K.Op,C.Id,C.Tier);
+    case EKind::Path:
+        if(C.Mod) return VMEvolution::Info(2*K.Op+C.Id,C.Mod,C.Tier).Effect;
+        return VMTalents::Benefit(K.Op,C.Id,C.Tier);
     default: return FString::Printf(TEXT("+%d%s %s"),Value(C),C.Id==6?TEXT(""):TEXT("%"),Bonuses[C.Id]);
     }
 }
@@ -257,8 +267,11 @@ bool Apply(const FCard& C,FVMKit& K)
     }
     case EKind::Path:
         if(C.Id<0 || C.Id>1 || (K.Path>=0 && K.Path!=C.Id) || C.Tier!=K.Rank+1 || C.Tier>3) return false;
+        if(!VMEvolution::Valid(K) || (K.Path<0)!=(K.Rank==0) ||
+            (C.Tier==1?C.Mod!=0:C.Mod<1 || C.Mod>2) || (K.Evolution && C.Mod!=K.Evolution)) return false;
         K.Path=C.Id;
         K.Rank=C.Tier;
+        K.Evolution=C.Mod;
         break;
     case EKind::Upgrade:
     {

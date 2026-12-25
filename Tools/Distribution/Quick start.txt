@@ -36,11 +36,14 @@ Outer Ruins     Bastion    Finish a reload to block damage and power up your gun
 CLASS PATHS
 Use this build on every squad PC. The lobby browser filters out older versions.
 After a boss, choose a class path. You keep its passive bonus for the run. Once combat starts, use your active ability with V. Follow the prompt above your ammo within six seconds to trigger the bonus move. Check your path in the bag with I.
+At the next boss cache, choose an evolution to add a second effect to that move. Choose one for the rest of the run. The next rank improves both your passive and the evolution. You can take the equipment instead and wait for another boss.
 
-Open Class practice.cmd to try either path without touching your campaign. Choose Play and pick an operator. At Mission launch, choose Earth, Mars or Asteroid Belt for the first path. Choose Luna, Europa or Outer Ruins for the second. Leave the landing area before using your active. Practice caps its cooldown at seven seconds.
+Open Class practice.cmd to try either path without touching your campaign. Choose Play and pick an operator. At Mission launch, the first two rows teach your base moves. The other four let you try either evolution of each move at full power. Leave the landing area before using your active. Practice caps its cooldown at seven seconds.
 
-Vanguard on Earth    Press V, close the gap and land a melee hit with F for a shockwave.
-Vanguard on Luna     Fire one shot. Press V, then press R and finish reloading for protection.
+Ramjet          As Vanguard, press V and land a melee hit with F for a shockwave.
+Battering ram   Use the same move to pierce enemies in a line.
+Lockdown        Use the same move to root a group around the impact.
+Retort          Fire one shot. Press V, then press R and finish reloading for protection.
 
 ELEMENTAL REACTIONS
 Hit one enemy with two different elements within three seconds. You can land both hits yourself or let a teammate finish. Look above the enemy for a follow-up button. Open the bag with I and pick Reactions to see the moves your gear and active ability can perform. Green dots mark combinations you can make alone.

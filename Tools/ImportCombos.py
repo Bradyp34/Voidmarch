@@ -7,7 +7,7 @@ group = os.getenv('VOIDMARCH_CUE_GROUP', 'Combos')
 NAMES = {
     'Combos': ('Solar', 'Icebreaker', 'Starfall', 'Lifeline', 'WinterRot', 'Thunderhead'),
     'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis'),
-    'ClassMoves': ('Drive', 'Ward'),
+    'ClassMoves': ('Drive', 'Ward', 'Quake', 'Splinter', 'Surge', 'Mantle'),
     'Field': ('Pounce', 'Crush', 'Lock', 'Shatter', 'Plate', 'Low'),
     'Crowns': ('Charge', 'Crack', 'Claim')
 }[group]
@@ -15,11 +15,13 @@ src = Path(ue.Paths.project_saved_dir()).resolve() / group
 dest = '/Game/Audio/' + group
 assets = ue.EditorAssetLibrary
 tasks = []
+new_names = []
 for name in NAMES:
     filename = src / (name + '.wav')
-    assert filename.is_file(), str(filename)
     if assets.does_asset_exist(dest + '/' + name):
         continue
+    assert filename.is_file(), str(filename)
+    new_names.append(name)
     task = ue.AssetImportTask()
     for key, value in dict(filename=str(filename), destination_path=dest,
                            automated=True, replace_existing=False, save=False).items():
@@ -28,7 +30,7 @@ for name in NAMES:
 
 if tasks:
     ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
-for name in NAMES:
+for name in new_names:
     wave = assets.load_asset(dest + '/' + name)
     assert isinstance(wave, ue.SoundWave), name
     wave.set_editor_property('looping', False)

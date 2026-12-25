@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "VMArmory.h"
+#include "VMEvolution.h"
 
 class AVMPilot;
 struct FVMKit;
@@ -17,6 +18,7 @@ namespace VMSquadView
     {
         FSlot Slots[VMArmory::Overview];
         FString Augment,Path,PathEffect;
+        const VMEvolution::FInfo* Evolution=nullptr;
         int Bonus[6];
     };
     FLoadout Inspect(const FVMKit& Kit,const TCHAR* StockAction);

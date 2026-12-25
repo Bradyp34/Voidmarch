@@ -1,4 +1,5 @@
 #include "VMImpact.h"
+#include "VMEvolution.h"
 #include "VMFollow.h"
 #include "VMReaction.h"
 #include "VMSurge.h"
@@ -46,6 +47,8 @@ struct FHit
     int32 Pair=INDEX_NONE;
     int32 Reaction=INDEX_NONE,Perch=INDEX_NONE;
     int32 Follow=INDEX_NONE;
+    uint8 Evolution=0,Rank=0;
+    bool LocalDash=false;
     V From=V::ZeroVector;
     bool Evolved=false;
     V Ray(double Angle) const {return X*FMath::Cos(Angle)+Y*FMath::Sin(Angle);}
@@ -1224,6 +1227,323 @@ struct FPainter
         }
     }
 
+    // A follow-up still costs one slot in the four-player burst pool. Shape
+    // identifies the effect, travel direction distinguishes the two branches
+    // and only a fully ranked path gets a second beat of gold sparks.
+    void Evolution(const VMEvolution::FInfo& Spec)
+    {
+        const bool Strike=H.Evolution==1, Ring=!H.Foe;
+        const uint32 RGB=Spec.Color;
+        const auto Linear=FLinearColor::FromSRGBColor(C(RGB>>16,RGB>>8,RGB,255));
+        C Hue=Linear.ToFColor(false),Edge=(Linear*Linear*.18f).ToFColor(false);
+        Hue.A=106;
+        Edge.A=6;
+        const float Size=R*Fade(H.Age/H.Life,.44f);
+        const double Snap=Ease(T*4),Travel=Ease(T*1.55f);
+        const double Phase=H.Phase+(Strike?1:-1)*(.25*Snap+.22*T);
+        const double Spread=Strike?.48+.29*Snap+.23*Travel:1.14-.31*Snap-.14*Travel;
+        // Keep a clear hole around the hit. On self casts use the ground
+        // plane, with a shallower relief so crouched shots remain visible.
+        const V Axis=Ring?V::UpVector:View;
+        const V Hub=H.At+(Ring?V::ZeroVector:View*(R*.19));
+        const V Lift=Axis*(Ring?.50:1.);
+        auto Ray=[&](double A){return Ring?H.Ray(A):Right*FMath::Cos(A)+Up*FMath::Sin(A);};
+        auto Point=[&](double A,double Radius,double Height=0.)
+        {
+            return Hub+R*(Ray(A)*Radius+Lift*Height);
+        };
+        auto Ribbon=[&](V A,V B,float Start,float End)
+        {
+            Trail(A,B,Size*Start,Size*End,Edge,Hue);
+            const V Offset=(Viewer-A).GetSafeNormal()*(Size*.012);
+            Trail(A+Offset,B+Offset,Size*Start*.34f,Size*End*.34f,Hue,White);
+        };
+        auto Facet=[&](V A,V B,float Width)
+        {
+            Shard(A,B,Size*Width,Edge,White,Hue);
+            const V Offset=(Viewer-A).GetSafeNormal()*(Size*.014);
+            Trail(A+Offset,B+Offset,Size*Width*.39f,0,Hue,White);
+        };
+
+        switch(Spec.Style)
+        {
+        case VMFollow::Impact:
+            if(Strike)
+            {
+                // Chisels rise under the blow. Small splinters break away
+                // from alternate teeth and tumble down past the rim.
+                for(int I=0;I<8;++I)
+                {
+                    const double A=Phase+I*UE_PI/4;
+                    const V D=Ray(A),Side=Axis^D;
+                    const V Root=Point(A,Spread-.13,.06*(I%2));
+                    const V Head=Root+Size*(D*(I%2?.39:.72)+Lift*.25);
+                    Facet(Root,Head,I%2?.107f:.155f);
+                    Ribbon(Point(A-.34,Spread-.09),Root+D*Size*.18,0,.056f);
+                    const V Chip=Head+R*(Side*(.11+T*.16)+Lift*(.12-T*T*.29));
+                    Facet(Chip,Chip+Size*(D*.14-Side*.08),.046f);
+                }
+            }
+            else
+            {
+                // Four curved jaws scissor inward, their tips lagging.
+                for(int I=0;I<4;++I)
+                {
+                    const double A=Phase+I*UE_HALF_PI;
+                    V P=Point(A,Spread+.48);
+                    for(int J=1;J<=7;++J)
+                    {
+                        const double U=J/7.;
+                        const V Q=Point(A+U*1.39,Spread+.48-U*.70,.28*U*U);
+                        Ribbon(P,Q,.136f-.017f*J,.119f-.017f*J);
+                        if(J==3) Facet(P,Q+Ray(A+U*1.39)*Size*.25,.071f);
+                        P=Q;
+                    }
+                }
+            }
+            break;
+
+        case VMFollow::Wave:
+            if(Strike)
+            {
+                // Speed feathers fold back as the four crests accelerate.
+                for(int I=0;I<4;++I)
+                {
+                    const double A=Phase+I*UE_HALF_PI;
+                    for(int Sign:{-1,1}) for(int J=0;J<3;++J)
+                    {
+                        const double Span=Spread+.34-.15*J;
+                        const V Tip=Point(A,Span,.30-J*.08);
+                        const V Tail=Point(A+Sign*(.56-.065*J),Span-.12-.15*Travel);
+                        Facet(Tail,Tip,.097f-.018f*J);
+                    }
+                }
+            }
+            else
+            {
+                // Rolling breakers curl into the protected center.
+                for(int I=0;I<6;++I)
+                {
+                    const double A=Phase+I*UE_PI/3;
+                    V P=Point(A,Spread+.25);
+                    for(int J=1;J<=4;++J)
+                    {
+                        const double U=J*.25;
+                        const V Q=Point(A+U,Spread+.25-.20*U,.38*U*U);
+                        Ribbon(P,Q,(J-1)*.024f,J*.024f);
+                        P=Q;
+                    }
+                    Facet(P,Point(A+1.23,Spread-.16,.18),.103f);
+                }
+            }
+            break;
+
+        case VMFollow::Chain:
+            for(int I=0;I<6;++I)
+            {
+                const double A=Phase+I*UE_PI/3;
+                V P=Point(A,Spread-.22);
+                if(Strike)
+                {
+                    // The forks snap sideways while their roots hold still.
+                    for(int J=1;J<=4;++J)
+                    {
+                        const double Zig=(J%2?.118:-.097)+.052*FMath::Sin(T*18+I+J);
+                        const V Q=Point(A+Zig,Spread-.22+.18*J,.08*J);
+                        Ribbon(P,Q,.066f-.006f*J,.055f-.008f*J);
+                        if(J==2) Ribbon(P,Point(A+.40,Spread+.12,.18),.042f,0);
+                        P=Q;
+                    }
+                    Shard(P,P+Ray(A)*Size*.16,Size*.054f,Hue,White,Edge);
+                }
+                else
+                {
+                    // Braided diamond links pass through a charged node.
+                    const V Next=Point(A+UE_PI/3,Spread-.22);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Mid=Point(A+UE_PI/6,Spread-.04+Sign*.11,.18+Sign*.16);
+                        Ribbon(P,Mid,.027f,.055f);
+                        Ribbon(Mid,Next,.055f,.027f);
+                    }
+                    Facet(P,Point(A,Spread+.21,.21),.087f);
+                }
+            }
+            break;
+
+        case VMFollow::Vortex:
+            // The first branch ejects three hooked wakes. The other branch
+            // winds two counter-rotating ribbons through one another.
+            for(int I=0;I<(Strike?3:2);++I)
+            {
+                auto Spiral=[&](double U)
+                {
+                    const double A=Strike?Phase+I*UE_TWO_PI/3+T*3+U*2.45:
+                        Phase+I*UE_PI+(I?1:-1)*(U*5.96-T*3);
+                    const double Depth=.31*FMath::Sin(U*UE_TWO_PI+I*UE_PI);
+                    return Point(A,Strike?Spread+.49-.67*U:Spread+.10+Depth*.58,.22+Depth);
+                };
+                V P=Spiral(0);
+                const int Segments=Strike?10:15;
+                for(int J=1;J<=Segments;++J)
+                {
+                    const V Q=Spiral(double(J)/Segments);
+                    const float W=.097f*FMath::Sin(UE_PI*(J-.5f)/Segments);
+                    Ribbon(P,Q,W,W);
+                    P=Q;
+                }
+                Facet(Spiral(.46)+Lift*Size*.09,Spiral(.64)+Lift*Size*.11,.077f);
+            }
+            break;
+        case VMFollow::Frost:
+            for(int I=0;I<6;++I)
+            {
+                const double A=Phase+I*UE_PI/3;
+                const V D=Ray(A),Side=Axis^D;
+                const V Stem=Point(A,Spread-.14);
+                if(Strike)
+                {
+                    // A sword of ice splits into two jagged barbs.
+                    const V Tip=Stem+Size*(D*(.45+.31*Snap)+Lift*.21);
+                    Facet(Stem,Tip,.119f);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Joint=FMath::Lerp(Stem,Tip,Sign<0?.26:.47);
+                        Facet(Joint,Joint+Size*(Side*(Sign*.20)+D*.26+Lift*.15),.064f);
+                    }
+                }
+                else
+                {
+                    // Close a lattice of split crystals around the target.
+                    const V Peak=Point(A,Spread+.27,.26);
+                    Ribbon(Stem,Point(A+UE_PI/3,Spread-.14),.029f,.029f);
+                    Facet(Stem,Peak,.091f);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Joint=Point(A+Sign*.34,Spread+.13,.08);
+                        Shard(Stem,Joint,Size*.064f,Edge,Hue,White);
+                        Ribbon(Joint,Peak,.034f,0);
+                    }
+                }
+            }
+            break;
+
+        case VMFollow::Flame:
+            if(Strike)
+            {
+                // Hot licks split off the main plume behind a flying ember.
+                for(int I=0;I<8;++I)
+                {
+                    const double A=Phase+I*UE_PI/4;
+                    const double Flicker=.14*FMath::Sin(I+9*T);
+                    const V Base=Point(A,Spread-.16);
+                    const V Bend=Point(A+.14,Spread+.11,.21);
+                    const V Tip=Point(A+Flicker,Spread+.43+Flicker,.41);
+                    Ribbon(Base,Bend,.069f,.136f);
+                    Ribbon(Bend,Tip,.136f,0);
+                    Facet(Base,Point(A-.18,Spread+.19,.32),.067f);
+                    Shard(Tip,Tip+Size*(Lift*.12+Ray(A)*.13),Size*.041f,Edge,Hue,White);
+                }
+            }
+            else
+            {
+                for(int I=0;I<4;++I)
+                {
+                    const double A=Phase+I*UE_HALF_PI;
+                    V P=Point(A,Spread);
+                    for(int J=1;J<=7;++J)
+                    {
+                        const double U=J/7.,Bend=FMath::Sin(U*6+T*5);
+                        const V Q=Point(A+1.46*U,Spread+.21*U+.12*Bend,.37*U);
+                        Ribbon(P,Q,.126f-.016f*J,.112f-.016f*J);
+                        P=Q;
+                    }
+                    Facet(P,Point(A+1.79,Spread+.14,.29),.044f);
+                }
+            }
+            break;
+
+        case VMFollow::Heal:
+            for(int I=0;I<5;++I)
+            {
+                // The small white crosses always face the observer. Wings
+                // fan outward for a strike, leaves cup inward for support.
+                const double A=Phase+I*UE_TWO_PI/5;
+                const V D=Ray(A),Side=Axis^D;
+                const V P=Point(A,Spread+.07,.10+.19*Travel);
+                const V Face=(Viewer-P).GetSafeNormal();
+                const V X=(V::UpVector^Face).GetSafeNormal(UE_SMALL_NUMBER,Right);
+                const V Y=Face^X;
+                for(V Arm:{X,Y}) Ribbon(P-Arm*Size*.136,P+Arm*Size*.136,.057f,.057f);
+                for(int Sign:{-1,1})
+                {
+                    const V Out=Side*Sign;
+                    const V Stem=P+Size*(D*(Strike?-.16:.26)+Out*.12-Lift*.12);
+                    Facet(Stem,P+Size*(Out*.40+D*(Strike?.21:-.21)),.090f);
+                    Shard(Stem,Stem+Size*(Out*.24-D*.07),Size*.059f,Edge,White,Hue);
+                }
+            }
+            break;
+
+        case VMFollow::Shield:
+            if(Strike)
+            {
+                // Pointed battlements strike outward in five directions.
+                for(int I=0;I<5;++I)
+                {
+                    const double A=Phase+I*UE_TWO_PI/5;
+                    const V Front=Point(A,Spread+.34,.31);
+                    const V Foot=Point(A,Spread-.17);
+                    Facet(Foot,Front,.114f);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Outer=Point(A+Sign*.41,Spread+.19,.27);
+                        const V Inner=Point(A+Sign*.32,Spread-.09,.04);
+                        Ribbon(Foot,Inner,.025f,.038f);
+                        Ribbon(Inner,Outer,.038f,.079f);
+                        Ribbon(Outer,Front,.079f,.031f);
+                    }
+                }
+            }
+            else
+            {
+                // Twin folding screens lock into a low, six-sided dome.
+                for(int I=0;I<6;++I)
+                {
+                    const double A=Phase+I*UE_PI/3;
+                    const V Apex=Point(A,Spread-.14,.34);
+                    const V Foot=Point(A,Spread+.13);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Joint=Point(A+Sign*UE_PI/6,Spread+.06,.10);
+                        Ribbon(Foot,Joint,.063f,.026f);
+                        Ribbon(Joint,Apex,.026f,.056f);
+                        Shard(FMath::Lerp(Foot,Apex,.48),Joint,Size*.071f,Edge,White,Hue);
+                    }
+                }
+            }
+            break;
+        }
+
+        // A late set of four gilded points marks the final rank. At zero
+        // motion they are already open and share the main silhouette.
+        if(H.Rank==3)
+        {
+            const float Bloom=Ease((T-.07f)*6);
+            const C Gold(255,136,11,144);
+            for(int I=0;I<4;++I)
+            {
+                const double A=Phase+I*UE_HALF_PI+.38+(Strike?1:-1)*Travel*.63;
+                const V D=Ray(A),Side=Axis^D;
+                const V P=Point(A,Strike?1.08+.34*Bloom:1.34-.12*Bloom,.26);
+                const V Arm=(Strike?D:Side)*(Size*Bloom*.19);
+                const V Barb=(Strike?Side:D)*(Size*Bloom*.088);
+                Shard(P-Arm,P+Arm,Size*Bloom*.053f,Gold,White,Gold);
+                Shard(P-Barb,P+Barb,Size*Bloom*.034f,Gold,White,Gold);
+            }
+        }
+    }
+
     void Draw()
     {
         if(H.Surge!=INDEX_NONE) Surge();
@@ -1383,13 +1703,18 @@ void Tick(AVMState* State,float Dt)
                 continue;
             }
             if(!Pilot || Pool.Batch.Count>=MaxCards) continue;
+            // A dash travels farther than its ring in 0.18 s. Carry the
+            // pilot's own cue along while preserving the takeoff point for allies.
+            if(H.LocalDash) H.At=Eye-V(0,0,84);
             const float Distance=float(V::Dist(H.At,Eye));
             const bool Blast=H.Radius>0;
             if(Distance<(Blast?60.f:8.f) || Distance>8000) continue;
             if(H.Follow!=INDEX_NONE)
             {
-                const float Span=H.Foe?FMath::Min(H.Radius,Distance*.255f):H.Radius;
-                FPainter(Pool.Batch,H,Eye,Span*FMath::Lerp(.84f,1.f,Motion),Motion).Follow();
+                const float Span=H.Foe?FMath::Min(H.Radius,Distance*(H.Evolution?.215f:.255f)):H.Radius;
+                FPainter Paint(Pool.Batch,H,Eye,Span*FMath::Lerp(.84f,1.f,Motion),Motion);
+                if(H.Evolution) Paint.Evolution(VMEvolution::Info(H.Follow,H.Evolution,H.Rank));
+                else Paint.Follow();
                 continue;
             }
             // Keep the shape legible across a long firing lane. Limit the
@@ -1504,6 +1829,26 @@ void VMFollow::Draw(AVMState& S,int32 Id,FVector At)
     H.Foe=Foe;
 }
 
+void VMEvolution::Draw(AVMState& S,int32 Id,int32 Choice,int32 Rank,FVector At,bool Local)
+{
+    using namespace VMImpact;
+    if(!IsValid(&S) || S.GetNetMode()==NM_DedicatedServer || Id<0 || Id>=VMFollow::Count ||
+        Choice<1 || Choice>2 || Rank<2 || Rank>3 || At.ContainsNaN()) return;
+    if(!S.ImpactPool) S.ImpactPool=MakeShared<FPool>();
+    auto& Pool=*S.ImpactPool;
+    const bool Contact=VMFollow::AtContact(Id);
+    // The bearing of a self cast is the eye point, 98 cm above the floor
+    // when crouched. Keep the ring above ground and below the weapon.
+    if(!Contact) At.Z-=84;
+    auto& H=Enqueue(Pool,Pool.Follows,MaxFollows,At,
+        {VM::Kinetic,Contact?170.f:218.f,Choice==1?.78f:.94f,false});
+    H.Follow=Id;
+    H.Foe=Contact;
+    H.LocalDash=Local && VMFollow::Info(Id).Action==VMFollow::Dash;
+    H.Evolution=uint8(Choice);
+    H.Rank=uint8(Rank);
+}
+
 void VMReaction::Draw(AVMState& S,int32 Id,FVector At)
 {
     using namespace VMImpact;
@@ -1589,6 +1934,109 @@ bool VMFollow::TestArt(AVMState& S)
     Check(!Active(&S) && !Quads(&S),TEXT("pool teardown"));
     UE_LOG(LogTemp,Display,TEXT("VM FOLLOW ART paths=%d styles=%d peak_quads=%d errors=%d"),
         int(Count),int(FMath::CountBits(uint64(StylesSeen))),Peak,Errors);
+    return Errors==0;
+}
+
+bool VMEvolution::TestArt(AVMState& S)
+{
+    using namespace VMImpact;
+    auto* Pilot=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(&S,0));
+    if(!S.Test || S.GetNetMode()!=NM_Standalone || !Pilot) return false;
+    TGuardValue<TSharedPtr<FPool>> Original(S.ImpactPool,{});
+    TGuardValue<TArray<FVMFoe>> Foes(S.Foes,{});
+    TGuardValue<int32> Menu(Pilot->Screen,VM::None);
+    TGuardValue<float> Motion(Pilot->Shake,1);
+    const V Eye=Pilot->Origin(),Target=Eye+V(640,0,-48);
+    int Errors=0,Peak=0,Cases=0,StylesSeen=0;
+    auto Check=[&](bool Ok,const TCHAR* What,int Id=INDEX_NONE,int Branch=0,int Rank=0)
+    {
+        if(Ok) return;
+        ++Errors;
+        UE_LOG(LogTemp,Error,TEXT("VM EVOLUTION ART FAIL %s path=%d branch=%d rank=%d motion=%.1f"),
+            What,Id,Branch,Rank,Pilot->Shake);
+    };
+
+    // With palette, size, phase, motion and orientation all held equal,
+    // no two style / branch / rank combinations may be a palette swap.
+    TArray<TArray<V>> Shapes;
+    for(int Style=VMFollow::Impact;Style<=VMFollow::Shield;++Style)
+    for(int Branch:{1,2})
+    for(int Rank:{2,3})
+    {
+        FBatch Batch;
+        FHit H{};
+        H.At=Target;
+        H.Foe=true;
+        H.Follow=0;
+        H.Evolution=uint8(Branch);
+        H.Rank=uint8(Rank);
+        H.Life=1;
+        FPainter(Batch,H,Eye,128,0).Evolution({TEXT(""),TEXT(""),Style,0xF47C55});
+        Check(Batch.Count>0 && Batch.Count<=96 && !Shapes.Contains(Batch.Vertices),
+            TEXT("different geometry at reduced motion"),Style,Branch,Rank);
+        Shapes.Add(MoveTemp(Batch.Vertices));
+    }
+
+    Draw(S,-1,1,2,Target);
+    Draw(S,VMFollow::Count,1,2,Target);
+    Draw(S,0,0,2,Target);
+    Draw(S,0,3,2,Target);
+    Draw(S,0,1,1,Target);
+    Draw(S,0,2,4,Target);
+    Check(!Active(&S),TEXT("invalid cast ignored"));
+    for(float Move:{0.f,1.f})
+    for(int Id=0;Id<VMFollow::Count;++Id)
+    for(int Branch:{1,2})
+    for(int Rank:{2,3})
+    {
+        ++Cases;
+        Pilot->Shake=Move;
+        const auto& Spec=Info(Id,Branch,Rank);
+        if(Spec.Style<VMFollow::Impact || Spec.Style>VMFollow::Shield) return false;
+        StylesSeen|=1<<Spec.Style;
+        const bool Contact=VMFollow::AtContact(Id);
+        Draw(S,Id,Branch,Rank,Contact?Target:Eye);
+        Tick(&S,.16f);
+        if(!S.ImpactPool) return false;
+        const auto& Pool=*S.ImpactPool;
+        const auto& Batch=Pool.Batch;
+        Peak=FMath::Max(Peak,Batch.Count);
+        Check(Active(&S)==1 && Batch.Count>0 && Batch.Count<=96,TEXT("single burst budget"),Id,Branch,Rank);
+        Check(!Pool.Lamps[0].IsValid() && !Pool.Lamps[1].IsValid(),TEXT("no flash"),Id,Branch,Rank);
+        const V Axis=(Target-Eye).GetSafeNormal();
+        Check(!Batch.Vertices.ContainsByPredicate([&](const V& P)
+        {
+            if(P.ContainsNaN()) return true;
+            if(!Contact) return P.Z>=Eye.Z || V::DistSquared(P,Eye)>460.*460.;
+            const V Delta=P-Target;
+            return Delta.SizeSquared()>320.*320. || (Delta-Axis*(Delta|Axis)).SizeSquared()<22.*22.;
+        }),TEXT("finite extent and sight clearance"),Id,Branch,Rank);
+        const auto First=Batch.Vertices;
+        Tick(&S,.10f);
+        Check((First==Batch.Vertices)==(Move==0),TEXT("motion preference"),Id,Branch,Rank);
+        Tick(&S,1.1f);
+        Check(!Active(&S) && !Quads(&S),TEXT("expiry"),Id,Branch,Rank);
+    }
+    Check(StylesSeen==255,TEXT("all styles used"));
+    const V Launch=Eye-V(360,0,0);
+    Draw(S,2,2,3,Launch,true);
+    Draw(S,2,2,3,Launch,false);
+    Tick(&S,.23f);
+    const auto& Cues=S.ImpactPool->Follows;
+    Check(Cues.Num()==2 && Cues[0].At.Equals(Eye-V(0,0,84)) &&
+        Cues[1].At.Equals(Launch-V(0,0,84)),TEXT("local dash and squad anchors"));
+    Tick(&S,1.f);
+    Draw(S,0,1,3,Eye);
+    Draw(S,0,2,3,Eye+V(9000,0,0));
+    Tick(&S,.13f);
+    Check(!Quads(&S),TEXT("near and far culling"));
+    for(int Id=0;Id<VMFollow::Count;++Id) Draw(S,Id,1+Id%2,3,Target);
+    Tick(&S,.18f);
+    Check(Active(&S)==MaxFollows && Quads(&S)>0 && Quads(&S)<=MaxFollows*96,TEXT("squad budget"));
+    Clear(&S);
+    Check(!Active(&S) && !Quads(&S),TEXT("teardown"));
+    UE_LOG(LogTemp,Display,TEXT("VM EVOLUTION ART casts=%d forms=%d peak_quads=%d errors=%d"),
+        Cases,Shapes.Num(),Peak,Errors);
     return Errors==0;
 }
 

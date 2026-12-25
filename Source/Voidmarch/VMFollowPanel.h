@@ -1,5 +1,6 @@
 #pragma once
 #include "VMFollow.h"
+#include "VMEvolutionPanel.h"
 #include "VMGame.h"
 #include "VMTalents.h"
 #include "Engine/World.h"
@@ -17,29 +18,21 @@ void Notice(const AVMPilot& P,float W,float H,const R& Rect,const T& Label)
     const int Id=Done?P.FollowReceipt:Time>0?P.Follow.Id:INDEX_NONE;
     if(Id<0 || Id>=VMFollow::Count) return;
     const auto& Move=VMFollow::Info(Id);
+    // The receipt can outlive replication of the pilot's current kit.
+    const int Branch=Done?P.FollowChoice:VMEvolution::Choice(P.Kit);
+    const int Rank=Done?P.FollowRank:P.Kit.Rank;
+    const auto* Upgrade=Branch?&VMEvolution::Info(Id,Branch,Rank):nullptr;
     const float X=W-339,Y=H-287;
-    const uint32 C=Done?VM::Mint:Move.Color;
+    const uint32 C=Upgrade?Upgrade->Color:Done?VM::Mint:Move.Color;
     const float Amount=FMath::Clamp(Done?Receipt/1.6f:Time/VMFollow::Window,0.f,1.f);
     Rect(X,Y,307,65,VM::Ink,.94f);
     Rect(X,Y,4,65,C);
-    Label(VMTalents::Name(Id/2,Id%2),X+16,Y+5,19,C,0,162);
+    Label(Upgrade?Upgrade->Name:VMTalents::Name(Id/2,Id%2),X+16,Y+5,19,C,0,162);
     Label(Done?FString(TEXT("TRIGGERED")):FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Time)),X+293,Y+6,16,C,1,118);
     Rect(X+4,Y+62,303*Amount,3,C);
     if(Done)
     {
-        // Balance the two lines, preferring a sentence break and keeping units with numbers.
-        const FString Effect(Move.Effect);
-        int Split=Effect.Len(),Best=MAX_int32;
-        for(int I=1;I<Effect.Len()-1;++I)
-        {
-            if(Effect[I]!=' ' || FChar::IsDigit(Effect[I-1])) continue;
-            int Cost=FMath::Abs(Effect.Len()-1-2*I);
-            if(Effect[I-1]=='.' || Effect[I-1]==',') Cost-=15;
-            else if(FCString::Strncmp(*Effect+I,TEXT(" and "),5)==0) Cost-=10;
-            if(Cost<Best){Best=Cost; Split=I;}
-        }
-        Label(Effect.Left(Split),X+16,Y+25,16,VM::Paper,0,279);
-        if(Split<Effect.Len()) Label(Effect.Mid(Split+1),X+16,Y+42,16,VM::Paper,0,279);
+        VMEvolutionPanel::Effect(Upgrade?Upgrade->Effect:Move.Effect,X+16,Y+24,279,16,VM::Paper,Label);
         return;
     }
 
@@ -104,7 +97,7 @@ void Reward(const AVMPilot& P,int Path,int Rank,float X,float Y,const R& Rect,co
         Label(I?VMFollow::Step(P,Id):VMFollow::Start(P),X+79,Top+5,21,VM::Paper,0,510);
     }
     Label(Move.Effect,X+23,Y+136,20,C,0,577);
-    Label(Rank==1?TEXT("Choose one path for this run. Later bosses offer higher ranks."):
+    Label(Rank==1?TEXT("Choose a path for this run. At rank 2, choose how its follow-up evolves."):
         TEXT("Raises the passive bonus. Your follow-up stays the same."),X+23,Y+165,16,VM::Muted,0,577);
 }
 }

@@ -1,4 +1,5 @@
 #include "VMCheckpoint.h"
+#include "VMEvolution.h"
 #include "VMEcho.h"
 #include "VMJunction.h"
 #include "VMGame.h"
@@ -28,7 +29,8 @@ constexpr uint32 Magic=0x50434D56; // VMCP
 // game cannot reroll the layout or erase the choice on its next save.
 // v4 adds item rolls, alternate abilities and the revised starter masks.
 // v5 persists a host itinerary and independent discovery for each pilot.
-constexpr uint32 Version=5;
+// v6 adds a permanent-for-this-run choice to each pilot's kit.
+constexpr uint32 Version=6;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -61,7 +63,7 @@ bool ValidKit(const FVMKit& K)
         K.Power>=0 && K.Power<int32(UE_ARRAY_COUNT(VM::Powers)) &&
         K.Coat>=0 && K.Coat<int32(UE_ARRAY_COUNT(VM::Coats)) &&
         K.Perk>=-1 && K.Perk<int32(UE_ARRAY_COUNT(VM::Augments)) &&
-        K.Path>=-1 && K.Path<=1 && K.Rank>=0 && K.Rank<=3 &&
+        VMEvolution::Valid(K) &&
         K.Ammo>=0 && K.Ammo<=100000 && K.Money>=0 && K.Money<=100000000 &&
         K.Vitality>=0 && K.Vitality<=100000 && K.Tier>=0 && K.Tier<=1000 &&
         K.HP>=0 && K.HP<=100000 && Factor(K.Damage) && Factor(K.Mag) &&
@@ -454,6 +456,26 @@ bool Test()
     A.Points=2;
     TArray<uint8> Data;
     if(!Encode(P,Data) || Data[4]!=Version) return false;
+    // A returning squad may have different evolutions on the same operator.
+    {
+        const auto Kits=P->Kits;
+        for(int I=0;I<2;++I)
+        {
+            auto& K=P->Kits[I];
+            K.Op=0; K.Path=1; K.Rank=2+I; K.Evolution=I+1;
+        }
+        TArray<uint8> Evolved;
+        UVMProfile* Restored=nullptr;
+        if(!Encode(P,Evolved) || Decode(Evolved,Restored)!=EStatus::Good || Restored->Kits.Num()!=2 ||
+            Restored->Kits[0].Evolution!=1 || Restored->Kits[1].Evolution!=2 ||
+            Restored->Kits[0].Rank!=2 || Restored->Kits[1].Rank!=3) return false;
+        P->Kits[0].Rank=1;
+        if(Valid(*P)) return false;
+        P->Kits[0].Rank=2;
+        P->Kits[0].Evolution=3;
+        if(Valid(*P)) return false;
+        P->Kits=Kits;
+    }
     // Exercise the actual tagged serializer, independent of the route generator's
     // tests. A previous six-room save must stay linear even on an alternate seed.
     {
@@ -593,9 +615,11 @@ bool TestLegacy(AVMState& S)
     auto* P=Fixture.Load(Notice);
     const bool V2=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointV2"));
     const bool Linear=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointLinear"));
-    auto Progress=[V2,Linear](const FVMRun& R)
+    const bool Paths=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointPaths"));
+    auto Progress=[V2,Linear,Paths](const FVMRun& R)
     {
-        return !R.Itinerary && R.VisitVersion==(Linear?6:0) && R.Stake==(V2?3:0) && R.Pushes==(V2?1:0) &&
+        return R.Itinerary==(Paths?VMTravel::Roll(481537):0) && R.VisitVersion==(Paths?7:Linear?6:0) &&
+            R.Stake==(V2?3:0) && R.Pushes==(V2?1:0) &&
             R.PriorSeconds==(V2?443:0) && R.PriorKills==(V2?118:0) && (!V2 || R.ClearMask==1);
     };
     if(!P || !Notice.IsEmpty() || !P->Account.CanResume ||
@@ -607,11 +631,13 @@ bool TestLegacy(AVMState& S)
         P->Checkpoint.Stage!=VM::Gate || P->Checkpoint.World!=1 || P->Checkpoint.Leg!=5 ||
         (Linear && (P->Account.Visited!=3 || P->Account.Conquered!=1 ||
             P->Checkpoint.Destination()!=1 || P->Checkpoint.ChoiceBits!=520)) ||
-        P->Checkpoint.Route!=(Linear?1:4) || P->Checkpoint.Seed!=481537 || P->Checkpoint.Kills!=17)
+        (Paths && (P->Account.Visited!=5 || P->Account.Conquered!=1 ||
+            P->Checkpoint.Destination()!=2 || P->Checkpoint.ChoiceBits!=520)) ||
+        P->Checkpoint.Route!=((Linear || Paths)?1:4) || P->Checkpoint.Seed!=481537 || P->Checkpoint.Kills!=17)
         return false;
     const FVMKit Kit=P->Kits[0];
     if(Kit.Op!=1 || Kit.Gun!=2 || Kit.Ammo!=3 || Kit.HP!=93 || Kit.Money!=137 ||
-        Kit.Relics!=17 || !Kit.Claimed || Kit.Path!=-1 || Kit.Rank!=0) return false;
+        Kit.Relics!=17 || !Kit.Claimed || Kit.Path!=(Paths?1:-1) || Kit.Rank!=(Paths?2:0) || Kit.Evolution) return false;
     const FVector Timers=P->Timers[0];
     auto Drop=P->Field[0];
     S.Profile=P;

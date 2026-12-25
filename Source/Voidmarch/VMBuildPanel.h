@@ -1,5 +1,7 @@
 #pragma once
 #include "VMBuild.h"
+#include "VMEvolution.h"
+#include "VMFollow.h"
 #include "VMGame.h"
 #include "VMTalents.h"
 
@@ -36,8 +38,10 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
     {
         const bool Path=Id==Class;
         const TCHAR* Name=Path?VMTalents::Name(K.Op,K.Path):VMSurge::Info(Id).Name;
-        Title(Name,Path?FString(TEXT("Upgrade your active ability and master passives.")):
-            FString(VMSurge::Info(Id).Trigger),Accent);
+        FString Hint=Path?FString(TEXT("Upgrade your active ability and master passives.")):FString(VMSurge::Info(Id).Trigger);
+        if(const int Branch=Path?VMEvolution::Choice(K):0)
+            Hint=FString::Printf(TEXT("Rank %d    %s activates with your follow-up."),K.Rank,VMEvolution::Info(VMFollow::IdFor(K),Branch,K.Rank).Name);
+        Title(Name,Hint,Accent);
         constexpr uint32 Colors[]={0xFF9365,0x75D6FF,0x91F1AD};
         constexpr const TCHAR* Columns[]={TEXT("IMPACT"),TEXT("MOBILITY"),TEXT("RECOVERY")};
         for(int Branch=0;Branch<3;++Branch)
@@ -90,7 +94,8 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
         UI.Gem(Left+40,534,10,FocusTone,true);
         Label(O.Name,Left+62,514,29,Paper,0,529);
         Label(O.Detail,Left+28,560,20,FocusTone,0,564);
-        Label(TEXT("Effects recharge in 1.5 s. Reset this tree to change paths."),Left+28,604,17,Muted,0,569);
+        Label(Path?TEXT("Resetting this tree keeps your class path and evolution."):
+            TEXT("Effects recharge in 1.5 s. Reset this tree to change paths."),Left+28,604,17,Muted,0,569);
     }
     else
     {

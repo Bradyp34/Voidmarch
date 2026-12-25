@@ -12,10 +12,11 @@ param(
     [switch]$BeforeReports,
     [switch]$BeforeCores,
     [switch]$BeforeBlades,
-    [switch]$BeforeDestinations
+    [switch]$BeforeDestinations,
+    [switch]$BeforeEvolutions
 )
 $ErrorActionPreference='Stop'
-if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores,$BeforeBlades,$BeforeDestinations).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
+if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores,$BeforeBlades,$BeforeDestinations,$BeforeEvolutions).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Token=[guid]::NewGuid().ToString('N')
 $Run="$Root\Saved\CheckpointUpgrade\$Token"
@@ -40,11 +41,16 @@ function Invoke-CheckpointGame([string]$Exe,[string]$Name,[string]$Extra){
 # advances to Gate on its own and snapshots the real participant, timers,
 # inventory and floor item. Schema 2 also carries the first Earth push.
 # A v3 or v4 profile resuming a pre-v3 expedition legitimately carries VisitVersion=0.
-$HasStake=$VersionTwo -or $VersionThree -or $EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations
+$HasStake=$VersionTwo -or $VersionThree -or $EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations -or $BeforeEvolutions
 $Progress=if($HasStake){'Furthest=2,ClearMask=1,Stake=3,Pushes=1,PriorKills=118,PriorSeconds=443'}else{'Furthest=1'}
 $EchoKit=if($BeforeBlades){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=740,Melee=160,Ordnance=600,Cores=1,CoreDamage=240)'}elseif($BeforeCores){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=900,Ordnance=600)'}elseif($BeforeReports){',EchoBank=12,Echoes=8,DamageDone=1500'}elseif($EchoBuild){',EchoBank=12,Echoes=8'}else{''}
 if($BeforeDestinations){$Progress+=',VisitVersion=6,ChoiceBits=520'}
-$Route=if($BeforeDestinations){1}else{4}
+if($BeforeEvolutions){
+    # 481537 takes Earth, Mars, Europa, the Belt, Neptune and the Ruins.
+    $Progress+=',VisitVersion=7,Itinerary=5849888,Visited=5,Conquered=1,ChoiceBits=520'
+    $EchoKit+=',Path=1,Rank=2'
+}
+$Route=if($BeforeDestinations -or $BeforeEvolutions){1}else{4}
 $Commands=@(
     "set VMState Run (Stage=2,Serial=2,Seed=481537,World=1,$Progress,Leg=5,Route=$Route,Kills=17)",
     'set VMState Drops ((Pos=(X=215,Y=0,Z=0),ID=73,Gun=1,Mod=2,Tier=3,Ammo=5))',
@@ -63,12 +69,15 @@ $Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
 $Bytes=[IO.File]::ReadAllBytes($Source)
 $Raw=[Text.Encoding]::ASCII.GetString($Bytes)
 if($VersionOne -or $HasStake){
-    $Schema=if($EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
+    $Schema=if($BeforeEvolutions){5}elseif($EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
     if($Bytes.Length -le 20 -or !$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne $Schema -or
         $Raw.Substring(16,4) -cne 'GVAS' -or ($Schema -lt 3 -and $Raw -match 'VisitVersion\x00')){
         throw "Expected a version $Schema checkpoint. See $Run\Legacy.log"
     }
     # A default-valued junction is omitted from some saves. Check the kit fields we set.
+    if($BeforeEvolutions -and ($Raw -notmatch 'Itinerary\x00' -or $Raw -match 'Evolution\x00')){
+        throw 'Use the VOID-78 build to generate an expedition with an unevolved rank 2 path.'
+    }
     if($BeforeDestinations -and ($Raw -notmatch 'VisitVersion\x00' -or $Raw -match 'Itinerary\x00')){
         throw 'Use the VOID-77 build to generate a six-room linear expedition.'
     }
@@ -99,6 +108,7 @@ Copy-Item -LiteralPath $Source -Destination $Target
 $Checks='-VMVerify -VMCheckpointFixture'
 if($HasStake){$Checks+=' -VMCheckpointV2'}
 if($BeforeDestinations){$Checks+=' -VMCheckpointLinear'}
+if($BeforeEvolutions){$Checks+=' -VMCheckpointPaths'}
 $Result=Invoke-CheckpointGame $GameExe 'Candidate' $Checks
 if($Result -notmatch 'VM CHECKPOINT LEGACY PASS'){throw "Checkpoint upgrade failed. See $Run\Candidate.log"}
 if((Get-FileHash -LiteralPath $Source).Hash -ne (Get-FileHash -LiteralPath $Target).Hash){
