@@ -16,6 +16,7 @@ Take a returning four-player squad from Earth or Luna through the Outer Ruins. A
 - [VOID-82](Verification/VOID-82.md) adds mastery choices after all three columns of a tree are complete. Compare the speed, survivability and unused insight of different builds at each ship.
 - [VOID-83](Verification/VOID-83.md) adds a counter for each operator. Compare cue visibility at the hip and through sights, the guest's ability to time a dodge, and how often squad support changes a Hard fight.
 - [VOID-84](Verification/VOID-84.md) adds a shared objective timer and three extra personal choices. Track which operators beat the clock, which rewards they take and how much time a missed bonus costs.
+- [VOID-85](Verification/VOID-85.md) lets players specialize in one element. Compare keeping a mixed loadout for reactions with swapping for a matching link, especially when an operator can charge it with their active ability.
 
 ## Delivery plan
 
@@ -29,9 +30,9 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-84 · Objective pacing and route rewards**
+**Current focus · VOID-85 · Build choices and combat pacing**
 
-Compare Easy, Medium and Hard on the same seed. Note how the first fight after each gate changes tactics, whether the extra choices influence the build, and how often the squad runs out of time on each objective. Separate combat time from time spent discussing rewards.
+Compare a link build with a mixed-element build. Track when each player finds the first matching item, what they give up for it and whether the special shot changes how they play. Check which route rewards persuade players to switch. Record combat time separately from time spent discussing rewards.
 
 The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the host can extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
 

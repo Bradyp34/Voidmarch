@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Elemental links
+
+- [VOID-85](Verification/VOID-85.md) adds six special shots for matching a gun with another piece of equipment or an operator ability. At least one matching item must be found during the expedition.
+- Gear comparisons show link changes. The Reactions page lists the controls for your current loadout. A click and a marker above your ammo confirm a charged shot.
+- **Link practice.cmd** offers six matching loadouts. LAN players need the same build.
+
 ### Development playtest · Objective bonuses
 
 - [VOID-84](Verification/VOID-84.md) adds an optional time challenge to the second room of all ten destinations. Beat the clock together and each squad member can compare six rewards and take one. The original three choices remain available.
