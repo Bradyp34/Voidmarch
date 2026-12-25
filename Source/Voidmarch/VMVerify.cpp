@@ -189,8 +189,8 @@ void AVMState::Verify(float Dt)
     // Run at a fixed 60 Hz. Fail fast on a stalled transition.
     const int MaxSteps=VMRange::Enabled(*this)?3900:
         FParse::Param(FCommandLine::Get(),TEXT("VMWeaponReview"))?3400:
-        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?6900:2400;
-    if(++Frame>7200 || Step>MaxSteps)
+        FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview"))?7450:2400;
+    if(++Frame>7800 || Step>MaxSteps)
     {
         UE_LOG(LogTemp,Error,TEXT("VM TIMEOUT stage=%d step=%d world=%d leg=%d state=%d remaining=%d"),Stage,Step,Run.World,Run.Leg,Run.Stage,Run.Remaining);
         FPlatformMisc::RequestExitWithStatus(false,3);
@@ -1373,7 +1373,65 @@ void AVMState::Verify(float Dt)
         {
             Check(Run.Leg==6 && Run.FinalBoss() && Run.Departure() && VMPressure::Hard(Run),
                 TEXT("finale inherits the second fork and ends the visit"));
-            Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
+            EnterBase();
+            Run.CanResume=false;
+            Run.Furthest=2;
+            Run.Conquered=Run.Visited=0;
+            Run.Itinerary=0;
+        }
+        if(Step==EndCrowns+680){Approach(3);P->Interact();}
+        if(Step==EndCrowns+688)
+        {
+            Check(P->Screen==VM::Launch,TEXT("launch terminal shows travel atlas"));
+            Photo(TEXT("78-Atlas"));
+        }
+        if(Step==EndCrowns+693)
+        {
+            Run.Seed=100004;
+            Run.Itinerary=VMTravel::Roll(Run.Seed);
+            Run.CanResume=true;
+            Run.SavedWorld=1;
+            Run.SavedLeg=4;
+            Run.SavedCount=1;
+            Run.Visited=(1<<1)|(1<<6);
+            Run.Conquered=1<<1;
+            P->Selected=6;
+        }
+        if(Step==EndCrowns+702)
+        {
+            Check(P->Screen==VM::Launch && P->Selected==6,TEXT("atlas shows suspended itinerary"));
+            Photo(TEXT("78-Continue"));
+        }
+        if(Step==EndCrowns+709)
+        {
+            Run.CanResume=false;
+            Scene(0,6,3);
+        }
+        if(Step==EndCrowns+732){Approach(2);P->Interact();P->Selected=1;}
+        if(Step==EndCrowns+740) Photo(TEXT("78-Departure"));
+        if(Step==EndCrowns+745) Scene(1,1,1);
+        if(Step==EndCrowns+765){Approach(2);P->Interact();P->Selected=2;}
+        if(Step==EndCrowns+773) Photo(TEXT("78-Deimos"));
+        constexpr int Portraits=EndCrowns+780;
+        if(Step>=Portraits && Step<Portraits+360)
+        {
+            const int Id=(Step-Portraits)/36,Beat=(Step-Portraits)%36;
+            if(!Beat)
+            {
+                constexpr int Stops[]={0,0,1,2,3,5,1,2,3,4};
+                Run.Seed=(Id==1 || (Id>=6 && Id<=8))?100004:100010;
+                Run.Itinerary=VMTravel::Roll(Run.Seed);
+                Scene(Stops[Id],3,3);
+                Check(Run.Destination()==Id,TEXT("portrait destination matches itinerary"));
+            }
+            if(Beat==19)
+            {
+                extern void VMFamilyLineup(AVMState*,AVMPilot*);
+                VMFamilyLineup(this,P);
+            }
+            if(Beat==29) Photo(FString::Printf(TEXT("78-Bosses-%d"),Id));
+        }
+        if(Step==Portraits+360){Test=false;FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);}
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMLoadoutReview")))
@@ -2144,10 +2202,10 @@ void AVMState::Verify(float Dt)
     }
     if(Stage==2 && Step>5)
     {
-        Check(Run.Furthest==2 && Run.ClearMask==0 && !Run.CanResume,TEXT("Earth, Luna and Mars on the initial route"));
+        Check(Run.Furthest==2 && Run.ClearMask==0 && !Run.CanResume,TEXT("first three stops available at launch"));
         P->Choose(1); P->Choose(2); P->Choose(5);
         Launch(2,false);
-        Check(Run.Stage==VM::Base && P->Screen==VM::Launch,TEXT("route previews cannot bypass Earth"));
+        Check(Run.Stage==VM::Base && P->Screen==VM::Launch,TEXT("the host cannot choose a destination"));
         P->Choose(0);
         Check(Run.Leg==1 && Run.Stage==VM::Fight && Run.World==0 && !Run.WaveBand && Run.Countdown==0,TEXT("Earth waits for movement"));
         Check(CheckSun(Lighting.Get()),TEXT("Earth lights use distinct forward priorities"));
@@ -2296,7 +2354,7 @@ void AVMState::Verify(float Dt)
             Check(VMTalents::Test(this,P),TEXT("operator specializations and inactive controls"));
             Check(VMTactics::Test(this,P),TEXT("operator tactical alternatives"));
             Check(VMTraits::Test(this,P),TEXT("operator passive alternatives"));
-            Check(VMScore::Verify(),TEXT("nine stereo loops, combat transitions and recovery across six planets"));
+            Check(VMScore::Verify(),TEXT("thirteen stereo loops, combat transitions and recovery across ten destinations"));
             Check(VMGear::Test(this,P),TEXT("rolled gear and permanent unlocks"));
             Check(VMReward::Test(),TEXT("three distinct cards, rerolls, eligibility and path locks"));
             Check(VMFabricator::Test(),TEXT("fabricator stock, purchases, unlock pools and tactical cooldown"));
@@ -2739,7 +2797,7 @@ void AVMState::Verify(float Dt)
         if(Run.Stage==VM::Extracted)
         {
             Check(SawBoss && Run.Points>=7 && Run.XP>0 && Run.Victories==1 && !Run.CanResume && Run.ClearMask==1 &&
-                Run.Furthest==2 && Run.NextWorld==0,TEXT("first clear survives extraction and next run starts on Earth"));
+                Run.Furthest==2 && Run.NextWorld==0,TEXT("first clear survives extraction and the next launch starts at depth zero"));
             Banked=P->Kit;
             Check(History.Num()==1 && History[0].Summary.Contains(TEXT("Earth")) &&
                 History[0].Summary.Contains(TEXT("Extracted")) && History[0].Loadouts.Num()==1 &&
@@ -2858,7 +2916,7 @@ void AVMState::Verify(float Dt)
         Check(Run.Stage==VM::Lost && !Run.CanResume,TEXT("death clears the checkpoint and opens debrief"));
         Check(Run.OwnsFinish(2) && P->Kit.Coat==2 && Profile->FinishFor(P->Participant)==2 &&
             History.Num()==Index+1 && History[0].Summary.Contains(TEXT("Lost")) &&
-            History[0].Summary.Contains(VM::Worlds[Index]),TEXT("wipe retains owned finish and records destination and loss"));
+            History[0].Summary.Contains(Run.PlaceName()),TEXT("wipe retains owned finish and records destination and loss"));
         if(++Index==6) { EnterBase(); Next(); }
         else {EnterBase();Step=0;Time=0;Stage=12;}
         return;

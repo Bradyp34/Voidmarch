@@ -125,8 +125,9 @@ static void Crown(FVMesh& M,int World,int Side,uint32 Tint)
 
 uint32 Shrine(AVMState& S,USceneComponent* Parent,V Point,R Facing)
 {
-    const int World=FMath::Clamp(S.Run.World,0,5);
-    const uint32 Tint=Glow[World];
+    const int Id=S.Run.Destination();
+    const int World=FMath::Clamp(VMTravel::Biome(Id),0,5);
+    const uint32 Tint=Id>=6?VMTravel::Place(Id).Tint:Glow[World];
     const V Z=V::UpVector;
     FVMesh Foot,Dial,Orbit,Stone;
     Foot.Tube(-Z*8,Z*9,98,93,Ink,8);

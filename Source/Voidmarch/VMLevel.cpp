@@ -1,4 +1,5 @@
 #include "VMLevel.h"
+#include "VMTravel.h"
 #include "VMesh.h"
 
 namespace VMRegion
@@ -17,8 +18,14 @@ static constexpr FScheme Themes[] = {
     {0xaa4939,0xe39249,0x55223c,0xbd5035,0xffcf63,Lamp}, // Mars
     {0x4287ae,0xa7e7e8,0x122e5d,0x237da3,0xdef7ff,Cyan}, // Europa
     {0x33354e,0x73616b,0x231b38,0x604358,0xff812b,0xffff742f}, // Belt
-    {0x413458,0x94627e,0x241736,0x67426b,0xffc362,0xffff469a} // Ruins
+    {0x413458,0x94627e,0x241736,0x67426b,0xffc362,0xffff469a}, // Ruins
+    {0x473964,0x8f78a7,0x201931,0x704478,0xe6b2d6,0xfff84eee}, // Deimos
+    {0x955139,0xf7cd54,0x362238,0x68263b,0xffd754,0xffff6a1e}, // Io
+    {0x315455,0x938652,0x1d2933,0x37625e,0xffac36,0xffacfc61}, // Titan
+    {0x21477a,0x5f84ad,0x0f193b,0x304395,0xe5e2f5,0xff53e6ff} // Neptune
 };
+static constexpr int32 LastWorld=UE_ARRAY_COUNT(Themes)-2;
+static_assert(LastWorld+1==VMTravel::Count);
 
 static V Z(double H) { return V(0,0,H); }
 static V Rad(float A) { return V(FMath::Cos(A),FMath::Sin(A),0); }
@@ -216,6 +223,44 @@ static void Layout(FVMLevel& L,int32 Seed,int Biome)
         };
         const int Run=Outer-Inner;
         const int Climb=FMath::Min(Run,FMath::CeilToInt(H/.465));
+        if(Biome>=6)
+        {
+            // The new shores have the same footprint and ceiling clearance,
+            // but traverse a different profile on the way to the high lane.
+            const int Lip=Outer+FMath::Min(120,(Y-Outer)/4);
+            if(Biome==6)
+            {
+                // A broken ridge with the steeper face towards the outside.
+                Rise(Inner,Outer,0,H);
+                Rise(Outer,Lip,H,H);
+                Rise(Lip,Y,H,H-FMath::Min(H/2,(Y-Lip)*43/100));
+            }
+            else if(Biome==7)
+            {
+                // Shelf of cooled lava jutting over a second, lower step.
+                Rise(Inner,Inner+Climb,0,H);
+                Rise(Inner+Climb,Lip,H,H);
+                const int Down=FMath::Min(194,Y-Lip);
+                const int Shelf=H-Down*2/5;
+                Rise(Lip,Lip+Down,H,Shelf);
+                Rise(Lip+Down,Y,Shelf,Shelf);
+            }
+            else if(Biome==8)
+            {
+                // A wide, flat floodplain followed by a short embankment.
+                Rise(Outer-Climb,Outer,0,H);
+                Rise(Outer,Lip,H,H);
+                Rise(Lip,Y,H,H-FMath::Min(H,(Y-Lip)/3));
+            }
+            else
+            {
+                // Sloping weather decks. One side offers a faster ascent.
+                const int Top=Side==Mirror?Inner+Climb:Lip;
+                Rise(Inner,Top,0,H);
+                Rise(Top,Y,H,H);
+            }
+            return;
+        }
         const int Crest=Biome==3?Outer+FMath::Min(270,(Y-Outer)/2):Outer;
         if((Biome==0 || Biome==2) && Run-Climb>150)
         {
@@ -527,7 +572,7 @@ struct FBuild
     void Surface(const FVMLevel& L,V A,V B,double Width)
     {
         const V Side=(Z(1)^(B-A)).GetSafeNormal();
-        const bool Plated=World>=4;
+        const bool Plated=World==4 || World==5 || World==9;
         const double Pitch=Plated?220.:167.;
         const int Nx=FMath::Max(1,FMath::RoundToInt((B-A).Size()/Pitch));
         const int Ny=FMath::Max(1,FMath::RoundToInt(Width/Pitch));
@@ -579,7 +624,19 @@ struct FBuild
                 const V A0=P0+Z(.08);
                 M.Quad(A0,A0+U,A0+U+V0*.018,A0+V0*.018,Ink);
                 M.Quad(A0,A0+U*.018,A0+U*.018+V0,A0+V0,Ink);
-                if(World==5)
+                if(World==9)
+                {
+                    // Conductor panels with paired luminous contacts.
+                    const V D=Mid+Z(.19);
+                    for(int Sign:{-1,1})
+                    {
+                        const V Pad=D+V0*(.41*Sign);
+                        M.Quad(Pad-U*.29,Pad+U*.29,Pad+U*.25+V0*.033,Pad-U*.25+V0*.033,Ink);
+                        if(J%4==1)
+                            M.Quad(Pad-U*.15+Z(.03),Pad+U*.15+Z(.03),Pad+U*.15+V0*.023+Z(.03),Pad-U*.15+V0*.023+Z(.03),T.Light);
+                    }
+                }
+                else if(World==5)
                 {
                     V D=Mid+Z(.18);
                     // Gilt inlays, with a larger four-pointed jewel every
@@ -622,7 +679,26 @@ struct FBuild
                 for(int K=0;K<4;++K)
                     M.Tri(Edge[K],Edge[K+1],Center,Mix(Color,K%2?T.Rock:T.Dust,Rand(0,.094)));
                 const V Dash=Mid+Z(.18);
-                if(World==3 && (I+J*3)%5==1)
+                if((World==6 || World==7) && (I+3*J)%7==2)
+                {
+                    // A cracked crust. Keep light in thin seams, leaving
+                    // saturated, full-width warnings for combat.
+                    const V A1=Dash-U*.48+V0*.22,B1=Dash-U*.2-V0*.087,C1=Dash+U*.18+V0*.092,D1=Dash+U*.48-V0*.35;
+                    M.Quad(A1,B1,B1+V0*.08,A1+V0*.012,T.Rock);
+                    M.Quad(B1,C1,C1+V0*.06,B1+V0*.08,T.Rock);
+                    M.Tri(C1,D1,C1+V0*.06,T.Rock);
+                    M.Tri(B1,B1+V0*.047,B1-U*.063-V0*.31,T.Rock);
+                    M.Tri(B1+V0*.027+Z(.04),C1+V0*.018+Z(.04),C1+V0*.043+Z(.04),World==6?0xd883e7:0xff9a2d);
+                }
+                else if(World==8 && !Under && Hue<.52f)
+                {
+                    for(int K=0;K<3;++K)
+                    {
+                        const V Wake=Dash+U*(K*.26-.25)+V0*Rand(-.11,.11);
+                        M.Tri(Wake-V0*.27,Wake+U*.021,Wake+V0*.36,K==0?0xb9bd60:0x5e9388);
+                    }
+                }
+                else if(World==3 && (I+J*3)%5==1)
                 {
                     V A1=Dash-U*.5-V0*.41,B1=Dash-U*.21+V0*.18,C1=Dash+U*.20+V0*.08,D1=Dash+U*.5+V0*.41;
                     M.Tri(A1,B1,B1-U*.06,T.Rock);
@@ -747,6 +823,15 @@ struct FBuild
                 if(FMath::Sin(44*W+Swirl*1.7f+8*U)+Rand(-.5,.5)>1.f || FMath::Abs(W-.5f)>.399f)
                     C=Mix(C,0xbde0f1,Day*.82f);
             }
+            else if(World==7)
+            {
+                // Color the gas giant's moving bands around an oval storm.
+                float X0=(U-.61f)*11.f,Y0=(W-.414f)*22.f;
+                const float Dist=FMath::Sqrt(X0*X0+Y0*Y0);
+                const float Band=FMath::Sin(74.f*W+.67f*FMath::Cos(U*19.f)+1.62f*FMath::Exp(-Dist));
+                C=Mix(C,Band>0?0xffedc1:0x9f3633,FMath::Abs(Band)*.58f*Day);
+                if(Dist<1.27f) C=Mix(C,Dist<.86f?0xb62e22:0xffcf98,.84f*Day);
+            }
             C=Mix(C,Ocean?0x8bd5ff:Lit,FMath::Clamp((.38f-Rim)*2.9f,0.f,1.f)*(.21f+.72f*Day));
             C|=0xff000000u;
             if(J==0) M.Tri(Globe(I,J),Globe(I,J+1),Globe(I+1,J+1),C);
@@ -773,7 +858,7 @@ struct FBuild
 
     void Above()
     {
-        if(World!=0 && World!=2)
+        if(World!=0 && World!=2 && World!=8 && World!=9)
         {
             for(int I=0;I<1240;I++)
             {
@@ -794,6 +879,10 @@ struct FBuild
         case 2: Planet(V(10200,3200,2810),1210,0x774442,0xe3a785,false,false); break;
         case 3: Planet(V(12800,-3800,3300),3860,0x261836,0xc0895c,false,false); break;
         case 4: Planet(V(12500,3400,3050),2530,0x231633,0xad6974,false,true); break;
+        case 6: Planet(V(13700,-4400,4450),3370,0x3a1443,0xff9767,false,false); break;
+        case 7: Planet(V(14200,-4300,4730),4530,0x571730,0xffcc83,false,false); break;
+        case 8: Planet(V(13200,-4400,4040),2700,0x502948,0xffcb86,false,true); break;
+        case 9: Planet(V(13800,5250,5220),1620,0x2a2762,0x99daff,false,false); break;
         default: Planet(V(12100,-2600,3750),2050,0x190f22,0xbe426d,false,true); break;
         }
     }
@@ -1046,6 +1135,198 @@ struct FBuild
 
     // The main landmark is beyond the exit and two smaller structures
     // mark the flanks, so the player can orient even from a side path.
+    // Fragments on Deimos hang in orbit around the split core. The middle
+    // seam continues all the way around, including its shadowed back face.
+    void Fragment(V P,V Axis,double Radius)
+    {
+        const V D=Axis.GetSafeNormal()*Radius;
+        M.Tube(P-D*1.34,P-D*.22,0,Radius*.86,T.Rock,5);
+        M.Tube(P-D*.22,P+D*.18,Radius*.86,Radius,T.Face,5);
+        M.Tube(P+D*.18,P+D*.26,Radius,Radius*.96,T.Light,5);
+        M.Tube(P+D*.26,P+D*.61,Radius*.96,Radius*.62,T.Rock,5);
+        M.Tube(P+D*.61,P+D*1.7,Radius*.62,0,T.Face,5);
+    }
+
+    // Soft reeds give the still, dark tidal flats a line of gold and green.
+    void BladderReed(V P,V D,double Scale)
+    {
+        for(int J=-2;J<=2;++J)
+        {
+            const V N=V(-D.Y,D.X,0)*(J%2?.21:-.21);
+            const V Root=P+D*(Scale*J*.17);
+            const V Stem=Root+(D*(J*.18)+N+Z(1.3-.19*FMath::Abs(J)))*Scale;
+            const V Tip=Stem+(D*(J*.16)-N+Z(.31))*Scale;
+            M.Tube(Root-Z(Scale*.18),Stem,Scale*.114,Scale*.061,0x253d37,5);
+            M.Tube(Stem,Tip,Scale*.064,Scale*.044,0x75a951,5);
+            M.Oval(Tip,V(.133,.133,.134)*Scale,J%2?T.Light:T.Paint,FRotator::ZeroRotator,6,4);
+            M.Tube(Tip+Z(.063*Scale),Tip+Z(.23*Scale),.141*Scale,0,0xffb443,5);
+        }
+    }
+
+    // Small silhouettes echo the destination landmark at wall and roof
+    // scale. These are all outside play or above inaccessible roof decks.
+    void ShoreProp(V P,V D,double Radius,int Index)
+    {
+        if(World==6)
+        {
+            M.Tube(P-Z(.17*Radius),P+Z(.27*Radius),Radius,Radius*.65,T.Rock,6);
+            M.Tube(P+Z(.27*Radius),P+Z(.34*Radius),Radius*.64,Radius*.46,T.Light,6);
+            Fragment(P+Z(Radius*1.46),Z(1)+D*(Index%2?.4:-.4),Radius*.51);
+            if(Index%3==0) Fragment(P+Z(Radius*2.14)+D*(Radius*.7),Z(1)-D*.63,Radius*.211);
+        }
+        else if(World==7)
+        {
+            for(int J=-1;J<=1;++J)
+            {
+                const double H=Radius*Rand(.69,2.48);
+                const V Base=P+D*(J*.57*Radius)-Z(.12*Radius);
+                const V Top=Base+Z(H);
+                M.Tube(Base,Top,Radius*.36,Radius*.29,T.Rock,6);
+                M.Tube(Top,Top+Z(Radius*.11),Radius*.29,Radius*.282,T.Paint,6);
+                M.Tube(Top+Z(Radius*.11),Top+Z(Radius*.31),Radius*.282,Radius*.246,T.Face,6);
+                M.Tube(Top+Z(Radius*.31),Top+Z(Radius*.32),Radius*.175,Radius*.175,T.Light,6);
+            }
+        }
+        else if(World==8)
+        {
+            // Vessels and feeder pipes among the shallow tidal beds.
+            if(Index%3==0)
+            {
+                const V Top=P+Z(Radius*1.15);
+                M.Tube(P,Top,Radius*.84,Radius*.84,T.Face,12);
+                M.Oval(Top,V(.83,.83,.54)*Radius,0xdc8236,FRotator::ZeroRotator,12,6);
+                M.Tube(Top,Top+Z(.085*Radius),Radius*.88,Radius*.88,Ink,12);
+                M.Tube(P+Z(.52*Radius),P+Z(.61*Radius),Radius*.861,Radius*.861,T.Light,12);
+                M.Tube(Top,Top+Z(.83*Radius),Radius*.17,Radius*.17,Ink,8);
+            }
+            else BladderReed(P,D,Radius);
+        }
+        else
+        {
+            // Turbine vanes and copper windings.
+            const V Head=P+Z(Radius*1.44);
+            M.Tube(P-Z(Radius*.2),Head,Radius*.41,Radius*.14,Steel,7);
+            for(int J=0;J<3;++J)
+            {
+                const V Rim=Head-Z(Radius*(J*.19+.094));
+                M.Tube(Rim,Rim+Z(Radius*.091),Radius*.32,Radius*.32,J==1?T.Light:T.Paint,9);
+            }
+            for(int S:{-1,1})
+            {
+                const V Tip=Head+D*(Radius*.78*S)+Z(Radius*.67);
+                M.Tube(Head,Tip,Radius*.19,Radius*.094,T.Face,4);
+                M.Tube(Tip,Tip+Z(Radius*.29),Radius*.10,Radius*.03,T.Light,5);
+            }
+        }
+    }
+
+    // The crater spills into a ring of black basalt. Ejecta trace tapered
+    // ballistic arcs overhead, with the brightest lava at the throat.
+    void Caldera(V P,double Scale)
+    {
+        const V Mouth=P+Z(Scale*1720);
+        M.Tube(P-Z(1020),Mouth,2570*Scale,714*Scale,T.Rock,11);
+        M.Tube(Mouth-Z(206*Scale),Mouth,912*Scale,761*Scale,0xf4621e,11);
+        M.Tube(Mouth-Z(61*Scale),Mouth+Z(126*Scale),828*Scale,727*Scale,T.Face,11);
+        M.Tube(Mouth+Z(126*Scale),Mouth+Z(146*Scale),731*Scale,702*Scale,T.Light,11);
+        for(int K=0;K<11;K++)
+        {
+            V D=Rad(K*UE_TWO_PI/11);
+            V Vein=Mouth+D*827*Scale;
+            const double High=Rand(640,2430),Range=Rand(970,2090);
+            for(int I=1;I<=7;++I)
+            {
+                const V E=Mouth+(D*(815+149*I)+V(-D.Y,D.X,0)*Rand(-108,108)-Z(I*194))*Scale;
+                M.Tube(Vein,E,Scale*(62-5*I),Scale*(58-5*I),I%3?0xff5e13:T.Light,5);
+                Vein=E;
+            }
+            auto Arc=[&](double U)
+            {
+                return Mouth+(D*(Range*U)+Z(142+4*High*U*(1-U)))*Scale;
+            };
+            for(int J=0;J<11;J++)
+            {
+                if(J>5 && J%3==1) continue;
+                M.Tube(Arc(J/11.),Arc((J+1)/11.),(41-J*3)*Scale,(38-J*3)*Scale,J<6?T.Light:0xe15222,4);
+            }
+            M.Oval(Arc(.42),V(61,61,88)*Scale,0xffffdf6b,FRotator::ZeroRotator,5,3);
+            if(K%2==0)
+                M.Oval(Mouth+(D*651+Z(Rand(117,623)))*Scale,V(517,419,417)*Scale,0x833139,FRotator::ZeroRotator,8,5);
+        }
+    }
+
+    void ShoreLandmark(V P,V D,double Scale)
+    {
+        const V Out=(D^Z(1)).GetSafeNormal();
+        if(World==6)
+        {
+            const V Core=P+Z(2640*Scale);
+            M.Oval(Core,V(578)*Scale,T.Light,FRotator::ZeroRotator,14,8);
+            M.Oval(Core-Out*Scale*116,V(556)*Scale,0x170f28,FRotator::ZeroRotator,14,8);
+            for(int J=0;J<18;J++)
+            {
+                const double A=J*UE_TWO_PI/18;
+                const V Axis=D*FMath::Cos(A)+Z(FMath::Sin(A));
+                const V Chunk=Core+(Axis*Rand(1150,1620)+Out*Rand(-401,389))*Scale;
+                Fragment(Chunk,Axis+D*.19,Scale*Rand(125,307));
+                for(int K=0;K<4;K++)
+                {
+                    const double U=A+K*.08;
+                    const V Stone=Core+Scale*((D*FMath::Cos(U)+Z(FMath::Sin(U)))*Rand(783,938)+Out*Rand(-50,42));
+                    M.Oval(Stone,V(Rand(24,71))*Scale,K==0?T.Light:T.Face,FRotator::ZeroRotator,5,3);
+                }
+            }
+        }
+        else if(World==7) Caldera(P+Out*(1600*Scale),Scale);
+        else if(World==8)
+        {
+            // Tide collectors rise above a lagoon on raked, braced stilts.
+            const V DeckP=P+Z(1740*Scale);
+            M.Tube(DeckP-Z(216*Scale),DeckP,1180*Scale,1280*Scale,T.Rock,12);
+            M.Tube(DeckP,DeckP+Z(58*Scale),1280*Scale,1280*Scale,T.Paint,12);
+            for(int I=0;I<6;I++)
+            {
+                const V North=Rad(I*UE_TWO_PI/6);
+                const V Foot=P+North*(1370*Scale)-Z(370);
+                const V Top=DeckP+North*(930*Scale);
+                M.Tube(Foot,Top,Scale*132,Scale*88,T.Face,7);
+                M.Tube(Foot,Top+V(-North.Y,North.X,0)*(805*Scale),39*Scale,39*Scale,T.Paint,5);
+                for(int K=0;K<3;K++)
+                {
+                    const V RingP=FMath::Lerp(Foot,Top,.68+.075*K);
+                    M.Tube(RingP,RingP+Z(43*Scale),142*Scale,142*Scale,K==2?T.Light:T.Paint,8);
+                }
+            }
+            ShoreProp(DeckP+Z(58*Scale),D,1030*Scale,0);
+            BladderReed(P+D*1910*Scale,D,1230*Scale);
+        }
+        else
+        {
+            // Grounding towers intercept the forks in the storm ceiling.
+            const V Head=P+Z(2360*Scale);
+            M.Tube(P-Z(860),Head,893*Scale,327*Scale,T.Face,8);
+            for(int J=0;J<5;J++)
+            {
+                const V Coil=Head-Z((458-J*96)*Scale);
+                M.Tube(Coil,Coil+Z(57*Scale),566*Scale,566*Scale,J%2?T.Light:T.Paint,10);
+            }
+            for(int Sign:{-1,1})
+            {
+                V Tip=Head+D*(Sign*964*Scale)+Z(925*Scale);
+                M.Tube(Head,Tip,282*Scale,121*Scale,T.Paint,5);
+                M.Tube(Tip,Tip+Z(307*Scale),131*Scale,13*Scale,T.Light,6);
+                V A=Tip+Z(307*Scale);
+                for(int I=1;I<=11;I++)
+                {
+                    V B=A+(D*Rand(-391,433)+Z(Rand(212,459)))*Scale;
+                    M.Tube(A,B,18*Scale,13*Scale,T.Light,4);
+                    if(I%3==2) M.Tube(A,A+(D*(Sign*423)+Z(334))*Scale,11*Scale,1,White,4);
+                    A=B;
+                }
+            }
+        }
+    }
+
     void Landmarks()
     {
         Weather();
@@ -1055,6 +1336,11 @@ struct FBuild
             const V D=SiteIndex==0?V(0,1,0):V(S,0,0);
             const V P=SiteIndex==0?V(X+1540,World==2||World==4?-1200:1260,0):V(-1220*S,S*(Y+1650),0);
             const double Scale=SiteIndex==0?1.:Rand(.52,.79);
+            if(World>=6)
+            {
+                ShoreLandmark(P,SiteIndex==0?D:-D,Scale);
+                continue;
+            }
             switch(World)
             {
             case 0:
@@ -1141,6 +1427,54 @@ struct FBuild
             return FMath::Min((X+Clearance)/FMath::Max(.001f,FMath::Abs(float(Direction.X))),
                               (Y+Clearance)/FMath::Max(.001f,FMath::Abs(float(Direction.Y))));
         };
+        if(World>=6)
+        {
+            // Separate the far silhouette from the playable edge. In the
+            // landing view leave a clear saddle either side of the landmark.
+            for(int I=0;I<66;++I)
+            {
+                const V D=Rad((I+.5f)*UE_TWO_PI/66);
+                const float W=Rand(490,1530);
+                const V Q=D*(Beyond(D,W+663)+Rand(260,2490))-Z(1240);
+                const double H=Rand(1820,4530)*(D.X>.75?.53:1.);
+                const uint32 C=Mix(T.Face,T.Rock,R.FRand());
+                if(World==6)
+                {
+                    M.Tube(Q,Q+Z(H*.72),W,W*.17,C,5);
+                    Fragment(Q+Z(H+Rand(181,930)),D*Rand(-.41,.41)+Z(1),Rand(126,364));
+                }
+                if(World==7)
+                {
+                    M.Tube(Q,Q+Z(H*.78),W,W*.39,C,6);
+                    M.Tube(Q+Z(H*.78),Q+Z(H*.80),W*.39,W*.37,T.Paint,6);
+                    M.Tube(Q+Z(H*.80),Q+Z(H*.89),W*.37,W*.24,T.Face,6);
+                }
+                if(World==8)
+                {
+                    if(I%3) M.Oval(Q,V(W*1.42,W,H*.67),C,FRotator::ZeroRotator,8,4);
+                    else BladderReed(Q+Z(935),V(-D.Y,D.X,0),H*.39);
+                }
+                if(World==9)
+                {
+                    // Two cloud decks, one seen beneath the hanging grid.
+                    M.Oval(Q+Z(754),V(W*1.28,W,627),C,FRotator::ZeroRotator,8,4);
+                    M.Oval(Q+Z(5540+H*.26),V(W*2,W*2,H*.36),I%3?T.Face:0x406ea5,FRotator::ZeroRotator,8,4);
+                }
+            }
+            if(World==8)
+            {
+                // A continuous reflecting basin below the rim, with little
+                // broken ribbons of the orange horizon reflected beyond it.
+                M.Quad(V(-12900,-12900,-85),V(12900,-12900,-85),V(12900,12900,-85),V(-12900,12900,-85),0x175753);
+                for(int J=0;J<140;++J)
+                {
+                    const V D=Rad(Rand(0,UE_TWO_PI)),N(-D.Y,D.X,0);
+                    const V Q=D*(Beyond(D,733)+Rand(0,2850))-Z(82);
+                    M.Tri(Q-N*Rand(90,451),Q+N*Rand(50,587),Q-D*Rand(5,22),J%3?0x648c78:T.Paint);
+                }
+            }
+            return;
+        }
         if(World==-1 || World==4)
         {
             for(int I=0;I<(World==4?66:94);I++)
@@ -1530,12 +1864,87 @@ struct FBuild
     {
         constexpr uint32 Frame[]={0x48283a,0x313253,0x562334,0x0e385b,0x311c32,0x250f32};
         constexpr uint32 Skin[]={0xb2734b,0xc3c6db,0xd66536,0xd4edfa,0x485066,0x753c62};
-        const uint32 Dark=Frame[World],Trim=Skin[World];
+        const uint32 Dark=World>=6?T.Rock:Frame[World],Trim=World>=6?T.Face:Skin[World];
         constexpr uint32 Black=0x101529;
         const bool Special=Index%3==1;
         F.Fill(-.47,.05,.47,.9,1,Dark);
         F.Fill(-.455,.08,.455,.885,2,Trim);
-        if(World==0)
+        if(World==6)
+        {
+            // Hover clamps cradle a luminous shard inside each stabilizer.
+            F.Fill(-.355,.135,.355,.82,3,Black);
+            for(int Sign:{-1,1})
+            {
+                const double Base=.478+Sign*.34;
+                F.Fill(-.289,Base-.02,.289,Base+.02,4,T.Paint);
+                F.Slope(-.28,Base,0,Base-Sign*.125,.024,5,T.Paint);
+                F.Slope(0,Base-Sign*.125,.28,Base,.024,5,T.Paint);
+                F.Fill(.392*Sign-.008,.18,.392*Sign+.008,.818,5,T.Light);
+            }
+            F.Lancet(.061,.392,.546,.631,6,Special?T.Light:0xcb60c6);
+            M.Tri(F.At(-.061,.392,6),F.At(0,.29,6),F.At(.061,.392,6),Special?T.Light:T.Paint);
+            F.Slope(-.061,.392,.044,.532,.031,7,0x6e3071);
+        }
+        else if(World==7)
+        {
+            // Heat exchangers. Light escapes between the fins and smoke
+            // baffles of the kiln rather than covering the entire wall.
+            F.Fill(-.36,.18,.36,.757,4,Black);
+            for(int J=0;J<8;J++)
+            {
+                const double H=.191+J*.07;
+                F.Fill(-.318,H,.318,H+.056,5,Special?T.Light:0xd34a22);
+                F.Fill(-.34,H+.016,.34,H+.051,6,0x5f2432);
+                F.Fill(-.34,H+.034,.34,H+.053,7,0xa64128);
+            }
+            for(int Sign:{-1,1})
+            {
+                F.Frame(Sign*.248,.13,.83,.029,13,Ink);
+                F.Fill(Sign*.248-.018,.14,Sign*.248+.018,.819,14,T.Paint);
+                F.Slope(Sign<0?-.38:0,Sign<0?.799:.747,Sign<0?0:.38,Sign<0?.747:.799,.037,15,T.Paint);
+            }
+        }
+        else if(World==8)
+        {
+            // Amber boathouses with curved portholes and tide gauges.
+            F.Fill(-.444,.318,.444,.793,3,0x182a30);
+            F.Fill(-.444,.729,.444,.788,4,T.Paint);
+            F.Fill(-.444,.326,.444,.352,4,T.Paint);
+            for(int J=-1;J<=1;J++)
+            {
+                const V Center=F.At(J*.247,.536,5);
+                const double Radius=FMath::Min(.113*F.Width,.134*F.Height);
+                M.Tube(Center,Center+F.Normal*7,Radius,Radius,0xb78b56,10);
+                M.Tube(Center+F.Normal*7,Center+F.Normal*8,Radius*.73,Radius*.73,Special?0x70cdaa:0x39837e,10);
+                F.Fill(J*.247-.009,.377,J*.247+.009,.717,14,Ink);
+            }
+            for(int J=0;J<7;J++)
+            {
+                const double H=.388+.044*J;
+                F.Fill(-.434,H,J%2?-.403:-.373,H+.009,5,T.Light);
+            }
+        }
+        else if(World==9)
+        {
+            // Windbreaks around a blue turbine throat, white chevrons
+            // carry its profile across the entire bank of generators.
+            F.Fill(-.401,.152,.401,.788,3,0x12284c);
+            for(int J=0;J<5;J++)
+            {
+                const double H=.204+.104*J;
+                const uint32 C=Special && J==2?T.Light:J==4?T.Paint:0x438bc5;
+                F.Slope(-.36,H-.023,0,H+.084,.037,5,C);
+                F.Slope(0,H+.084,.36,H-.023,.037,5,C);
+                F.Slope(-.36,H-.039,0,H+.068,.016,5,0x22205e);
+                F.Slope(0,H+.068,.36,H-.039,.016,5,0x22205e);
+            }
+            for(int Sign:{-1,1})
+            {
+                F.Frame(Sign*.373,.13,.827,.022,12,0x9eaed6);
+                F.Fill(Sign*.373-.01,.17,Sign*.373+.01,.79,13,T.Light);
+            }
+        }
+        else if(World==0)
         {
             // Conservatory. Copper transoms, sky reflected through a
             // timber lattice, ochre masonry footing with staggered joints.
@@ -1736,7 +2145,11 @@ struct FBuild
         {
             const V Q=Cap+D*((J+.5-Units*.5)*Step);
             const double H=Radius*Rand(.83,1.45);
-            if(World==1)
+            if(World>=6)
+            {
+                ShoreProp(Q,D,Radius,Index+J);
+            }
+            else if(World==1)
             {
                 if((J+Index)%3==1 && Radius>180){Receiver(Q,Radius*1.71,Rand(-2.6,2.6));continue;}
                 // Glass observatory with white meridians and a lit collar.
@@ -1810,7 +2223,7 @@ struct FBuild
     {
         const double H=Size.Z;
         constexpr uint32 Trim[]={0xcf8043,0xf1e5fa,0xf29b42,0xc4f2ff,0xfe8838,0xedaa51};
-        const uint32 Lip=Trim[World];
+        const uint32 Lip=World>=6?T.Paint:Trim[World];
         // Retain sharp corners at the actual collision footprint. On slopes
         // the footing continues into the hillside under the upper floors.
         M.Box(P+Z(H*.5),Size,Ink);
@@ -2146,6 +2559,61 @@ struct FBuild
         };
         // The portal is set before the first rift. All hanging geometry
         // stays above the jump and sightline clearance of the first lane.
+        if(World>=6)
+        {
+            // Each destination has a distinctive mouth viewed from spawn.
+            // Dressing hugs the existing solid banks or clears the roof.
+            for(int S:{-1,1})
+            {
+                const V Face=Edge(S,-82);
+                const V N(0,-S,0);
+                const double H=FMath::Min(503.,L.Solids[S>0?5:4].Max.Z-Face.Z-17.);
+                const V Axis(1,0,0);
+                for(int J=0;J<3;++J)
+                {
+                    const V Q=Face-Axis*(170+J*257)+N*12;
+                    if(World==6)
+                    {
+                        const V Root=Q+Z(H*.45);
+                        M.Tube(Root-Z(82),Root+Z(82),17,17,T.Rock,4);
+                        for(int Sign:{-1,1})
+                        {
+                            V Mouth=Root+Z(Sign*82);
+                            M.Tube(Mouth,Mouth+Z(Sign*129),17,0,T.Light,4);
+                        }
+                        const V Wedge=Q+Z(H*.83);
+                        M.Tube(Wedge-Axis*122,Wedge+Axis*122,18,18,T.Face,4);
+                    }
+                    else if(World==7)
+                    {
+                        for(int K=0;K<6;++K)
+                        {
+                            V Vent=Q+Z(43+K*44);
+                            M.Box(Vent,V(173,18,38),Ink);
+                            M.Box(Vent+N*10,V(146,3,12),K<4?T.Light:0xb53b27);
+                        }
+                        M.Box(Q+Z(362),V(190,24,28),T.Paint);
+                    }
+                    else if(World==8)
+                    {
+                        M.Tube(Q-Axis*113+Z(129),Q+Axis*113+Z(129),26,26,Ink,8);
+                        M.Tube(Q-Axis*35+Z(129),Q+Axis*35+Z(129),28,28,T.Paint,8);
+                        BladderReed(Q+N*8,Axis,Rand(61,109));
+                    }
+                    else
+                    {
+                        for(int K=0;K<3;++K)
+                        {
+                            const V Start=Q+Z(251+K*56);
+                            M.Tube(Start-Axis*85,Start+Z(46),8,8,K==0?T.Light:T.Paint,4);
+                            M.Tube(Start+Z(46),Start+Axis*85,8,8,K==0?T.Light:T.Paint,4);
+                        }
+                        M.Box(Q+Z(102),V(123,22,18),T.Light);
+                    }
+                }
+            }
+            return;
+        }
         if(World==0 || World==2 || World==4)
         {
             const bool Cables=World==4;
@@ -2311,7 +2779,8 @@ struct FBuild
         constexpr uint32 Cloth[]={0x112e32,0x2a1b52,0x152633,0x192364,0x1b172c,0x281039};
         constexpr uint32 Highlight[]={0xff6031,0xbd91ff,0xff542e,0x56e8e7,0xff6f23,0xf83b81};
         constexpr uint32 Trim[]={0xffca41,0xf1efe4,0xffc149,0xcafaff,0xffcb54,0xf9c079};
-        const uint32 BaseColor=Cloth[World],Hot=Highlight[World],Light=Trim[World],Black=0x0b0919;
+        const uint32 BaseColor=World>=6?T.Rock:Cloth[World],Hot=World>=6?T.Light:Highlight[World];
+        const uint32 Light=World>=6?T.Paint:Trim[World],Black=0x0b0919;
         double Depth=0;
         auto At=[&](double U,double V0){return Origin+V(-Depth,U*W,V0*W);};
         auto Mark=[&](V A,V B,V C,uint32 Color)
@@ -2370,6 +2839,44 @@ struct FBuild
         Gem(0,73,7,15,Light);
         switch(World)
         {
+        case 6: // Broken moon
+            Disk(0,-6,56,Light);
+            Depth=1.5;
+            Disk(21,6,45,BaseColor);
+            Depth=2;
+            Bar(-19,-60,4,55,12,BaseColor);
+            Gem(22,2,16,42,Hot);
+            Gem(48,33,7,15,Light);
+            break;
+        case 7: // Caldera
+            for(int S:{-1,1})
+            {
+                Triangle(0,11,68*S,-45,0,-45,Light);
+                Bar(17*S,12,48*S,43,9,Hot);
+                Gem(61*S,18,9,12,Hot);
+            }
+            Depth=2;
+            Gem(0,34,10,27,Hot);
+            Triangle(-12,-12,12,-12,0,17,Hot);
+            Bar(-63,-59,63,-59,7,Hot);
+            break;
+        case 8: // Tides
+            Disk(0,13,35,Light);
+            Depth=2;
+            for(int J=0;J<3;++J)
+                for(int K=-2;K<2;++K)
+                {
+                    const double Tide=-10.-J*23.;
+                    Bar(K*32,Tide+(K%2?7:-7),(K+1)*32,Tide+(K%2?-7:7),9,J==0?BaseColor:Hot);
+                }
+            break;
+        case 9: // Split bolt
+            for(int S:{-1,1})
+            {
+                Triangle(-37*S,-7*S,17*S,58*S,11*S,-7*S,S>0?Light:Hot);
+                Bar(37*S,-12*S,63*S,18*S,8,Light);
+            }
+            break;
         case 0: // Sunbird
             Disk(0,14,43,Hot);
             Depth=1.4;
@@ -2476,7 +2983,7 @@ struct FBuild
             const FVector2D GroundRange=Relief(L,B);
             P.Z=GroundRange.X;
             Size.Z-=P.Z;
-            const bool Natural=World==0 || World==2 || World==3;
+            const bool Natural=World==0 || World==2 || World==3 || World==6 || World==7 || World==8;
             const bool Fort=L.Plan==EVMPlan::Foundry || L.Plan==EVMPlan::Divide || L.Plan==EVMPlan::Colonnade;
             const double LowSide=B.Max.Z-GroundRange.Y;
             const bool Reachable=LowSide<=460;
@@ -2525,11 +3032,11 @@ struct FBuild
         M.Box(Gate+Z(675),V(91,244,132),Ink);
         M.Box(Gate+V(-46,0,675),V(6,217,114),Carbon);
         // Seven-segment stencil, viewed from the entry side.
-        const int Digits[]={0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d};
+        const int Digits[]={0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
         const V Offset[]={V(0,0,41),V(0,21,20),V(0,21,-20),V(0,0,-41),V(0,-21,-20),V(0,-21,20),V::ZeroVector};
         for(int I=0;I<2;I++) for(int J=0;J<7;J++)
         {
-            if((Digits[I?World+1:0]&(1<<J))==0) continue;
+            if((Digits[I?(World+1)%10:(World+1)/10]&(1<<J))==0) continue;
             bool Vertical=J!=0 && J!=3 && J!=6;
             M.Box(Gate+V(-50,I?35:-35,675)+Offset[J],Vertical?V(5,10,35):V(5,38,10),White);
         }
@@ -2692,6 +3199,11 @@ struct FBuild
         const float H=Exit?91:Rand(191,391);
         M.Oval(Q-Z(186),V(484,413,H+186),T.Rock,Turn,7,4);
         if(Exit) return;
+        if(World>=6)
+        {
+            ShoreProp(Q+Z(H*.56),D,Rand(152,354),Index);
+            return;
+        }
         switch(World)
         {
         case 0:
@@ -2931,6 +3443,7 @@ struct FBuild
                 else Sprig(Base+Z(H*.96),Rand(37,77));
             }
             if(World==3) Crystal(Base,Rand(119,471),Radius*.37);
+            if(World>=6 && I%2==0) ShoreProp(Base+Z(H*.57),V(0,1,0),Radius*.67f,I);
         }
     }
 
@@ -2962,14 +3475,14 @@ struct FBuild
 
 void FVMLevel::Generate(int32 Seed,int32 WorldIndex,FVMesh* Art)
 {
-    const int32 Biome=FMath::Clamp(WorldIndex,-1,5);
+    const int32 Biome=FMath::Clamp(WorldIndex,-1,VMRegion::LastWorld);
     VMRegion::Layout(*this,Seed,Biome);
     if(Art) BuildArt(Seed,Biome,*Art);
 }
 
 void FVMLevel::BuildArt(int32 Seed,int32 WorldIndex,FVMesh& Art) const
 {
-    const int32 Biome=FMath::Clamp(WorldIndex,-1,5);
+    const int32 Biome=FMath::Clamp(WorldIndex,-1,VMRegion::LastWorld);
     VMRegion::FBuild Build{Art,FRandomStream(Seed^0x7321a55b),VMRegion::Themes[Biome+1],Biome,float(Bounds.Max.X),float(Bounds.Max.Y)};
     Build.Render(*this);
 }

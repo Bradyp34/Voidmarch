@@ -405,9 +405,11 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
         Run.World=World;
         Run.Seed=VMVisit::NewSeed(Run);
         Run.VisitVersion=VMObjective::Tour(this)?0:FVMRun::CurrentVisit;
+        Run.Itinerary=0;
 #if !UE_BUILD_SHIPPING
         FParse::Value(FCommandLine::Get(),TEXT("VMSeed="),Run.Seed);
 #endif
+        if(Run.VisitVersion>=7) Run.Itinerary=VMTravel::Roll(Run.Seed);
         RunClock=0;
         Run.Kills=Run.Elapsed=0;
         for(auto* P:Team())
@@ -421,7 +423,7 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
         if(VMRange::Enabled(*this)) VMRange::Start(*this);
         else if(VMCrown::Practice(*this))
         {
-            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.VisitVersion=6;
             Run.ChoiceBits=2<<8;
             // Use the real route deck in the dedicated practice profile.
             Run.Seed=100000;
@@ -491,10 +493,12 @@ void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
         }
         AddDrop(Crate,Level.Spawns[Slot]);
     }
+    if(!VMObjective::Tour(this) && Run.Destination()>=0)
+        for(auto* Pilot:Team()) Pilot->Progress().Visited|=1<<Run.Destination();
     if(NewCheckpoint) Save(true);
     Sound(13,.45f);
     ForceNetUpdate();
-    UE_LOG(LogTemp,Display,TEXT("VM DEPLOY planet=%d seed=%d leg=%d layout=%d obstacles=%d threats=%d"),Run.World,Run.Seed,Run.Leg,Run.Layout(),Level.Solids.Num(),Pending);
+    UE_LOG(LogTemp,Display,TEXT("VM DEPLOY planet=%d seed=%d leg=%d layout=%d obstacles=%d threats=%d destination=%s"),Run.World,Run.Seed,Run.Leg,Run.Layout(),Level.Solids.Num(),Pending,Run.PlaceName());
 }
 void AVMState::Rebuild()
 {
@@ -529,8 +533,8 @@ void AVMState::Rebuild()
     // Accelerated fixture drivers can skip the countdown in one frame.
     if(Test && !FParse::Param(FCommandLine::Get(),TEXT("VMPerf"))) Stream=false;
 #endif
-    Level.Generate(Run.Layout(),Run.World,Stream?nullptr:&Art);
-    if(Stream) RoomMesh=MakeShared<FVMRoomMesh>(Level,Run.Layout(),Run.World);
+    Level.Generate(Run.Layout(),Run.Destination(),Stream?nullptr:&Art);
+    if(Stream) RoomMesh=MakeShared<FVMRoomMesh>(Level,Run.Layout(),Run.Destination());
     else Art.Attach(Arena->GetRootComponent());
     // Character movement refers to the floor by network ID. Use the replicated
     // game state as the outer and derive component names from replicated data.

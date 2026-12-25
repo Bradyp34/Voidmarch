@@ -21,6 +21,7 @@
 #include "VMReport.h"
 #include "VMCore.h"
 #include "VMBlade.h"
+#include "VMTravel.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -153,7 +154,7 @@ struct FVMRun
     // 0 = waiting on a living player, 1/2 = approach and midfield, 3 = full access.
     UPROPERTY() int32 WaveBand=3;
     UPROPERTY() int32 XP=0;
-    // Highest reachable destination. A fresh campaign always launches on Earth.
+    // Progression uses depth. Exploration and first visits use destination IDs.
     UPROPERTY() int32 Furthest=2;
     UPROPERTY() int32 ClearMask=0;
     UPROPERTY() bool ClearedHere=false;
@@ -220,7 +221,15 @@ struct FVMRun
     UPROPERTY() int32 Seed=1;
     // Absent on older checkpoints. Keep their original layout and encounters.
     UPROPERTY() int32 VisitVersion=0;
-    static constexpr int32 CurrentVisit=6;
+    static constexpr int32 CurrentVisit=7;
+    UPROPERTY() int32 Itinerary=0;
+    UPROPERTY() int32 Visited=0;
+    UPROPERTY() int32 Conquered=0;
+    bool Branched() const {return VisitVersion>=7 && Itinerary!=0;}
+    int32 DestinationAt(int32 At) const {return VMTravel::At(Branched()?Itinerary:0,At);}
+    int32 Destination() const {return DestinationAt(World);}
+    const TCHAR* PlaceName() const {return VMTravel::Name(Destination());}
+    const TCHAR* StopName(int32 At) const {return VMTravel::Name(DestinationAt(At));}
     UPROPERTY() int32 Junction=0;
     UPROPERTY() float GridTime=-1;
     UPROPERTY() FVector GridPoint=FVector::ZeroVector;
@@ -256,7 +265,7 @@ struct FVMRun
         GridTime=-1;
         GridPoint=FVector::ZeroVector;
         GridStrike=0;
-        if(World!=0 || (Leg!=2 && Leg!=3)) Junction=0;
+        if(Destination()!=0 || (Leg!=2 && Leg!=3)) Junction=0;
         Charge=ObjectiveTime=ArenaTime=0;
         ObjectiveStep=ObjectiveMask=ArenaCycle=ArenaPhase=0;
         ArenaPoint=FVector::ZeroVector;
@@ -287,7 +296,7 @@ struct FVMRun
         return (Boss()?100:Cache()?22:35+12*Route)+World*4;
     }
     int32 Threat() const {return FMath::Min(8,Elapsed/240);}
-    int32 Layout() const {return int32(uint32(Seed)^uint32(World+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
+    int32 Layout() const {return int32(uint32(Seed)^uint32(Destination()+1)*0x27d4eb2du^uint32(Leg)*0x45d9f3bu^uint32(Route)*0x9e3779b9u);}
     int32 Path(int32 I) const {return Departure()?5:Boss()?4:Hold() || (ShortVisit() && Leg==5)?3:I;}
 };
 
@@ -377,6 +386,7 @@ struct FVMFoe
     UPROPERTY() int32 Type=0;
     UPROPERTY() int32 Variant=0;
     UPROPERTY() uint8 Breed=0;
+    UPROPERTY() uint8 Family=0;
     UPROPERTY() int32 Crown=INDEX_NONE;
     UPROPERTY() float CrownCast=0;
     UPROPERTY() FVector_NetQuantize10 CrownPoint=FVector::ZeroVector;

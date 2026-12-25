@@ -17,9 +17,9 @@ if(!$Process.WaitForExit(180000)){
     throw "Score check timed out in $Run"
 }
 $Stats=(Select-String -LiteralPath $Log -SimpleMatch 'VM SCORE MIX').Line
-$Done=(Select-String -LiteralPath $Log -Pattern 'VM SCORE COMPLETE scenes=15 voices=2 .*errors=0').Line
+$Done=(Select-String -LiteralPath $Log -Pattern 'VM SCORE COMPLETE scenes=19 voices=2 .*errors=0').Line
 $Stats
-if($Process.ExitCode -or !$Done -or @($Stats).Count -ne 15 -or !(Test-Path -LiteralPath $Mix -PathType Leaf)){
+if($Process.ExitCode -or !$Done -or @($Stats).Count -ne 19 -or !(Test-Path -LiteralPath $Mix -PathType Leaf)){
     (Select-String -LiteralPath $Log -Pattern 'VM SCORE FAIL|Fatal error|Error:').Line
     throw "Score check failed in $Run"
 }

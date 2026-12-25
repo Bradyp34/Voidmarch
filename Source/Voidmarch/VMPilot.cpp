@@ -328,8 +328,8 @@ void AVMPilot::Motion(float Dt,bool Running,bool Aiming)
     if(Rush>0) Speed*=1.27f;
     if(Buff>0 && (Kit.Op==2 || Kit.Op==3 || Kit.Op==9)) Speed*=1.23f;
     if(Kit.HP<=0 || State->Run.Stage>=VM::Lost) Speed=0;
-    const int32 Planet=State->Run.World;
-    M->GravityScale=Planet==1?1.05f:Planet==4?1.23f:1.64f;
+    const int32 Planet=State->Run.Destination();
+    M->GravityScale=(Planet==1 || Planet==6)?1.05f:Planet==4?1.23f:1.64f;
     M->GroundFriction=Planet==3?4.65f:8.f;
     M->BrakingDecelerationWalking=Planet==3?3500.f:4800.f;
     M->MaxWalkSpeed=Speed*(Aiming?349.f:Running?926.f:620.f);

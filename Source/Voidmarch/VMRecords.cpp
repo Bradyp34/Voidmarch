@@ -79,7 +79,7 @@ void AVMState::RecordDebrief(bool Win,bool Pushing)
 {
     FVMDebrief Entry;
     Entry.Summary=FString::Printf(TEXT("%s    /    %s    /    %d kills    /    %02d:%02d"),
-        VM::Worlds[Run.World],Pushing?TEXT("Pushed on"):Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60);
+        Run.PlaceName(),Pushing?TEXT("Pushed on"):Win?TEXT("Extracted"):TEXT("Lost"),Run.Kills,Run.Elapsed/60,Run.Elapsed%60);
     Entry.Difficulty=Run.Difficulty();
     Entry.ExpeditionSeconds=Run.PriorSeconds+Run.Elapsed;
     Entry.Seed=Run.Seed;

@@ -8,11 +8,104 @@
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
 
+// Each subject is a real generated itinerary. Select a seed with an open
+// first arena for the panorama, then photograph both bosses on that same
+// expedition. Captures use a separate user directory and never save a run.
+static bool DestinationPictures(AVMState& S,AVMPilot& P,APlayerController& PC,int32 Step)
+{
+    static constexpr const TCHAR* Views[]={TEXT("Landing"),TEXT("Skyline"),TEXT("Guardian"),TEXT("Finale")};
+    constexpr int32 Frames=34,PerPlace=UE_ARRAY_COUNT(Views);
+    const int32 Shot=(Step-1)/Frames,Frame=(Step-1)%Frames,Place=Shot/PerPlace,View=Shot%PerPlace;
+    if(Place>=VMTravel::Count) return true;
+    auto& R=S.Run;
+    const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Review"));
+    const bool ShowBoss=View>=2;
+    if(!Frame)
+    {
+        if(Step==1 && !IFileManager::Get().MakeDirectory(*Dir,true)) return false;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        R.Leg=3;
+        bool Found=false;
+        for(int32 Candidate=483404;Candidate<483560 && !Found;++Candidate)
+        {
+            R.Seed=Candidate;
+            R.Itinerary=VMTravel::Roll(R.Seed);
+            for(int32 Depth=0;Depth<VMTravel::Stops;++Depth)
+            {
+                R.World=Depth;
+                if(R.Destination()==Place && VMVisit::Plan(R)==EVMPlan::Pit){Found=true;break;}
+            }
+        }
+        if(!Found || !VMTravel::Valid(R.Itinerary)) return false;
+        R.ChoiceBits=View==0?0:(2<<2)|(View==3?2<<8:0);
+        R.Pushes=R.World;
+        S.SetRoom(View==0?1:View==3?6:3,View==0?1:3,false);
+        S.Pending=0;
+        R.Remaining=1;
+        R.Countdown=0;
+        S.Drops.Reset();
+        const auto& L=S.Level;
+        if(L.Spawns.IsEmpty() || (View==1 && L.Plan!=EVMPlan::Pit)) return false;
+        P.GetCharacterMovement()->StopMovementImmediately();
+        P.GetCharacterMovement()->DisableMovement();
+        P.WantsScope=P.WantsSprint=false;
+        P.Harm=P.HitMark=P.MessageTime=P.Guard=0;
+        P.FOV=View==1?86.f:ShowBoss?82.f:95.f;
+        const FVector Mid=L.Spawns[0];
+        FVector At=L.Start+FVector(25,0,92);
+        FRotator Facing(6,0,0);
+        if(View==1)
+        {
+            // Above the apron and clear of the generated cover. Frame both
+            // the horizon landmark and the playable floor beneath it.
+            At=FVector(-L.Bounds.Max.X*.62,-L.Bounds.Max.Y*.27,1380);
+            Facing=FRotator(-6,6,0);
+        }
+        if(ShowBoss)
+        {
+            FRandomStream Dice;
+            FVMFoe& F=S.Foes.Add_GetRef(VMNav::MakeFoe(R,0,0,true,Dice));
+            F.Pos=VMNav::Project(Mid,L,74);
+            F.Arrival=1;
+            F.Wait=2;
+            const double Angle=View==2?.31:-.38;
+            const FVector Forward(FMath::Cos(Angle),FMath::Sin(Angle),0);
+            At=Mid-Forward*558;
+            At.Z=L.Floor(At)+92.;
+            F.Yaw=float((-Forward).Rotation().Yaw);
+            if(!F.Boss || !VMNav::Walkable(L,At,Mid,43)) return false;
+            Facing=FRotator(-3.,Forward.Rotation().Yaw+5.,0);
+        }
+        // Keep the posed subject stationary during mesh and pose warmup.
+        P.SetActorLocation(At,false,nullptr,ETeleportType::TeleportPhysics);
+        P.DeploymentPoint=At;
+        PC.SetControlRotation(Facing);
+        P.View(.016f,0,0);
+    }
+    if(Frame==Frames-7)
+    {
+        if(R.Stage!=VM::Fight || R.Destination()!=Place || R.Itinerary!=VMTravel::Roll(R.Seed) ||
+            (ShowBoss && (!R.Boss() || S.Puppets.IsEmpty() || !S.Puppets[0].Actor.IsValid()))) return false;
+        const FString Name=FString::Printf(TEXT("78-%d-%s.png"),Place,Views[View]);
+        FScreenshotRequest::RequestScreenshot(Dir/Name,false,false);
+        UE_LOG(LogTemp,Display,TEXT("VM DESTINATION PICTURE %s seed=%d depth=%d site=%s leg=%d"),
+            *Name,R.Seed,R.World,R.PlaceName(),R.Leg);
+    }
+    if(Step==VMTravel::Count*PerPlace*Frames)
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM DESTINATION PICTURES COMPLETE"));
+        S.Test=false;
+        FPlatformMisc::RequestExitWithStatus(false,0);
+    }
+    return true;
+}
+
 // -VMVerify -VMPictures -VMPlanetPictures. Only the disposable verifier
 // stages the poses. Room construction, props, cues and HUD use the live path.
 bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
 {
     if(!S->Test || S->GetNetMode()!=NM_Standalone || Step<1) return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMDestinationPictures"))) return DestinationPictures(*S,*P,*PC,Step);
     constexpr int32 Frames=40;
     const int32 Shot=(Step-1)/Frames,Frame=(Step-1)%Frames;
     if(Shot>=12) return true;
@@ -28,6 +121,7 @@ bool VMPlanetReview(AVMState* S,AVMPilot* P,APlayerController* PC,int32 Step)
         R.World=World;
         R.Seed=280001+World;
         R.VisitVersion=Variant?1:0;
+        R.Itinerary=0;
         R.Leg=Boss?3:2;
         if(Variant)
             while(!(Boss?VMVisit::AlternateBoss(R):VMVisit::Alternate(R))) ++R.Seed;

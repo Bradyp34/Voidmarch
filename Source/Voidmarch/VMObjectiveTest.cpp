@@ -18,10 +18,12 @@ void DriveTest(AVMState* S,AVMPilot* P)
     for(const auto& N:Targets)
     {
         if(!N.Active || !Relevant(P,N)) continue;
-        const bool Aim=S->Run.World==1 || S->Run.World==3 || S->Run.World==5;
+        const int32 Dest=S->Run.Destination();
+        const bool Aim=Shootable(S->Run) || Dest==3;
         FVector A=N.Pos;
         if(Aim) A.X-=120;
-        A.Z=S->Level.Floor(A)+92;
+        if(Dest==7 && S->Run.ObjectiveStep%2) A=S->Level.Start;
+        A.Z=S->Level.Floor(A)+(Dest==6?170:92);
         P->GetCharacterMovement()->StopMovementImmediately();
         P->SetActorLocation(A,false,nullptr,ETeleportType::TeleportPhysics);
         if(!Aim) return;
@@ -29,7 +31,7 @@ void DriveTest(AVMState* S,AVMPilot* P)
         TGuardValue<float> Timer(P->FireTimer,0),Swing(P->Swing,0),Reload(P->Reload,0);
         P->Kit.Ammo=P->Kit.MaxAmmo();
         FVector D=(Center(S->Run,N)-P->Origin()).GetSafeNormal();
-        if(S->Run.World==3) P->UseSkill(2,D);
+        if(Dest==3) P->UseSkill(2,D);
         else P->Shoot(D);
         return;
     }
@@ -280,11 +282,97 @@ bool Test(AVMState* S,AVMPilot* P)
                 if(R.ObjectiveStep!=0 || R.Charge!=0 || R.ObjectiveMask) return false;
             }
         }
+        // Exercise real rolled destinations at their actual map depths. The
+        // legacy matrix above protects the original save schedules.
+        R.VisitVersion=FVMRun::CurrentVisit;
+        R.Leg=2;
+        for(int32 Dest=6;Dest<VMTravel::Count;++Dest)
+        for(bool Alt:{false,true})
+        for(R.Route=0;R.Route<3;++R.Route)
+        {
+            for(R.Seed=1;R.Seed<=256;++R.Seed)
+            {
+                R.Itinerary=VMTravel::Roll(R.Seed);
+                for(R.World=0;R.World<VMTravel::Stops && R.Destination()!=Dest;++R.World) {}
+                if(R.World<VMTravel::Stops && VMVisit::Alternate(R)==Alt) break;
+            }
+            if(R.Seed>256) return false;
+            R.ResetEncounter();
+            S->Level.Leg=R.Leg;
+            S->Level.Route=R.Route;
+            S->Level.VisitPlan=VMVisit::Plan(R);
+            S->Level.LongRoute=true;
+            S->Level.Generate(R.Layout(),R.Destination(),nullptr);
+            const auto Points=Nodes(S);
+            if(Points.Num()!=(Dest==8?4:3) || Title(R).IsEmpty() || Instruction(S,P).IsEmpty() ||
+                Shootable(R)!=(Dest==9)) return false;
+            for(const auto& N:Points)
+            {
+                if(!VMNav::Walkable(S->Level,N.Pos,N.Pos,45) || FMath::Abs(N.Pos.Z-S->Level.Floor(N.Pos))>1.) return false;
+                for(const auto& Q:Points) if(Q.Id!=N.Id && FVector::Dist2D(N.Pos,Q.Pos)<=Q.Radius+N.Radius) return false;
+            }
+            if(Dest==6)
+            {
+                for(const auto& N:Points)
+                {
+                    Place(N.Pos);
+                    Step(S,.1f);
+                    if(R.ObjectiveStep!=N.Id) return false;
+                    Place(N.Pos+FVector(0,0,72));
+                    Step(S,.1f);
+                    if(R.ObjectiveStep!=N.Id+1) return false;
+                }
+            }
+            if(Dest==7)
+            {
+                for(const auto& N:Points)
+                {
+                    Place(N.Pos);
+                    Step(S,.1f);
+                    Step(S,3.f);
+                    if(R.ObjectiveStep!=N.Id*2+1 || Nodes(S)[N.Id].Tint!=VM::Red) return false;
+                    Place(S->Level.Start);
+                    Step(S,.1f);
+                    if(R.ObjectiveStep!=N.Id*2+2) return false;
+                }
+            }
+            if(Dest==8)
+            {
+                Place(Points[3].Pos);
+                Step(S,5);
+                if(R.Charge>0) return false;
+                for(int I:{2,0,2,1})
+                {
+                    Place(Points[I].Pos);
+                    Step(S,.1f);
+                }
+                if(R.Charge!=.75f || R.ObjectiveStep!=3) return false;
+                Place(Points[3].Pos);
+                Step(S,2);
+                Place(S->Level.Start);
+                Step(S,6);
+                if(R.Charge!=.875f) return false;
+                Place(Points[3].Pos);
+                Step(S,2);
+            }
+            if(Dest==9)
+            {
+                Strike(P,Points[0]);
+                Strike(P,Points[0]);
+                if(R.ObjectiveStep!=1 || R.ObjectiveTime<=0) return false;
+                Step(S,R.ObjectiveTime+.1f);
+                if(R.ObjectiveMask || R.Charge!=0 || R.ObjectiveStep) return false;
+                for(int I=0;I<3;++I) Strike(P,Nodes(S)[I]);
+                if(R.ObjectiveTime!=0) return false;
+            }
+            if(R.Charge!=1 || R.ObjectiveStep!=Steps(R) || R.ObjectiveMask!=(Dest==8?15:7)) return false;
+            ++Layouts;
+        }
         return true;
     };
     const bool Ok=Check();
     P->SetActorLocation(Start,false,nullptr,ETeleportType::TeleportPhysics);
-    UE_LOG(LogTemp,Display,TEXT("VM OBJECTIVES verified %d/108 world=%d leg=%d route=%d seed=%d step=%d"),
+    UE_LOG(LogTemp,Display,TEXT("VM OBJECTIVES verified %d/132 world=%d leg=%d route=%d seed=%d step=%d"),
         Layouts,R.World,R.Leg,R.Route,R.Seed,R.ObjectiveStep);
     return Ok;
 }

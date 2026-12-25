@@ -28,6 +28,7 @@ FVMKit Kit(bool Guest,int32 WorldsCleared)
         Room.World=World;
         Room.Seed=481537;
         Room.VisitVersion=FVMRun::CurrentVisit;
+        Room.Itinerary=VMTravel::Roll(Room.Seed);
         Room.Leg=5;
         Room.Route=World%3;
         Room.ChoiceBits=(2<<2)|((Room.Route+1)<<8);
@@ -90,9 +91,10 @@ struct FSession
         UE_LOG(LogTemp,Display,TEXT("VM EXPEDITION READY %s %s"),*Phase,Host?TEXT("host"):TEXT("guest"));
         return true;
     }
-    bool Europa(const FVMRun& R) const
+    bool AtFourthStop(const FVMRun& R) const
     {
         return R.Stage==VM::Fight && R.World==3 && R.Leg==1 && R.Seed==481537 && R.Stake==15 &&
+            R.Itinerary==VMTravel::Roll(481537) && R.Destination()==4 &&
             R.Pushes==3 && R.Furthest==3 && R.ClearMask==7 && R.CanResume && R.SavedCount==2;
     }
     void Client(AVMState* S,AVMPilot* Guest)
@@ -113,7 +115,7 @@ struct FSession
             Guest->Stance(false,true);
             UE_LOG(LogTemp,Display,TEXT("VM EXPEDITION GUEST REQUEST world=%d"),R.World);
         }
-        if(Europa(R) && Matches(Guest->Kit,true,3))
+        if(AtFourthStop(R) && Matches(Guest->Kit,true,3))
         {
             if(Phase==TEXT("push")) return Pass(R,false);
             if(Phase==TEXT("wipe") && BeforeWipe<0)
@@ -137,7 +139,7 @@ struct FSession
         if(A.CanResume!=Active || A.Furthest!=3 || A.ClearMask!=7 || A.Points!=R.Points || A.Stake!=R.Stake)
             return false;
         if(!Active) return true;
-        if(Save->Crew.Num()!=2 || Save->Kits.Num()!=2 || !Europa(Save->Checkpoint)) return false;
+        if(Save->Crew.Num()!=2 || Save->Kits.Num()!=2 || !AtFourthStop(Save->Checkpoint)) return false;
         for(int32 I=0;I<2;I++)
             if(!Matches(Save->Kits[I],Save->Crew[I]!=TEXT("Captain"),3)) return false;
         return true;
@@ -167,7 +169,7 @@ struct FSession
                 R.CanResume!=Resume || (!New && !Disk(R,Resume)))
                 return Fail(TEXT("initial account or resumed save"));
             S->Launch(0,Resume);
-            if(R.Stage!=VM::Fight || R.World!=(Resume?3:0) || R.Leg!=1 || R.Seed!=481537)
+            if(R.Stage!=VM::Fight || R.World!=(Resume?3:0) || R.Leg!=1 || R.Seed!=481537 || R.Itinerary!=VMTravel::Roll(481537))
                 return Fail(TEXT("launch destination"));
             if(!Resume)
             {
@@ -181,7 +183,7 @@ struct FSession
         {
             if(BeforeWipe<0)
             {
-                if(!Europa(R) || !Matches(Host->Kit,false,3) || !Matches(Guest->Kit,true,3))
+                if(!AtFourthStop(R) || !Matches(Host->Kit,false,3) || !Matches(Guest->Kit,true,3))
                     return Fail(TEXT("resumed profiles or stake"));
                 R.Countdown=90;
                 if(!Guest->Scoped) return;
@@ -272,7 +274,7 @@ struct FSession
         if(World==3)
         {
             R.Countdown=90;
-            if(!Europa(R) || !Disk(R,true)) return Fail(TEXT("saved push"));
+            if(!AtFourthStop(R) || !Disk(R,true)) return Fail(TEXT("saved push"));
             Pass(R,true);
         }
     }

@@ -261,6 +261,10 @@ void Orbit(float X,float Y,int Planet,uint32 Tint,const L& Line)
         case 2: Line(X-10,Y-4,X+3,Y-8,Tint,3);Line(X-4,Y+9,X+9,Y+3,Tint,3);break;
         case 3: Line(X-9,Y-8,X-2,Y-2,Tint,2);Line(X-2,Y-2,X+4,Y-11,Tint,2);break;
         case 4: Arc(0,24,9,9,Tint,2);break;
+        case 6: Line(X+3,Y-13,X-4,Y,Tint,3);Line(X-4,Y,X+4,Y+10,Tint,3);break;
+        case 7: Line(X-5,Y+8,X,Y-7,Tint,3);Line(X,Y-7,X+9,Y+4,Tint,3);break;
+        case 8: Arc(12,22,11,4,Tint,3);break;
+        case 9: Line(X-12,Y-4,X+9,Y-9,Tint,3);Line(X-8,Y+7,X+11,Y+3,Tint,3);break;
         default: Line(X-6,Y-9,X+5,Y-2,Tint,2);Line(X-6,Y-9,X-8,Y+4,Tint,2);break;
     }
     Line(X+15,Y-17,X+21,Y-17,VM::Gold,2);
@@ -273,7 +277,7 @@ void Location(const FVMRun& Run,bool AtBase,const FPlates& Surface,const R& Rect
     using namespace VM;
     constexpr uint32 Planets[]={0x7DF7BD,0xBAC6FF,0xFFA27D,0x83E7FF,0xFFC580,0xD393FF};
     static_assert(UE_ARRAY_COUNT(Planets)==UE_ARRAY_COUNT(Worlds));
-    const uint32 Tone=AtBase?Ice:Planets[Run.World];
+    const uint32 Tone=AtBase?Ice:Run.Branched()?VMTravel::Place(Run.Destination()).Tint:Planets[Run.World];
     Surface.Plate(32,27,AtBase?258:334,74,Tone,11);
     Line(43,27,93,27,Tone,2.5f);
     if(AtBase)
@@ -283,10 +287,10 @@ void Location(const FVMRun& Run,bool AtBase,const FPlates& Surface,const R& Rect
         Label(TEXT("Orbital base  01"),103,67,18,Tone);
         return;
     }
-    Orbit(66,65,Run.World,Tone,Line);
+    Orbit(66,65,Run.Destination(),Tone,Line);
     const int Choice=VMPressure::Difficulty(Run);
     const uint32 Difficulty=Choice==2?Red:Choice==1?Gold:Ice;
-    Label(Worlds[Run.World],102,33,25,Paper,0,144);
+    Label(Run.PlaceName(),102,33,25,Paper,0,144);
     Label(FString::Printf(TEXT("%s %02d"),Run.Cache()?TEXT("Depot"):Run.Boss()?TEXT("Boss"):TEXT("Room"),Run.ShortVisit()?Run.Leg:Run.Depth()),
         102,67,17,Tone,0,78);
     Label(Paths[Choice],189,67,17,Difficulty,0,65);

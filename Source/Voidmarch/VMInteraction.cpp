@@ -543,8 +543,8 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         if(Value>6 || (Value==6 && !R.CanResume)) return;
         if(Value>0 && Value<6 && !VMObjective::Tour(State))
         {
-            Tell(Value>R.Furthest?FString::Printf(TEXT("Defeat the final boss on %s"),VM::Worlds[Value-1]):
-                FString(TEXT("Start on Earth and push deeper to get here")),6);
+            Tell(Value>R.Furthest?FString::Printf(TEXT("Defeat the boss at stop %d"),Value):
+                FString(TEXT("Launch from stop 1. Your destination is automatic.")),6);
             return;
         }
         if(Value==0 && R.CanResume){Menu(VM::Restart);return;}

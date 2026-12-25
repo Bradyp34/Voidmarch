@@ -2,15 +2,17 @@
 from pathlib import Path
 import unreal as ue
 
-NAMES = ('Hangar', 'Earth', 'Luna', 'Mars', 'Europa', 'Belt', 'Ruins', 'Guardian', 'Finale')
+NAMES = ('Hangar', 'Earth', 'Luna', 'Mars', 'Europa', 'Belt', 'Ruins', 'Guardian', 'Finale', 'Deimos', 'Io', 'Titan', 'Neptune')
 src = Path(ue.Paths.project_saved_dir()).resolve() / 'Music'
 assets = ue.EditorAssetLibrary
 tasks = []
+new_names = []
 for name in NAMES:
     filename = src / (name + '.wav')
-    assert filename.is_file(), str(filename)
     if assets.does_asset_exist('/Game/Audio/Score/' + name):
         continue
+    assert filename.is_file(), str(filename)
+    new_names.append(name)
     task = ue.AssetImportTask()
     for key, value in dict(filename=str(filename), destination_path='/Game/Audio/Score',
                            automated=True, replace_existing=False, save=False).items():
@@ -19,7 +21,7 @@ for name in NAMES:
 
 if tasks:
     ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
-for name in NAMES:
+for name in new_names:
     wave = assets.load_asset('/Game/Audio/Score/' + name)
     assert isinstance(wave, ue.SoundWave), name
     wave.set_editor_property('looping', True)

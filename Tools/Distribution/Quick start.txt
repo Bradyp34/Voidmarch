@@ -3,7 +3,7 @@ VOIDMARCH    /    Windows development build    /    Unreal Engine 5.7.4
 Extract this entire folder before playing and leave the Engine and Voidmarch subdirectories together.
 
 SOLO
-Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Earth and press Enter. Hold Tab to locate the other stations.
+Open Voidmarch.exe. Choose Play. Approach the gold globe straight ahead, press E, choose Start expedition and press Enter. Hold Tab to locate the other stations.
 
 READING GEAR
 Your current gear is on the left. A drop or offer is on the right. The arrows show which stats improve or get worse, including shorter cooldowns. Compare the bonus chips too. A grenade can trade stun for root even if its blast is larger. Taking the item replaces the gear in that slot.
@@ -68,7 +68,7 @@ Outer Ruins     Thunderhead      Hit with your last round and score a melee kill
 In a regular expedition, find both Surges at caches or use Exchange. Check the bag with I to see the two actions, time limit and payoff. Either order works. Landing the same action again keeps the original deadline. A combo recharges in eight seconds. Both evolved powers still work during recharge.
 
 REPEAT EXPEDITIONS
-A new Earth departure changes the opening terrain. Each planet rolls an objective and two different boss hazards. Records keeps your seed, time and crew damage for each planet. Continuing an earlier save preserves its route schedule.
+The game chooses a route for the whole squad. Each new run starts on Earth or Luna. At the globe, browse possible destinations and see which ones you have visited or cleared. Continuing a saved run keeps its original destinations and room schedule.
 
 ROUTE MAP
 After claiming the reward, use the glowing central gate. Inspect a route with the D-pad, arrows, W/S, 1-3 or a click. Press A or Enter, or click Travel, to commit. Back out with B, Esc or right click. The host confirms once the squad gathers.
@@ -110,13 +110,13 @@ SURGES AND CLASS TREES
 Claim a cache to gain 2 insight, or 3 after a boss. Hard grants 1 extra insight. Once everyone has claimed a reward, press I to open your bag. Use Tab, LB/RB or a tab title to inspect each equipped Surge and your chosen class path. Spend insight between fights. Choose one side of each fork. The last row resets that tree for 30 salvage and returns the points.
 
 Use Exchange to equip a missed or newly rolled Surge for 45 salvage. Check the outgoing Surge and any broken pair. Its insight returns to you. You can pick it again later for the same cost. Try dashing near enemies with Ice wake, then pulling them into a melee strike with Rift edge. Both evolve when paired.
-Your second slot opens after the first depot raid. The third opens on Luna. From Mars onward, the depot can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
+Your second slot opens after the first depot raid. The third opens at the second stop. From the third stop onward, the depot can offer a trade for an unpaired Surge. Inspect the trade on the card before you claim it. A wipe or extraction ends the build.
 
 PLANET TOUR
 Use Planet tour.cmd to try every operator, gun, melee weapon, grenade and spell. This solo mode keeps separate settings and discards progress on exit. Choose Play, hold Tab to find Operators and Armory, then choose any planet at the globe. Start in room 2 for the objective and first boss.
 
 OPERATORS
-Use the roster to compare species, gear, tactical, passive and two paths. Hold A or D or use the right stick to turn the model. Select a pilot first, then customize the kit at the Armory. New profiles start with Vanguard and Mender. Buy Strider for 3 points or Pyre for 4 in the Archive, even before clearing Earth. Each 150 XP earns one account level and one point. Check the Archive for level, planet and secret challenges.
+Use the roster to compare species, gear, tactical, passive and two paths. Hold A or D or use the right stick to turn the model. Select a pilot first, then customize the kit at the Armory. New profiles start with Vanguard and Mender. Buy Strider for 3 points or Pyre for 4 in the Archive, even before clearing a planet. Each 150 XP earns one account level and one point. Check the Archive for level, planet and secret challenges.
 At Armory, select Gun, Melee, Ordnance, Active or Passive. Highlight a gun to preview it in your operator's hands. Click an item to equip it. Use Loadout, right-click, Escape or controller B to back out. Available gear includes your operator's own starting kit. Browse locked gear at the Archive. Secret entries keep their names and models hidden until you acquire them.
 Earn both alternate abilities separately on the operator you want to use. Active (5 points) requires specific kills within six seconds of using the default ability and a Hard boss clear on the same planet. Passive (4 points) requires a different kill goal and reaching the end of the final boss fight without a down on that planet. Open Pause > Squad to check progress. In the Archive, select a completed secret to review the challenge. Previous purchases remain unlocked.
 Try Vanguard's V near a charging enemy to stagger it. With Strider, throw Arc on Q, press V to refresh it and throw again. Aim Catalyst's V at a cluster to recover ordnance time. Overdrive boosts damage and firing speed. Guard prevents damage.
@@ -177,7 +177,7 @@ GUN CONVERSIONS
 Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit any of the three patterns for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends.
 Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
 
-Complete the marked objective in room 2. Hold Tab for locations. In rooms 3 and 6 the boss adds a planet attack. A small red arc points toward danger. Watch for special attacks that mark their area on the ground.
+Complete the marked objective in room 2. Hold Tab for locations. Each destination has two bosses, one in room 3 and another in room 6. Watch the red arc for incoming attacks and the ground markings for special attacks. Your objective can change between visits.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
 Luna            Shoot the gold dish cores. Jump at impact or escape the quake.
@@ -185,6 +185,10 @@ Mars            Carry cells to the furnace. Crouch or take cover from flares.
 Europa          Melee the ice anchors. Move inside or outside the ice ring.
 Asteroid Belt   Race through rings 1-3. Dodge the meteor and its fragments.
 Outer Ruins     Shoot runes in order. Move between the arms of the cross.
+Deimos          Jump inside the purple rings. Follow the lights if an order is marked.
+Io              Enter the glowing vent, then get everyone out of the red ring.
+Titan           Collect the green samples, then hold the gold purifier.
+Neptune         Shoot the rods before time runs out. Watch for the next lit target.
 
 Open the chest with E. Inspect the three choices with the arrows or W/S. Press Enter, click or use 1-3 to claim one. Replaced gear falls beside the chest. Grab an upgrade or relic to keep your loadout. Upgrades from a depot raise future upgrade costs.
 
@@ -193,7 +197,8 @@ Starting gear is plain. Guns, blades, grenades and spells from enemies or chests
 Pick a class path from a boss chest to lock it in for this expedition. Further boss chests offer its next rank. Press I to inspect your build.
 
 AT THE SHIP
-New expeditions start on Earth. Luna and Mars are already on the route. The last boss on Mars unlocks Europa. Clear Europa to open the Asteroid Belt and clear the Belt to reach the Outer Ruins. Each first clear banks two points. These unlocks survive a wipe.
+The first three stops are open from the beginning. Start on Earth or Luna, then face Mars or Deimos and Europa or Io. Finishing stop 3 opens the Asteroid Belt or Titan. Finishing stop 4 opens Neptune. Defeat the final boss there to reach the Outer Ruins.
+Each destination awards two points the first time you clear it. These points and your unlocked stops survive a wipe.
 
 After everyone takes their final boss reward, gather at the center gate. The host presses E to choose.
 Extract banks the displayed ship bonus and ends this run. A new run starts with your base loadout.

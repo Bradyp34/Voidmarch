@@ -201,7 +201,8 @@ struct FTest
             return false;
         }
         if(Pushed && (P.Skill!=0 || P.Grenade!=0 || P.Buff!=0)) return false;
-        if(R.VisitVersion!=FVMRun::CurrentVisit || R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
+        if(R.Itinerary!=Old.Itinerary || R.Destination()!=Old.Destination() ||
+            R.VisitVersion!=FVMRun::CurrentVisit || R.Layout()!=Old.Layout() || R.Remaining!=Old.Remaining || S.Pending!=Old.Remaining ||
             R.Charge!=Old.Charge || R.ObjectiveStep!=Old.ObjectiveStep || R.ObjectiveMask!=Old.ObjectiveMask ||
             !S.Foes.IsEmpty() || Drops.Num()!=S.Drops.Num()) return false;
         for(int I=0;I<Drops.Num();++I)
@@ -229,6 +230,9 @@ struct FTest
         if(Memory.AvailableVirtual<1536ull*1024*1024)
             return TEXT("insufficient free commit for the next room");
         const auto& R=S.Run;
+        if(R.Itinerary!=VMTravel::Roll(Seed) || !VMTravel::Valid(R.Itinerary) ||
+            S.Profile->Checkpoint.Itinerary!=R.Itinerary || !(R.Visited&(1<<R.Destination())))
+            return TEXT("discovery or itinerary changed on room entry");
         if(R.Stage!=VM::Fight || R.World!=World || R.Seed!=Seed || R.Leg!=Leg || R.Route!=Path() ||
             !R.ShortVisit() || R.RoomCount()!=RoomTotal || R.Departure()!=(Leg==6) || R.FinalBoss()!=(Leg==6) ||
             R.Danger()!=Danger() || R.Boss()!=Boss() || R.Cache()!=Depot() || R.Hold()!=Mission() ||
@@ -568,7 +572,10 @@ struct FTest
             if(I) Expected+=TEXT("   /   ");
             Expected+=Gates()[I]=='E'?TEXT("Easy"):Gates()[I]=='H'?TEXT("Hard"):TEXT("Medium");
         }
-        if(S.History.IsEmpty() || S.History[0].Difficulty!=Expected) return TEXT("debrief gate sequence");
+        const int ClearedId=R.DestinationAt(World);
+        if(S.History.IsEmpty() || !S.History[0].Summary.Contains(VMTravel::Name(ClearedId)) ||
+            !(R.Conquered&(1<<ClearedId))) return TEXT("destination clear or history mismatch");
+        if(S.History[0].Difficulty!=Expected) return TEXT("debrief gate sequence");
         if(R.Victories!=int(!Push) || R.NextWorld!=0 || R.Furthest!=FMath::Clamp(World+1,2,5) ||
             R.CanResume!=Push || S.Profile->Account.CanResume!=Push || S.History.Num()!=World+1 ||
             R.Stake!=(Push?Payout:0) || R.Pushes!=World+int(Push) ||

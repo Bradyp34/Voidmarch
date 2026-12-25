@@ -37,12 +37,15 @@ void CopyAccess(FVMRun& To,const FVMRun& From)
     To.SeenUpgrades=From.SeenUpgrades;
     To.SeenAugments=From.SeenAugments;
     To.ClearMask=From.ClearMask;
+    To.Visited=From.Visited;
+    To.Conquered=From.Conquered;
     To.LegacySecrets=From.LegacySecrets;
     To.PersonalChallenges=To.ChallengeRoster=true;
 }
 bool ValidAccess(const FVMRun& A,int32 Coat)
 {
     return A.XP>=0 && A.XP<1000000000 && A.Points>=0 && A.Points<1000000000 &&
+        !(A.Visited&~VMTravel::Mask) && !(A.Conquered&~A.Visited) &&
         !(A.ClearMask&~63) && !(A.Unlocked&~16383) && (A.Unlocked&3)==3 &&
         !(A.GunMask>>24) && (A.GunMask&9)==9 && !(A.PowerMask>>12) && (A.PowerMask&129)==129 &&
         !(A.BladeMask>>5) && (A.BladeMask&3)==3 && !(A.PerkMask&~15) &&
@@ -71,6 +74,7 @@ bool RetainsProgress(const FVMRun& Next,const FVMRun& Old)
         !(Old.SeenRelics&~Next.SeenRelics) &&
         !(Old.SeenUpgrades&~Next.SeenUpgrades) &&
         !(Old.SeenAugments&~Next.SeenAugments) &&
+        !(Old.Visited&~Next.Visited) && !(Old.Conquered&~Next.Conquered) &&
         !(Old.ClearMask&~Next.ClearMask);
 }
 }
@@ -221,6 +225,7 @@ void AVMState::Resume(const TArray<int32>* ApprovedSlots)
     }
     Run.World=C.World; Run.Seed=C.Seed; Run.Kills=C.Kills;
     Run.VisitVersion=C.VisitVersion;
+    Run.Itinerary=C.Itinerary;
     Run.Junction=C.Junction;
     Run.ChoiceBits=C.ChoiceBits;
     Run.Pushes=C.Pushes; Run.Stake=C.Stake;
@@ -274,30 +279,38 @@ void AVMState::SecureWorld()
 {
     if(!HasAuthority() || Run.World<0 || Run.World>5 || !Run.FinalBoss()) return;
     const int32 Bit=1<<Run.World;
+    const int32 PlaceBit=1<<Run.Destination();
     for(auto* Member:Team()) if(!Member->IsLocallyControlled())
     {
         auto& A=Member->Progress();
-        if(!(A.ClearMask&Bit))
+        const bool First=(A.Conquered&PlaceBit)==0;
+        const bool NewDepth=!(A.ClearMask&Bit);
+        A.ClearMask|=Bit;
+        A.Conquered|=PlaceBit;
+        A.Visited|=PlaceBit;
+        if(First)
         {
-            A.ClearMask|=Bit;
             A.Points+=FVMRun::FirstClearPoints;
-            Member->Tell(TEXT("First clear   /   +2 points"),7);
-            Member->SyncArchive();
+            Member->Tell(FString::Printf(TEXT("First clear of %s   +%d points"),Run.PlaceName(),FVMRun::FirstClearPoints),7);
         }
+        if(First || NewDepth) Member->SyncArchive();
     }
-    if(Run.ClearMask&Bit) return;
+    const bool First=!(Run.Conquered&PlaceBit);
+    if(!First && (Run.ClearMask&Bit)) return;
     Run.ClearMask|=Bit;
-    Run.ClearedHere=true;
-    Run.Points+=FVMRun::FirstClearPoints;
+    Run.Visited|=PlaceBit;
+    Run.Conquered|=PlaceBit;
+    Run.ClearedHere=First;
+    if(First) Run.Points+=FVMRun::FirstClearPoints;
     const int32 Before=Run.Furthest;
     Run.Furthest=FMath::Max(Before,FMath::Min(5,Run.World+1));
-    // Save the award even if reinforcements wipe the team or the game closes
-    // before the cache. Leave the playable checkpoint at its safe boundary.
+    // Retain the award if the squad falls to reinforcements before the cache.
     if(Profile && Run.CanResume && Profile->Checkpoint.World==Run.World)
-        Profile->Checkpoint.ClearedHere=true;
+        Profile->Checkpoint.ClearedHere=First;
     Save(false);
-    FString Award=FString::Printf(TEXT("First clear   /   +%d points"),FVMRun::FirstClearPoints);
-    if(Run.Furthest>Before) Award+=FString::Printf(TEXT("   /   %s unlocked"),VM::Worlds[Run.Furthest]);
+    FString Award=First?FString::Printf(TEXT("First clear of %s   +%d points"),Run.PlaceName(),FVMRun::FirstClearPoints):
+        FString::Printf(TEXT("%s secured"),Run.PlaceName());
+    if(Run.Furthest>Before) Award+=FString::Printf(TEXT("    Stop %d unlocked"),Run.Furthest+1);
     for(auto* P:Team()) if(P->IsLocallyControlled()) P->Tell(Award,7);
     ForceNetUpdate();
 }

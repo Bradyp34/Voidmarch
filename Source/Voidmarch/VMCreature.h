@@ -10,7 +10,7 @@ class UProceduralMeshComponent;
 class FVMCreature
 {
 public:
-    void Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed=0, int32 Slot=0);
+    void Build(USceneComponent* Root, int32 Type, int32 WorldIndex, int32 Variant, bool bBoss, uint8 Breed=0, int32 Slot=0, uint8 Family=0);
     void Animate(float Dt, float Move01, float Attack01, float Flinch01, float Time);
     FVector Core() const;
     FVector WeakSpot() const;
@@ -21,6 +21,7 @@ private:
     float Phase = 0, Stride = 0, Pace = 0;
     float SizeFactor = 1;
     TWeakObjectPtr<UProceduralMeshComponent> Body, Iris;
-    TWeakObjectPtr<UProceduralMeshComponent> Limb[8];
+    TWeakObjectPtr<UProceduralMeshComponent> Limb[8], Crest[2];
+    uint8 Origin=0;
     FVector Pivots[8]{};
 };

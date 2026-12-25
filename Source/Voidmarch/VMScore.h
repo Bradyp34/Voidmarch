@@ -8,7 +8,7 @@ struct FVMRun;
 
 namespace VMScore
 {
-    enum class ETrack : uint8 { Hangar, Earth, Luna, Mars, Europa, Belt, Ruins, Guardian, Finale, Count };
+    enum class ETrack : uint8 { Hangar, Earth, Luna, Mars, Europa, Belt, Ruins, Guardian, Finale, Deimos, Io, Titan, Neptune, Count };
     void Tick(AVMPilot& P,const FVMRun& Run,float Dt);
     void Stop(AVMState& S);
 

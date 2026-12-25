@@ -24,6 +24,9 @@ namespace VMVisit
 
     inline int32 BossIndex(const FVMRun& R)
     {
+        // Branched expeditions use a permanent pair per destination. The
+        // matching arena and boss stay together even if their order flips.
+        if(R.Branched()) return 2*R.Destination()+int32(AlternateBoss(R));
         constexpr int32 Pools[][4]={
             {0,2,1,6}, {3,7,5,9}, {10,8,6,4}, {9,5,7,11}, {4,3,8,10}, {11,5,3,1}
         };
