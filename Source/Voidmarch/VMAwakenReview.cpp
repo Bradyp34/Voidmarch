@@ -45,6 +45,11 @@ void VMAwaken::Review(AVMState& S,AVMPilot& P,APlayerController& PC,int Step,boo
         K.Money=185;
         K.HP=K.MaxHP()-25;
         P.Skill=P.Grenade=P.Guard=P.Buff=0;
+    }
+    // The pilot dismisses old menus when it observes a new room serial.
+    // Open the bag after that transition, as a player would.
+    if(Beat==4)
+    {
         P.Menu(VM::Backpack);
         P.Selected=Id;
         P.First=FMath::Clamp(Id-4,0,3);
