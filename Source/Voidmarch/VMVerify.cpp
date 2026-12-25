@@ -12,6 +12,9 @@
 #include "VMMasteryArt.h"
 #include "VMEvadeArt.h"
 #include "VMLinkFX.h"
+#include "VMRedlineTour.h"
+#include "VMRedlineShop.h"
+#include "VMRedlineFX.h"
 #include "VMEvadeReview.h"
 #include "VMAwakenArt.h"
 #include "VMRuptureArt.h"
@@ -243,6 +246,12 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMRedlineReview")))
+    {
+        extern void VMRedlineReview(AVMState&,AVMPilot&,APlayerController&,int,bool);
+        VMRedlineReview(*this,*P,*PC,Step,Snaps);
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMLinkReview")))
@@ -2386,6 +2395,16 @@ void AVMState::Verify(float Dt)
                     if(VMFollow::Practice(*this))
                         Check(P->Kit.Path==World%2 && P->Kit.Evolution==World/2 && P->Kit.Rank==(World<2?1:3) && VMFollow::IdFor(P->Kit)==2*P->Kit.Op+World%2 &&
                             VMFollow::Remaining(*P)<=0,TEXT("practice grants exactly one selected class path"));
+                    if(VMRedlineTour::Practice(*this))
+                    {
+                        const auto& K=P->Kit;
+                        const auto& Preset=VMRedlineTour::Presets[World];
+                        Check(K.Redline==World+1 && K.Overclocked() && VMRedline::Valid(K) &&
+                            K.Gun==Preset.Gun && K.Power==Preset.Power && K.Blade==Preset.Blade &&
+                            K.Ammo==K.MaxAmmo() && (K.Redline!=VMRedline::LastEmber || K.Ammo==4) &&
+                            K.ShieldLimit()==25 && !K.ShopSpent && !Run.CanResume && !VMLink::Mask(K),
+                            TEXT("Redline practice deploys the selected module and loadout without a checkpoint"));
+                    }
                     if(VMLink::Practice(*this))
                         Check(VMLink::Element(P->Kit)==World && (VMLink::Mask(P->Kit)&2) &&
                             P->Kit.Ammo==P->Kit.MaxAmmo() && !Run.CanResume,TEXT("practice starts with the matching weapon and ordnance"));
@@ -2747,6 +2766,9 @@ void AVMState::Verify(float Dt)
             Check(LinkSounds.Num()==2 && !LinkSounds.Contains(nullptr),TEXT("link arm and release sounds"));
             Check(VMLink::Test(*this,*P),TEXT("elemental link activation, ownership and reset"));
             Check(VMLinkFX::Test(*this),TEXT("elemental link animation and cleanup"));
+            Check(VMRedline::Test(*this,*P),TEXT("Redline module effects, protection and resets"));
+            Check(VMRedlineShop::Test(),TEXT("Redline depot stock and receipts"));
+            Check(VMRedlineFX::Test(*this,*P),TEXT("Redline animation and cleanup"));
             Check(VMCrown::Test(*P),TEXT("crown deck and power lifetime"));
             Check(VMCrown::TestCombat(*P),TEXT("six elite attacks and counterplay"));
             Check(VMCrown::TestArt(*this),TEXT("six crown models, charging and warnings"));
@@ -3129,7 +3151,7 @@ void AVMState::Verify(float Dt)
                 StandAt(0); P->Interact(); P->Choose(0);
                 Check(P->Kit.Mag>1,TEXT("cache purchase"));
                 P->Panel=1;
-                Check(P->PageTabs()==3 && P->Count()==6,TEXT("six rotating offers alongside services and conversions"));
+                Check(P->PageTabs()==4 && P->Count()==6,TEXT("six rotating offers alongside services, conversions and Redline"));
                 const auto BeforeShop=P->Kit;
                 const auto Stock=VMFabricator::Offer(Run,P->Kit,0);
                 const int OldDrops=Drops.Num();

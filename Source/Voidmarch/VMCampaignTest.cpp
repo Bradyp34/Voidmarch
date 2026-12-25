@@ -121,6 +121,7 @@ struct FTest
     const bool Invest=Deep && FParse::Param(FCommandLine::Get(),TEXT("VMInvest"));
     const bool Links=Invest && VMDeepBuild::LinkPilot();
     int32 Taken=0,Shots=0,Dealt=0,Other=0;
+    int32 Module=0,Bursts=0,ModuleDamage=0,Absorbed=0;
     int32 BossStart=INDEX_NONE;
     const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
     int Diversion=INDEX_NONE;
@@ -285,6 +286,10 @@ struct FTest
         if(!Combat && (Leg==2 || Leg==6) && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
         BossStart=INDEX_NONE;
         Taken=P.Kit.DamageTaken;
+        Module=P.Kit.Overclocked()?P.Kit.Redline:0;
+        Bursts=P.RedlineBursts;
+        ModuleDamage=P.RedlineDamage;
+        Absorbed=P.RedlineAbsorbed;
         Shots=P.Kit.Shots;
         Dealt=P.Kit.DamageDone;
         Other=P.Kit.Output.Effects;
@@ -333,6 +338,15 @@ struct FTest
         return P.Focus()==Station;
     }
 
+    // Snapshot each room separately. Planet transitions reset the pilot's
+    // counters, and a wipe never reaches the usual room-clear report.
+    void Defense(const AVMPilot& P,bool Wipe) const
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM DEEP DEFENSE world=%d leg=%d module=%d bursts=%d damage=%d absorbed=%d taken=%d result=%s"),
+            World,Leg,Module,P.RedlineBursts-Bursts,P.RedlineDamage-ModuleDamage,
+            P.RedlineAbsorbed-Absorbed,P.Kit.DamageTaken-Taken,Wipe?TEXT("wipe"):TEXT("clear"));
+    }
+
     const TCHAR* Cleared(AVMState& S,AVMPilot& P,APlayerController& PC)
     {
         const auto& R=S.Run;
@@ -369,6 +383,7 @@ struct FTest
         }
         if(Deep)
         {
+            Defense(P,false);
             const auto& K=P.Kit;
             UE_LOG(LogTemp,Display,TEXT("VM DEEP ROOM world=%d destination=%d leg=%d seconds=%d shots=%d damage=%d effects=%d taken=%d hp=%.0f max=%.0f risk=%d"),
                 World,R.Destination(),Leg,R.Elapsed-EntryTime,K.Shots-Shots,K.DamageDone-Dealt,K.Output.Effects-Other,
@@ -695,7 +710,11 @@ struct FTest
         if(!PC || !P.State || !P.Eye || !P.SawTitle) return nullptr;
         P.Auto=true;
         auto& R=S.Run;
-        if(R.Stage==VM::Lost) return TEXT("squad wipe");
+        if(R.Stage==VM::Lost)
+        {
+            if(Deep && Step==EStep::Fight) Defense(P,true);
+            return TEXT("squad wipe");
+        }
         if(P.LastRoom!=R.Serial || P.LastStage!=R.Stage) return nullptr;
         if(Deep && (Step==EStep::Chest || Step==EStep::Gate || Step==EStep::Exit) && R.Elapsed!=CombatEnd)
             return TEXT("threat rose while shopping");

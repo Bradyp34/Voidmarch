@@ -24,6 +24,7 @@
 #include "VMTravel.h"
 #include "VMEvade.h"
 #include "VMLink.h"
+#include "VMRedline.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -77,6 +78,13 @@ struct FVMKit
     UPROPERTY() int32 Earned=0;
     UPROPERTY() int32 FieldSpent=0;
     UPROPERTY() int32 ShopSpent=0;
+    UPROPERTY() int32 Redline=0;
+    UPROPERTY() bool RedlineActive=false;
+    UPROPERTY() int32 RedlineStop=0;
+    UPROPERTY() int32 RedlinePrior=0;
+    UPROPERTY() int32 RedlineRevision=0;
+    bool Overclocked() const {return RedlineActive && Redline>0 && Redline<=VMRedline::Count;}
+    float ShieldLimit() const {return Overclocked()?float(VMRedline::Capacity):BarrierCap;}
     UPROPERTY() int32 StockStop=0;
     UPROPERTY() int32 StockSold=0;
     UPROPERTY() int32 StockFallback=0;
@@ -145,7 +153,7 @@ struct FVMKit
     void Shield(float Amount)
     {
         if(HP<=0 || Amount<=0) return;
-        Barrier=FMath::Min(BarrierCap,Barrier+Amount);
+        Barrier=FMath::Min(ShieldLimit(),Barrier+Amount);
         BarrierTime=BarrierSeconds=BarrierDuration;
     }
     void AdvanceBarrier(float Dt)
@@ -582,6 +590,9 @@ public:
     TSharedPtr<VMImpact::FPool> ImpactPool;
     TSharedPtr<FVMTraitEffects> TraitEffects;
     TSharedPtr<struct FVMLinkEffects> LinkEffects;
+    TSharedPtr<struct FVMRedlineEffects> RedlineEffects;
+    UFUNCTION(NetMulticast,Unreliable) void RedlineBurst(AVMPilot* Shooter,int32 Room,uint8 Id,
+        FVector_NetQuantize10 From,FVector_NetQuantize10 At,const TArray<FVector>& Targets);
     UPROPERTY() TArray<TObjectPtr<USoundWave>> LinkSounds;
     UFUNCTION(NetMulticast,Unreliable) void LinkImpact(AVMPilot* Shooter,int32 Room,uint8 Element,FVector_NetQuantize10 At,FVector_NetQuantize10 End);
     TSharedPtr<VMBlade::FPool> BladeFX;
@@ -908,6 +919,8 @@ public:
     UPROPERTY(ReplicatedUsing=OnRep_LinkCharge) FVMLinkCharge LinkCharge;
     UFUNCTION() void OnRep_LinkCharge(const FVMLinkCharge& Previous);
     int32 LinkBursts=0;
+    UPROPERTY(Replicated) FVMRedlineState RedlineState;
+    int32 RedlineBursts=0,RedlineDamage=0,RedlineAbsorbed=0;
     UPROPERTY(Replicated) FVMCore OrdnanceCore;
     TSharedPtr<FVMCoreVisual> CoreVisual;
     float CoreLeft=0;

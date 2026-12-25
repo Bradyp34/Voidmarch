@@ -6,6 +6,8 @@
 #include "VMFabricator.h"
 #include "VMLink.h"
 #include "VMOrdnance.h"
+#include "VMRedline.h"
+#include "VMRedlineShop.h"
 
 namespace VMDeepBuild
 {
@@ -16,8 +18,49 @@ bool LinkPilot()
     return Enabled;
 }
 
+bool RedlinePilot()
+{
+    static const bool Enabled=LinkPilot() && FParse::Param(FCommandLine::Get(),TEXT("VMRedlinePilot"));
+    return Enabled;
+}
+
 namespace
 {
+bool FitRedline(AVMPilot& P,FVMKit& Expected,int& Spent)
+{
+    const auto& R=P.State->Run;
+    const int A=VMRedlineShop::Offer(R,Expected,0),B=VMRedlineShop::Offer(R,Expected,1);
+    const int Current=Expected.Redline;
+    int Slot=INDEX_NONE;
+    // The Vanguard pilot favors eye shots and sustained fire. Keep a better
+    // module through later depots, even when there is salvage to spare.
+    for(int Id:{VMRedline::Deadeye,VMRedline::LastEmber,VMRedline::SkyVolley,
+                VMRedline::Rimeburst,VMRedline::Splitstream,VMRedline::Faultbreaker})
+    {
+        if(Id==Current) break;
+        if(Id==A || Id==B){Slot=Id==A?0:1; break;}
+    }
+    const int Cost=Slot!=INDEX_NONE && Expected.Money>=VMRedline::Price?VMRedline::Price:0;
+    if(Cost)
+    {
+        P.Panel=VMRedlineShop::Panel;
+        P.Choose(Slot);
+        P.Panel=0;
+        Expected.RedlinePrior=Current;
+        Expected.Redline=Slot==0?A:B;
+        Expected.RedlineActive=true;
+        Expected.RedlineStop=R.World+1;
+        Expected.RedlineRevision=(Expected.RedlineRevision+1)%32768;
+        Expected.Barrier=FMath::Min(Expected.Barrier,Expected.ShieldLimit());
+        Spent+=Cost;
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM DEEP DEAL world=%d leg=%d offers=%d,%d prior=%d equipped=%d salvage=%d spent=%d [%s | %s] -> %s"),
+        R.World,R.Leg,A,B,Current,P.Kit.Redline,Expected.Money,Cost,VMRedline::Name(A),VMRedline::Name(B),
+        P.Kit.Overclocked()?VMRedline::Name(P.Kit.Redline):TEXT("none"));
+    return P.Screen==VM::Shop && P.Kit.Redline==Expected.Redline && P.Kit.Overclocked()==bool(Expected.Redline) &&
+        P.Kit.Money==Expected.Money-Spent;
+}
+
 // Estimate sustained fire with reloads. The pilot aims at eyes, so value
 // the center ray more highly than the less reliable outside pellets.
 float Sustained(const FVMKit& K)
@@ -137,10 +180,10 @@ bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VM
 
 bool Shop(AVMPilot& P,FVMKit& Expected,int& Spent)
 {
-    // Pay for a health top-up before looking for
-    // missing pieces on the stock page. Use the same Choose path as players.
+    if(RedlinePilot() && !FitRedline(P,Expected,Spent)) return false;
+    // Reserve remaining salvage for a health top-up before checking stock.
     const int HealCost=Expected.Price(6);
-    if(Expected.MaxHP()-Expected.HP>=30 && Expected.Money>=HealCost)
+    if(Expected.MaxHP()-Expected.HP>=30 && Expected.Money-Spent>=HealCost)
     {
         P.Choose(6);
         Expected.Heal(60);

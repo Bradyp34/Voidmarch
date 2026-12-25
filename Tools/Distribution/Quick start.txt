@@ -66,6 +66,11 @@ Battering ram   Use the same move to pierce enemies in a line.
 Lockdown        Use the same move to root a group around the impact.
 Retort          Fire one shot. Press V, then press R and finish reloading for protection.
 
+REDLINE
+At the room 4 fabricator, open Redline to compare two personal modules. Installing or replacing one costs 90 salvage. While active, it cuts your shield limit from 75 to 25 and incoming attacks deal 25% more damage. Switch it off or back on for free at a depot. A replacement discards the old module.
+Watch the marker above your abilities for the trigger, charges or cooldown. For example, dash with Splitstream, then shoot four enemies to chain lightning. Hits on the same enemy work too. Only direct hits spend charges.
+Launch Redline practice.cmd to try all six. Choose Play, use the gold globe at Mission launch and choose a module. Leave the landing area to start the fight. Practice uses a separate profile.
+
 ELEMENTAL LINKS
 Match your gun's element with your ordnance, melee weapon or active ability. At least one item in the matching pair must be found during the expedition. Look for the link symbol beside your ammo or check Reactions in your bag.
 Cast matching ordnance or use a matching active to charge your next gun hit. For a matching blade, land a melee hit. Listen for the click and look for NEXT HIT. Misses keep the charge. The link needs five seconds to recharge after a hit. Swapping equipment, going down or leaving the room clears a pending shot.

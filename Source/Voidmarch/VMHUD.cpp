@@ -16,11 +16,13 @@
 #include "VMAwakenPanel.h"
 #include "VMReward.h"
 #include "VMFabricator.h"
+#include "VMRedlineShop.h"
 #include "VMConversionPanel.h"
 #include "VMSurge.h"
 #include "VMPairPanel.h"
 #include "VMReactionPanel.h"
 #include "VMLinkPanel.h"
+#include "VMRedlineTour.h"
 #include "VMFollowPanel.h"
 #include "VMEvolutionPanel.h"
 #include "VMCrownPanel.h"
@@ -82,6 +84,135 @@ constexpr FOperatorCard Cards[]={
 };
 static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VM::Ops));
 static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VMSpecies::Palette));
+
+template<class TLine,class TLabel>
+void DrawRedlineShop(const FVMRun& Run,const FVMKit& Kit,int Selected,float Width,bool Pad,
+    const VMUI::FBrush& UI,const TLine& Line,const TLabel& Label)
+{
+    using namespace VMRedlineShop;
+    using VM::Paper;
+    using VM::Muted;
+    using VM::Mint;
+    using VM::Gold;
+    constexpr uint32 Risk=0xFF927F;
+    const bool Own=Kit.Redline!=0,Active=Kit.Overclocked(),Safety=Selected==Toggle;
+    const int Items[]={Offer(Run,Kit,0),Offer(Run,Kit,1),Kit.Redline};
+    const int Chosen=Items[Selected];
+    const bool Installed=Chosen==Kit.Redline,Affordable=Kit.Money>=VMRedline::Price;
+    const bool Enabled=Safety || (!Installed && Affordable);
+    const uint32 Accent=VMRedline::Color(Chosen);
+    const FString PriceLabel=FString::Printf(TEXT("%d salvage"),VMRedline::Price);
+    Label(TEXT("REDLINE MODULES"),49,199,16,Gold);
+    Label(TEXT("One slot per pilot"),643,199,17,Muted,1,258);
+    for(int I=0;I<=Toggle;++I)
+    {
+        const float Y=FirstY+I*Pitch;
+        const int Id=Items[I];
+        if(!Id)
+        {
+            UI.Plate(48,Y,595,Height,0x1D2036,VMUI::Deep);
+            Label(TEXT("Empty module slot"),70,Y+19,24,Muted);
+            Label(TEXT("Your module stays with you until the run ends."),70,Y+58,19,Paper,0,550);
+            Label(TEXT("Replacing it costs 90 salvage and discards the old one."),70,Y+87,18,Muted,0,550);
+            continue;
+        }
+        const bool On=Selected==I,Current=I==Toggle,Held=Id==Kit.Redline;
+        const uint32 C=VMRedline::Color(Id);
+        UI.Plate(48,Y,595,Height,On?C:VMUI::Edge,On?C:VMUI::Deep);
+        UI.Plate(50,Y+2,591,Height-4,UI.Contrast?0:On?0x303657:0x1D2036,VMUI::Deep);
+        UI.Gem(76,Y+27,On?9:6,C,On);
+        Label(Current?TEXT("YOUR MODULE"):I?TEXT("OFFER  02"):TEXT("OFFER  01"),96,Y+17,16,C);
+        if(Current) Label(Active?TEXT("Active"):TEXT("Disabled"),620,Y+16,18,Active?Mint:Muted,1);
+        else if(Held) Label(TEXT("Installed"),620,Y+16,18,Mint,1);
+        else Label(PriceLabel,620,Y+16,18,Affordable?Gold:Risk,1);
+        Label(VMRedline::Name(Id),70,Y+42,26,Paper,0,543);
+        Label(Current?(Active?TEXT("Turn off for free at this depot"):TEXT("Reactivate for free at this depot")):
+            VMRedline::Trigger(Id),70,Y+84,19,On?Paper:Muted,0,545);
+    }
+    Label(Own?TEXT("Select your module to turn its power and risk on or off."):
+        TEXT("Select a module to see its power and risk."),50,666,18,Muted,0,589);
+
+    const float L=ButtonX(Width),End=L+ButtonWidth;
+    UI.Panel(L-24,82,ButtonWidth+48,623,Accent,Line);
+    const float CX=L+54,CY=161;
+    // A segmented gauge surrounds the module's own combat motif.
+    for(int I=0;I<10;++I)
+        UI.Arc(CX,CY,49,I*UE_TWO_PI/10.f+.05f,.49f,I>7?Risk:Accent,4,1.f,Line);
+    auto Stroke=[&](float A,float B,float C,float D){Line(CX+A,CY+B,CX+C,CY+D,Accent,4);};
+    if(Chosen==VMRedline::Deadeye)
+    {
+        UI.Arc(CX,CY,20,0,UE_TWO_PI,Accent,3,1.f,Line);
+        for(int D:{-1,1}){Stroke(0,D*11,0,D*30); Stroke(D*11,0,D*30,0);}
+        UI.Gem(CX,CY,6,Paper);
+    }
+    else if(Chosen==VMRedline::Splitstream)
+    {
+        Stroke(-26,0,-5,0);
+        for(int D:{-1,1}){Stroke(-5,0,12,D*17); Stroke(12,D*17,28,D*17);}
+    }
+    else if(Chosen==VMRedline::Faultbreaker)
+    {
+        Stroke(-32,0,-12,0); Stroke(-12,0,-3,-24); Stroke(-3,-24,4,24);
+        Stroke(4,24,13,0); Stroke(13,0,32,0);
+    }
+    else if(Chosen==VMRedline::LastEmber)
+    {
+        Stroke(10,-27,-16,-5); Stroke(-16,-5,-18,11); Stroke(-18,11,0,25);
+        Stroke(0,25,19,9); Stroke(19,9,14,-9); Stroke(14,-9,3,-2); Stroke(3,-2,10,-27);
+        UI.Gem(CX,CY+9,8,Paper);
+    }
+    else if(Chosen==VMRedline::Rimeburst)
+    {
+        for(int I=0;I<6;++I)
+        {
+            const float A=I*UE_TWO_PI/6.f,X=FMath::Cos(A),Y=FMath::Sin(A);
+            Stroke(0,0,30*X,30*Y);
+            for(int D:{-1,1}) Stroke(X*15,Y*15,22*X+D*9*Y,22*Y-D*9*X);
+        }
+    }
+    else for(int D:{-1,1}) for(int Y:{-23,-5,13}) Stroke(0,Y,D*19,Y+12);
+    Label(Safety?TEXT("YOUR MODULE"):Installed?TEXT("INSTALLED"):TEXT("MODULE PREVIEW"),L+131,123,16,Accent);
+    Label(VMRedline::Name(Chosen),L+130,148,38,Paper,0,ButtonWidth-132);
+    Label(VMRedline::Trigger(Chosen),L,231,21,Accent,0,ButtonWidth);
+    const FString Effect=VMRedline::Benefit(Chosen);
+    int BreakAt=Effect.Len();
+    if(BreakAt>45)
+    {
+        BreakAt=Effect.Len()/2;
+        while(BreakAt<Effect.Len() && Effect[BreakAt]!=' ') ++BreakAt;
+    }
+    Label(Effect.Left(BreakAt),L,269,22,Paper,0,ButtonWidth);
+    if(BreakAt<Effect.Len()) Label(Effect.Mid(BreakAt+1),L,302,22,Paper,0,ButtonWidth);
+    UI.Plate(L,355,ButtonWidth,138,0x392239,0x241B2D);
+    Label(TEXT("WHILE ACTIVE"),L+21,371,16,Risk);
+    Label(TEXT("You take 25% more damage."),L+21,402,23,Paper,0,ButtonWidth-40);
+    Label(FString::Printf(TEXT("Your shield cap drops from %.0f to %d."),FVMKit::BarrierCap,VMRedline::Capacity),
+        L+21,445,21,Paper,0,ButtonWidth-40);
+    if(Own && !Installed)
+    {
+        Label(FString::Printf(TEXT("Replaces %s"),VMRedline::Name(Kit.Redline)),L,511,20,Gold,0,ButtonWidth);
+        Label(VMRedline::Benefit(Kit.Redline),L,546,18,Muted,0,ButtonWidth);
+        Label(TEXT("The old module is lost. The new one activates immediately."),L,575,17,Paper,0,ButtonWidth);
+    }
+    else
+    {
+        Label(Installed?(Active?TEXT("Currently active"):TEXT("Currently disabled")):
+            TEXT("Activates immediately"),L,521,21,Gold);
+        Label(Safety && Active?TEXT("Turn off the power and both penalties. You keep the module."):
+            TEXT("You can switch this module on or off for free at any depot."),L,561,18,Paper,0,ButtonWidth);
+    }
+    const FString Button=Safety?FString(Active?TEXT("Disable for free"):TEXT("Activate for free")):
+        Installed?FString(TEXT("Already installed")):
+        !Affordable?FString::Printf(TEXT("Need %d more salvage"),VMRedline::Price-Kit.Money):
+        FString::Printf(TEXT("%s for %s"),Own?TEXT("Replace"):TEXT("Install"),*PriceLabel);
+    UI.Plate(L,ButtonY,ButtonWidth,ButtonHeight,Enabled?Gold:VMUI::Slate,Enabled?0xFFB55B:VMUI::Slate);
+    if(Enabled)
+    {
+        UI.Plate(L+12,ButtonY+10,86,ButtonHeight-20,VMUI::Deep,0x272139,6);
+        Label(Pad?TEXT("A"):TEXT("ENTER"),L+55,ButtonY+17,18,Gold,.5f,69);
+    }
+    Label(Button,(L+End)*.5f+(Enabled?44:0),ButtonY+14,23,Enabled?VMUI::Deep:Installed?Mint:Risk,.5f,438);
+}
 
 // Keep the sight clear. Overlapping shots from a single direction share
 // one crescent and brighten as the nearest impact approaches.
@@ -193,6 +324,7 @@ void AVMHUD::DrawHUD()
     const bool ComboTour=VMPair::Practice(*S);
     const bool ReactionTour=VMReaction::Practice(*S);
     const bool LinkTour=VMLink::Practice(*S);
+    const bool RedlineTour=VMRedlineTour::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
     const bool BossTour=VMRupture::Practice(*S);
     const bool MasteryTour=VMMastery::Practice(*S);
@@ -748,7 +880,7 @@ void AVMHUD::DrawHUD()
                 Label(Ally,Q.X,Q.Y,19,Down?Red:Mint,.5f,210,1,true);
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
                 if(!Down && Friend->Kit.Barrier>0)
-                    Bar(Q.X-34,Q.Y+19,68,Friend->Kit.Barrier/FVMKit::BarrierCap,Ice,3);
+                    Bar(Q.X-34,Q.Y+19,68,Friend->Kit.Barrier/Friend->Kit.ShieldLimit(),Ice,3);
             }
         }
         const int Pickup=Focus<0?P->NearestDrop():-1;
@@ -917,6 +1049,18 @@ void AVMHUD::DrawHUD()
         // Keep the relic in one place even when all three echoes trigger.
         float RelicHeight=!Large && K.HP>0 && (R.Stage==Fight || (R.Stage==Gate && Fade<.45f))?
             VMAwakenPanel::Field(*P,R,H,Field,Rect,Line,Label):0.f;
+        if(!Large && R.Stage==Fight && K.HP>0 && K.Overclocked() && R.WaveBand>0 && R.Countdown<=0 &&
+            !VMRange::Active(*S))
+        {
+            const float Top=H-294-RelicHeight;
+            const uint32 Tint=VMRedline::Color(K.Redline);
+            Field.Plate(32,Top,278,30,Tint,7);
+            Line(43,Top+21,50,Top+9,0xFF536A,3);
+            Line(50,Top+21,57,Top+9,0xFF536A,3);
+            Label(VMRedline::Name(K.Redline),65,Top+4,17,Tint,0,120);
+            Label(VMRedline::Status(*P),299,Top+5,15,Paper,1,111);
+            RelicHeight+=34;
+        }
         if(!Large && R.Stage==Fight && K.HP>0 && P->MasteryFlash>0 && P->MasteryLast>=1 && P->MasteryLast<=3)
         {
             constexpr uint32 Tones[]={0xFF9365,0x75D6FF,0x91F1AD};
@@ -1725,6 +1869,7 @@ void AVMHUD::DrawHUD()
         const bool EchoArchive=Page==Archive && Section==6;
         const bool ModArchive=Page==Archive && Section==7;
         const bool ModShop=Page==Shop && Section==2;
+        const bool RedlineShop=Page==Shop && Section==VMRedlineShop::Panel;
         const bool ReactionPack=Page==Backpack && Section==VMBuild::Tabs(K);
         const bool RelicPack=Page==Backpack && !Section;
         const bool EchoPack=Page==Backpack && Section==P->PageTabs()-1;
@@ -1765,7 +1910,7 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<76;++I)
                 Rect(521+4*I,0,4.25f,H,VMUI::Deep,1.f-FMath::SmoothStep(0.f,75.f,float(I)));
             UI.Sky(505,H,true,Line);
-            Label(LinkTour?TEXT("ELEMENTAL LINKS"):MasteryTour?TEXT("MASTERY PRACTICE"):RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
+            Label(RedlineTour?TEXT("REDLINE PRACTICE"):LinkTour?TEXT("ELEMENTAL LINKS"):MasteryTour?TEXT("MASTERY PRACTICE"):RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
                 TEXT("S O L A R    E X P E D I T I O N"),183,49,17,Gold,0,445);
             Label(TEXT("VOIDMARCH"),173,73,85,Paper,0,470);
             Line(180,169,555,169,Ice,2,.85f);
@@ -1824,7 +1969,8 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=LinkTour?TEXT("Pick a matching weapon and ordnance pair to practice."):MasteryTour?TEXT("Choose a rank 1 mastery to try in the next fight."):RelicTour?TEXT("The first relic in each pair starts awakened."):
+        if(Page==Launch) Hint=RedlineTour?TEXT("Choose a module to try with a preset loadout."):
+            LinkTour?TEXT("Pick a matching weapon and ordnance pair to practice."):MasteryTour?TEXT("Choose a rank 1 mastery to try in the next fight."):RelicTour?TEXT("The first relic in each pair starts awakened."):
             BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
@@ -1852,7 +1998,8 @@ void AVMHUD::DrawHUD()
             {
                 const TCHAR* Name=Page==Keys?(I?TEXT("Controller"):TEXT("Keyboard & mouse")):
                     Page==Settings?(I?TEXT("Display & sound"):TEXT("Gameplay")):
-                    Page==Shop?(I==2?TEXT("Free conversions"):I?TEXT("Rotating stock"):TEXT("Upgrades & services")):
+                    Page==Shop?(I==VMRedlineShop::Panel?TEXT("Redline"):I==2?TEXT("Free conversions"):I?TEXT("Rotating stock"):
+                        Tabs>3?TEXT("Upgrades"):TEXT("Upgrades & services")):
                     Page==Archive?Books[I]:Page==Backpack?(!I?TEXT("Relics"):I==Tabs-1?TEXT("Echoes"):I==Tabs-2?TEXT("Reactions"):VMBuild::Tab(K,I)):Panels[I];
                 const float L=48+Span*I;
                 const bool ActiveTab=Section==I;
@@ -1951,7 +2098,7 @@ void AVMHUD::DrawHUD()
                     Label(FString::Printf(TEXT("%d of %.0f HP"),FMath::CeilToInt(Load.HP),Load.MaxHP()),
                         624,Top+6,16,Paper,1,132);
                     Bar(496,Top+32,128,Ratio,Ratio<.3f?Red:Mint,4);
-                    if(Load.Barrier>0) Bar(496,Top+27,128,Load.Barrier/FVMKit::BarrierCap,Ice,3);
+                    if(Load.Barrier>0) Bar(496,Top+27,128,Load.Barrier/Load.ShieldLimit(),Ice,3);
                 }
                 else Label(TEXT("Downed"),624,Top+11,19,Red,1,128);
             }
@@ -1959,7 +2106,15 @@ void AVMHUD::DrawHUD()
             // Leave the squad rows at the shared 52-pixel click targets.
             // Use the remaining space for the selected player's upgrades.
             const float Up=223+52*Crew.Num();
-            Label(Seat(Pilot)+TEXT("    /    UPGRADES"),49,Up,17,Glow,0,300);
+            Label(Seat(Pilot)+TEXT("    UPGRADES"),49,Up,17,Glow,0,148);
+            if(Kit.Redline)
+            {
+                const uint32 Tone=Kit.Overclocked()?VMRedline::Color(Kit.Redline):Muted;
+                UI.Plate(207,Up-3,288,27,0x242945,VMUI::Slate,5);
+                UI.Gem(222,Up+10,6,Tone);
+                Label(VMRedline::Name(Kit.Redline),237,Up,17,Tone,0,147);
+                Label(Kit.Overclocked()?TEXT("25 shield cap"):TEXT("Disabled"),485,Up,16,Paper,1,100);
+            }
             UI.Plate(504,Up-3,139,27,0x242945,VMUI::Slate,5);
             Label(FString::Printf(TEXT("+%d max HP"),Kit.Vitality),632,Up,17,Kit.Vitality?Mint:Muted,1,117);
             constexpr const TCHAR* Stats[]={TEXT("Damage"),TEXT("Fire rate"),TEXT("Magazine"),
@@ -2093,7 +2248,7 @@ void AVMHUD::DrawHUD()
         // that row out of the viewport. Only visible rows have hit targets.
         const int End=FMath::Min(Start+9,Rows);
         const bool Detached=Selected<Start || Selected>=End;
-        for(int Row=Start;Row<End+int(Detached);++Row)
+        for(int Row=Start;!RedlineShop && Row<End+int(Detached);++Row)
         {
             const int I=Row==End?Selected:Row;
             const bool Visible=Row<End;
@@ -2489,7 +2644,13 @@ void AVMHUD::DrawHUD()
                     {
                         Main=Worlds[I];
                         Detail=HuntTour?VMCrown::Info(I).Name:ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Terrain[I];
-                        if(LinkTour)
+                        if(RedlineTour)
+                        {
+                            Main=VMRedline::Name(I+1);
+                            Detail=Guns[VMRedlineTour::Presets[I].Gun].Name;
+                            Tint=VMRedline::Color(I+1);
+                        }
+                        else if(LinkTour)
                         {
                             Main=VMLink::Name(I);
                             Detail=Elements[I];
@@ -2907,7 +3068,9 @@ void AVMHUD::DrawHUD()
             Label(Detail,624,Top+13,17,On || Locked || Equipped || Page==Shop || Page==Archive?Light:Muted,1,
                 Page==Roster && Section==0?172:495-MainSpace);
         }
-        if(ModShop || ModArchive)
+        if(RedlineShop)
+            DrawRedlineShop(R,K,Selected,W,PadInput,UI,Line,Label);
+        else if(ModShop || ModArchive)
             VMConversionPanel::Details(*P,W,H,ModArchive?Selected+1:VMConversion::Option(R,Selected),
                 ModArchive,GetWorld()->GetRealTimeSeconds(),Rect,Line,Label,Diamond);
         else if(Page==Shop)
@@ -2915,6 +3078,8 @@ void AVMHUD::DrawHUD()
             Label(Section?TEXT("Each pilot can buy each item once."):
                 TEXT("Each upgrade raises future prices. Service prices stay fixed."),49,209+Rows*52+8,18,Muted,0,590);
             Label(Section?TEXT("Replaced equipment drops beside you."):
+                R.ShortVisit()?(PadInput?TEXT("LB or RB    Browse stock, conversions and Redline modules"):
+                    TEXT("TAB    Browse stock, conversions and Redline modules")):
                 PadInput?TEXT("LB or RB    Browse stock and free conversions"):TEXT("TAB    Browse stock and free conversions"),
                 49,209+Rows*52+36,18,Ice,0,590);
         }
@@ -3044,7 +3209,7 @@ void AVMHUD::DrawHUD()
             const float A=77;
             const float Span=103;
             const float Mid=Splash?548:608;
-            Label(LinkTour?TEXT("LINK PRACTICE"):BossTour?TEXT("BOSS PRACTICE"):HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
+            Label(RedlineTour?TEXT("REDLINE PRACTICE"):LinkTour?TEXT("LINK PRACTICE"):BossTour?TEXT("BOSS PRACTICE"):HuntTour?TEXT("CROWN HUNTS"):ClassTour?TEXT("CLASS PRACTICE"):ReactionTour?TEXT("REACTION PRACTICE"):ComboTour?TEXT("SURGE PRACTICE"):Tour?TEXT("PLANET TOUR"):TEXT("EXPEDITION ROUTE"),49,Mid-55,17,Ice);
             if(!Tour) Label(FString::Printf(TEXT("%d of 6 stops open"),R.Furthest+1),
                 643,Mid-55,16,Mint,1,314);
             for(int I=0;I<5;++I)
@@ -3068,7 +3233,8 @@ void AVMHUD::DrawHUD()
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    %s    Room %d"),R.StopName(R.SavedWorld),R.SavedLeg),49,614,19,Mint);
-            else Label(LinkTour?TEXT("Try a charged shot at Mission launch. Campaign saves are off."):BossTour?TEXT("Practice a boss at Mission launch. Campaign saves are off."):HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
+            else Label(RedlineTour?TEXT("Try a module at Mission launch. Campaign saves are off."):
+                LinkTour?TEXT("Try a charged shot at Mission launch. Campaign saves are off."):BossTour?TEXT("Practice a boss at Mission launch. Campaign saves are off."):HuntTour?TEXT("Choose an elite at Mission launch. Campaign saves are off."):ClassTour?TEXT("Pick an operator, then try a path at Mission launch."):ReactionTour?TEXT("Try a reaction at Mission launch. Campaign saves are off."):ComboTour?TEXT("Select a pair at Mission launch. Campaign saves are off."):Tour?TEXT("Try every operator and weapon. Campaign saves are off."):
                 TEXT("Land on Earth or Luna. Extract or push on after each stop."),49,614,19,Paper,0,578);
         }
         if(EchoArchive || EchoPack)
@@ -3201,6 +3367,8 @@ void AVMHUD::DrawHUD()
             Spec(TEXT("GEAR"),Line2,181,Paper);
             Spec(TEXT("PATHS"),Line3,206,Gold);
         }
+        else if(Page==Launch && RedlineTour && Selected<6)
+            VMRedlineTour::Preview(*P,Selected,W,H,Rect,Line,Label);
         else if(Page==Launch && LinkTour && Selected<6)
             VMLinkPanel::Practice(*P,Selected,W,H,Rect,Line,Label);
         else if(Page==Launch && MasteryTour && Selected<6)
@@ -3259,6 +3427,23 @@ void AVMHUD::DrawHUD()
                 const auto& Gift=VMEvade::Info(K.Op);
                 const uint32 C=Contrast?Paper:Gift.Tint;
                 const float L=(W+694-612)*.5f,T=H-306;
+                if(K.Redline)
+                {
+                    const uint32 Tone=K.Overclocked()?VMRedline::Color(K.Redline):Muted;
+                    const float Top=T-237;
+                    UI.Panel(L,Top,612,220,Tone,Line);
+                    Line(L+26,Top+39,L+35,Top+20,Tone,4);
+                    Line(L+37,Top+39,L+46,Top+20,Tone,4);
+                    Label(TEXT("REDLINE"),L+59,Top+20,17,Tone);
+                    Label(K.Overclocked()?TEXT("ACTIVE"):TEXT("DISABLED"),L+586,Top+20,17,Tone,1);
+                    Label(VMRedline::Name(K.Redline),L+24,Top+45,31,Paper);
+                    Label(VMRedline::Trigger(K.Redline),L+26,Top+88,20,Tone,0,560);
+                    Label(VMRedline::Benefit(K.Redline),L+26,Top+120,19,Paper,0,560);
+                    Line(L+26,Top+160,L+586,Top+160,Tone,1,.5f);
+                    Label(K.Overclocked()?TEXT("You take 25% more damage. Your shield caps at 25."):
+                        TEXT("Standard protection. Reactivate for free at a depot."),
+                        L+26,Top+177,19,K.Overclocked()?0xFF927F:Muted,0,560);
+                }
                 UI.Panel(L,T,612,199,C,Line);
                 VMFieldPanel::CounterMark(UI,L+36,T+31,C,Line);
                 Label(TEXT("PERFECT DODGE"),L+58,T+21,17,C,0,255);
@@ -3338,6 +3523,11 @@ void AVMHUD::DrawHUD()
                 Label(VMTalents::Benefit(K.Op,Selected%2,1),51,619,19,Paper,0,590);
                 Label(TEXT("Practice only    /    7 s active cooldown    /    No saves"),51,659,17,Ice,0,590);
             }
+            else if(RedlineTour && Selected<6)
+            {
+                Label(TEXT("Move out of spawn to start the fight."),51,619,19,Paper,0,590);
+                Label(TEXT("Practice only. Nothing carries over to your campaign."),51,659,17,Ice,0,590);
+            }
             else if(LinkTour && Selected<6)
             {
                 Label(TEXT("Use your ordnance, then shoot an enemy."),51,619,19,Paper,0,590);
@@ -3383,7 +3573,7 @@ void AVMHUD::DrawHUD()
                 (RelicPack && (R.Stage!=Gate || K.HP<=0 || !K.Has(Selected) || VMAwaken::Active(K)==Selected));
             UI.Key(49,Bottom,151,PadInput?TEXT("D-pad"):TEXT("W  S"),Page==Shop || Inspect?TEXT("Inspect"):TEXT("Browse"),Rect,Label);
             if(!Inspect || ModShop)
-                UI.Key(204,Bottom,146,PadInput?TEXT("A"):TEXT("Enter"),ModShop?TEXT("Fit"):Page==Shop?TEXT("Buy"):
+                UI.Key(204,Bottom,146,PadInput?TEXT("A"):TEXT("Enter"),RedlineShop?TEXT("Confirm"):ModShop?TEXT("Fit"):Page==Shop?TEXT("Buy"):
                     RelicPack?(VMAwaken::Active(K)>=0?TEXT("Switch"):TEXT("Awaken")):
                     Page==Records?TEXT("Close"):TEXT("Select"),Rect,Label);
             if(P->PageTabs()>1)

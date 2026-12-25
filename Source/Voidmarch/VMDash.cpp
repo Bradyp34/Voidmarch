@@ -33,6 +33,7 @@ namespace VMDash
         P.DashCooldown=Period(P.Kit.DashRate);
         VMEvade::Start(P);
         VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
+        VMRedline::Arm(P,VMRedline::Splitstream);
         VMFollow::Try(P,VMFollow::Dash);
         VMCrown::Use(P,VMCrown::Dash);
         VMAwaken::Fire(P,VMAwaken::Dash,Source->Force.GetSafeNormal());

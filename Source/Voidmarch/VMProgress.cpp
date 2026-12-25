@@ -324,7 +324,7 @@ int32 AVMPilot::PageTabs() const
     case VM::Backpack:return VMBuild::Tabs(Kit)+2; // Reactions, then Echoes
     case VM::Settings:
     case VM::Keys:return 2;
-    case VM::Shop:return 3;
+    case VM::Shop:return State && State->Run.ShortVisit()?4:3;
     case VM::Roster:return 2;
     default:return 1;
     }
