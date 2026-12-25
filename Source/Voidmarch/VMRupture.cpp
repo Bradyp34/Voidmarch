@@ -67,13 +67,19 @@ static bool InReach(const AVMState& S,const FZone& Z,FVector Feet)
         Feet.Z-S.Level.Floor(Feet)<=72. && Exposed(S,Z,Feet);
 }
 
-bool Threatens(const AVMState& S,const FVMFoe& F,const AVMPilot& P)
+bool Threatens(const AVMState& S,const FVMFoe& F,const AVMPilot& P,float* Until)
 {
-    if(!F.RupturePhase || F.RuptureTime<=0 || P.Kit.HP<=0) return false;
+    if(!F.RupturePhase || P.Kit.HP<=0 || F.RuptureHits.ContainsByPredicate(
+        [&](const TWeakObjectPtr<AVMPilot>& Hit){return Hit.Get()==&P;})) return false;
     const FVector Feet=FeetOf(P);
+    float First=FLT_MAX;
     for(const auto& Z:Field(S,F))
-        if(InReach(S,Z,Feet)) return true;
-    return false;
+    {
+        const float Time=F.RuptureTime+Z.Delay;
+        if(Time>0 && Time<First && InReach(S,Z,Feet)) First=Time;
+    }
+    if(Until) *Until=First;
+    return First<FLT_MAX;
 }
 
 static bool Begin(AVMState& S,FVMFoe& F)
@@ -185,8 +191,13 @@ bool Tick(AVMState& S,FVMFoe& F,float Dt)
             const FVector Feet=FeetOf(*P);
             for(const auto& Z:Pattern)
             {
-                if(Before+Z.Delay<=0 || F.RuptureTime+Z.Delay>0 ||
-                    !InReach(S,Z,Feet)) continue;
+                if(Before+Z.Delay<=0 || F.RuptureTime+Z.Delay>0) continue;
+                if(!InReach(S,Z,Feet))
+                {
+                    if(VMEvade::Armed(*P) && InReach(S,Z,P->Evade.Feet))
+                        VMEvade::Escaped(*P,S.Foes.IndexOfByPredicate([&](const FVMFoe& X){return &X==&F;}),F.Pos);
+                    continue;
+                }
                 // One hit per cast, even if a dodging player is protected
                 // or multiple footprints detonate together in a long tick.
                 F.RuptureHits.Add(P);

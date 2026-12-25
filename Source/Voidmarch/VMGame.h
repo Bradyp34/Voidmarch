@@ -22,6 +22,7 @@
 #include "VMCore.h"
 #include "VMBlade.h"
 #include "VMTravel.h"
+#include "VMEvade.h"
 #include "VMGame.generated.h"
 
 struct FVMTraitEffects;
@@ -33,6 +34,7 @@ namespace VMCrown { struct FVisual; }
 namespace VMRupture { struct FVisual; }
 namespace VMAwaken { struct FVisual; }
 namespace VMMastery { struct FView; }
+namespace VMEvade { struct FView; }
 namespace VMFieldAudio { struct FMixer; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
@@ -410,7 +412,7 @@ struct FVMFoe
     TArray<TWeakObjectPtr<AVMPilot>> RuptureHits;
     UPROPERTY() FVector_NetQuantize10 CrownPoint=FVector::ZeroVector;
     float CrownRest=1.1f,CrownHaste=0;
-    bool CrownRepeat=false;
+    UPROPERTY() bool CrownRepeat=false;
     UPROPERTY() int32 AidTarget=INDEX_NONE;
     UPROPERTY() int32 AidGeneration=0;
     UPROPERTY() bool Boss=false;
@@ -419,6 +421,8 @@ struct FVMFoe
     UPROPERTY() float Shield=0;
     UPROPERTY() float MaxShield=0;
     UPROPERTY() float Attack=0;
+    // Authoritative animation rate for the late-dodge cue, including haste and slow.
+    UPROPERTY() float AttackRate=0;
     UPROPERTY() float Flinch=0;
     UPROPERTY() float Speed=0;
     UPROPERTY() FVector_NetQuantize10 Target=FVector::ZeroVector;
@@ -547,6 +551,10 @@ public:
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
     TSharedPtr<VMRupture::FVisual> RuptureView;
+    TSharedPtr<VMEvade::FView> EvadeView;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> EvadeSounds;
+    UFUNCTION(NetMulticast,Reliable) void CounterFX(int32 Room,AVMPilot* Pilot,int32 Op,
+        FVector_NetQuantize10 Start,FVector_NetQuantize10 End,FVector_NetQuantize10 Attack);
     TSharedPtr<VMMastery::FView> MasteryView;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> MasterySounds;
     UFUNCTION(NetMulticast,Reliable) void MasteryBurst(int32 Room,AVMPilot* Pilot,int32 Path,int32 Rank,
@@ -749,6 +757,9 @@ public:
     bool StruckSeal=false;
     bool Proc=false;
     TArray<double> LastGrowth;
+    VMEvade::FWindow Evade;
+    float EvadeFlash=0;
+    int32 EvadeId=INDEX_NONE;
     TArray<float> LastMastery;
     float MasteryFlash=0;
     int32 MasteryLast=INDEX_NONE;

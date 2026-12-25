@@ -3,6 +3,7 @@
 #include "VMAwaken.h"
 #include "VMAwakenArt.h"
 #include "VMMasteryArt.h"
+#include "VMEvadeArt.h"
 #include "VMRelic.h"
 #include "VMRupture.h"
 #include "VMPair.h"
@@ -231,6 +232,9 @@ void AVMState::BeginPlay()
         for(const TCHAR* Cue:{TEXT("Bind"),TEXT("Pulse"),TEXT("Bloom"),TEXT("Rend")})
             AwakeSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Awaken/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
+        for(const TCHAR* Cue:{TEXT("Deflect"),TEXT("Lift"),TEXT("Snap")})
+            EvadeSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Evade/%s.%s"),Cue,Cue)));
+    if(GetNetMode()!=NM_DedicatedServer)
         for(const TCHAR* Cue:{TEXT("Bolt"),TEXT("Step"),TEXT("Link")})
             MasterySounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Mastery/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
@@ -284,6 +288,7 @@ void AVMState::EndPlay(const EEndPlayReason::Type Reason)
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
     VMAwaken::Reset(*this);
+    VMEvade::Reset(*this);
     VMMastery::Reset(*this);
     BladeFX.Reset();
     VMScore::Stop(*this);
@@ -325,6 +330,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->DeploymentPoint=P->GetActorLocation();
     P->JunctionBallot=0;
     P->LastGrowth.Reset();
+    P->Evade={}; P->EvadeFlash=0; P->EvadeId=INDEX_NONE;
     P->LastMastery.Reset();
     P->MasteryFlash=0; P->MasteryLast=INDEX_NONE;
     P->EchoTimers.Reset();
@@ -554,6 +560,7 @@ void AVMState::Rebuild()
     VMFieldAudio::Reset(*this);
     VMWeaponTraitFX::Reset(*this);
     VMAwaken::Reset(*this);
+    VMEvade::Reset(*this);
     VMMastery::Reset(*this);
     RoomMesh.Reset();
     VMArena::Clear(this);
@@ -825,6 +832,7 @@ void AVMState::Tick(float Dt)
                         VMJunction::Step(*this,Dt);
                         VMArena::Step(this,Dt);
                     }
+                    VMEvade::Resolve(*this);
                 }
                 if(Run.Remaining<=0 && (!Run.Hold() || Run.Charge>=1)) Grant();
             }
@@ -855,6 +863,7 @@ void AVMState::Tick(float Dt)
         VMCore::Visuals(*this,Dt);
         VMBlade::Visuals(*this,Dt);
         VMAwaken::Draw(*this,Dt);
+        VMEvade::Draw(*this,Dt);
         VMMastery::Draw(*this,Dt);
     }
     VMObjective::Render(this,Dt);

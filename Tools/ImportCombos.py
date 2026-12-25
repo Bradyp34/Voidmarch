@@ -9,6 +9,7 @@ NAMES = {
     'Reactions': ('Shatter', 'Wildfire', 'Conduction', 'Collapse', 'Steam', 'Stasis'),
     'ClassMoves': ('Drive', 'Ward', 'Quake', 'Splinter', 'Surge', 'Mantle'),
     'Field': ('Pounce', 'Crush', 'Lock', 'Shatter', 'Plate', 'Low'),
+    'Evade': ('Deflect', 'Lift', 'Snap'),
     'Mastery': ('Bolt', 'Step', 'Link'),
     'Awaken': ('Bind', 'Pulse', 'Bloom', 'Rend'),
     'Ruptures': ('Gather', 'Break', 'Sunder'),

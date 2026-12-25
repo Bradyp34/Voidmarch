@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=35 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -172,9 +172,16 @@ foreach($Peer in 'host','guest'){
        $Drain[0].LineNumber -le $Ranked[0].LineNumber){
         throw "Expected distinct mastery purchases, rejection of stale and in-combat requests, and one guest drain healing the host. Inspect $Log"
     }
+    $Dispatch=if($Peer -eq 'guest'){"VM EVADE REQUEST guest room=$Room\b"}else{"VM EVADE TRAVEL host room=$Room distance="}
+    $DashStart=@(Select-String -LiteralPath $Log -Pattern $Dispatch)
+    $Counter=@(Select-String -LiteralPath $Log -Pattern "VM EVADE PASS $Peer room=$Room bites=2 damage=0/100 hp=100 local=$LocalFlash\b")
+    if($DashStart.Count -ne 1 -or $Counter.Count -ne 1 -or $DashStart[0].LineNumber -le $Refund[0].LineNumber -or
+        $Counter[0].LineNumber -le $DashStart[0].LineNumber){
+        throw "Expected two simultaneous bites, one guest counter and private guest confirmation. Inspect $Log"
+    }
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY|EVADE) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

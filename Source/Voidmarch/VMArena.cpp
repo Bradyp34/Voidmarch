@@ -251,8 +251,13 @@ void Step(AVMState* S,float Dt)
             S->FX(R.ArenaPoint,R.ArenaPoint,Tint,float(Shape.Outer),11);
         }
         for(AVMPilot* P:S->Team())
-            if(P->Kit.HP>0 && Shape.Exposed(S,Feet(P),P->bIsCrouched))
+        {
+            if(P->Kit.HP<=0) continue;
+            if(Shape.Exposed(S,Feet(P),P->bIsCrouched))
                 P->Wound(18.f+5*R.ArenaPhase+R.Leg*.4f,FVMThreat::Arena(R));
+            else if(VMEvade::Armed(*P) && Shape.Exposed(S,P->Evade.Feet,P->Evade.Crouched))
+                VMEvade::Escaped(*P,INDEX_NONE,R.ArenaPoint);
+        }
     }
     R.ArenaTime=Next;
     // Finish promises already shown to the squad, but never start a

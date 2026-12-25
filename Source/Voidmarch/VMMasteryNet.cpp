@@ -3,13 +3,14 @@
 #include "VMGame.h"
 #include "VMBuild.h"
 #include "VMMastery.h"
+#include "VMEvadeNet.h"
 
 // The guest's reliable stance changes acknowledge earlier purchase RPCs.
 // In particular the host must see the rejected stale click before buying
 // its own mastery, which unlocks the guest's next request in this replay.
 void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
 {
-    enum EStep {Setup,Gate,First,Stale,Upgrade,Fight,Receipt,RefundDash,Done};
+    enum EStep {Setup,Gate,First,Stale,Upgrade,Fight,Receipt,RefundDash,Done,Failed};
     struct FCheck
     {
         TWeakObjectPtr<AVMState> World;
@@ -19,7 +20,8 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
     };
     static FCheck T;
     if(T.World.Get()!=&S){T=FCheck();T.World=&S;}
-    if(T.Step==Done) return;
+    if(T.Step==Done){VMEvade::NetCheck(S,Captain,Guest);return;}
+    if(T.Step==Failed) return;
     constexpr int Tree=VMBuild::Class;
     constexpr int Complete=(1<<0)|(1<<1)|(1<<3)|(1<<7)|(1<<8)|(1<<11)|(1<<14)|(1<<15)|(1<<18);
     constexpr int Base=Tree*32+VMBuild::FirstMastery;
@@ -41,7 +43,7 @@ void VMMastery::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             Peer,Why,int(T.Step),R.Serial,R.Stage,VMBuild::Mastery(C,Tree),VMBuild::Mastery(G,Tree),
             VMBuild::Rank(C,Tree),VMBuild::Rank(G,Tree),C.Insights,G.Insights,C.HP,G.HP,
             C.Output.Effects-T.HostEffects,G.Output.Effects-T.GuestEffects,Guest.MasteryFlash);
-        T.Step=Done;
+        T.Step=Failed;
     };
     if(R.Leg!=5) return Fail(TEXT("unexpected room"));
     const double Now=S.GetWorld()->GetTimeSeconds();

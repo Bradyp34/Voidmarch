@@ -30,7 +30,8 @@ namespace VMDash
         Source->FinishVelocityParams.ClampVelocity=620;
         const uint16 Id=P.GetCharacterMovement()->ApplyRootMotionSource(Source);
         if(Id==uint16(ERootMotionSourceID::Invalid)) return false;
-        P.DashCooldown=Cooldown/(1.f+.01f*P.Kit.DashRate);
+        P.DashCooldown=Period(P.Kit.DashRate);
+        VMEvade::Start(P);
         VMSurge::Trigger(P,VMSurge::Wake,P.GetActorLocation());
         VMFollow::Try(P,VMFollow::Dash);
         VMCrown::Use(P,VMCrown::Dash);
@@ -74,6 +75,7 @@ void AVMPilot::RejectDash_Implementation(float Remaining,int32 Room)
 
 void AVMPilot::CancelDash()
 {
+    VMEvade::Cancel(*this);
     GetCharacterMovement()->RemoveRootMotionSource(VMDash::SourceName);
 }
 
