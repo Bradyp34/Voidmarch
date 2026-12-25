@@ -79,7 +79,7 @@ bool TestRouteRewards()
                     }
                 }
                 if((R.Leg==1 && !Gun) || (!Paths && !Keep) ||
-                   Paths!=(R.Boss() && K.Rank<3?(K.Path<0?2:1):0)) return false;
+                   Paths!=(R.Boss() && K.Rank<3?(K.Evolution?1:2):0)) return false;
                 if(R.World==0 && R.Leg==3)
                 {
                     auto Over=R;
@@ -233,7 +233,7 @@ bool VMReward::Test()
             Keep|=C.Kind==EKind::Artifact || C.Kind==EKind::Upgrade || C.Kind==EKind::Path || C.Kind==EKind::Surge;
             Gun|=C.Kind==EKind::Gun;
         }
-        if(!Keep || (Leg==1 && !Gun) || Paths!=(R.Boss() && K.Rank<3?(K.Rank==0?2:1):0)) return false;
+        if(!Keep || (Leg==1 && !Gun) || Paths!=(R.Boss() && K.Rank<3?(K.Evolution?1:2):0)) return false;
         ++Hands;
         NoGuns+=!Gun;
     }

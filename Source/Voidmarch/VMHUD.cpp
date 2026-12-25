@@ -17,6 +17,7 @@
 #include "VMPairPanel.h"
 #include "VMReactionPanel.h"
 #include "VMFollowPanel.h"
+#include "VMEvolutionPanel.h"
 #include "VMCrownPanel.h"
 #include "VMRange.h"
 #include "VMWeaponTraitPanel.h"
@@ -1204,7 +1205,12 @@ void AVMHUD::DrawHUD()
         const int ChargedSlot=VMReward::ChargedSlot(R,Hand);
         const int Index=FMath::Clamp(P->Selected,0,2);
         const auto& Pick=Hand[Index];
-        const auto TintOf=[](const FCard& Card) -> uint32 {
+        const auto Evolution=[&](const FCard& Card)->const VMEvolution::FInfo* {
+            return Card.Kind==EKind::Path && Card.Mod?
+                &VMEvolution::Info(2*K.Op+Card.Id,Card.Mod,Card.Tier):nullptr;
+        };
+        const auto TintOf=[&](const FCard& Card) -> uint32 {
+            if(const auto* Power=Evolution(Card)) return Power->Color;
             switch(Card.Kind)
             {
             case EKind::Gun: return Tints[Guns[Card.Id].Element];
@@ -1224,7 +1230,9 @@ void AVMHUD::DrawHUD()
             case EKind::Melee: return TEXT("MELEE WEAPON");
             case EKind::Grenade: return TEXT("GRENADE");
             case EKind::Spell: return TEXT("SPELL");
-            case EKind::Path: return FString::Printf(TEXT("%s PATH    RANK %d"),Op.Name,Card.Tier).ToUpper();
+            case EKind::Path:
+                if(Card.Mod) return FString::Printf(TEXT("%s EVOLUTION    RANK %d"),VMTalents::Name(K.Op,Card.Id),Card.Tier).ToUpper();
+                return FString::Printf(TEXT("%s PATH    RANK %d"),Op.Name,Card.Tier).ToUpper();
             case EKind::Artifact: return TEXT("RELIC");
             case EKind::Surge:
             {
@@ -1276,7 +1284,9 @@ void AVMHUD::DrawHUD()
                 Slash(-17,15,-17,7); Slash(-21,11,-13,11);
                 Slash(17,-15,17,-7); Slash(21,-11,13,-11);
             }
-            if(Card.Kind==EKind::Path)
+            if(const auto* Power=Evolution(Card))
+                VMEvolutionPanel::Emblem(*Power,CX,CY,Scale,Line);
+            else if(Card.Kind==EKind::Path)
             {
                 Slash(0,16,0,1,4);
                 for(int D:{-1,1})
@@ -1315,7 +1325,7 @@ void AVMHUD::DrawHUD()
         // canvas is opaque so the selected weapon still turns in the light.
         Rect(0,0,W,Top,Ink,.965f);
         Rect(0,Top,Right,253,Ink,.965f);
-        Rect(Right,Top,End-Right,253,Ink,Symbol?.965f:.34f);
+        Rect(Right,Top,End-Right,253,Ink,Evolution(Pick)?1.f:Symbol?.965f:.34f);
         Rect(End,Top,W-End,253,Ink,.965f);
         Rect(0,Top+253,W,H-Top-253,Ink,.965f);
         Mark(Left+16,Y-345,.83f);
@@ -1389,6 +1399,8 @@ void AVMHUD::DrawHUD()
                 Label(Surge.Trigger,A,B+74,18,C,0,491);
                 Label(Surge.Effect,A,B+104,19,On?Paper:Muted,0,491);
             }
+            else if(const auto* Power=Evolution(Card))
+                VMEvolutionPanel::Effect(Power->Effect,A,B+74,490,20,On?Paper:Muted,Label);
             else if(Card.Kind==EKind::Path)
             {
                 Label(VMReward::Detail(Card,K),A,B+74,19,Paper,0,491);
@@ -1457,13 +1469,21 @@ void AVMHUD::DrawHUD()
             Choice.Tile(Right,Info,End-Right,Bottom-Info,VMChoiceUI::Panel,12);
             Rect(Right,Info,End-Right-12,3,Accent);
         }
-        if(Pick.Kind==EKind::Path)
+        if(Evolution(Pick))
+        {
+            VMEvolutionPanel::Preview(K,Pick.Id,Pick.Mod,Pick.Tier,Right,Top,Choice,Diamond);
+            VMEvolutionPanel::Reward(*P,Pick.Id,Pick.Tier,Right,Info,Choice);
+            Label(VMEvolution::Choice(K)?TEXT("Upgrade your follow-up and passive to their final rank."):
+                TEXT("Choose one evolution. It adds to your follow-up for this run."),
+                Pad,Bottom+9,17,Muted,0,578);
+        }
+        else if(Pick.Kind==EKind::Path)
         {
             Choice.Tile(A+8,B+82,233,32,Ink,6,.93f);
             Label(FString::Printf(TEXT("RANK %d BRACER"),Pick.Tier),A+124,B+87,17,Accent,.5f,212);
             VMFollowPanel::Reward(*P,Pick.Id,Pick.Tier,Right,Info,Rect,Label);
             if(Pick.Tier<3)
-                Label(TEXT("Next rank grants ")+VMTalents::Benefit(K.Op,Pick.Id,Pick.Tier+1),Pad,Bottom+9,17,Muted,0,578);
+                Label(TEXT("Next rank grants ")+VMEvolutionPanel::Passive(K,Pick.Id,Pick.Tier+1),Pad,Bottom+9,17,Muted,0,578);
         }
         else if(Pick.Kind==EKind::Surge)
         {
@@ -1626,7 +1646,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Class practice    /    Pick a path to try in room 2"):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
+        if(Page==Launch) Hint=HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
         if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
@@ -1755,9 +1775,10 @@ void AVMHUD::DrawHUD()
 
             // Leave the squad rows at the shared 52-pixel click targets.
             // Use the remaining space for the selected player's upgrades.
-            const float Up=268+42*Crew.Num();
+            const float Up=223+52*Crew.Num();
             Label(Seat(Pilot)+TEXT("    /    UPGRADES"),49,Up,17,Glow,0,300);
-            Label(FString::Printf(TEXT("+%d max HP"),Kit.Vitality),643,Up,17,Kit.Vitality?Mint:Muted,1,234);
+            UI.Plate(504,Up-3,139,27,0x242945,VMUI::Slate,5);
+            Label(FString::Printf(TEXT("+%d max HP"),Kit.Vitality),632,Up,17,Kit.Vitality?Mint:Muted,1,117);
             constexpr const TCHAR* Stats[]={TEXT("Damage"),TEXT("Fire rate"),TEXT("Magazine"),
                 TEXT("Handling"),TEXT("Reload speed"),TEXT("Payload")};
             static_assert(UE_ARRAY_COUNT(Stats)==UE_ARRAY_COUNT(View.Bonus));
@@ -1768,11 +1789,20 @@ void AVMHUD::DrawHUD()
                 Label(Stats[I],L+11,T+9,17,Muted,0,107);
                 Label(FString::Printf(TEXT("+%d%%"),View.Bonus[I]),L+182,T+8,18,View.Bonus[I]?Mint:Muted,1,60);
             }
-            Label(TEXT("AUGMENT"),49,Up+145,16,Muted,0,103);
-            Label(View.Augment,173,Up+142,20,Paper,0,467);
-            Label(TEXT("PATH"),49,Up+184,16,Muted,0,103);
-            Label(View.Path,173,Up+180,22,Kit.Path<0?Muted:Gold,0,467);
-            Label(View.PathEffect,173,Up+211,18,Paper,0,467);
+            Label(View.Path,49,Up+129,21,Kit.Path<0?Muted:Gold,0,312);
+            Label(TEXT("AUGMENT"),376,Up+133,16,Muted,0,86);
+            Label(View.Augment,643,Up+130,19,Paper,1,175);
+            Label(View.PathEffect,49,Up+158,18,Paper,0,590);
+            if(View.Evolution)
+            {
+                const auto& Skill=*View.Evolution;
+                Rect(49,Up+185,594,50,Skill.Color,.11f);
+                VMEvolutionPanel::Emblem(Skill,74,Up+210,.71f,Line);
+                Label(Skill.Name,104,Up+185,19,Skill.Color,0,535);
+                Label(Skill.Effect,104,Up+210,17,Paper,0,530);
+            }
+            else if(Kit.Rank>0 && Kit.Rank<3)
+                Label(TEXT("Choose a follow-up evolution at the next boss cache."),49,Up+199,18,Muted,0,590);
             if(!BaseNow && &Pilot==P)
             {
                 const bool Done=(R.Mastery&(1<<Kit.Op))!=0;
@@ -1783,7 +1813,7 @@ void AVMHUD::DrawHUD()
                     (Kit.Downs?TEXT("    /    Retry next planet"):TEXT("    /    Final boss, no downs")),
                     49,Up+265,16,EarnedTrait?Mint:Muted,0,590);
             }
-            if(P->MessageTime>0 && (BaseNow || &Pilot!=P || Crew.Num()<3)) Label(P->Notice,49,681,17,Gold,0,590);
+            if(P->MessageTime>0 && (BaseNow || &Pilot!=P || Crew.Num()<3)) Label(P->Notice,49,686,17,Gold,0,590);
             Line(48,H-93,644,H-93,Muted,1,.30f);
             UI.Key(49,H-69,260,PadInput?TEXT("D-pad"):TEXT("W  S"),TEXT("Inspect player"),Rect,Label);
             UI.Key(447,H-69,196,PadInput?TEXT("B"):TEXT("Esc  RMB"),TEXT("Back"),Rect,Label);
@@ -2233,7 +2263,12 @@ void AVMHUD::DrawHUD()
                     if(Tour)
                     {
                         Main=Worlds[I];
-                        Detail=HuntTour?VMCrown::Info(I).Name:ClassTour?VMTalents::Name(K.Op,I%2):ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Terrain[I];
+                        Detail=HuntTour?VMCrown::Info(I).Name:ReactionTour?VMReaction::Name(I):ComboTour?VMPair::Info(VMPair::PracticePair(I)).Name:Terrain[I];
+                        if(ClassTour)
+                        {
+                            Main=I<2?VMTalents::Name(K.Op,I):VMEvolution::Info(2*K.Op+I%2,I/2,3).Name;
+                            Detail=I<2?FString(TEXT("Base move")):FString(VMTalents::Name(K.Op,I%2))+TEXT("    Rank 3");
+                        }
                     }
                     else
                     {
@@ -2264,11 +2299,11 @@ void AVMHUD::DrawHUD()
                     else if(ClassTour && I<6)
                     {
                         const int Id=2*K.Op+I%2;
-                        Caption=TEXT("CLASS PRACTICE    /    ")+FString(Op.Name).ToUpper();
-                        Heading=VMTalents::Name(K.Op,I%2);
-                        Line1=TEXT("1    ")+VMFollow::Start(*P);
-                        Line2=TEXT("2    ")+VMFollow::Step(*P,Id)+TEXT(" within 6 seconds");
-                        Line3=VMFollow::Info(Id).Effect;
+                        Caption=FString::Printf(TEXT("%s    %s"),Op.Name,Worlds[I]).ToUpper();
+                        Heading=Main;
+                        Line1=VMFollow::Start(*P);
+                        Line2=VMFollow::Step(*P,Id)+TEXT(" within 6 seconds");
+                        Line3=I<2?VMFollow::Info(Id).Effect:VMEvolution::Info(Id,I/2,3).Effect;
                     }
                     else if(ReactionTour && I<6)
                     {
@@ -2747,7 +2782,8 @@ void AVMHUD::DrawHUD()
             if(BagOffset>0) NoticeTop=H-67;
             VMCorePanel::Equipment(K,L,T,UI,Rect,Line,Label);
             UI.Panel(L,T,610,174,Gold,Line);
-            Label(FString(Op.Name).ToUpper()+TEXT("   /   CLASS PATH"),L+26,T+11,17,Gold);
+            const int BranchChoice=VMEvolution::Choice(K);
+            if(!BranchChoice) Label(FString(Op.Name).ToUpper()+TEXT("   CLASS PATH"),L+26,T+11,17,Gold);
             if(K.Path<0)
             {
                 Label(TEXT("Choose after a boss"),L+581,T+11,17,Muted,1,275);
@@ -2757,12 +2793,25 @@ void AVMHUD::DrawHUD()
                     Label(VMTalents::Benefit(K.Op,Branch,1),L+26,T+67+65*Branch,18,Paper,0,555);
                 }
             }
+            else if(BranchChoice)
+            {
+                const int Move=VMFollow::IdFor(K);
+                const auto& Skill=VMEvolution::Info(Move,BranchChoice,K.Rank);
+                VMEvolutionPanel::Emblem(Skill,L+42,T+30,.75f,Line);
+                Label(Skill.Name,L+70,T+13,24,Paper,0,233);
+                Label(FString::Printf(TEXT("%s    Rank %d of 3"),VMTalents::Name(K.Op,K.Path),K.Rank),L+581,T+17,18,Gold,1,260);
+                Label(VMEvolutionPanel::Passive(K,K.Path,K.Rank),L+26,T+49,17,Paper,0,555);
+                Label(VMFollow::Start(*P)+TEXT("   then   ")+VMFollow::Step(*P,Move)+TEXT(" within 6 s"),L+26,T+78,18,Gold,0,555);
+                Label(VMFollow::Info(Move).Effect,L+26,T+105,18,Paper,0,555);
+                Rect(L+21,T+133,568,29,Skill.Color,.11f);
+                Label(Skill.Effect,L+30,T+136,18,Skill.Color,0,550);
+            }
             else
             {
                 Label(VMTalents::Name(K.Op,K.Path),L+26,T+38,23,Paper,0,415);
                 Label(FString::Printf(TEXT("RANK   %d of 3"),K.Rank),L+581,T+42,18,Gold,1);
                 const int Move=VMFollow::IdFor(K);
-                Label(VMTalents::Benefit(K.Op,K.Path,K.Rank),L+26,T+72,18,Paper,0,555);
+                Label(VMEvolutionPanel::Passive(K,K.Path,K.Rank),L+26,T+72,18,Paper,0,555);
                 if(Move!=INDEX_NONE)
                 {
                     Label(VMFollow::Start(*P)+TEXT("    then    ")+VMFollow::Step(*P,Move)+TEXT(" within 6 s"),L+26,T+105,18,Gold,0,555);

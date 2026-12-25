@@ -1,6 +1,7 @@
 #include "VMSquadView.h"
 #include "VMConversion.h"
 #include "VMGame.h"
+#include "VMEvolutionPanel.h"
 #include "VMTactics.h"
 #include "VMTalents.h"
 #include "VMTraits.h"
@@ -63,8 +64,9 @@ FLoadout Inspect(const FVMKit& K,const TCHAR* StockAction)
     Passive.Detail.TrimStartInline();
     Out.Augment=K.Perk<0?TEXT("None equipped"):VM::Augments[K.Perk];
     Out.Path=K.Path<0?FString(TEXT("No specialization")):
-        FString::Printf(TEXT("%s   /   Rank %d"),VMTalents::Name(K.Op,K.Path),K.Rank);
-    Out.PathEffect=VMTalents::Benefit(K.Op,K.Path,K.Rank);
+        FString::Printf(TEXT("%s    Rank %d"),VMTalents::Name(K.Op,K.Path),K.Rank);
+    Out.PathEffect=VMEvolutionPanel::Passive(K,K.Path,K.Rank);
+    if(const int Choice=VMEvolution::Choice(K)) Out.Evolution=&VMEvolution::Info(VMFollow::IdFor(K),Choice,K.Rank);
     const float Multipliers[]={K.Damage,K.Cycle,K.Mag,K.Handling,K.Loading,K.Payload};
     static_assert(UE_ARRAY_COUNT(Out.Bonus)==UE_ARRAY_COUNT(Multipliers));
     for(int I=0;I<int(UE_ARRAY_COUNT(Multipliers));++I)
@@ -96,6 +98,22 @@ bool Test(const AVMPilot& Viewer)
     Kit.BladeRoll=FVMRoll::Make(Rolls,VMGear::Melee,Kit.Blade,2);
     Kit.PowerRoll=FVMRoll::Make(Rolls,VMGear::Ordnance,Kit.Power,3);
     const auto View=Inspect(Kit,TEXT("Stock"));
+    if(View.Evolution) return false;
+    for(int Id=0;Id<VMFollow::Count;++Id)
+    for(int Branch:{1,2})
+    for(int Rank:{2,3})
+    {
+        FVMKit Evolved;
+        Evolved.Op=Id/2;
+        Evolved.Path=Id%2;
+        Evolved.Rank=Rank;
+        Evolved.Evolution=Branch;
+        const auto Summary=Inspect(Evolved,TEXT("Stock"));
+        const auto& Expected=VMEvolution::Info(Id,Branch,Rank);
+        if(!Summary.Evolution || FCString::Strcmp(Summary.Evolution->Name,Expected.Name) ||
+            FCString::Strcmp(Summary.Evolution->Effect,Expected.Effect) ||
+            Summary.PathEffect!=VMTalents::Benefit(Evolved.Op,Evolved.Path,Rank)) return false;
+    }
     return View.Slots[VMArmory::Gun].Name.StartsWith(VM::Prefix[3]) &&
         View.Slots[VMArmory::Gun].Detail==Kit.GunRoll.Summary() &&
         View.Slots[VMArmory::Blade].Detail==Kit.BladeRoll.Summary() &&

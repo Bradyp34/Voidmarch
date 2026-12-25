@@ -23,9 +23,11 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-39 · Earth-first expeditions**
+**Current focus · VOID-79 · Class path evolutions**
 
-Start every fresh run on Earth. Luna and Mars are already on the route. Reaching the next planet means choosing to push deeper at the ship. The last boss of a frontier planet permanently opens the next destination. The host can bank the ship bonus and end the expedition instead. A wipe keeps account progression and half the carried bonus rounded down.
+[VOID-79](Verification/VOID-79.md) adds a choice between two evolutions on each of the 28 class paths. Try both options on the same operator. Watch for moments when a different weapon, a teammate’s move or the next encounter changes which one you want.
+
+The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the host can extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
 
 | Work | Evidence or next decision |
 | --- | --- |

@@ -17,7 +17,8 @@ FVMKit Fixture(int32 Role)
     K.Money=80+15*Role;
     K.Relics=1<<Role;
     K.Path=Role%2;
-    K.Rank=1;
+    K.Rank=Role<2?2:3;
+    K.Evolution=1+(Role%2);
     K.Claimed=true;
     return K;
 }

@@ -2,6 +2,7 @@
 #include "VMComparePanel.h"
 #include "VMReaction.h"
 #include "VMFollow.h"
+#include "VMEvolution.h"
 #include "VMCrown.h"
 #include "VMRange.h"
 #include "VMFieldAudio.h"
@@ -228,6 +229,145 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMEvolutionReview")))
+    {
+        // Use actual card handlers and combat inputs in a disposable profile.
+        auto& K=P->Kit;
+        P->MessageTime=0;
+        auto Room=[&](int Depth,int Leg)
+        {
+            P->Menu(VM::None);
+            Run.World=Depth;
+            Run.Seed=100010;
+            Run.VisitVersion=FVMRun::CurrentVisit;
+            Run.Itinerary=VMTravel::Roll(Run.Seed);
+            Run.ChoiceBits=(3<<2)|(3<<8);
+            SetRoom(Leg,Leg==1?1:3,false);
+            Run.Remaining=Pending=0;
+            Run.Stage=VM::Reward;
+            K.Claimed=false;
+        };
+        auto Open=[&](int Branch)
+        {
+            P->SetActorLocation(Level.Stations[0]+FVector(-147,0,92),false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation(FRotator::ZeroRotator);
+            P->Interact();
+            const auto Hand=VMReward::Deal(Run,K);
+            bool Found=false;
+            for(int I=0;I<3;++I)
+                if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Mod==Branch)
+                {
+                    P->Selected=I;
+                    Found=true;
+                }
+            Check(P->Screen==VM::Loot && Found && VMReward::BonusSlot(Run,Hand)!=INDEX_NONE,
+                TEXT("evolution and elite gear share a boss cache"));
+        };
+        if(Step==12)
+        {
+            K=FVMKit();
+            K.Path=0; K.Rank=1;
+            Room(0,6);
+        }
+        if(Step==26) Open(1);
+        if(Step==44) Photo(TEXT("79-Fork"));
+        if(Step==47)
+        {
+            const auto Hand=VMReward::Deal(Run,K);
+            for(int I=0;I<3;++I)
+                if(Hand[I].Kind==VMReward::EKind::Path && Hand[I].Mod==2) P->Selected=I;
+            P->PadActive=true;
+        }
+        if(Step==56) Photo(TEXT("79-Control"));
+        if(Step==59) P->Choose(P->Selected);
+        if(Step==67)
+        {
+            Check(K.Evolution==2 && K.Rank==2 && K.Path==0,TEXT("second path evolution selected"));
+            P->Menu(VM::Backpack); P->Panel=0;
+        }
+        if(Step==80) Photo(TEXT("79-Kit"));
+        if(Step==83){P->Panel=1; P->Selected=0;}
+        if(Step==94) Photo(TEXT("79-Class"));
+        if(Step==96){P->Menu(VM::Squad); P->Selected=0;}
+        if(Step==109) Photo(TEXT("79-Squad"));
+        if(Step==112){P->PadActive=false;Room(1,3);}
+        if(Step==128) Open(2);
+        if(Step==142) Photo(TEXT("79-Mastery"));
+        if(Step==144) P->Choose(P->Selected);
+        if(Step==151) Check(K.Evolution==2 && K.Rank==3 && K.Path==0,TEXT("next planet upgrades the chosen evolution"));
+        constexpr int Moves[]={0,0,2,6,12,15,18,8};
+        constexpr int End=160+125*UE_ARRAY_COUNT(Moves);
+        if(Step>=160 && Step<End)
+        {
+            const int IndexMove=(Step-160)/125;
+            const int Id=Moves[IndexMove],Beat=(Step-160)%125;
+            const int Branch=IndexMove==0 || IndexMove==2 || IndexMove==5?2:1;
+            const auto Need=VMFollow::Info(Id).Action;
+            if(!Beat)
+            {
+                if(IndexMove)
+                {
+                    K=FVMKit();
+                    K.Op=Id/2; K.Path=Id%2; K.Rank=3; K.Evolution=Branch;
+                    K.Alt=Id==6; K.Power=3;
+                }
+                Room(0,1);
+                Run.Stage=VM::Fight;
+                Run.WaveBand=3;
+                Run.Remaining=3;
+                P->FollowBursts=0;
+                P->Guard=6;
+                Foes.SetNum(3);
+                for(int I=0;I<3;++I)
+                {
+                    auto& F=Foes[I];
+                    F.Pos=Level.Start+FVector(I?737:554,I==0?0:I==1?185:-185,0);
+                    F.Pos.Z=Level.Floor(F.Pos);
+                    F.HP=F.MaxHP=5000;
+                    F.Yaw=180; F.Wait=9; F.Arrival=1; F.Freeze=5;
+                }
+            }
+            if(Foes.IsEmpty()){Check(false,TEXT("evolution test targets"));return;}
+            if(Beat==42 && Need==VMFollow::Melee)
+            {
+                Foes[0].Pos=P->GetActorLocation()+FVector(205,0,0);
+                Foes[0].Pos.Z=Level.Floor(Foes[0].Pos);
+                Foes[0].RecoilTravel=FVector::ZeroVector;
+            }
+            const FVector Point=Need==VMFollow::Eye && Puppets.Num()?Puppets[0].Model.WeakSpot():Foes[0].Pos+FVector(0,0,42);
+            const FVector Aim=(Point-P->Origin()).GetSafeNormal();
+            PC->SetControlRotation(Aim.Rotation());
+            if(Beat==15) P->Act(4,0,Aim);
+            if(Beat==62 && !IndexMove) Photo(TEXT("79-Armed"));
+            if(Beat==70)
+            {
+                Check(P->Follow.Id==Id && VMFollow::Remaining(*P)>0,TEXT("evolved move arms after active"));
+                switch(Need)
+                {
+                case VMFollow::Melee: P->Act(2,0,Aim); break;
+                case VMFollow::Ordnance: P->Act(3,0,Aim); break;
+                case VMFollow::Dash: P->TryDash(1,0); break;
+                case VMFollow::Shot:
+                case VMFollow::Eye: P->Scoped=true;P->Act(0,0,Aim);break;
+                default: break;
+                }
+            }
+            if(Beat==84)
+            {
+                Check(P->FollowBursts==1 && P->FollowReceipt==Id && P->FollowChoice==Branch &&
+                    P->FollowRank==3 && !VMFollow::Remaining(*P),TEXT("evolved follow-up fires once with its chosen effect"));
+                if(!IndexMove) Check(Foes[0].RootTime>2.f,TEXT("mastered Lockdown roots its melee target"));
+                Photo(FString::Printf(TEXT("79-Move-%d-%d"),Id,Branch));
+            }
+        }
+        if(Step==End)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VM EVOLUTION REVIEW moves=%d errors=%d"),int(UE_ARRAY_COUNT(Moves)),Errors);
+            Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,Errors?3:0);
+        }
         return;
     }
     if(Snaps && FParse::Param(FCommandLine::Get(),TEXT("VMWorldReview")))
@@ -2016,7 +2156,7 @@ void AVMState::Verify(float Dt)
             Check(VMGuide::Test(),TEXT("Archive descriptions fit and map to inventory"));
             Check(VMVisitTest(),TEXT("repeat visit mix, optional patrols and opening squads"));
             Check(Audio.Num()==16 && !Audio.Contains(nullptr),TEXT("all sounds loaded"));
-            Check(FollowSounds.Num()==2 && !FollowSounds.Contains(nullptr),TEXT("two class follow-up sound assets"));
+            Check(FollowSounds.Num()==6 && !FollowSounds.Contains(nullptr),TEXT("base and evolved class follow-up sound assets"));
             Check(ReactionSounds.Num()==VMReaction::Count && !ReactionSounds.Contains(nullptr),TEXT("six reaction sound assets"));
             Check(Run.Stage==VM::Base && P->GetCharacterMovement()->IsMovingOnGround(),TEXT("physical base and player floor"));
             Check(FVMInputModes::Test(),TEXT("controller direction, repeat, toggles, hold and dash shortcut"));
@@ -2067,7 +2207,7 @@ void AVMState::Verify(float Dt)
                     P->Act(10+VM::Launch,World,FVector::ForwardVector);
                     const bool Practice=VMPair::Practice(*this);
                     if(VMFollow::Practice(*this))
-                        Check(P->Kit.Path==World%2 && P->Kit.Rank==1 && VMFollow::IdFor(P->Kit)==2*P->Kit.Op+World%2 &&
+                        Check(P->Kit.Path==World%2 && P->Kit.Evolution==World/2 && P->Kit.Rank==(World<2?1:3) && VMFollow::IdFor(P->Kit)==2*P->Kit.Op+World%2 &&
                             VMFollow::Remaining(*P)<=0,TEXT("practice grants exactly one selected class path"));
                     if(VMReaction::Practice(*this))
                     {
@@ -2379,6 +2519,9 @@ void AVMState::Verify(float Dt)
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
+            Check(VMEvolution::TestChoices(),TEXT("class evolution offers, rank locks and legacy paths"));
+            Check(VMEvolution::TestPower(*P),TEXT("evolved moves, both ranks and protected targets"));
+            Check(VMEvolution::TestArt(*this),TEXT("evolved effects, sight clearance and reduced motion"));
             Check(VMReaction::Test(*P),TEXT("element pair matrix, cover, target limits and boss resistance"));
             Check(VMReaction::TestChain(*P),TEXT("primary reaction windows, co-op credit and chain guards"));
             Check(VMReaction::TestArt(*this),TEXT("reaction visual lifetimes and reduced motion"));

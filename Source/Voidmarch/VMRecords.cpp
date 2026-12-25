@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMEvolution.h"
 #include "VMTalents.h"
 
 void UVMProfile::Migrate()
@@ -69,7 +70,8 @@ FVMOutfit FVMOutfit::Capture(const FVMKit& K)
         if(FString(VM::Augments[K.Perk]).Split(TEXT("   /   "),&Name,nullptr))
             Out.Suit+=TEXT("   /   ")+Name;
     }
-    if(K.Path>=0) Out.Suit+=FString::Printf(TEXT("   /   %s %d"),VMTalents::Name(K.Op,K.Path),K.Rank);
+    if(VMEvolution::Choice(K)) Out.Suit+=FString::Printf(TEXT("    %s   Rank %d"),VMEvolution::Info(2*K.Op+K.Path,K.Evolution,K.Rank).Name,K.Rank);
+    else if(K.Path>=0) Out.Suit+=FString::Printf(TEXT("    %s   Rank %d"),VMTalents::Name(K.Op,K.Path),K.Rank);
     Out.Gear=FString::Printf(TEXT("%s%s +%d   /   %s   /   %s"),VM::Prefix[K.Mod],K.Arm().Name,K.Tier,
         VM::Blades[K.Blade],VM::Powers[K.Power]);
     return Out;

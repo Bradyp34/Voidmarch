@@ -228,7 +228,7 @@ void AVMState::BeginPlay()
         for(const TCHAR* Cue:{TEXT("Charge"),TEXT("Crack"),TEXT("Claim")})
             CrownSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/Crowns/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
-        for(const TCHAR* Cue:{TEXT("Drive"),TEXT("Ward")})
+        for(const TCHAR* Cue:{TEXT("Drive"),TEXT("Ward"),TEXT("Quake"),TEXT("Splinter"),TEXT("Surge"),TEXT("Mantle")})
             FollowSounds.Add(LoadObject<USoundWave>(nullptr,*FString::Printf(TEXT("/Game/Audio/ClassMoves/%s.%s"),Cue,Cue)));
     if(GetNetMode()!=NM_DedicatedServer)
         for(int I=0;I<VMReaction::Count;++I)
@@ -435,7 +435,8 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
             for(auto* P:Team())
             {
                 P->Kit.Path=World%2;
-                P->Kit.Rank=1;
+                P->Kit.Evolution=World/2;
+                P->Kit.Rank=P->Kit.Evolution?3:1;
             }
             SetRoom(2,1);
         }

@@ -129,7 +129,7 @@ void VMCrown::NetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             if(Host)
             {
                 Guest.Scoped=false;
-                Guest.Kit.Rank=Guest.Kit.Trait=Guest.Kit.ShieldBreach=0;
+                Guest.Kit.Evolution=Guest.Kit.Rank=Guest.Kit.Trait=Guest.Kit.ShieldBreach=0;
                 Target.HP=Target.MaxHP=4096;
                 Target.Shield=Target.MaxShield=83;
                 S.ForceNetUpdate();

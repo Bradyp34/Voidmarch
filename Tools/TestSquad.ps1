@@ -94,7 +94,7 @@ foreach($Peer in 'host','guest'){
     }
     $ReactionDamage=$Damage
     $Arm=@(Select-String -LiteralPath $Log -SimpleMatch "VM FOLLOW ARM $Peer guest=Crosswind ownerOnly=1")
-    $Finish=@(Select-String -LiteralPath $Log -SimpleMatch "VM FOLLOW PASS $Peer room=$Room guest=Crosswind bursts=0/1 private=1")
+    $Finish=@(Select-String -LiteralPath $Log -SimpleMatch "VM FOLLOW PASS $Peer room=$Room guest=Crosswind bursts=0/1 private=1 evolution=2 rank=3")
     if($Arm.Count -ne 1 -or $Finish.Count -ne 1 -or $Arm[0].LineNumber -ge $Finish[0].LineNumber){
         throw "Expected one private follow-up prompt and one shared result. Inspect $Log"
     }

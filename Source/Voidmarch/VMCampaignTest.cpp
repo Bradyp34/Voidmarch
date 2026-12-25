@@ -124,6 +124,7 @@ struct FTest
     // Optional balance probe. Keep the same automated pilot and gear policy as
     // the Easy combat run and report defeat separately from a broken assertion.
     const bool HuntProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHuntProbe"));
+    const bool MediumProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMMediumProbe"));
     const bool HardProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMHardProbe"));
     int Seed=0,Plan=0,World=0,Leg=1,Rooms=0,Reloads=0;
     EStep Step=EStep::Roster;
@@ -133,7 +134,7 @@ struct FTest
     bool ShieldRelic=false;
     FString Reward;
     const TCHAR* Mode() const { return Combat?TEXT("combat"):TEXT("fast"); }
-    const TCHAR* Gates() const { return HuntProbe?TEXT("EM"):Plans[HardProbe?2:Plan]; }
+    const TCHAR* Gates() const { return HuntProbe?TEXT("EM"):Plans[HardProbe?2:MediumProbe?1:Plan]; }
     bool Boss() const { return Leg==3 || Leg==6; }
     bool Depot() const { return Leg==4; }
     int Exit(int At) const
@@ -422,12 +423,13 @@ struct FTest
             {
                 if(!Boss() || C.Tier!=P.Kit.Rank+1 || (P.Kit.Path>=0 && C.Id!=P.Kit.Path))
                     return TEXT("invalid operator path");
-                if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2)) Pick=I;
+                const int Evolution=P.Kit.Path<0?0:P.Kit.Evolution?P.Kit.Evolution:1+(Plan/2)%2;
+                if(C.Id==(P.Kit.Path>=0?P.Kit.Path:Plan%2) && C.Mod==Evolution) Pick=I;
                 ++Paths;
             }
             if(C.Kind==EKind::Gun && ((S.Run.Leg==1 && C.Id==P.Kit.Gun) || !VMArchive::MayDrop(S.Run,1,C.Id))) return TEXT("invalid gun offer");
         }
-        if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Path<0?2:1):0)) return TEXT("missing specialization");
+        if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Evolution?1:2):0)) return TEXT("missing specialization");
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
         if(Combat && !Paths) Pick=Keep;
         auto Expected=P.Kit;
@@ -751,10 +753,10 @@ void VMCampaignTest(AVMState* S,float Dt)
     const auto Memory=FPlatformMemory::GetStats();
     UE_LOG(LogTemp,Display,TEXT("VM TEST process peak working set %.0f MiB, peak commit %.0f MiB"),
         Memory.PeakUsedPhysical/1048576.,Memory.PeakUsedVirtual/1048576.);
-    if(Test.HardProbe && Error && FCString::Strcmp(Error,TEXT("squad wipe"))==0)
+    if((Test.HardProbe || Test.MediumProbe) && Error && FCString::Strcmp(Error,TEXT("squad wipe"))==0)
     {
-        UE_LOG(LogTemp,Display,TEXT("VM HARD PROBE wipe seed=%d leg=%d rooms=%d kills=%d remaining=%d"),
-            Test.Seed,Test.Leg,Test.Rooms,S->Run.Kills,S->Run.Remaining);
+        UE_LOG(LogTemp,Display,TEXT("VM %s PROBE wipe seed=%d leg=%d rooms=%d kills=%d remaining=%d"),
+            Test.HardProbe?TEXT("HARD"):TEXT("MEDIUM"),Test.Seed,Test.Leg,Test.Rooms,S->Run.Kills,S->Run.Remaining);
         S->Test=false;
         FPlatformMisc::RequestExitWithStatus(false,0);
         return;

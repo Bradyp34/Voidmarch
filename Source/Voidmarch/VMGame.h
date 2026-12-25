@@ -63,6 +63,7 @@ struct FVMKit
     // Operator specialization belongs to this expedition, including transfers.
     UPROPERTY() int32 Path=-1;
     UPROPERTY() int32 Rank=0;
+    UPROPERTY() int32 Evolution=0;
     UPROPERTY() int32 Vitality=0;
     UPROPERTY() int32 Purchases=0;
     UPROPERTY() int32 DamageBuys=0;
@@ -589,7 +590,7 @@ public:
     UFUNCTION(NetMulticast,Unreliable) void ReactionFX(AVMPilot* Pilot,AVMPilot* Partner,int32 Kind,FVector_NetQuantize10 At,int32 Room);
     float ReactionSoundAt=0;
     UFUNCTION(NetMulticast,Reliable) void CrownFX(int32 Id,int32 Event,FVector_NetQuantize10 At,AVMPilot* Pilot,int32 Room);
-    UFUNCTION(NetMulticast,Reliable) void FollowFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room);
+    UFUNCTION(NetMulticast,Reliable) void FollowFX(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room,int32 Choice,int32 Rank);
     void Verify(float Dt);
 };
 
@@ -634,6 +635,7 @@ public:
     int32 CrownReceipt=INDEX_NONE,CrownSerial=INDEX_NONE;
     float CrownFlash=0;
     int32 FollowReceipt=INDEX_NONE,FollowRoom=INDEX_NONE;
+    int32 FollowChoice=0,FollowRank=0;
     float FollowFlash=0;
     // Cosmetic feedback is local and never part of a save or loadout.
     int32 LastReaction=INDEX_NONE,ReactionRoom=INDEX_NONE;

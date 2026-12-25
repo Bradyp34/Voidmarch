@@ -1,4 +1,5 @@
 #include "VMFollow.h"
+#include "VMEvolution.h"
 #include "VMGame.h"
 #include "VMObjective.h"
 #include "VMTactics.h"
@@ -73,7 +74,11 @@ void Try(AVMPilot& P,EAction Action,int32 Contact)
     P.Follow={};
     TGuardValue<bool> Secondary(P.Proc,true);
     Apply(P,Id,At,Contact);
-    S.FollowFX(&P,Id,AtContact(Id)?At:P.Origin(),Room);
+    // The hit was accepted before the base move dealt damage. Keep its
+    // original location even if that attack killed or displaced the target.
+    const int32 Branch=VMEvolution::Choice(P.Kit);
+    if(Branch) VMEvolution::Apply(P,Id,At,Contact);
+    S.FollowFX(&P,Id,AtContact(Id)?At:P.Origin(),Room,Branch,P.Kit.Rank);
     P.ForceNetUpdate();
 }
 
@@ -98,22 +103,41 @@ FString Step(const AVMPilot& P,int32 Id)
 }
 }
 
-void AVMState::FollowFX_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room)
+void AVMState::FollowFX_Implementation(AVMPilot* Pilot,int32 Id,FVector_NetQuantize10 At,int32 Room,int32 Choice,int32 Rank)
 {
     if(Room!=Run.Serial || Id<0 || Id>=VMFollow::Count || !IsValid(Pilot) ||
        GetNetMode()==NM_DedicatedServer) return;
+    // The kit and the reliable receipt travel on different actor channels.
+    // Render the exact branch that fired, regardless of replication order.
+    if(Choice<0 || Choice>2 || Rank<1 || Rank>3 || (Choice && Rank<2)) return;
+    Pilot->FollowChoice=Choice;
+    Pilot->FollowRank=Rank;
     Pilot->FollowReceipt=Id;
     Pilot->FollowRoom=Room;
     Pilot->FollowFlash=GetWorld()->GetTimeSeconds()+1.6f;
 #if !UE_BUILD_SHIPPING
     ++Pilot->FollowBursts;
 #endif
-    if(Id==4 && Pilot->IsLocallyControlled()) Pilot->DashCooldown=0;
-    VMFollow::Draw(*this,Id,At);
+    // A predicted dash spends and then immediately restores the cooldown
+    // in one server tick. There may be no changed value to replicate.
+    const bool RefundDash=Id==4 || (Choice==2 && (Id==10 || Id==24));
+    if(RefundDash && Pilot->IsLocallyControlled()) Pilot->DashCooldown=0;
+    if(Choice) VMEvolution::Draw(*this,Id,Choice,Rank,At,Pilot->IsLocallyControlled());
+    else VMFollow::Draw(*this,Id,At);
     const auto* Listener=Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(this,0));
     if(!Listener || Listener->Volume<=0) return;
     const auto Style=VMFollow::Info(Id).Style;
-    const int Cue=Style==VMFollow::Heal || Style==VMFollow::Shield;
+    int Cue=Style==VMFollow::Heal || Style==VMFollow::Shield;
+    if(Choice)
+    {
+        switch(VMEvolution::Info(Id,Choice,Rank).Style)
+        {
+        case VMFollow::Frost: case VMFollow::Chain: Cue=3;break;
+        case VMFollow::Vortex: case VMFollow::Flame: Cue=4;break;
+        case VMFollow::Heal: case VMFollow::Shield: Cue=5;break;
+        default: Cue=2;break;
+        }
+    }
     if(!FollowSounds.IsValidIndex(Cue) || !FollowSounds[Cue]) return;
     const float Gain=Listener==Pilot?.55f:.22f*FMath::Clamp(1.f-float(FVector::Dist(Listener->Origin(),At))/2300.f,0.f,1.f);
     if(Gain>0) UGameplayStatics::PlaySound2D(this,FollowSounds[Cue],Gain*Listener->Volume);
