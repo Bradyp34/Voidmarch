@@ -1238,7 +1238,10 @@ struct FPainter
         C Hue=Linear.ToFColor(false),Edge=(Linear*Linear*.18f).ToFColor(false);
         Hue.A=106;
         Edge.A=6;
-        const float Size=R*Fade(H.Age/H.Life,.44f);
+        // At dash distance a full-sized cross can cover a second target.
+        // Scale each motif separately so the circle still frames the sight.
+        const float Motif=H.LocalDash?(Spec.Style==VMFollow::Heal?.32f:.56f):1.f;
+        const float Size=R*Fade(H.Age/H.Life,.44f)*Motif;
         const double Snap=Ease(T*4),Travel=Ease(T*1.55f);
         const double Phase=H.Phase+(Strike?1:-1)*(.25*Snap+.22*T);
         const double Spread=Strike?.48+.29*Snap+.23*Travel:1.14-.31*Snap-.14*Travel;
