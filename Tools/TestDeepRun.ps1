@@ -1,6 +1,6 @@
 # A loss is a balance result. A stall, early exit, skipped room or assertion is a test failure.
 param(
-    [switch]$Packaged, [switch]$Invest, [switch]$Counter,
+    [switch]$Packaged, [switch]$Invest, [switch]$Counter, [switch]$Bonus,
     [ValidateRange(1,2147483647)][int]$Seed=483404,
     [ValidateSet('Easy','Medium','Hard')][string]$Risk='Easy'
 )
@@ -10,6 +10,10 @@ $Game=if($Packaged){(Get-Item "$Root\Play\Windows\Voidmarch\Binaries\Win64\Voidm
       else{& "$PSScriptRoot\FindUnreal.ps1" -Tool Commandlet}
 $Mode=if($Invest){'Build'}else{'Basic'}
 if($Counter){$Mode+='-Dodge'}
+if($Bonus){
+    if(!$Invest){throw 'The bonus comparison needs the invested build policy.'}
+    $Mode+='-Bonus'
+}
 $Dir="$Root\Saved\Deep\$Seed-$Risk-$Mode-$([guid]::NewGuid().ToString('N'))"
 [IO.Directory]::CreateDirectory($Dir) | Out-Null
 $Log="$Dir\Campaign.log"
@@ -17,6 +21,7 @@ $ArgsLine=if($Packaged){''}else{"""$Root\Voidmarch.uproject"" "}
 $ArgsLine+="-game -nullrhi -nosound -unattended -NoP4 -NoSplash -VMVerify -VMCampaign -VMCampaignCombat -VMDeepRun -VMSeed=$Seed -UseFixedTimeStep -FPS=60"
 if($Invest){$ArgsLine+=' -VMInvest'}
 if($Counter){$ArgsLine+=' -VMCounterPilot'}
+if($Bonus){$ArgsLine+=' -VMBonusPilot'}
 if($Risk -ne 'Easy'){$ArgsLine+=" -VM$($Risk)Probe"}
 $ArgsLine+=" -UserDir=""$Dir"" -abslog=""$Log"""
 "$Risk $Mode seed=$Seed log=$Log"
@@ -36,6 +41,13 @@ if(([int]$Fields[2].Value -ne [int]$Invest.IsPresent) -or $Rooms -ne $Detail.Cou
     ($Won -and ($Rooms -ne 36 -or !(Select-String -LiteralPath $Log -SimpleMatch 'routes=1 rooms=36 errors=0' -Quiet))) -or
     ($Invest -and @(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP BUILD ').Count -ne $Rooms)){
     throw "Progress mismatch. Inspect $Log"
+}
+if($Bonus){
+    $BonusRows=@(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP OBJECTIVE ')
+    if($BonusRows.Count -ne [int][math]::Floor(($Rooms+4)/6) -or ($BonusRows.Line -match 'earned=0 page=1')){
+        throw "Bonus eligibility mismatch. Inspect $Log"
+    }
+    $BonusRows.Line -replace '^.*LogTemp: Display: ',''
 }
 if($Counter){
     $Dashes=@(Select-String -LiteralPath $Log -SimpleMatch 'VM DEEP DASH ').Count

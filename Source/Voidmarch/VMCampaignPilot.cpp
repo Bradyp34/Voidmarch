@@ -35,7 +35,7 @@ FTask Objective(const AVMState& S,const AVMPilot& P,FVector Here,FVector Eye,FVe
     Task.Goal=S.Level.Stations[0];
     // Standing still to aim through the entire timed course leaves too
     // little time. Run between rings, then turn and fight the survivors.
-    Task.Race=Dest==4 && R.ObjectiveTime>0;
+    Task.Race=Dest==4 && !VMVisit::Alternate(R) && R.ObjectiveStep>0 && R.Charge<1;
     bool Chosen=false;
     for(const auto& N:Nodes)
     {
@@ -70,7 +70,7 @@ FTask Objective(const AVMState& S,const AVMPilot& P,FVector Here,FVector Eye,FVe
         // Shooting through an unlit rune resets the cipher. Approach the
         // correct symbol instead if another one would intercept this shot.
         if(Nodes.ContainsByPredicate([&](const auto& Other){
-            if(Other.Id==N.Id || Other.Complete) return false;
+            if(Other.Id==N.Id || !VMObjective::BlocksShot(R,Other)) return false;
             const FVector Center=VMObjective::Center(R,Other);
             return ((Center-Eye)|Dir)>0 && VMConversion::Sphere(Eye,Dir,Center,Other.Radius)<Hit;
         })) continue;

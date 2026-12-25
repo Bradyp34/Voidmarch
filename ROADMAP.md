@@ -15,6 +15,7 @@ Take a returning four-player squad from Earth or Luna through the Outer Ruins. A
 - [VOID-81](Verification/VOID-81.md) lets each player awaken one relic at a gate. Track which relics players switch before the final boss, whether they recognize their own effect in co-op and whether the extra power leaves Hard challenging.
 - [VOID-82](Verification/VOID-82.md) adds mastery choices after all three columns of a tree are complete. Compare the speed, survivability and unused insight of different builds at each ship.
 - [VOID-83](Verification/VOID-83.md) adds a counter for each operator. Compare cue visibility at the hip and through sights, the guest's ability to time a dodge, and how often squad support changes a Hard fight.
+- [VOID-84](Verification/VOID-84.md) adds a shared objective timer and three extra personal choices. Track which operators beat the clock, which rewards they take and how much time a missed bonus costs.
 
 ## Delivery plan
 
@@ -28,9 +29,9 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-82 · Expedition pacing**
+**Current focus · VOID-84 · Objective pacing and route rewards**
 
-Track the first mastery purchase and the last two bosses of each run. Ask whether a different power would have saved the squad. Record time in combat separately from time discussing the next gate. Repeat both landings before tuning difficulty again.
+Compare Easy, Medium and Hard on the same seed. Note how the first fight after each gate changes tactics, whether the extra choices influence the build, and how often the squad runs out of time on each objective. Separate combat time from time spent discussing rewards.
 
 The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the host can extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
 
@@ -122,9 +123,9 @@ The Windows Development build now covers frame profiling, terrain uploads, save 
 
 - **Movement and aim.** Accelerated movement, sprint stamina, air control, buffered jumps, crouch and landing smoothing, configurable motion, recoil and return. The physical rear and front optic points line up with the camera at full aim. Weapon geometry moves with both hand positions. Other players have a separate body and weapon rig.
 - **Starting choices.** Fourteen operators, each with a species, stats, passive, tactical and default equipment. Five start unlocked in the campaign. Choose a weapon, melee option, ordnance, augment and finish. A weapon family's handling carries across its variants. Planet tour allows immediate practice with every operator and weapon.
-- **Progression.** Earth, Luna, Mars, Europa, Asteroid Belt and Outer Ruins. Easy, Medium and Hard gates lead to mandatory bosses on encounters 3, 6 and 9. Each recovery stop has a small encounter and an opportunity to heal or buy improvements. The last stop offers extraction or travel with the current kit. The Outer Ruins end with extraction. A new expedition resets gear, upgrades and salvage.
+- **Progression.** The game draws a six-stop route from ten destinations. Each stop has six rooms, with bosses in rooms 3 and 6 and a depot in room 4. Easy, Medium and Hard change enemy roles, pressure and rewards. After the second boss, extract or carry your build deeper. The Outer Ruins end with extraction. A new expedition resets gear, upgrades and salvage.
 - **Generation.** Eight plan types include two boss configurations, a redoubt, a recovery depot and four general combat layouts. Seeds vary the dimensions, hills, approaches, overhead cover and sightlines. Player movement, enemy navigation and weapons share the generated terrain.
-- **Planet objectives.** The pre-boss rooms on every path use the destination's objective. Each boss adds a regional attack that escalates as it loses health. The crew shares mission progress and each pilot gets a personal danger cue.
+- **Planet objectives.** Room 2 has a shared objective and an optional race for extra reward choices. Each boss adds a regional attack that escalates as it loses health. The crew shares mission progress and each pilot gets a personal danger cue.
 - **Encounters.** Three monster body types have regional variants and selected attack sets. Twelve attack patterns include moving projectiles, slams, charges, falling strikes and pulls. Bosses have three health phases. The map distinguishes enemy roles and teammates. Shields, armor and flesh respond differently to damage types.
 - **Run economy.** End-of-room rewards are personal. Floor drops are shared. Swapping preserves the old gun's magazine, tier and modifier. Class paths last for one expedition. Mystery relics and increasingly expensive fabricator upgrades compete for salvage. Twelve relics affect survival, attacks, currency and cooldowns.
 - **Saving.** The host records crew identities, kits, individual ability timers, floor items and room state. A returning subset commits the smaller roster. The client identity is a locally generated installation ID. Server admission closes once a run starts.

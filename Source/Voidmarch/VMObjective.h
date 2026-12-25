@@ -29,6 +29,8 @@ namespace VMObjective
     FString Title(const FVMRun& R);
     int32 Steps(const FVMRun& R);
     bool Shootable(const FVMRun& R);
+    bool BlocksShot(const FVMRun& R,const FNode& Node);
+    float BonusLimit(const FVMRun& R);
     bool InRange(const AVMPilot* P,const FNode& Node);
     // Server-side check. Peers use the active pad's replicated hold time.
     bool Contests(const AVMState* S,const FVMFoe& F,const FNode& N);

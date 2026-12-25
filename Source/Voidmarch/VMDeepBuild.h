@@ -9,6 +9,7 @@ class AVMPilot;
 namespace VMDeepBuild
 {
     int Pick(const FVMRun& R,const FVMKit& K,const VMReward::FHand& Cards);
+    bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VMReward::FCard& Current);
     void Spend(AVMPilot& P);
 }
 #endif

@@ -27,12 +27,17 @@ function Read-PlanetResult([string]$Role){
     }
     $Checks=@(Select-String -LiteralPath $Log -Pattern "VM PLANET CHECK $Role (world=\d+ check=\w+ layout=-?\d+)" |
         ForEach-Object { $_.Matches[0].Groups[1].Value })
-    if($Checks.Count -ne 54 -or !(Select-String -LiteralPath $Log -SimpleMatch "VM PLANET PASS $Role worlds=6 checks=54" -Quiet)){
+    if($Checks.Count -ne 60 -or !(Select-String -LiteralPath $Log -SimpleMatch "VM PLANET PASS $Role worlds=6 checks=60" -Quiet)){
         throw "Incomplete $Role run. See $Log"
     }
+    $Caches=@(Select-String -LiteralPath $Log -SimpleMatch "VM PLANET CACHE $Role ")
+    if($Caches.Count -ne 6){throw "Expected one cache claim per objective. See $Log"}
     $Index=0
     foreach($World in 0..5){
-        foreach($Check in 'blocked','restored','wiped','objective','boss3','depot4','hunt5','boss6','extracted'){
+        $Bonus=($World%2) -bxor [int]($Role -eq 'guest')
+        $Expected="VM PLANET CACHE $Role world=$World bonus=$Bonus slot=$($World%3) claims=1 insight=2"
+        if(!$Caches[$World].Line.EndsWith($Expected)){throw "Wrong cache receipt on world $World. See $Log"}
+        foreach($Check in 'blocked','restored','wiped','objective','cache','boss3','depot4','hunt5','boss6','extracted'){
             if($Checks[$Index++] -cnotlike "world=$World check=$Check layout=*"){throw "Missing $Role $Check on world $World. See $Log"}
         }
     }
@@ -41,7 +46,7 @@ function Read-PlanetResult([string]$Role){
 try {
     Start-PlanetPeer solo '/Game/Maps/Relay -VMPlanetSolo'
     $Solo=Read-PlanetResult solo
-    "Solo passed all 54 checks. Starting two-player test."
+    "Solo passed all 60 checks. Starting two-player test."
     Start-PlanetPeer host "/Game/Maps/Relay?listen -port=$Port"
     $Limit=(Get-Date).AddSeconds(150)
     while(!(Test-Path -LiteralPath "$Dir\host.log") -or

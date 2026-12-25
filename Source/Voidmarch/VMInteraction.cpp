@@ -69,7 +69,7 @@ void AVMPilot::Menu(int32 Id)
     if(State && IsLocallyControlled()) State->Lobby.Menu(*this,Previous);
     RoutePreviews.Reset();
     MapSerial=INDEX_NONE;
-    if(Id==VM::Shop && State) MapSerial=State->Run.Serial;
+    if((Id==VM::Shop || Id==VM::Loot) && State) MapSerial=State->Run.Serial;
     if(Id==VM::Junction && State)
     {
         MapSerial=State->Run.Serial;
@@ -154,6 +154,13 @@ void AVMPilot::Choose(int32 Slot)
 {
     if(!State || Screen==VM::None || Slot<0 || Slot>=Count()) return;
     if(Screen==VM::Archive && Panel>=5) return;
+    if(Screen==VM::Loot)
+    {
+        if(!Near(0) || MapSerial!=State->Run.Serial || Kit.Claimed){Menu(VM::None);return;}
+        if(!Panel) Act(10+VM::Loot,Slot,FVector::ForwardVector);
+        else if(State->Run.BonusCache()) Act(97,MapSerial*4+Slot,FVector::ForwardVector);
+        return;
+    }
     if(Screen==VM::Shop && Panel==2)
     {
         if(!Near(0) || MapSerial!=State->Run.Serial){Menu(VM::None);return;}
@@ -483,6 +490,13 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         }
         return;
     }
+    const bool Extra=Action==97;
+    if(Extra)
+    {
+        if(!R.BonusCache() || Value<0 || Value/4!=R.Serial || Value%4>=3) return;
+        Action=10+VM::Loot;
+        Value%=4;
+    }
     if(Value<0 || Value>499 || Action<10 || Action>10+VM::Shop) return;
     const int32 Page=Action-10;
     if(Page==VM::Loot && R.Stage==VM::Reward && Near(0) && !Kit.Claimed)
@@ -491,7 +505,7 @@ void AVMPilot::Act_Implementation(int32 Action,int32 Value,FVector_NetQuantizeNo
         // Resolve only the chosen slot on the host. No item or stat supplied
         // by the client is trusted. Preserve the exact equipment being traded.
         const auto Hand=VMReward::Deal(ViewRun(),Kit);
-        const auto Card=Hand[Value];
+        const auto Card=Extra?VMReward::BonusHand(ViewRun(),Kit)[Value]:Hand[Value];
         auto Chosen=Kit;
         if(!VMReward::Apply(Card,Chosen)) return;
         if(Card.Kind==VMReward::EKind::Gun) State->DiscardGun(this);

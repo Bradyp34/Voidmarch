@@ -294,7 +294,8 @@ void AVMPilot::Showcase(float Dt)
     {
         using VMReward::EKind;
         const auto Card=Screen==VM::Shop?VMFabricator::Offer(ViewRun(),Kit,Selected).Card:
-            VMReward::Deal(ViewRun(),Kit)[FMath::Clamp(Selected,0,2)];
+            (Panel==1 && State->Run.BonusCache()?VMReward::BonusHand(ViewRun(),Kit):
+                VMReward::Deal(ViewRun(),Kit))[FMath::Clamp(Selected,0,2)];
         if(Card.Kind==EKind::Gun) { Item=Card.Id; Category=1; }
         else if(Card.Kind==EKind::Melee) { Item=Card.Id; Category=2; }
         else if(Card.Kind==EKind::Grenade || Card.Kind==EKind::Spell) { Item=Card.Id; Category=3; }

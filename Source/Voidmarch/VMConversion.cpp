@@ -195,7 +195,7 @@ bool Preview(const AVMPilot& P,FVector& BouncePoint,FVector& End,bool& HitsFoe,b
         for(const auto& N:VMObjective::Nodes(P.State))
         {
             const FVector At=VMObjective::Center(R,N);
-            if(!N.Complete && ((At-A)|Ray)>0 && Sphere(A,Ray,At,N.Radius)<Limit) return false;
+            if(VMObjective::BlocksShot(R,N) && ((At-A)|Ray)>0 && Sphere(A,Ray,At,N.Radius)<Limit) return false;
         }
     const int Family=P.Kit.Arm().Family;
     const bool Piercing=Family==2 || Family==4 || (P.FocusedShot() && Family!=5);

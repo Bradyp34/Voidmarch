@@ -21,6 +21,8 @@ namespace VMReward
 
     // Same seed, current equipment and operator on the HUD and on the host.
     FHand Deal(const FVMRun& R,const FVMKit& K);
+    // Both pages share one pick. The normal page owns the room's Surge roll.
+    FHand BonusHand(const FVMRun& R,const FVMKit& K);
     // The first rolled item in the revealed hand carries the route bonus.
     // An Overload stacks on it without displacing either class choice.
     int BonusSlot(const FVMRun& R,const FHand& Cards);

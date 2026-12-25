@@ -242,6 +242,12 @@ void AVMState::Verify(float Dt)
         VMConversionTest(*this,*P,*PC,Step,Snaps);
         return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMBonusReview")))
+    {
+        extern void VMBonusReview(AVMState&,AVMPilot&,APlayerController&,int,bool);
+        VMBonusReview(*this,*P,*PC,Step,Snaps);
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMEvadeReview")))
     {
         VMEvade::Review(*this,*P,*PC,Step,Snaps);
