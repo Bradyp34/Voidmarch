@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Perfect dodges
+
+- [VOID-83](Verification/VOID-83.md) gives each of the 14 operators a different counter. Escape an incoming hit at the last moment to earn one counter per dash.
+- A white arrow on the warning arc signals the timing. A short sound, a distinct effect and the name by the dash meter confirm success, including while aiming.
+- Operator selection and pause now explain your counter. The dash meter accounts for cooldown upgrades. Use the same version on every LAN machine.
+
 ### Development playtest · Masteries and expedition pacing
 
 - [VOID-82](Verification/VOID-82.md) adds two ranks of mastery to each completed class and Surge tree. Choose extra damage, an instant dash and magazine refill, or healing for the most wounded nearby pilot. Each tree recharges independently.

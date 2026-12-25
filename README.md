@@ -8,6 +8,12 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Dodge at the last second · VOID-83
+
+When a white arrow appears on the red warning arc, dash sideways out of the attack. Use **Left Alt**, **D-pad down** or **double-tap B** while grounded. You can still get hit. A clean escape triggers your operator’s counter automatically.
+
+Try **Vanguard** to pin nearby foes where you started or **Mender** to heal the most wounded pilot nearby. Preview the effect in operator selection or pause to check your controls. [Counter guide and Windows tests](Verification/VOID-83.md)
+
 ## Build for the last two bosses · VOID-82
 
 Each stop has six rooms. Choose the risk for rooms 2–4 after landing and for rooms 5–6 after the depot. Look for a boss in rooms 3 and 6. Take your time with the cache and the bag. Threat only rises during combat.

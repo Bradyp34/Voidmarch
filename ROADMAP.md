@@ -13,8 +13,8 @@ Take a returning four-player squad from Earth or Luna through the Outer Ruins. A
 - [VOID-79](Verification/VOID-79.md) introduces class evolutions. Compare how often people take the second move upgrade over an elite item and whether it changes how they fight.
 - [VOID-80](Verification/VOID-80.md) gives each boss two attack patterns. Check eye visibility, timing and escape routes at each difficulty, especially in a squad with different weapons and network delays.
 - [VOID-81](Verification/VOID-81.md) lets each player awaken one relic at a gate. Track which relics players switch before the final boss, whether they recognize their own effect in co-op and whether the extra power leaves Hard challenging.
-
 - [VOID-82](Verification/VOID-82.md) adds mastery choices after all three columns of a tree are complete. Compare the speed, survivability and unused insight of different builds at each ship.
+- [VOID-83](Verification/VOID-83.md) adds a counter for each operator. Compare cue visibility at the hip and through sights, the guest's ability to time a dodge, and how often squad support changes a Hard fight.
 
 ## Delivery plan
 
