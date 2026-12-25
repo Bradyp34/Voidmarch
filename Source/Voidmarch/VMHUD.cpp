@@ -4,6 +4,7 @@
 #include "VMControls.h"
 #include "VMInterface.h"
 #include "VMFieldPanel.h"
+#include "VMEvade.h"
 #include "VMAtlas.h"
 #include "VMComparePanel.h"
 #include "VMReportPanel.h"
@@ -83,11 +84,13 @@ static_assert(UE_ARRAY_COUNT(Cards)==UE_ARRAY_COUNT(VMSpecies::Palette));
 // one crescent and brighten as the nearest impact approaches.
 struct FAttackArcs
 {
-    struct FArc { FVector2D Dir; float Progress; bool Split; };
+    struct FArc { FVector2D Dir; float Progress; bool Split,Late; };
+    bool CanCounter=false;
     TArray<FArc,TInlineAllocator<4>> Arcs;
-    void Add(FVector2D Dir,float Progress,bool Split=false)
+    void Add(FVector2D Dir,float Progress,bool Split=false,float Until=FLT_MAX)
     {
         if(Dir.IsNearlyZero()) return;
+        const bool Late=CanCounter && Until>0 && Until<=VMEvade::WindowSeconds;
         int Faintest=0;
         for(int I=0;I<Arcs.Num();++I)
         {
@@ -97,12 +100,13 @@ struct FAttackArcs
                 if(Arc.Progress<Progress || (Split && !Arc.Split)) Arc.Dir=Dir;
                 Arc.Progress=FMath::Max(Arc.Progress,Progress);
                 Arc.Split=Arc.Split || Split;
+                Arc.Late|=Late;
                 return;
             }
             if(Arcs[Faintest].Progress>Arc.Progress) Faintest=I;
         }
-        if(Arcs.Num()<4) Arcs.Add(FArc{Dir,Progress,Split});
-        else if(Arcs[Faintest].Progress<Progress) Arcs[Faintest]=FArc{Dir,Progress,Split};
+        if(Arcs.Num()<4) Arcs.Add(FArc{Dir,Progress,Split,Late});
+        else if(Arcs[Faintest].Progress<Progress) Arcs[Faintest]=FArc{Dir,Progress,Split,Late};
     }
 
     template<class FLine>
@@ -124,6 +128,12 @@ struct FAttackArcs
                         const double Angle=.36+.046*I;
                         return FVector2D(X,Y)+(Arc.Dir*FMath::Cos(Angle)+Side*(Sign*FMath::Sin(Angle)))*Radius;
                     };
+                    if(Arc.Late)
+                    {
+                        const auto A=Edge(0),B=A+Arc.Dir*10.;
+                        Line(A.X,A.Y,B.X,B.Y,VM::Ink,8.f);
+                        Line(A.X,A.Y,B.X,B.Y,VM::Paper,4.f);
+                    }
                     // Paint each layer in one pass. Thick canvas lines can
                     // ignore alpha and obscure the thinner adjacent segments.
                     for(int Pass=0;Pass<2;++Pass)
@@ -153,11 +163,12 @@ struct FAttackArcs
                 Line(A.X,A.Y,B.X,B.Y,0xFF3025,Thickness+1,Alpha);
                 A=B;
             }
-            const auto Tip=At(0)+Arc.Dir*8.;
+            const auto Tip=At(0)+Arc.Dir*(Arc.Late?14.:8.);
             for(int Sign:{-1,1})
             {
                 const auto Base=At(Sign*2);
-                Line(Base.X,Base.Y,Tip.X,Tip.Y,Contrast?0xFFDDD5:0xFF5647,3.f,Alpha);
+                if(Arc.Late) Line(Base.X,Base.Y,Tip.X,Tip.Y,VM::Ink,7.f);
+                Line(Base.X,Base.Y,Tip.X,Tip.Y,Arc.Late?VM::Paper:Contrast?0xFFDDD5:0xFF5647,Arc.Late?4.f:3.f,Alpha);
             }
         }
     }
@@ -319,6 +330,7 @@ void AVMHUD::DrawHUD()
         const float Fade=P->Aim;
         const VMFieldPanel::FPlates Field{UI};
         FAttackArcs Incoming;
+        Incoming.CanCounter=P->CanDash() && !VMRange::Active(*S);
         const bool Mission=R.Stage==Fight && R.Hold();
         const bool VaultHere=R.Stage==Gate && VMEcho::Site(R);
         const bool JunctionHere=VMJunction::Site(R);
@@ -474,7 +486,8 @@ void AVMHUD::DrawHUD()
                 if(F.CrownCast>0 && F.Crown>=0 && F.Crown<=VMCrown::Rime &&
                    FVector::DistSquared2D(F.CrownPoint,Player)<=FMath::Square(VMCrown::Info(F.Crown).Radius) &&
                    S->Clear(F.CrownPoint+FVector(0,0,14),Player))
-                    Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),F.CrownCast);
+                    Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),F.CrownCast,false,
+                        (1.f-F.CrownCast)*(F.CrownRepeat?VMCrown::SecondBoltSeconds:VMCrown::CastSeconds));
                 if(F.Attack>0)
                 {
                     const FVMStrikes Zones=F.Strikes(&S->Level);
@@ -498,8 +511,9 @@ void AVMHUD::DrawHUD()
                         const auto& Zone=Zones[J];
                         if((F.Spent & (1<<J)) || F.Attack>=Zone.At) continue;
                         const float Progress=F.Attack/Zone.At;
-                        const bool Danger=K.HP>0 && VMNav::Threatens(*S,F,Zone,Player);
-                        if(Danger) Incoming.Add(VMNav::Bearing(F.Source,Player,EyeRight),Progress);
+                        float Until=FLT_MAX;
+                        const bool Danger=K.HP>0 && VMNav::Threatens(*S,F,Zone,Player,&Until);
+                        if(Danger) Incoming.Add(VMNav::Bearing(F.Source,Player,EyeRight),Progress,false,Until);
                         if(!VMNav::GroundCue(F)) continue;
                         const FVector Along=(Zone.B-Zone.A).GetSafeNormal2D();
                         const FVector Across=Along.IsNearlyZero()?FVector::RightVector:FVector(-Along.Y,Along.X,0);
@@ -551,14 +565,15 @@ void AVMHUD::DrawHUD()
                     Label(F.Name(R.Destination()),X-154,31,23,Paper,0,236);
                     const bool Casting=F.RupturePhase && F.RuptureTime>0;
                     const bool Broken=F.BrokenTime>0;
+                    float NextBlast=FLT_MAX;
+                    if(F.RupturePhase && VMRupture::Threatens(*S,F,*P,&NextBlast))
+                        Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
+                            1.f-FMath::Clamp(NextBlast/FMath::Max(.01f,F.RuptureWindow),0.f,1.f),true,NextBlast);
                     if(Casting || Broken)
                     {
                         const uint32 Hue=Broken?Mint:Gold;
                         const float CastLeft=Broken?F.BrokenTime:F.RuptureTime;
                         const float Full=Broken?VMRupture::Stagger:F.RuptureWindow;
-                        if(Casting && VMRupture::Threatens(*S,F,*P))
-                            Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
-                                1.f-FMath::Clamp(CastLeft/FMath::Max(.01f,Full),0.f,1.f),true);
                         Field.Plate(X-202,108,404,60,Hue,8);
                         const FString Title=Broken?FString(TEXT("Staggered")):
                             FString(VMRupture::Name(R.Destination(),VMRupture::Second(*S,F)));
@@ -582,7 +597,7 @@ void AVMHUD::DrawHUD()
                     {
                         const bool Safe=VMArena::Safe(S,P);
                         if(!Safe) Incoming.Add(VMNav::Bearing(F.Pos,Player,EyeRight),
-                            1.f-FMath::Clamp(VMArena::UntilHit(R)/2.85f,0.f,1.f));
+                            1.f-FMath::Clamp(VMArena::UntilHit(R)/2.85f,0.f,1.f),false,VMArena::UntilHit(R));
                         Label(Counter,X+189,77,16,Safe?Mint:Red,1,274);
                     }
                     continue;
@@ -963,6 +978,7 @@ void AVMHUD::DrawHUD()
             }
             VMFieldPanel::Weapon(*P,W,H,Field,Rect,Line,Label);
         }
+        else if(!Large) VMFieldPanel::CounterNotice(*P,H,Field,Rect,Line,Label);
         if(Focus>=0 && !Large)
         {
             const bool AtJunction=Focus==VMJunction::FocusId;
@@ -3018,25 +3034,36 @@ void AVMHUD::DrawHUD()
         }
         else if(!Heading.IsEmpty() && Page==Roster && Section==0)
         {
+            // Hidden pilots use the anonymous panel above. Only revealed
+            // operators expose their signature counter and color here.
             const auto& Candidate=Ops[Selected];
-            const float Span=FMath::Min(650.f,W-752),L=(W+694-Span)*.5f,T=H-321;
-            UI.Panel(L,T,Span,222,Accent,Line);
-            Label(Heading,L+23,T+12,32,Paper,0,218);
-            Label(Caption,L+254,T+24,16,Accent,0,166);
-            Label(FString::Printf(TEXT("%.0f HP    /    %.0f%% speed"),Candidate.HP,100*Candidate.Speed),
-                L+Span-23,T+23,17,Muted,1,192);
-            Line(L+23,T+58,L+Span-23,T+58,Muted,1,.32f);
+            const auto& Gift=VMEvade::Info(Selected);
+            const uint32 CounterTint=Contrast?Paper:Gift.Tint;
+            const float Span=FMath::Min(650.f,W-752),L=(W+694-Span)*.5f,T=H-332;
+            UI.Panel(L,T,Span,236,Accent,Line);
+            Label(Heading,L+23,T+5,30,Paper,0,218);
+            Label(Caption,L+254,T+16,16,Accent,0,166);
+            Label(FString::Printf(TEXT("%.0f HP      %.0f%% speed"),Candidate.HP,100*Candidate.Speed),
+                L+Span-23,T+15,17,Muted,1,192);
+            Line(L+23,T+43,L+Span-23,T+43,Muted,1,.32f);
             const bool Variant=K.Op==Selected && K.Alt;
-            Label(Variant?VMTactics::Name(Selected):Candidate.Skill,L+23,T+65,22,Accent,0,Span-196);
-            Label(TEXT("ACTIVE    /    19s"),L+Span-23,T+70,15,Muted,1,152);
-            Label(Variant?VMTactics::Description(Selected):Cards[Selected].Action,L+23,T+95,18,Paper,0,Span-46);
+            Label(Variant?VMTactics::Name(Selected):Candidate.Skill,L+23,T+47,20,Accent,0,Span-196);
+            Label(TEXT("ACTIVE     19 s"),L+Span-23,T+50,15,Muted,1,152);
+            Label(Variant?VMTactics::Description(Selected):Cards[Selected].Action,L+23,T+72,18,Paper,0,Span-46);
+
+            UI.Plate(L+12,T+98,Span-24,53,Contrast?0:VMUI::Deep,Contrast?0:VMUI::Slate,6);
+            VMFieldPanel::CounterMark(UI,L+32,T+112,CounterTint,Line);
+            Label(Gift.Name,L+54,T+99,20,CounterTint,0,Span-375);
+            Label(TEXT("PERFECT DODGE     Dash clear just before impact"),L+Span-23,T+103,15,Muted,1,291);
+            Label(Gift.Detail,L+23,T+125,18,Paper,0,Span-46);
+
             auto Spec=[&](const TCHAR* Key,const FString& Value,float YPos,uint32 Tone){
                 Label(Key,L+23,T+YPos+2,15,Muted,0,92);
                 Label(Value,L+128,T+YPos,17,Tone,0,Span-150);
             };
-            Spec(TEXT("PASSIVE"),Line1,129,Paper);
-            Spec(TEXT("GEAR"),Line2,157,Paper);
-            Spec(TEXT("PATHS"),Line3,185,Gold);
+            Spec(TEXT("PASSIVE"),Line1,156,Paper);
+            Spec(TEXT("GEAR"),Line2,181,Paper);
+            Spec(TEXT("PATHS"),Line3,206,Gold);
         }
         else if(Page==Launch && MasteryTour && Selected<6)
             VMMastery::PracticePanel(Selected,W,H,UI,Line,Label);
@@ -3089,6 +3116,27 @@ void AVMHUD::DrawHUD()
         }
         if(Page==Pause)
         {
+            if(!VMRange::Enabled(*S))
+            {
+                const auto& Gift=VMEvade::Info(K.Op);
+                const uint32 C=Contrast?Paper:Gift.Tint;
+                const float L=(W+694-612)*.5f,T=H-306;
+                UI.Panel(L,T,612,199,C,Line);
+                VMFieldPanel::CounterMark(UI,L+36,T+31,C,Line);
+                Label(TEXT("PERFECT DODGE"),L+58,T+21,17,C,0,255);
+                Label(FString(Op.Name).ToUpper(),L+586,T+21,17,Muted,1,239);
+                Label(Gift.Name,L+24,T+47,31,Paper,0,530);
+                Label(Gift.Detail,L+26,T+90,19,Paper,0,560);
+                Line(L+26,T+125,L+586,T+125,C,1,.5f);
+
+                const bool Shortcut=PadInput && P->Modes.DoubleTapDash && P->PadBinds[CrouchKey].IsValid();
+                const bool Bound=(PadInput?P->PadBinds:P->Binds)[DashKey].IsValid();
+                const FString Input=Shortcut?P->Button(CrouchKey)+TEXT(" x2"):P->Button(DashKey);
+                VMFieldPanel::Key(Input,L+26,T+151,85,C,Rect,Label);
+                Label(Bound || Shortcut?TEXT("Dash clear when a white arrow marks the red arc."):
+                    TEXT("Bind Dash in Settings to use your counter."),L+130,T+134,19,C,0,456);
+                Label(TEXT("Start on the ground. One counter per dash."),L+130,T+162,17,Paper,0,456);
+            }
             Label(TEXT("FIELD CONTROLS"),51,532,16,Ice);
             if(PadInput && P->Modes.DoubleTapDash && P->PadBinds[CrouchKey].IsValid())
                 Label(TEXT("Double-tap ")+P->Button(CrouchKey)+TEXT(" to dash"),642,532,16,Ice,1,341);

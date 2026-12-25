@@ -218,6 +218,32 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
         }
     }
     FVector Move=VMCampaignInput::Dodge(S,Here,P->GetVelocity());
+    // Optional pilot comparison. Try the normal dash in response to one
+    // visible, late wind-up. Don't spend it on every early warning.
+    static const bool Counter=FParse::Param(FCommandLine::Get(),TEXT("VMCounterPilot"));
+    if(Deep && Counter && !Move.IsNearlyZero() && P->CanDash() &&
+        VMNav::Walkable(S->Level,Here,Here+Move*390,40))
+    {
+        float Soonest=FLT_MAX;
+        for(const FVMFoe& F:S->Foes)
+        {
+            if(F.HP<=0 || F.Freeze>0 || F.Attack<=0) continue;
+            const auto Marks=F.Strikes(&S->Level);
+            for(int I=0;I<Marks.Num();++I)
+            {
+                float Delay=0;
+                if((F.Spent&(1<<I)) || !VMNav::Threatens(*S,F,Marks[I],Here,&Delay)) continue;
+                if(Delay>0) Soonest=FMath::Min(Soonest,Delay);
+            }
+        }
+        if(Soonest<.21f)
+        {
+            const auto Axes=P->GetActorRotation().UnrotateVector(Move);
+            if(P->TryDash(Axes.X,Axes.Y))
+                UE_LOG(LogTemp,Display,TEXT("VM DEEP DASH world=%d leg=%d"),S->Run.World,S->Run.Leg);
+        }
+        else if(Soonest<.39f) Move=FVector::ZeroVector;
+    }
     if(Deep && S->Run.Boss() && !VMArena::Safe(S,P))
     {
         const auto& R=S->Run;

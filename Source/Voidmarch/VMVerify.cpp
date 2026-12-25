@@ -10,6 +10,8 @@
 #include "VMMastery.h"
 #include "VMMasteryReview.h"
 #include "VMMasteryArt.h"
+#include "VMEvadeArt.h"
+#include "VMEvadeReview.h"
 #include "VMAwakenArt.h"
 #include "VMRuptureArt.h"
 #include "VMCrown.h"
@@ -238,6 +240,11 @@ void AVMState::Verify(float Dt)
     {
         extern void VMConversionTest(AVMState& S,AVMPilot& Player,APlayerController& PC,int Frame,bool Capture);
         VMConversionTest(*this,*P,*PC,Step,Snaps);
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("VMEvadeReview")))
+    {
+        VMEvade::Review(*this,*P,*PC,Step,Snaps);
         return;
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("VMMasteryReview")))
@@ -2681,6 +2688,9 @@ void AVMState::Verify(float Dt)
             Check(VMFollow::Test(*P),TEXT("class follow-up windows, controls and missed actions"));
             Check(VMFollow::TestPower(*P),TEXT("28 class moves, team targeting, walls, boss resistance"));
             Check(VMFollow::TestArt(*this),TEXT("class move effects and reduced motion"));
+            Check(VMEvade::Test(*P),TEXT("one clean escape per dash"));
+            Check(VMEvade::RewardTest(*P),TEXT("each operator has a dodge counter"));
+            Check(VMEvade::ArtTest(*this),TEXT("counter silhouettes, sights and motion settings"));
             Check(VMMastery::TestArt(*this),TEXT("mastery visuals and sounds"));
             Check(VMMastery::Test(*P),TEXT("mastery impacts, movement and team healing"));
             Check(VMPeriodic::Test(*P),TEXT("sustained fire and toxin tick timing"));

@@ -114,6 +114,7 @@ void AVMPilot::FaceStart_Implementation()
 {
     ResetDash();
     AwakeFlash=0; AwakeLast=INDEX_NONE;
+    EvadeFlash=0; EvadeId=INDEX_NONE; Evade={};
     MasteryFlash=0; MasteryLast=INDEX_NONE;
     if(Controller) Controller->SetControlRotation(FRotator::ZeroRotator);
     SetActorRotation(FRotator::ZeroRotator);
@@ -160,6 +161,7 @@ void AVMPilot::Tick(float Dt)
     VMHit::Tick(*this,bFreeze?0.f:Dt);
     VMWeaponTrait::Tick(*this,bFreeze?0.f:Dt);
     VMBlade::Tick(*this,bFreeze?0.f:Dt);
+    if(!bFreeze && EvadeFlash>0) EvadeFlash=FMath::Max(0.f,EvadeFlash-Dt);
     if(!bFreeze && MasteryFlash>0) MasteryFlash=FMath::Max(0.f,MasteryFlash-Dt);
     if(!bFreeze && AwakeFlash>0) AwakeFlash=FMath::Max(0.f,AwakeFlash-Dt);
     if(HasAuthority() && Kit.HP>0 && !LastStand.IsEmpty()) VMReport::Clear(*this);

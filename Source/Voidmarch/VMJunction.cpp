@@ -152,8 +152,15 @@ void Step(AVMState& S,float Dt)
     if(R.GridTime>0) return;
     const auto Crew=S.Team();
     bool Clean=true;
-    for(auto* Pilot:Crew) if(Pilot->Kit.HP>0 && Danger(*Pilot))
+    for(auto* Pilot:Crew)
     {
+        if(Pilot->Kit.HP<=0) continue;
+        if(!Danger(*Pilot))
+        {
+            if(VMEvade::Armed(*Pilot) && FVector::DistSquared2D(Pilot->Evade.Start,R.GridPoint)<=ShockRadius*ShockRadius)
+                VMEvade::Escaped(*Pilot,INDEX_NONE,R.GridPoint);
+            continue;
+        }
         Clean=false;
         Pilot->Wound(VMPressure::Hard(R)?34.f:26.f,FVMThreat::Junction());
     }

@@ -7,7 +7,7 @@ namespace VMCrown
 {
 namespace
 {
-constexpr float CastSeconds=1.65f,SecondBoltSeconds=1.f,Recovery=5.5f;
+constexpr float Recovery=5.5f;
 constexpr double TargetRange=2300.;
 
 FVector CrownSource(const FVMFoe& F)
@@ -109,10 +109,18 @@ void BlastMark(AVMState& S,const FVMFoe& F)
     {
         if(P->Kit.HP<=0 || P->Guard>0) continue;
         const FVector At=P->GetActorLocation();
-        if(FVector::DistSquared2D(At,F.CrownPoint)>Radius*Radius) continue;
-        // A jump, a different floor, and cover between the blast and a pilot all count.
-        const double Height=At.Z-Surface(S.Level,At,F.CrownPoint.Z);
-        if(Height>190 || Height<-120 || !S.Clear(From,At) || !S.Clear(Center,At)) continue;
+        auto Hits=[&](FVector Point)
+        {
+            if(FVector::DistSquared2D(Point,F.CrownPoint)>Radius*Radius) return false;
+            const double Height=Point.Z-Surface(S.Level,Point,F.CrownPoint.Z);
+            return Height<=190 && Height>=-120 && S.Clear(From,Point) && S.Clear(Center,Point);
+        };
+        if(!Hits(At))
+        {
+            if(VMEvade::Armed(*P) && Hits(P->Evade.Start))
+                VMEvade::Escaped(*P,S.Foes.IndexOfByPredicate([&](const FVMFoe& X){return &X==&F;}),From);
+            continue;
+        }
         P->Wound(Damage*Pressure,FVMThreat::Crown(S.Run,F));
         if(F.Crown==Rime && P->Kit.HP>0 && P->DashCooldown<2.f)
         {

@@ -21,6 +21,10 @@ HIT FEEDBACK
 The number beside a target adds up the pellets that hit it. A gold spark marks an eye shot. Gold chevrons mean armor. A split shield means you broke through. A red X means a kill. Only you see your numbers.
 Listen for attacks from the sides and behind you. Cover muffles distant sounds. A short click warns you when your magazine runs low.
 
+PERFECT DODGE
+When a white arrow appears on a red warning arc, dash out of the attack. Start on the ground and press Left Alt, D-pad Down or double-tap B while moving sideways. If the attack misses you but would have hit where you started, your operator counters automatically. Dashing into the attack can still hurt you.
+With Vanguard, try dashing past a pack to pin two enemies. With Mender, stay close enough to heal a wounded friend. Check the operator screen or pause to see your counter.
+
 MASTERIES
 In the bag, follow one path to the bottom of each of the three columns in a class or Surge tree. At a gate, select a gold end node again. Spend 7 insight for one mastery and 10 more to upgrade it. Reset the tree for 30 salvage to recover all the insight and try another path. Each pilot chooses separately.
 Sundering bolt strikes the strongest visible enemy within 14 m of the trigger. Flash step gives you another dash and refills part of your magazine. Soul tether drains enemies to heal whoever has the lowest percentage of health nearby, including you.
@@ -32,7 +36,7 @@ With Flash frost awakened, finish reloading near a pack to freeze it. With Starl
 To try all twelve without changing your run, open Relic practice.cmd. Choose Play and use the gold globe at Mission launch. Choose a pairing, open your bag to switch if you like, then use the exit gate and pick a risk.
 
 BOSS FIGHTS
-In a new expedition, the game picks six stops from ten destinations. Each stop has six rooms. Your first risk choice covers rooms 2 to 4. Choose again for rooms 5 and 6. The threat clock pauses while you compare rewards or wait at the gate. Watch for bosses in rooms 3 and 6. The gate shows the risk and reward tier. You find out what you earned when you open the cache.
+In a new expedition, the game picks six stops from ten destinations. Each stop has six rooms. Your first risk choice covers rooms 2 to 4. Choose again for rooms 5 and 6. The threat clock pauses while you compare rewards or wait at the gate. Watch for bosses in rooms 3 and 6. The gate shows the risk and reward tier. On Easy you'll meet simpler groups. Medium adds specialists. Hard combines tougher attackers and support, with an elite reward available. Open the cache after the fight to see what you earned.
 
 When the boss starts charging, watch the gold segments underneath its health. Shoot the glowing eye or hit the boss with melee. Empty the segments to stop the attack and deal 35% more damage for a moment. Your squad can help. If time is running out, dash clear of the marked ground. Watch for a second wave of impacts.
 

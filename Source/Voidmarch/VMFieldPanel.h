@@ -1,6 +1,7 @@
 #pragma once
 #include "VMGame.h"
 #include "VMDash.h"
+#include "VMEvade.h"
 #include "VMTactics.h"
 #include "VMPressure.h"
 #include "VMInterface.h"
@@ -103,6 +104,47 @@ void Glyph(int Id,float X,float Y,uint32 Tint,const L& Line)
     }
 }
 
+// The dash chevrons gain a spark when the player actually dodges an attack.
+// Use the same mark in the field, roster and pause menu.
+template<class L>
+void CounterMark(const VMUI::FBrush& UI,float X,float Y,uint32 Tint,const L& Line)
+{
+    Glyph(INDEX_NONE,X-3,Y+1,Tint,Line);
+    UI.Gem(X+7,Y-6,5.5f,VM::Paper,true);
+}
+
+template<class R>
+void Recharge(float X,float Y,float Remaining,float Total,uint32 Tint,const R& Rect)
+{
+    if(Remaining<=0 || Total<=0) return;
+    Rect(X+7,Y+33,271,3,0x383951);
+    Rect(X+7,Y+33,271*FMath::Clamp(1-Remaining/Total,0.f,1.f),3,Tint);
+}
+
+// Borrow the dash row instead of stacking another notice over the relics.
+// The remaining cooldown stays visible even when the player aims immediately.
+template<class R,class L,class T>
+bool CounterNotice(const AVMPilot& P,float H,const FPlates& Surface,const R& Rect,const L& Line,const T& Label)
+{
+    using namespace VM;
+    if(P.EvadeFlash<=0 || P.Kit.HP<=0 || P.State->Run.Stage!=Fight || P.EvadeId!=P.Kit.Op) return false;
+    const auto& Gift=VMEvade::Info(P.EvadeId);
+    const auto& UI=Surface.Brush;
+    const uint32 C=UI.Contrast?Paper:Gift.Tint;
+    const float A=32,Y=H-232;
+    Surface.Plate(A,Y,278,36,C,6);
+    CounterMark(UI,A+18,Y+18,C,Line);
+    UI.Plate(A+36,Y+6,69,23,C,C,4);
+    Label(TEXT("PERFECT"),A+70,Y+8,15,VMUI::Deep,.5f,62);
+    Label(Gift.Name,A+112,Y+7,18,Paper,0,103);
+    const bool Ready=P.CanDash();
+    const FString Status=Ready?FString(TEXT("Ready")):P.DashCooldown>0?
+        FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,P.DashCooldown)):FString(TEXT("In air"));
+    Label(Status,A+267,Y+7,16,Ready?C:Paper,1,47);
+    Recharge(A,Y,P.DashCooldown,VMDash::Period(P.Kit.DashRate),C,Rect);
+    return true;
+}
+
 template<class R,class L,class T>
 void Vitals(const AVMPilot& P,float H,bool BaseNow,const FPlates& Surface,const R& Rect,const L& Line,const T& Label)
 {
@@ -159,13 +201,10 @@ void Vitals(const AVMPilot& P,float H,bool BaseNow,const FPlates& Surface,const 
             Left>0?FString::Printf(TEXT("%.1f s"),FMath::Max(.1f,Left)):
             P.State->Run.Countdown>0?FString(TEXT("Wait")):FString(TEXT("In air"));
         Label(Status,A+264,Y+7,16,Ready?Tone:Paper,1,Free?69:54);
-        if(Left>0 && Total>0)
-        {
-            Rect(A+7,Y+33,271,3,0x383951);
-            Rect(A+7,Y+33,271*FMath::Clamp(1-Left/Total,0.f,1.f),3,Accent);
-        }
+        Recharge(A,Y,Left,Total,Accent,Rect);
     };
-    if(K.HP>0) Row(H-(BaseNow?154:232),INDEX_NONE,DashKey,TEXT("Dash"),P.DashCooldown,VMDash::Cooldown);
+    if(K.HP>0 && !CounterNotice(P,H,Surface,Rect,Line,Label))
+        Row(H-(BaseNow?154:232),INDEX_NONE,DashKey,TEXT("Dash"),P.DashCooldown,VMDash::Period(K.DashRate));
     if(BaseNow) return;
     const int Power=VMAbility::PowerId(K.Power);
     const int Tactical=VMAbility::TacticalBase+(K.Alt?VMTactics::Visual(K.Op):K.Op);

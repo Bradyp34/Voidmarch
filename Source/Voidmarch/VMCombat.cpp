@@ -245,6 +245,8 @@ void AVMState::Burst(FVector Point,float Radius,float Damage,int32 Element,AVMPi
 }
 void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
 {
+    // An attack that actually connected is never a dodge, even with guard.
+    if(Damage>0) VMEvade::Cancel(*this);
     if(Kit.HP<=0 || Guard>0 || State->Run.Stage!=VM::Fight) return;
     Damage=VMTraits::Incoming(*this,Damage);
     if(VMJunction::Protected(*this)) Damage*=.5f;

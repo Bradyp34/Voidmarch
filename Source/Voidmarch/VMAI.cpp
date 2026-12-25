@@ -446,9 +446,13 @@ namespace VMNav
         }
     }
 
-    bool Threatens(const AVMState& State,const FVMFoe& F,const FVMStrike& Zone,FVector Player)
+    bool Threatens(const AVMState& State,const FVMFoe& F,const FVMStrike& Zone,FVector Player,float* Until)
     {
         const bool Projectile=Shoots(F.Pattern);
+        // Guests use the server rate. A frozen or pre-launch bolt cannot
+        // enter its late window just because the reticle crosses its path.
+        const bool Moving=F.AttackRate>0 && (!Projectile || F.Attack>=LaunchTime);
+        if(Until) *Until=Moving?(Zone.At-F.Attack)/F.AttackRate:FLT_MAX;
         if(Projectile)
         {
             // A bolt can be intercepted before its marked landing point.
@@ -460,7 +464,11 @@ namespace VMNav
                                         FMath::Max(1.,Path.SizeSquared2D()),0.,1.);
             const FVector At=Orb(F,Zone,FMath::Lerp(Start,Zone.At,float(U)));
             if(FVector::DistSquared2D(Player,At)<42*42 && FMath::Abs(Player.Z-At.Z)<89 &&
-               State.Clear(Current,Player)) return true;
+               State.Clear(Current,Player))
+            {
+                if(Until && Moving) *Until*=float(U);
+                return true;
+            }
             const FVector Impact=Zone.B+FVector(0,0,14);
             const double Height=Player.Z-Impact.Z;
             return FVector::DistSquared2D(Player,Impact)<=Zone.Radius*Zone.Radius &&
@@ -1036,6 +1044,7 @@ void AVMState::Simulate(float Dt)
             }
             if(F.HP<=0) continue;
         }
+        F.AttackRate=0;
         if(F.Freeze>0)
         {
             if(F.CrownCast>0) VMCrown::Tick(*this,F,Dt);
@@ -1172,7 +1181,8 @@ void AVMState::Simulate(float Dt)
             // Telegraph for at least a full second, including late boss phases.
             const float Lead=Shoots(F.Pattern)?LaunchTime:F.Strikes()[0].At;
             const float Pace=Tempo/F.Duration;
-            F.Attack+=Dt*(Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace);
+            F.AttackRate=Last<Lead?FMath::Min(Pace,Lead/1.1f):Pace;
+            F.Attack+=Dt*F.AttackRate;
             if(F.Pattern==Pollinate && Last<LaunchTime && F.Attack>=LaunchTime) Mend(*this,F);
 #if !UE_BUILD_SHIPPING
             if (Test && T==2 && Shoots(F.Pattern) && Last<LaunchTime && F.Attack>=LaunchTime)
@@ -1251,21 +1261,29 @@ void AVMState::Simulate(float Dt)
                 const bool Highlight=GroundCue(F);
                 if(Highlight && Zone.A!=Zone.B) FX(Zone.A+FVector(0,0,14),Impact,Tint,0,-1);
                 FX(Impact,Impact,Tint,Highlight?Zone.Radius:0.f,T==0 || J>0 ? -1 : VMFieldAudio::Blast);
+                // A departure counts only where this very strike would have
+                // connected. Reuse its height, bite range and cover checks.
+                const FVector HitFrom=F.Vaulting()?F.Pos+FVector(0,0,Heights[T]*Scale):Muzzle;
+                auto Hits=[&](const FVector& At)
+                {
+                    const FVector Center=Projectile?Impact:Zone.Closest(At);
+                    if(FVector::DistSquared2D(At,Center)>Zone.Radius*Zone.Radius) return false;
+                    const bool Elevated=F.Vaulting() || F.Perch!=INDEX_NONE;
+                    const double Lift=At.Z-(Projectile?Impact.Z:Elevated?Zone.B.Z:Level.Floor(At));
+                    if(Lift>190+45*(Scale-1) || Lift< -120) return false;
+                    if(F.Pattern==Bite && FVector::Dist2D(At,F.Pos)>F.Range()*1.35f) return false;
+                    return Clear(Projectile?Impact:HitFrom,At);
+                };
                 for (AVMPilot* P : Party)
                 {
-                    if (P->Kit.HP<=0) continue;
+                    if(P->Kit.HP<=0 || VMBlade::Practice(*this)) continue;
                     const FVector Now=P->GetActorLocation();
-                    const FVector Center=Projectile?Impact:Zone.Closest(Now);
-                    if(FVector::DistSquared2D(Now,Center)>Zone.Radius*Zone.Radius) continue;
-                    // Ground attacks follow the floor under the player, so
-                    // a target uphill inside the footprint is still at risk.
-                    const bool Elevated=F.Vaulting() || F.Perch!=INDEX_NONE;
-                    const double Lift=Now.Z-(Projectile?Impact.Z:Elevated?Zone.B.Z:Level.Floor(Now));
-                    if(Lift>190+45*(Scale-1) || Lift< -120) continue;
-                    const FVector HitFrom=F.Vaulting()?F.Pos+FVector(0,0,Heights[T]*Scale):Muzzle;
-                    if(!Clear(Projectile?Impact:HitFrom,Now)) continue;
-                    if(VMBlade::Practice(*this)) continue;
-                    if(F.Pattern==Bite && FVector::Dist2D(Now,F.Pos)>F.Range()*1.35f) continue;
+                    if(!Hits(Now))
+                    {
+                        if(VMEvade::Armed(*P) && Hits(P->Evade.Start))
+                            VMEvade::Escaped(*P,Index,HitFrom);
+                        continue;
+                    }
                     const float Pressure=VMPressure::DamageScale(Run,Allies);
                     const float Power=F.Pattern>=Scissor?Strength[F.Pattern-Scissor]:F.Pattern==Lance?1.45f:F.Pattern==Quake?.84f:1.f;
                     const bool Push=P->Guard<=0 && (F.Pattern==Slam || F.Pattern==Rush || F.Pattern==Stampede);

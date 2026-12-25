@@ -23,6 +23,7 @@ struct FInfo
     float Cooldown;
 };
 const FInfo& Info(int32 Id);
+constexpr float CastSeconds=1.65f,SecondBoltSeconds=1.f;
 int32 Offer(const FVMRun& R,int32 Leg,int32 Route);
 int32 Active(const AVMState& S);
 float Now(const AVMState& S);

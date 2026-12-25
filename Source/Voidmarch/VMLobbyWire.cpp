@@ -40,8 +40,8 @@ struct FNonce
 };
 struct FPacket
 {
-    // All pilots must understand mastery slots and their combat events.
-    uint8 Tag[6]={'V','M','L','A','N',15};
+    // Every pilot must understand the operator counter event.
+    uint8 Tag[6]={'V','M','L','A','N',16};
     uint8 Kind=0,Players=0,High=0,Low=0;
     FNonce Client,Host,Lobby,Ticket;
     uint8 Signature[32]={};
