@@ -30,11 +30,15 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-85 · Build choices and combat pacing**
+**Current focus · VOID-86 · Squad gates, shields and operator silhouettes**
+
+[VOID-86](Verification/VOID-86.md) combines route voting, optional personal trials and readiness. Test a split vote, an interrupted countdown and an extraction tie. Track whether the depot remains reachable after losing health early. Check if players recognize each other by silhouette while running, jumping and casting.
+
+**VOID-85 · Build choices and combat pacing**
 
 Compare a link build with a mixed-element build. Track when each player finds the first matching item, what they give up for it and whether the special shot changes how they play. Check which route rewards persuade players to switch. Record combat time separately from time spent discussing rewards.
 
-The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the host can extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
+The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the squad votes to extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
 
 | Work | Evidence or next decision |
 | --- | --- |

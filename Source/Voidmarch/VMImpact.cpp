@@ -1178,7 +1178,7 @@ struct FPainter
             }
             break;
         case VMFollow::Heal:
-            // Small rising crosses with pairs of opening leaves beneath.
+            // Small rising crests with pairs of opening leaves beneath.
             for(int I=0;I<6;++I)
             {
                 const V D=Ray(H.Phase+I*UE_PI/3+T*.58);
@@ -1188,11 +1188,11 @@ struct FPainter
                 const V X=(V::UpVector^Face).GetSafeNormal(UE_SMALL_NUMBER,Right);
                 const V Y=Face^X;
                 const float Reach=Size*(I%2?.098f:.129f);
-                for(const V Arm:{X,Y})
+                for(int Sign:{-1,1})
                 {
-                    Trail(P-Arm*Reach,P+Arm*Reach,Reach*.42f,Reach*.42f,Edge,Edge);
-                    const V Lift=P+Face*Reach*.11;
-                    Trail(Lift-Arm*Reach*.87,Lift+Arm*Reach*.87,Reach*.27f,Reach*.27f,Hue,White);
+                    const V Corner=P+X*(Reach*.8*Sign)+Y*(Reach*.55);
+                    Trail(P-Y*Reach,Corner,Reach*.12f,Reach*.32f,Hue,White);
+                    Trail(Corner,P+Y*Reach,Reach*.32f,Reach*.22f,White,Hue);
                 }
                 for(int Side:{-1,1})
                 {
@@ -1469,7 +1469,7 @@ struct FPainter
         case VMFollow::Heal:
             for(int I=0;I<5;++I)
             {
-                // The small white crosses always face the observer. Wings
+                // The small white crests always face the observer. Wings
                 // fan outward for a strike, leaves cup inward for support.
                 const double A=Phase+I*UE_TWO_PI/5;
                 const V D=Ray(A),Side=Axis^D;
@@ -1477,9 +1477,11 @@ struct FPainter
                 const V Face=(Viewer-P).GetSafeNormal();
                 const V X=(V::UpVector^Face).GetSafeNormal(UE_SMALL_NUMBER,Right);
                 const V Y=Face^X;
-                for(V Arm:{X,Y}) Ribbon(P-Arm*Size*.136,P+Arm*Size*.136,.057f,.057f);
                 for(int Sign:{-1,1})
                 {
+                    // A single tapered wing on each side frames the shield tip.
+                    const V Corner=P+Size*(X*(Sign*.11)+Y*.09);
+                    Ribbon(P-Y*Size*.136,Corner,.018f,.049f);
                     const V Out=Side*Sign;
                     const V Stem=P+Size*(D*(Strike?-.16:.26)+Out*.12-Lift*.12);
                     Facet(Stem,P+Size*(Out*.40+D*(Strike?.21:-.21)),.090f);

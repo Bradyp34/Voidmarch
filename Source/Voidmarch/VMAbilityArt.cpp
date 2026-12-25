@@ -278,14 +278,20 @@ struct FAccent
                 }
                 break;
             }
-            case 7: // Mender glyph. Crosses rise independently beside each pilot.
+            case 7: // Aegis glyph. Shield crests rise beside each pilot.
             case 9: // Mender. Two intertwined strands carry a wave of bubbles.
             {
                 if(Id==7)
                 {
                     const V Mid=Ray(A+.43*U)*(99+21*Lift)+Up(35+143*T*Size);
-                    Stroke(Mid-Up(15*W),Mid+Up(15*W),4*W,4*W,Glow,Bright);
-                    Stroke(Mid-Side*11,Mid+Side*11,4*W,4*W,Bright,Glow);
+                    for(int S:{-1,1})
+                    {
+                        const V Rim=Mid+Side*(13*S);
+                        Stroke(Mid-Up(17),Rim-Up(4),1.9*W,3.7*W,Edge,Glow);
+                        Stroke(Rim-Up(4),Rim+Up(10),3.7*W,3.4*W,Glow,Bright);
+                        Stroke(Rim+Up(10),Mid+Up(15),3.4*W,2.2*W,Bright,Glow);
+                    }
+                    Splinter(Mid-Up(8),Mid+Up(10),4*W);
                 }
                 else
                 {

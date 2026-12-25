@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Development playtest · Ready up together
+
+- [VOID-86](Verification/VOID-86.md) brings voting and personal trials to the exit. Half the squad starts a 12-second timer and unanimous readiness advances immediately. The same rules apply to extraction.
+- Combat healing powers now provide temporary shields. Room clears and depot entry no longer refill health for free.
+- All fourteen operators have new body shapes, accessories and first-person details. Use this build for everyone in a LAN party.
+
 ### Development playtest · Elemental links
 
 - [VOID-85](Verification/VOID-85.md) adds six special shots for matching a gun with another piece of equipment or an operator ability. At least one matching item must be found during the expedition.

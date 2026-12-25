@@ -88,7 +88,7 @@ bool Test(AVMState* S,AVMPilot* P)
         switch(Op)
         {
         case 0: Check(P->Guard==2 && K.Ammo==1+(K.MaxAmmo()+1)/2 && A.HP==5000,TEXT("squad resupply")); break;
-        case 1: Check(K.HP==52 && A.Burn>0 && B.Burn>0 && Rear.HP==5000,TEXT("harvest two hits")); break;
+        case 1: Check(K.HP==20 && K.Barrier==32 && A.Burn>0 && B.Burn>0 && Rear.HP==5000,TEXT("harvest two hits")); break;
         case 2: Check(P->Rush==6 && P->Energy==1 && A.Slow>0 && K.Ammo==1 && P->Grenade==9,TEXT("escape")); break;
         case 3: Check(FMath::IsNearlyEqual(A.HP-B.HP,185.f,.01f) && A.Burn>0,TEXT("burning target only")); break;
         case 4: Check(A.Slow>=1.6f && B.Slow>=1.6f && Rear.HP==5000 && K.Ammo>1,TEXT("void cone")); break;
@@ -97,9 +97,9 @@ bool Test(AVMState* S,AVMPilot* P)
         case 6: Check(A.HP==4742 && B.Shield==3194 && Rear.HP==5000,TEXT("piercing and shield multiplier")); break;
         case 7: Check(A.Freeze==0 && B.Freeze==.25f && Rear.Freeze==1.6f &&
             A.HP==4830 && B.HP==4660,TEXT("chill prerequisite and boss cap")); break;
-        case 8: Check(K.HP==44 && A.HP<5000 && Rear.HP==5000,TEXT("void drain")); break;
+        case 8: Check(K.HP==20 && K.Barrier==24 && A.HP<5000 && Rear.HP==5000,TEXT("void drain")); break;
         case 9: Check(A.Burn>0 && Rear.Burn>0 && !P->IsMelee,TEXT("wide melee sweep")); break;
-        case 10: Check(K.HP==78 && P->Guard==2 && A.HP==5000,TEXT("wounded recovery")); break;
+        case 10: Check(K.HP==20 && K.Barrier==58 && P->Guard==2 && A.HP==5000,TEXT("wounded protection")); break;
         case 11: Check(A.HP==704 && B.HP==5000 && Rear.HP==5000,TEXT("execute first target only")); break;
         case 12: Check(P->Grenade==6 && Rear.HP<5000 && A.Freeze==0,TEXT("whiteout radius and recharge")); break;
         case 13: Check(P->Guard==4 && P->Buff==6 && K.Ammo==1,TEXT("low magazine")); break;

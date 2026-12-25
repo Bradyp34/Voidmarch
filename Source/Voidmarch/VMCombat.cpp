@@ -134,8 +134,8 @@ void AVMState::DamageFoe(int32 I,float Amount,int32 SourceElement,AVMPilot* P,bo
             if(!F.Reinforcement) VMEconomy::Payout(this,P,F.Boss);
             if(K.HP>0)
             {
-                if(BaseTrait==10) K.Heal(3);
-                if(K.Has(0)) K.Heal(5);
+                if(BaseTrait==10) K.Shield(3);
+                if(K.Has(0)) K.Shield(5);
                 if(K.Has(2)) P->Grenade=FMath::Max(0.f,P->Grenade-1.2f);
                 if(K.Has(4)) P->Rush=FMath::Max(P->Rush,2.5f);
                 if(BaseTrait==8 && Element==VM::Void) P->Guard=FMath::Max(1.8f,P->Guard);
@@ -254,6 +254,10 @@ void AVMPilot::Wound(float Damage,const FVMThreat& Threat)
     Damage/=1.f+.01f*Kit.Armor;
     if(Kit.Has(8)) Damage*=.85f;
     Damage=VMTalents::Wound(*this,Damage);
+    // Only damage that reaches flesh contributes to injury triggers, the
+    // postmortem and lethal-hit saves. Retain the usual impact grace period.
+    Damage=Kit.Absorb(Damage);
+    if(Damage<=0){Guard=.35f;return;}
     const int32 Loss=FMath::RoundToInt(FMath::Min(Kit.HP,Damage));
     Kit.DamageTaken+=Loss;
     if(Kit.HP<=Damage && Kit.Has(5))
@@ -476,13 +480,6 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
 {
     if(!HasAuthority() || Casting() || Swing>0) return;
     const FVector Here=Origin();
-    auto Restore=[&](float N){
-        for(auto* P:State->Team())
-        {
-            if(P->Kit.HP<=0) P->Guard=3;
-            VMTalents::Heal(Kit,*P,N);
-        }
-    };
     if(Which==2 && Swing<=0)
     {
         const auto& Blade=VMMelee::Stats[Kit.Blade];
@@ -520,7 +517,8 @@ void AVMPilot::UseSkill(int32 Which,FVector D)
         if(I==VMOrdnance::Mender)
         {
             State->AbilityCast(this,Cue,Here,State->Run.Serial);
-            Restore(VMOrdnance::Profiles[I].Amount(1.f,Kit.PowerRoll));
+            for(auto* Ally:State->Team())
+                VMTalents::Shield(Kit,*Ally,VMOrdnance::Profiles[I].Amount(1.f,Kit.PowerRoll));
             VMCore::Create(*this,I,Here,Kit.Payload,Kit.PowerRoll);
             State->AbilityImpact(this,Cue,Here,0,State->Run.Serial,FVector::UpVector);
             VMEchoPower::Fire(*this,VMEchoPower::Ordnance,Here);

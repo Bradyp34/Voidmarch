@@ -3,6 +3,7 @@
 #include "VMGame.h"
 #include "VMEcho.h"
 #include "VMEchoLayout.h"
+#include "VMGate.h"
 #include <initializer_list>
 
 namespace VMEchoPanel
@@ -211,8 +212,22 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
     const VMChoiceUI::TPaint UI(Rect,Line,Label,P.Shake>0?Time:0.f);
     Rect(0,0,Width,Height,Ink,.965f);
     Mark(X+70,Y+36,.8f);
-    UI.Header(TEXT("ECHO VAULT"),Pending?TEXT("Trial accepted"):TEXT("Choose a trial"),
+    const auto Ballot=VMGate::View(P);
+    const bool Skipping=!Pending && P.Selected==2;
+    const int Route=R.Path(FMath::Clamp(P.GatePick,0,2));
+    const int Rank=Route<3?Route:R.Danger();
+    const FString Banner=FString(Route>=3?TEXT("DIFFICULTY LOCKED     "):Ballot.Total>1?TEXT("YOUR VOTE     "):TEXT("YOUR ROUTE     "))+
+        FString(Paths[Rank]).ToUpper();
+    UI.Header(Banner,Pending?TEXT("Trial accepted"):TEXT("Pick a trial or skip"),
         TEXT("Complete your trial in the next fight and clear the room to earn its reward."),X+52,Y);
+    if(Ballot.Total>1)
+    {
+        UI.Tile(X+914,Y+23,242,70,VMChoiceUI::Panel,10);
+        Text(FString::Printf(TEXT("%d of %d ready"),Ballot.Ready,Ballot.Total),1035,29,19,Paper,.5f,220);
+        const FString Status=Ballot.Seconds>0?FString::Printf(TEXT("Leaving in %d s"),Ballot.Seconds):
+            FString::Printf(TEXT("Timer starts at %d ready"),Ballot.Needed);
+        Text(Status,1035,56,19,Ballot.Seconds>0?(Ballot.Seconds<=3?Red:Gold):Muted,.5f,220);
+    }
     Text(FString::Printf(TEXT("%d of 3 equipped"),Active),1386,31,23,Paper,1,260);
     int Current=0;
     for(int I=0;I<VMEchoPower::Count;++I)
@@ -223,7 +238,9 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
             ++Current;
         }
     for(int I=Active;I<3;++I) UI.Tile(X+1204+I*63,Y+72,56,8,VMChoiceUI::Edge,3);
-    Text(Active<3?TEXT("New powers equip automatically."):TEXT("Slots full. Swap in Inventory at a gate."),1386,110,19,Muted,1,478);
+    if(Ballot.Seconds>0 && !Pending)
+        Text(TEXT("Ready up before departure to take a trial."),1386,110,19,Gold,1,478);
+    else Text(Active<3?TEXT("New powers equip automatically."):TEXT("Slots full. Swap in Inventory at a gate."),1386,110,19,Muted,1,478);
 
     for(int I=0;I<2;++I)
     {
@@ -311,11 +328,23 @@ void Vault(const AVMPilot& P,float Width,float Height,float Time,TRect& Rect,TLi
 
     const auto& Exit=VMEchoLayout::Back;
     const auto& Confirm=VMEchoLayout::Accept;
-    UI.Button(P.PadActive?TEXT("B"):TEXT("RMB"),TEXT("Back"),X+Exit.X,Y+Exit.Y,Exit.W,Exit.H,Ice,false);
-    if(!Pending) Text(P.PadActive?TEXT("Choose with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),615,711,18,Muted,.5f,640);
-    Text(TEXT("You can retry until the fight ends."),615,Pending?724:737,19,Paper,.5f,650);
-    UI.Button(P.PadActive?TEXT("A"):TEXT("ENTER"),Pending?TEXT("Return to gate"):TEXT("Accept trial"),
-        X+Confirm.X,Y+Confirm.Y,Confirm.W,Confirm.H,Gold,true);
+    UI.Button(P.PadActive?TEXT("B"):TEXT("ESC"),TEXT("Back"),X+Exit.X,Y+Exit.Y,Exit.W,Exit.H,Ice,false);
+    if(!Pending)
+    {
+        Text(P.PadActive?TEXT("Select with the D-pad."):TEXT("Choose with 1 or 2, or click a card."),474,710,18,Muted,.5f,378);
+        Text(TEXT("Skipping costs nothing."),474,737,19,Paper,.5f,378);
+        const auto& Skip=VMEchoLayout::Skip;
+        if(P.PadActive)
+        {
+            UI.Tile(X+Skip.X,Y+Skip.Y,Skip.W,Skip.H,Skipping?Mint:VMChoiceUI::Well,10);
+            Text(TEXT("Skip trial"),Skip.X+Skip.W*.5f,Skip.Y+16,24,Skipping?Ink:Paper,.5f,Skip.W-36);
+        }
+        else UI.Button(TEXT("3"),TEXT("Skip trial"),X+Skip.X,Y+Skip.Y,Skip.W,Skip.H,Mint,Skipping);
+    }
+    else Text(TEXT("You can retry until the fight ends."),615,724,19,Paper,.5f,650);
+    const TCHAR* Action=Pending?TEXT("Return to gate"):Skipping?TEXT("Skip and ready up"):TEXT("Accept and ready up");
+    UI.Button(P.PadActive?TEXT("A"):TEXT("ENTER"),Action,
+        X+Confirm.X,Y+Confirm.Y,Confirm.W,Confirm.H,Skipping?Mint:Gold,true);
 }
 
 template<class TRect,class TLine,class TLabel>
@@ -357,8 +386,8 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
     else
     {
         Label(TEXT("No echoes yet"),Mid,270,34,Paper,.5f,555);
-        Label(R.ShortVisit() || IsArchive?TEXT("Look for an Echo vault at the exits of rooms 1 and 5."):TEXT("Look for an Echo vault at the exits of rooms 1, 4 and 7."),Mid,326,20,Gold,.5f,555);
-        Label(TEXT("Choose a trial and complete it in the next room."),Mid,361,20,Paper,.5f,555);
+        Label(R.ShortVisit()?TEXT("Choose a trial at the gate after rooms 1 and 5."):TEXT("Choose a trial at the gate after rooms 1, 5 and 9."),Mid,326,20,Gold,.5f,555);
+        Label(TEXT("Complete it in the next room to earn an Echo."),Mid,361,20,Paper,.5f,555);
         Label(TEXT("Its power lasts for the rest of the expedition."),Mid,390,20,Paper,.5f,555);
     }
     Line(Left+30,433,Left+590,433,Muted,1,.5f);
@@ -378,7 +407,7 @@ void Details(const AVMPilot& P,float Width,int Id,bool IsArchive,TRect& Rect,TLi
                 if(Known && Id==Key) Rect(X+56*J,Y+41,50,2,Paper);
             }
         }
-        Label(R.ShortVisit() || IsArchive?TEXT("Visit the Echo vault by the exit of rooms 1 and 5."):TEXT("Visit the Echo vault by the exit of rooms 1, 4 and 7."),Left+30,618,19,Gold,0,560);
+        Label(TEXT("Choose a trial as you ready up after rooms 1 and 5."),Left+30,618,19,Gold,0,560);
         Label(TEXT("Discoveries stay here. Powers reset each expedition."),Left+30,652,19,Muted,0,560);
         return;
     }

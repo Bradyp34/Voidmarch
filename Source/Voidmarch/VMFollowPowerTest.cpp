@@ -88,17 +88,17 @@ bool VMFollow::TestPower(AVMPilot& P)
         {
         case 0: Check(A.HP==Life-210 && B.RecoilTravel.X>0 && C.RecoilTravel.IsZero(),TEXT("cone knocks back regular foes")); break;
         case 1: Check(P.Guard==2 && A.Attack==0 && A.Wait>=.9f && C.Attack==.6f,TEXT("interrupt preserves boss attack")); break;
-        case 2: Check(K.HP==53 && P.Guard==1.6f,TEXT("solo triage")); break;
+        case 2: Check(K.HP==25 && K.Barrier==28 && P.Guard==1.6f,TEXT("solo triage")); break;
         case 3: Check(P.Buff==4 && K.Ammo==11,TEXT("adrenaline and 30 percent refill")); break;
         case 4: Check(!P.DashCooldown && P.Rush==4 && P.Energy==1,TEXT("restore dash and sprint")); break;
         case 5: Check(P.Grenade==1 && P.Guard==2,TEXT("ordnance recharge")); break;
         case 6: Check(A.Burn>0 && C.Burn>0 && C.HP<Life,TEXT("fire blast")); break;
         case 7: Check(A.Burn>0 && FMath::IsNearlyEqual(Life-B.HP,2*(Life-A.HP),.01f),TEXT("double damage against burning")); break;
         case 8: Check(B.RecoilTravel.X<0 && B.RootTime==2 && C.RootTime==.5f && C.RecoilTravel.IsZero(),TEXT("pull and root")); break;
-        case 9: Check(A.Slow>0 && C.HP==Life-130 && K.HP==43,TEXT("heal per void hit")); break;
+        case 9: Check(A.Slow>0 && C.HP==Life-130 && K.HP==25 && K.Barrier==18,TEXT("shield per void hit")); break;
         case 10: Check(A.HP==Life-95 && A.Freeze==1.25f && A.RecoilTravel.X>0 &&
             C.RecoilTravel.IsZero() && C.Freeze==.3125f,TEXT("shock push and stun")); break;
-        case 11: Check(P.Guard==2.5f && K.HP==37,TEXT("personal shield and heal")); break;
+        case 11: Check(P.Guard==2.5f && K.HP==25 && K.Barrier==12,TEXT("personal guard and shield")); break;
         case 12: Check(A.HP==Life-140 && B.HP==A.HP && C.HP==A.HP,TEXT("distinct lightning contacts")); break;
         case 13: Check(A.HP==Life-110 && C.HP==A.HP && P.Skill==11,TEXT("one second per shock hit")); break;
         case 14: Check(A.HP==Life-135 && B.HP==Life-270 && C.HP==B.HP,TEXT("double damage on slow or freeze")); break;
@@ -107,13 +107,13 @@ bool VMFollow::TestPower(AVMPilot& P)
         case 17: Check(P.Guard==2 && P.Buff==4,TEXT("stealth guard and attack buff")); break;
         case 18: Check(A.HP==Life-180 && C.HP==A.HP,TEXT("shock sweep")); break;
         case 19: Check(K.Ammo==K.MaxAmmo() && P.Guard==1,TEXT("full reload and guard")); break;
-        case 20: Check(A.RootTime==2 && C.RootTime==.5f && K.HP==40,TEXT("root and heal")); break;
+        case 20: Check(A.RootTime==2 && C.RootTime==.5f && K.HP==25 && K.Barrier==15,TEXT("root and shield")); break;
         case 21: Check(A.HP==Life-100 && B.HP==Life*.4f-200 && B.Burn>0,TEXT("poison against wounded foes")); break;
         case 22: Check(A.HP==Life-400 && B.HP==Life && P.Skill==14,TEXT("single target survives, no refund")); break;
         case 23: Check(A.HP==Life-170 && C.HP==A.HP,TEXT("three distant shots")); break;
         case 24: Check(P.Grenade==3 && P.Energy==1,TEXT("restore charges and stamina")); break;
         case 25: Check(A.Freeze==2 && C.Freeze==.5f && C.HP==Life-100,TEXT("freeze line")); break;
-        case 26: Check(K.HP==75 && P.Guard==1,TEXT("double heal below half")); break;
+        case 26: Check(K.HP==25 && K.Barrier==50 && P.Guard==1,TEXT("double shield below half")); break;
         case 27: Check(A.Burn>0 && C.Burn>0 && P.Rush==3,TEXT("flame cone and sprint")); break;
         default: Check(false,TEXT("untested class path"));
         }
@@ -157,7 +157,7 @@ bool VMFollow::TestPower(AVMPilot& P)
     Reset(11);
     P.Guard=6;
     Strike();
-    Check(P.Guard==8.5f && K.HP==37,TEXT("extend a fresh Shield field"));
+    Check(P.Guard==8.5f && K.HP==25 && K.Barrier==12,TEXT("extend a fresh Shield field"));
     P.Guard=8;
     Strike();
     Check(P.Guard==8.5f,TEXT("bound repeated guard extensions"));
@@ -187,7 +187,7 @@ bool VMFollow::TestPower(AVMPilot& P)
     Reset(26);
     K.HP=K.MaxHP()*.5f;
     Strike();
-    Check(K.HP==K.MaxHP()*.5f+25,TEXT("regular heal at half HP"));
+    Check(K.HP==K.MaxHP()*.5f && K.Barrier==25,TEXT("regular shield at half HP"));
     Reset(5);
     P.Grenade=1;
     P.Guard=4;
@@ -223,24 +223,24 @@ bool VMFollow::TestPower(AVMPilot& P)
             Ally->Guard=Ally->Energy=Ally->Buff=0;
             Ally->Grenade=7;
             Strike();
-            if(I==2) Check(K.HP==25 && !P.Guard && Ally->Kit.HP==33 && Ally->Guard==1.6f,TEXT("triage selects weaker ally"));
+            if(I==2) Check(K.HP==25 && !P.Guard && Ally->Kit.HP==5 && Ally->Kit.Barrier==28 && Ally->Guard==1.6f,TEXT("triage selects weaker ally"));
             if(I==3) Check(Ally->Buff==4 && Ally->Kit.Ammo==11,TEXT("ally refill"));
-            if(I==11) Check(Ally->Kit.HP==17 && Ally->Guard==2.5f,TEXT("ally shield"));
-            if(I==20) Check(Ally->Kit.HP==20,TEXT("ally heal"));
+            if(I==11) Check(Ally->Kit.HP==5 && Ally->Kit.Barrier==12 && Ally->Guard==2.5f,TEXT("ally shield"));
+            if(I==20) Check(Ally->Kit.HP==5 && Ally->Kit.Barrier==15,TEXT("ally protection"));
             if(I==24) Check(Ally->Grenade==3 && Ally->Energy==1,TEXT("ally stamina and recharge"));
-            Ally->Kit.HP=0;
+            Ally->Kit.HP=0; Ally->Kit.ClearBarrier();
             Ally->Guard=Ally->Energy=Ally->Buff=0;
             Ally->Grenade=7;
             Ally->Kit.Ammo=1;
             Strike();
-            Check(!Ally->Kit.HP && !Ally->Guard && !Ally->Energy && !Ally->Buff &&
+            Check(!Ally->Kit.HP && !Ally->Kit.Barrier && !Ally->Guard && !Ally->Energy && !Ally->Buff &&
                 Ally->Grenade==7 && Ally->Kit.Ammo==1,TEXT("downed members excluded"));
         }
         Reset(2);
         S.Level.Solids.Add(FBox(Here+FVector(-90,85,-100),Here+FVector(90,95,100)));
         Ally->Kit.HP=1;
         Strike();
-        Check(Ally->Kit.HP==1 && K.HP==53,TEXT("triage respects cover"));
+        Check(Ally->Kit.HP==1 && K.HP==25 && K.Barrier==28,TEXT("triage respects cover"));
         Reset(24);
         S.Level.Solids.Add(FBox(Here+FVector(-90,85,-100),Here+FVector(90,95,100)));
         Strike();
@@ -253,7 +253,7 @@ bool VMFollow::TestPower(AVMPilot& P)
         Ally->SetActorLocation(Nearby+FVector(0,2000,0),false,nullptr,ETeleportType::TeleportPhysics);
         Ally->Kit.HP=1;
         Strike();
-        Check(Ally->Kit.HP==1 && K.HP==53,TEXT("triage excludes distant teammate"));
+        Check(Ally->Kit.HP==1 && K.HP==25 && K.Barrier==28,TEXT("triage excludes distant teammate"));
     }
     if(Ally) Ally->Destroy();
     for(auto& FX:S.Effects) if(auto* Actor=FX.Actor.Get()) Actor->Destroy();

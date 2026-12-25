@@ -23,7 +23,7 @@ constexpr FLink Links[]={
     {TEXT("Storm relay"),TEXT("Chain lightning to four more enemies."),14,1,135,130,760,5},
     {TEXT("Firestorm"),TEXT("Ignite up to six enemies in a 6 m blast."),21,2,155,120,600,6},
     {TEXT("Whiteout"),TEXT("Freeze up to four foes for 2 s. Bosses thaw faster."),17,8,125,85,480,4},
-    {TEXT("Leech bloom"),TEXT("Spread poison and recover up to 18 HP."),20,4,155,95,500,3},
+    {TEXT("Leech bloom"),TEXT("Spread poison and gain up to 18 shield."),20,4,155,95,500,3},
     {TEXT("Singularity"),TEXT("Pull nearby foes into a 7 m void blast."),12,5,155,115,700,6}
 };
 static_assert(UE_ARRAY_COUNT(Links)==UE_ARRAY_COUNT(VM::Elements));
@@ -197,7 +197,7 @@ void Hit(AVMPilot& P,int32 Index)
             Best=D;
         }
     }
-    if(Leeches) P.Kit.Heal(6.f*Leeches);
+    if(Leeches) P.Kit.Shield(6.f*Leeches);
     S.LinkImpact(&P,S.Run.Serial,uint8(E),At,From);
     P.ForceNetUpdate();
 #if !UE_BUILD_SHIPPING

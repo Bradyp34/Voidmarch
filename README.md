@@ -8,6 +8,16 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Ready up together · VOID-86
+
+Once everyone has claimed a reward, any pilot can start a vote at the exit. Pick a route. In rooms 1 and 5, choose one of two personal trials or **Skip**. With a vote open, **Enter** or **D-pad Right** brings up the ballot from anywhere. Confirm again to withdraw your vote before departure.
+
+At least half the squad, rounded up, starts a 12-second countdown. If everyone is ready you leave immediately. Dropping below half cancels the timer. The most votes win. Ties favor the easier route or extraction. Solo play skips the timer.
+
+Watch the shield above your health. Protective abilities and gear grant up to 75 temporary shield for eight seconds. A fresh shield refreshes the timer. Damage to your health carries between rooms. Save salvage for the depot, stick close to revive allies and top up when you reach a new planet.
+
+[Squad playtest and character changes](Verification/VOID-86.md)
+
 ## Charge a special shot · VOID-85
 
 Match your gun's element with your ordnance, melee weapon or active ability. At least one item in the pair has to come from the run. A found Kinetic gun on Vanguard, for example, lets you charge **Hammerfall** with Breach pulse, a Shatter grenade or a Chainblade hit.
@@ -26,13 +36,13 @@ At the cache, click a tab or use **Tab** or **LB / RB** to compare both pages. E
 
 When a white arrow appears on the red warning arc, dash sideways out of the attack. Use **Left Alt**, **D-pad down** or **double-tap B** while grounded. You can still get hit. A clean escape triggers your operator’s counter automatically.
 
-Try **Vanguard** to pin nearby foes where you started or **Mender** to heal the most wounded pilot nearby. Preview the effect in operator selection or pause to check your controls. [Counter guide and Windows tests](Verification/VOID-83.md)
+Try **Vanguard** to pin nearby foes where you started or **Mender** to shield the most wounded pilot nearby. Preview the effect in operator selection or pause to check your controls. [Counter guide and Windows tests](Verification/VOID-83.md)
 
 ## Build for the last two bosses · VOID-82
 
 Each stop has six rooms. Choose the risk for rooms 2–4 after landing and for rooms 5–6 after the depot. Look for a boss in rooms 3 and 6. Take your time with the cache and the bag. Threat only rises during combat.
 
-Finish one path in each of the three columns of a class or Surge tree. At a gate, open the bag with **I** or **D-pad up**. Pick one gold end node again to spend seven insight on a mastery. Upgrade it for ten more. Try **Sundering bolt** for single-target damage, **Flash step** for another dash and ammunition, or **Soul tether** for squad healing.
+Finish one path in each of the three columns of a class or Surge tree. At a gate, open the bag with **I** or **D-pad up**. Pick one gold end node again to spend seven insight on a mastery. Upgrade it for ten more. Try **Sundering bolt** for single-target damage, **Flash step** for another dash and ammunition, or **Soul tether** for squad shields.
 
 Use **Mastery practice.cmd** to try each power on a separate profile. [Practice guide and expedition results](Verification/VOID-82.md)
 
@@ -126,7 +136,7 @@ Open **Blade range.cmd**, choose **Blade range**, and try the [five attacks](Ver
 
 ## Echo trials · VOID-74
 
-Open **Echo trials.cmd** and choose Vanguard on Earth. Take the first cache and visit the crystal near the exit for [Aurora and Trailblaze](Verification/VOID-74-Trials.png). Each card describes the trial in one sentence. The lower panel explains the reward. You can reread the card at the vault before you leave.
+Open **Echo trials.cmd** and choose Vanguard on Earth. Take the first cache and confirm a route at the exit to see [Aurora and Trailblaze](Verification/VOID-86-Trials.png). Each card describes the trial in one sentence. The lower panel explains the reward. Take one trial or skip both to ready up.
 
 In the next fight the trial shows **Incomplete** or **Complete**. Your first action starts the clock. Retry as often as you like until combat ends. Clear the room to collect the reward. [Examples and playtest results](Verification/VOID-74.md)
 
@@ -200,13 +210,13 @@ Clear the first depot after Earth's opening boss. Open the Fabricator with **E /
 
 In room 2 of a new Earth run, follow the cables from the landing area to the turbine. Each player can vote for Shelter or Overload. More than half of the connected squad must agree. Change your vote at the turbine before a majority forms. Moving on without a majority leaves the boss unchanged. Check the route map at the exit to see how that choice changes the first boss. [Controls and playtest results](Verification/VOID-61.md)
 
-## Echo vaults · VOID-66
+## Echo trials at the exit
 
-After claiming the reward in rooms **1 and 5** on each planet, visit the crystal by the exit. Each pilot can choose one of two trials or walk past.
+After claiming the reward in rooms **1 and 5** on each planet, open the route chart at the exit. Choose a route and review the trial cards. Each pilot can take a personal trial or skip. Press Back to reconsider the route before you ready up.
 
 Press **I → Echoes** to inspect your collection or swap your three active powers at a cleared gate. Try a weak hit with Cryo Relay, then use Glass Hammer in melee on a chilled neighbor. Your own Archive remembers the powers you earned. Extracting or wiping ends the build.
 
-[Vault walkthrough, builds to try and verification](Verification/VOID-59.md)
+[Ready up and choose a trial](Verification/VOID-86.md)
 
 ## Discoveries and builds · VOID-54–57
 
@@ -234,7 +244,7 @@ At a cleared depot, compare values under **Upgrades & services**. Switch to **Ro
 
 ![Choose a route at the depot](Verification/VOID-77-Risk.png)
 
-After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. **Travel** with the button, Enter or gamepad A. Esc, right click or B closes the chart. Guests can inspect the chart. The host confirms when the crew gathers. Each planet has six rooms including the depot.
+After claiming your cache, **use the central gate**. Inspect Easy, Medium and Hard with a click, 1–3, W/S, the arrows or the D-pad. Confirm with the button, Enter or gamepad A. Esc, right click or B closes the chart and keeps your vote. Select **Unready** to change it. Each planet has six rooms including the depot.
 
 **Try a dash and melee build.** Take Ice wake for a freezing dash, then look for Rift edge. Once paired, the freeze reaches farther and your melee pull deals bonus damage to frozen enemies. Collected Surges and their discovered partners appear under **Archive → Run finds**. The second slot opens at Earth's first depot and the third on Luna. Your build carries across planets until extraction or defeat.
 
@@ -271,7 +281,7 @@ On a new profile, choose **Vanguard** or **Mender**. Each 150 XP earns a level a
 
 At **Armory**, choose one active and one passive for the selected pilot. Every pilot has an alternate for each slot. Check the two cards for that operator's personal kill objectives. Active progress counts during the six seconds following each use of the starting ability. Reach the target and clear a Hard boss while standing on that planet to qualify for the alternate active (5 points). Reach the passive target and clear a planet's final boss without a down on that planet for the alternate passive (4 points). Check **Pause → Squad** for progress. After purchase you can switch freely at base.
 
-Starting equipment is plain. Each gun, melee weapon, spell or grenade found in a cache or dropped by an enemy gets a level and two random attributes. Higher levels increase base damage or healing by 9% per level. Press **I** to inspect the gear you’re carrying. A root pins enemies while they can still attack. A stun interrupts attacks too. Bosses shorten both effects and resist repeated control.
+Starting equipment is plain. Each gun, melee weapon, spell or grenade found in a cache or dropped by an enemy gets a level and two random attributes. Higher levels increase base damage or shielding by 9% per level. Press **I** to inspect the gear you’re carrying. A root pins enemies while they can still attack. A stun interrupts attacks too. Bosses shorten both effects and resist repeated control.
 
 [Verification and playtest notes](Verification/VOID-45.md) · [Approved operator build](https://github.com/Bradyp34/Voidmarch/tree/playtest/VOID-44)
 
@@ -339,7 +349,7 @@ Compare the attack patterns on different routes. Watch for burning, acid, ice or
 
 Try **Pyre** on Earth. Save Ember for a cluster and finish an enemy with heat. At the first boss chest, choose **Flashpoint** to make heat kills explode or **Bellows** to hit burning and poisoned enemies harder. Every operator has two exclusive paths. You can take the third card to decide later. Once chosen, a path stays with you for the expedition. The next path pick evolves the follow-up. One more pick upgrades it to rank 3. Press **I** to review your build.
 
-Enemies close in during reloads and arrive in tighter groups. Watch the flanks and keep moving after a ranged attack lines up. Clearing a room restores less health, so a heal at the depot may be worth more than another damage upgrade.
+Enemies close in during reloads and arrive in tighter groups. Watch the flanks and keep moving after a ranged attack lines up. Room clears leave your health unchanged, so a heal at the depot may be worth more than another damage upgrade.
 
 [All 28 paths, playtest tips and balance measurements](Verification/VOID-36.md)
 
@@ -392,7 +402,7 @@ The **Motion** setting reduces cosmetic sway, lean and landing movement. Hip fir
 3. Look around at spawn and pick a path. Moving out starts contact immediately. Aim at bright cores, dodge attack indicators and follow the objective beneath the planet name.
 4. On clear, press **E** at the chest. Pick one of three personal cards with **1–3**, click or use **W/S** and **Enter**. The first chest on a planet offers a gun, a stat upgrade and either a Surge or a piece of gear. Later chests can offer relics and class paths or skip guns altogether. Every hand has a way to keep your equipment. Swapping leaves your old gear on the ground. Look toward a drop and press **E** to swap.
 5. Press **E** at the central gate to open the chart. Select a route and confirm travel. The bosses appear in rooms **3 and 6**. Defend the depot in room **4** to reach its cache and fabricator.
-6. Claim the final boss cache and gather at the center gate. The host presses **E** and chooses **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
+6. Claim the final boss cache and use the center gate. Vote to **Extract** or **Push deeper**. Extract banks the ship bonus and ends the run. Push keeps gear, relics, class paths and salvage, refills health and ammo, and lands the squad on the next planet. A wipe costs half the carried bonus, rounded up. The Outer Ruins are the last stop.
 7. **The first three stops are open from the start.** Clear stops 3, 4 and 5 to unlock the next stop. Your first clear of each destination earns two points, even if you already cleared its alternative. Unlocks and first-clear points survive a later wipe. **Continue expedition** resumes the original route. Starting over asks for confirmation and settles the carried bonus like a wipe.
 
 ## Lobby and progression
@@ -434,7 +444,7 @@ The host can return to the lobby from the pause menu. A checkpoint stores the st
 | Tab, left/right arrows or click a tab | Change equipment or unlock category |
 | Enter or M at debrief | Return to the base or main menu as host |
 
-Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra projectiles. The rail and beam families pierce monsters until they hit cover. Shock is strong against shields, corrosive and cold work on armor, heat burns and void slows. Grenades leave the hand after 265 ms and follow local gravity. Shatter can bank off scenery. Arc discharges on contact. Offensive spells resolve at the selected point after 235 ms. Healing and operator tacticals take effect immediately. Time raises threat every four active minutes. The minimap distinguishes melee, armored and caster enemies. Hold the map key for names and the seed.
+Aimed shots use the camera ray. Shotguns and multi-shot weapons scatter extra projectiles. The rail and beam families pierce monsters until they hit cover. Shock is strong against shields, corrosive and cold work on armor, heat burns and void slows. Grenades leave the hand after 265 ms and follow local gravity. Shatter can bank off scenery. Arc discharges on contact. Offensive spells resolve at the selected point after 235 ms. Shielding and operator tacticals take effect immediately. Time raises threat every four active minutes. The minimap distinguishes melee, armored and caster enemies. Hold the map key for names and the seed.
 
 ## Co-op
 
@@ -446,7 +456,7 @@ Install the same build on each PC on a trusted local network. Start **Voidmarch.
 
 Stay in the orbital base for arrivals. The browser hides full and deployed rooms. Allow communication on the private LAN for discovery over UDP 47837 and play over UDP 7777 by default. The browser also supports a second process on the same PC. [Illustrated two-PC test and troubleshooting](Verification/VOID-58.md).
 
-Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad gathers at the same gate. Combat continues during multiplayer menus.
+Up to three guests can join before deployment. The host deploys, everyone claims a personal reward, then the squad votes on the next room. Combat continues during multiplayer menus.
 
 The host keeps the expedition checkpoint. Guests have a local profile ID in their game settings. The guest's own Archive supplies permanent unlocks. Earnings, discoveries, challenge credit and purchases go back to that player's local profile, preserving their own suspended solo run. Gather the squad and select **Continue**. If anyone is missing, review the operators and weapons marked **Returning** or **Missing**. **Cancel** lets you wait with the checkpoint intact. Confirming a smaller squad permanently removes absent players from this expedition. Changing computers or resetting a guest profile can prevent recognition. [Restart and roster checks](Verification/VOID-20.md)
 

@@ -28,7 +28,7 @@ if($Capture) {
         '50-Branch-A','50-Branch-B','50-Unequipped','50-Path',
         '51-Spawn','51-Approach','53-Upgrades','53-Stock','54-Finds','55-Tree','55-Exchange',
         '55-Kit','55-Class','57-Lineup-0','57-Lineup-1','57-Lineup-2',
-        '59-Shrine','59-Vault','59-Trial','60-Echoes','60-Archive','60-Activation',
+        '86-Ballot','59-Vault','59-Trial','60-Echoes','60-Archive','60-Activation',
         '61-Junction','61-Choice','61-Preview','61-Overload','61-Shelter','61-Cache',
         '63-Bank','63-Legend','63-Aura','63-Armory','63-Passive','63-Proof',
         '65-Offer','65-Bag','65-Prime',

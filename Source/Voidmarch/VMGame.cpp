@@ -16,6 +16,7 @@
 #include "VMLinkFX.h"
 #include "VMScore.h"
 #include "VMEcho.h"
+#include "VMGate.h"
 #include "VMEchoArt.h"
 #include "VMJunction.h"
 #include "VMJunctionArt.h"
@@ -213,6 +214,7 @@ void AVMState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AVMState,Run);
+    DOREPLIFETIME(AVMState,GateCloses);
     DOREPLIFETIME(AVMState,Drops);
     DOREPLIFETIME(AVMState,Foes);
     DOREPLIFETIME(AVMState,History);
@@ -334,6 +336,8 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->SetActorLocationAndRotation(Level.Start+FVector(0,Offset[Index%4]*90,92),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     P->DeploymentPoint=P->GetActorLocation();
     P->JunctionBallot=0;
+    P->GateBallot=0;
+    P->GateEcho=INDEX_NONE;
     P->LastGrowth.Reset();
     P->Evade={}; P->EvadeFlash=0; P->EvadeId=INDEX_NONE;
     P->LastMastery.Reset();
@@ -369,7 +373,7 @@ void AVMState::Place(AVMPilot* P,int32 Index)
     P->Energy=1; P->Rush=0;
     P->Guard=1.5f;
     P->Sprinting=P->Scoped=false;
-    if(Run.Cache()) P->Kit.HP=FMath::Max(P->Kit.HP,P->Kit.MaxHP()*.4f);
+    P->Kit.ClearBarrier();
     if(Run.Stage==VM::Base || Run.Leg==1)
     {
         P->Skill=P->Grenade=P->Buff=0;
@@ -523,6 +527,7 @@ void AVMState::Launch(int32 World,bool bResume,bool Replace)
 }
 void AVMState::SetRoom(int32 Leg,int32 Route,bool NewCheckpoint)
 {
+    GateCloses=0;
     Run.Leg=Leg;
     Run.Route=Route;
     Run.Serial++;
@@ -663,7 +668,7 @@ void AVMState::Grant()
     for(auto* P:Team())
     {
         if(P->Kit.HP<=0) P->Kit.HP=35;
-        P->Kit.Heal(P->Kit.Op==1 && !P->Kit.Trait?12:6);
+        P->Kit.ClearBarrier();
         P->Kit.Credit(VMEconomy::ClearPay(Run));
         if(VMEcho::Settle(*P)) continue;
         if(Run.Boss() && Proofs(*P)>Before.FindRef(P))
@@ -736,6 +741,7 @@ void AVMState::Tick(float Dt)
     Super::Tick(Dt);
     if(HasAuthority()) Lobby.HostTick(*this);
     if(Run.Serial<=0) return;
+    if(HasAuthority() && (Run.Stage==VM::Gate || GateCloses>0)) VMGate::Tick(*this);
     if(Seen!=Run.Serial) Rebuild();
     if(RoomMesh && Arena.IsValid() && RoomMesh->Upload(Arena.Get())) RoomMesh.Reset();
     FieldTick();
@@ -797,7 +803,16 @@ void AVMState::Tick(float Dt)
         }
         else if(!Paused)
         {
-            if(Run.Stage==VM::Fight && !RoomMesh) VMEncounter::Advance(Run,Level,T);
+            if(Run.Stage==VM::Fight && !RoomMesh)
+            {
+                const bool Opening=Run.WaveBand==0;
+                VMEncounter::Advance(Run,Level,T);
+                // Mender's passive opens with protection once the squad leaves
+                // spawn. Waiting at the entrance never spends the eight seconds.
+                if(Opening && Run.WaveBand>0)
+                    for(auto* Pilot:T)
+                        if(Pilot->Kit.Op==1 && !Pilot->Kit.Trait) Pilot->Kit.Shield(15);
+            }
             // Shopping and squad discussions should never raise the next wave's threat.
             if(Run.Stage==VM::Fight && Run.WaveBand>0) RunClock+=Dt;
             Run.Elapsed=int32(RunClock);

@@ -20,7 +20,7 @@ constexpr int32 Count=28;
 constexpr float Window=6.f;
 const FInfo& Info(int32 Id);
 void Apply(AVMPilot& P,int32 Id,FVector At,int32 Contact);
-// Hit-triggered heals, movement and the radial slash originate at the pilot.
+// Hit-triggered shields, movement and the radial slash originate at the pilot.
 // Keep the original hit point for the gameplay part of Shared Roots.
 inline bool AtContact(int32 Id)
 {

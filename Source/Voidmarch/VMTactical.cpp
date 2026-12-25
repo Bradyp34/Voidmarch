@@ -12,16 +12,16 @@ namespace
 struct FAlternative { const TCHAR* Name; const TCHAR* Effect; int32 Visual; };
 constexpr FAlternative Choices[]={
     {TEXT("Hold fast"),TEXT("Guard the squad for 2s and restore half of each magazine."),13},
-    {TEXT("Siphon bloom"),TEXT("Aim a toxin blast. Heal the squad for 16 HP per hit, up to 64."),10},
+    {TEXT("Siphon bloom"),TEXT("Aim a toxin blast. Give the squad 16 shield per hit, up to 64."),10},
     {TEXT("Snow trail"),TEXT("Chill nearby foes, refill stamina and gain 27% speed for 6s."),7},
     {TEXT("Plasma flare"),TEXT("Aim a heat burst. Burning enemies take an extra shock hit."),6},
     {TEXT("Null tide"),TEXT("Sweep a 12 m cone with void. Slow foes and regain ammo per hit."),8},
     {TEXT("Shield bash"),TEXT("Shove foes ahead with shock. Gain 1s of guard per hit, up to 4."),0},
     {TEXT("Rail spike"),TEXT("Fire a piercing shock lance. Shielded targets take double damage."),11},
     {TEXT("Icebreaker"),TEXT("Burst around you. Slowed foes take double damage and freeze."),12},
-    {TEXT("Moonbite"),TEXT("Aim a void blast. Drain 12 HP per hit, doubled on a kill. Cap 48."),4},
+    {TEXT("Moonbite"),TEXT("Aim a void blast. Gain 12 shield per hit or 24 per kill. Cap 48."),4},
     {TEXT("Flame wheel"),TEXT("Spin a burning melee strike around you. Triggers melee perks."),3},
-    {TEXT("Regrowth"),TEXT("Heal the squad for 22 HP. Below half HP, add 36 HP and 2s guard."),1},
+    {TEXT("Ironbark"),TEXT("Give the squad 22 shield. Below half HP, get 58 and 2s guard."),1},
     {TEXT("Talon shot"),TEXT("Snipe one foe. Deal double damage below 35% health."),9},
     {TEXT("Live wire"),TEXT("Shock nearby enemies. Cut squad ordnance timers by 1s per hit, up to 4."),5},
     {TEXT("Last salvo"),TEXT("Gain 2s guard and 3s overdrive. Double both below 25% ammo."),2}
@@ -132,7 +132,7 @@ void Alternate(AVMPilot& Pilot,FVector Aim,FVector Point,int32 Body,float& Radiu
             ++Hits;
             S.DamageFoe(I,135,VM::Toxic,&Pilot);
         });
-        if(Hits) Squad([&](AVMPilot& Mate){VMTalents::Heal(K,Mate,16.f*FMath::Min(Hits,4));});
+        if(Hits) Squad([&](AVMPilot& Mate){VMTalents::Shield(K,Mate,16.f*FMath::Min(Hits,4));});
         break;
     case 2: // Snow trail
         Radius=575;
@@ -206,7 +206,7 @@ void Alternate(AVMPilot& Pilot,FVector Aim,FVector Point,int32 Body,float& Radiu
             S.DamageFoe(I,235,VM::Void,&Pilot);
             Hits+=F.HP<=0?2:1;
         });
-        if(Hits) K.Heal(12.f*FMath::Min(Hits,4));
+        if(Hits) K.Shield(12.f*FMath::Min(Hits,4));
         break;
     case 9: // Flame wheel
     {
@@ -215,11 +215,11 @@ void Alternate(AVMPilot& Pilot,FVector Aim,FVector Point,int32 Body,float& Radiu
         S.Burst(Point,Radius,222,VM::Heat,&Pilot,false,true);
         break;
     }
-    case 10: // Regrowth
+    case 10: // Ironbark
         Squad([&](AVMPilot& Mate)
         {
             const bool Wounded=Mate.Kit.HP<Mate.Kit.MaxHP()*.5f;
-            VMTalents::Heal(K,Mate,Wounded?58:22);
+            VMTalents::Shield(K,Mate,Wounded?58:22);
             if(Wounded) Mate.Guard=FMath::Max(Mate.Guard,2.f);
         });
         break;
@@ -305,16 +305,8 @@ void AVMPilot::CastTactical(FVector AimDirection)
             F.Wait=FMath::Max(.65f,F.Wait);
         }
         break;
-    case 1: // Restore pulse can lift a fallen pilot anywhere on the map.
-        for(auto* Member:State->Team())
-        {
-            if(Member->Kit.HP<=0)
-            {
-                Member->Guard=3;
-                ++Kit.Rescues;
-            }
-            VMTalents::Heal(Kit,*Member,76);
-        }
+    case 1: // A shield buys time for a manual rescue.
+        for(auto* Member:State->Team()) VMTalents::Shield(Kit,*Member,50);
         break;
     case 2:
         Kit.Ammo=Kit.MaxAmmo();
@@ -359,7 +351,7 @@ void AVMPilot::CastTactical(FVector AimDirection)
         break;
     }
     case 10:
-        for(auto* Member:State->Team()) if(Member->Kit.HP>0) VMTalents::Heal(Kit,*Member,44);
+        for(auto* Member:State->Team()) if(Member->Kit.HP>0) VMTalents::Shield(Kit,*Member,44);
         Blast(580,90,VM::Toxic);
         break;
     case 11:

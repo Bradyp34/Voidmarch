@@ -22,7 +22,7 @@ constexpr FPower Powers[]={
     {{TEXT("Stranglethorn"),TEXT("Poison foes within 6 m. Stop them moving for 2 s."),0xABF345,600},95,8},
     {{TEXT("Undertow"),TEXT("Pull enemies within 8 m toward the blast."),0x9F81FF,800},85,8},
     {{TEXT("Rift tap"),TEXT("Up to 5 foes in 7 m. Each hit cuts skill cooldown by 1 s."),0xF29CFF,700},100,5},
-    {{TEXT("Sanctuary"),TEXT("Heal allies within 12 m for 24+ HP. Guard them for 2 s."),0x72FFC0,1200},0,8},
+    {{TEXT("Sanctuary"),TEXT("Give allies in 12 m 24+ shield and 2 s of guard."),0x72FFC0,1200},0,8},
     {{TEXT("Whiteout"),TEXT("Freeze enemies within 7 m for 2 s."),0x75B7FF,700},75,8},
     {{TEXT("Repulsor"),TEXT("Scatter enemies within 7 m and stun them for 0.8 s."),0xCA84FF,700},100,8},
     {{TEXT("Storm nail"),TEXT("390 base shock damage to 1 foe in 10 m. Shields first."),0xFFCE50,1000},390,1},
@@ -101,7 +101,7 @@ void Release(AVMPilot& Owner,AVMPilot& Shooter,const FVMCore& Core,TArray<FVecto
             const FVector To=Ally->GetActorLocation();
             if(Ally->Kit.HP<=0 || FVector::DistSquared(Core.At,To)>FMath::Square(Power.Card.Radius) ||
                 !S.Clear(Core.At,To)) continue;
-            VMTalents::Heal(Owner.Kit,*Ally,24.f*Core.Factor);
+            VMTalents::Shield(Owner.Kit,*Ally,24.f*Core.Factor);
             Ally->Guard=FMath::Max(Ally->Guard,2.f);
             Targets.Add(To);
             if(Targets.Num()>=Power.Limit) break;

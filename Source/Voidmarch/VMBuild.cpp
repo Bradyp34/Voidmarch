@@ -27,10 +27,10 @@ constexpr FNode TreeNodes[]={
     {TEXT("Rally"),TEXT("Share your speed burst with living allies within 9 m.")},
     {TEXT("Unbroken stride"),TEXT("Refill stamina and load 20% of your magazine.")},
     {TEXT("Reactor"),TEXT("Recover 0.75 s of ordnance cooldown.")},
-    {TEXT("Siphon"),TEXT("Heal 3 HP on activation.")},
+    {TEXT("Siphon"),TEXT("Gain 3 shield on activation.")},
     {TEXT("Backfeed"),TEXT("Recover 1.25 s of tactical cooldown.")},
-    {TEXT("Field medic"),TEXT("Heal each living ally within 8 m for 6 HP.")},
-    {TEXT("Second skin"),TEXT("Below half HP, heal 9 more HP and gain 0.4 s guard.")},
+    {TEXT("Field ward"),TEXT("Give each standing pilot within 8 m 6 shield.")},
+    {TEXT("Second skin"),TEXT("Below half HP, gain 9 shield and 0.4 s guard.")},
     {TEXT("Double charge"),TEXT("Recover another 2 s of ordnance cooldown.")},
     {TEXT("Live wire"),TEXT("Hit three visible enemies for 68 shock each.")}
 };
@@ -45,8 +45,8 @@ constexpr FNode Signatures[]={
     {TEXT("Extinction"),TEXT("Your cast releases a second blast of 180 fire in 7 m.")},
     {TEXT("Encore"),TEXT("Recover 5 s of ordnance time and refill dash.")},
     {TEXT("Briar patch"),TEXT("Flood a 6 m area around you with 140 toxin.")},
-    {TEXT("Transfusion"),TEXT("A broken shield heals nearby allies and you for 12 HP.")},
-    {TEXT("Reseeding"),TEXT("Restore a quarter of your magazine and heal 7 HP.")},
+    {TEXT("Transfusion"),TEXT("Break an enemy shield to grant nearby pilots 12 shield.")},
+    {TEXT("Reseeding"),TEXT("Restore a quarter of your magazine and gain 7 shield.")},
     {TEXT("Silent peal"),TEXT("Reloading empty also freezes nearby enemies for 2 s.")},
     {TEXT("Implosion"),TEXT("Collapse the vortex for another 200 void in 3 m.")},
     {TEXT("Storm runner"),TEXT("Melee kills refill stamina and grant 3 s of speed.")}
@@ -158,7 +158,7 @@ FString MasteryEffect(int32 Path,int32 Stage)
 {
     if(Path==1) return FString::Printf(TEXT("Strike the strongest visible foe within 14 m for %d damage."),Stage==2?420:240);
     if(Path==2) return FString::Printf(TEXT("Refresh your dash and refill %d%% of your magazine."),Stage==2?50:25);
-    return FString::Printf(TEXT("Drain up to 3 foes for %d each. Heal %d HP per hit."),Stage==2?100:60,Stage==2?9:5);
+    return FString::Printf(TEXT("Drain up to 3 foes for %d each. Grant %d shield per hit."),Stage==2?100:60,Stage==2?9:5);
 }
 bool Valid(const FVMKit& K)
 {
@@ -354,9 +354,9 @@ void Activate(AVMPilot& P,int32 Id,FVector At)
     case VMSurge::Choir: P.Grenade=FMath::Max(0.f,P.Grenade-5);P.DashCooldown=0;break;
     case VMSurge::Thorns: S.Burst(At,600,140,VM::Toxic,&P);break;
     case VMSurge::Blood:
-        for(auto* Ally:S.Team()) if(Ally->Kit.HP>0 && FVector::Distance(P.Origin(),Ally->Origin())<900) Ally->Kit.Heal(12);
+        for(auto* Ally:S.Team()) if(Ally->Kit.HP>0 && FVector::Distance(P.Origin(),Ally->Origin())<900) Ally->Kit.Shield(12);
         break;
-    case VMSurge::Bloom: K.Ammo=FMath::Min(K.MaxAmmo(),K.Ammo+(K.MaxAmmo()+3)/4);K.Heal(7);break;
+    case VMSurge::Bloom: K.Ammo=FMath::Min(K.MaxAmmo(),K.Ammo+(K.MaxAmmo()+3)/4);K.Shield(7);break;
     case VMSurge::Vortex: S.Burst(At,300,200,VM::Void,&P);break;
     case VMSurge::Spike: P.Energy=1;P.Rush=FMath::Max(3.f,P.Rush);break;
     }
@@ -387,14 +387,14 @@ void Activate(AVMPilot& P,int32 Id,FVector At)
         {
             const double Range=FVector::Distance(P.Origin(),Friend->Origin());
             if(On(12) && Range<=900) Friend->Rush=FMath::Max(Friend->Rush,1.5f);
-            if(On(17) && Range<=800) Friend->Kit.Heal(6);
+            if(On(17) && Range<=800) Friend->Kit.Shield(6);
         }
     }
     if(On(13)){P.Energy=1;K.Ammo=FMath::Min(K.MaxAmmo(),K.Ammo+FMath::CeilToInt(.2f*K.MaxAmmo()));}
     if(On(14)) P.Grenade=FMath::Max(0.f,P.Grenade-(On(19)?2.75f:.75f));
     if(On(16)) P.Skill=FMath::Max(0.f,P.Skill-1.25f);
-    if(On(18) && K.HP<K.MaxHP()*.5f){K.Heal(9);P.Guard=FMath::Max(.4f,P.Guard);}
-    if(On(15)) K.Heal(3);
+    if(On(18) && K.HP<K.MaxHP()*.5f){K.Shield(9);P.Guard=FMath::Max(.4f,P.Guard);}
+    if(On(15)) K.Shield(3);
     VMMastery::Trigger(P,Id,At);
 }
 

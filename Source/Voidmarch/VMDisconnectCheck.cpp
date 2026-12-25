@@ -231,8 +231,8 @@ struct FCheck
                 MoveTo(Host,2);
                 MoveTo(Peer,2);
                 Guest->SetActorLocation(S->Level.Start+FVector(0,0,92));
-                Host->Act(6,2,FVector::ForwardVector);
-                if(R.Stage!=VM::Gate || !Host->Notice.Contains(TEXT("Gather"))) return Fail(TEXT("gate did not wait"));
+                Host->GateVote(R.Serial,1,INDEX_NONE);
+                if(R.Stage!=VM::Gate || S->GateCloses>0 || !Host->GateBallot) return Fail(TEXT("one of three started travel"));
             }
             Guest->Scoped=true;
             Guest->ForceNetUpdate();
@@ -267,7 +267,8 @@ struct FCheck
         MoveTo(Host,2);
         MoveTo(Peer,2);
         const int Next=R.Leg+1;
-        Host->Act(6,2,FVector::ForwardVector);
+        if(!Host->GateBallot) Host->GateVote(R.Serial,1,INDEX_NONE);
+        Peer->GateVote(R.Serial,1,INDEX_NONE);
         if(R.Stage!=VM::Fight || R.Leg!=Next || R.SavedCount!=2 || !Saved(S,Host,Peer))
             return Fail(TEXT("next checkpoint or currency"));
         R.Countdown=120;

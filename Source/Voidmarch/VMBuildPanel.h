@@ -113,7 +113,7 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
             const int NewRank=O.DisplayRank;
             const FString When=Path?TEXT("On active ability"):TEXT("On surge");
             Label(When+FString::Printf(TEXT("    %d s cooldown"),O.Specialize==2 && NewRank==1?6:4),Left+598,525,16,Gold,1,256);
-            if(O.Specialize==3) Label(TEXT("Heals the most wounded nearby pilot, including you."),Left+28,585,17,Paper,0,569);
+            if(O.Specialize==3) Label(TEXT("Shields the most wounded nearby pilot, including you."),Left+28,585,17,Paper,0,569);
             Label(FString::Printf(TEXT("Keeps %s    %s"),*O.Perk,*O.PerkHelp),Left+28,O.Specialize==3?610:604,17,Muted,0,569);
         }
         else Label(Path?TEXT("Resetting this tree keeps your class path and evolution."):

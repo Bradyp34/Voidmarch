@@ -553,9 +553,15 @@ V ForeEnd(FVMesh& M, int Frame, uint32 Paint, uint32 Tint)
     return {L,0,-9.7};
 }
 
+constexpr uint32 GloveLining[]={
+    0x34364A,0x215665,0x65383A,0x571F29,0x273253,0x373331,0x364559,
+    0x314679,0x45172F,0x18454A,0x6A3830,0x673226,0x173854,0x3B384E
+};
+static_assert(UE_ARRAY_COUNT(GloveLining)==UE_ARRAY_COUNT(VMSpecies::Palette));
+
 void Glove(FVMesh& M, bool Left, uint32 Paint, int32 Op, FVMesh* Knuckles=nullptr)
 {
-    constexpr uint32 Hide = 0x4A3946, Pads = 0x708294;
+    const uint32 Hide=GloveLining[Op],Pads=0x708294;
     const auto& Species=VMSpecies::Palette[Op];
     const uint32 Glow=Species.Glow|0x9C000000u;
     if(Left)
@@ -615,11 +621,49 @@ void SleeveMesh(FVMesh& M, uint32 Paint,int32 Op)
     {
         M.Tube({X,0,0},{End,0,0},A,B,C,16);
     };
-    Cuff(0,30,6.76,3.72,Rubber);
-    Cuff(4.5,18.7,6.9,5.66,Alloy);
+    // The underlayer is visible in every reload. Match the suit's natural
+    // materials and sleeve cut, preserving the wrist socket and path mounts.
+    const uint32 Lining=GloveLining[Op];
+    Cuff(0,30,6.76,3.72,Lining);
+    switch(Op)
+    {
+    case 0: case 6: case 13: // Hard plates, exposed mechanical joints
+        Cuff(4.5,18.7,6.9,5.66,Op==13?Skin:Alloy);
+        Cuff(1.4,3.1,7.25,7.1,Trim);
+        Cuff(3.1,3.6,7.1,7.,Black);
+        break;
+    case 1: case 12: // Puffy pressure seals or striped athletic knit
+        Cuff(1.1,7.8,7.13,6.71,Paint);
+        Cuff(7.8,15.9,6.71,6.02,Op==1?Trim:0xEE3B70);
+        Cuff(15.9,18.7,6.,5.66,Paint);
+        Cuff(3.3,4.6,7.14,7.,Op==1?Trim:White);
+        break;
+    case 2: case 5: case 11: // Woven wraps, lacquer or leather with brass piping
+        for(int I=0;I<4;++I)
+        {
+            const float Radius=7.12f-.33f*I;
+            Cuff(1.7+I*4.25,5.6+I*4.25,Radius,Radius-.39f,
+                Op==2?(I%2?White:0xC8824F):Op==5?Paint:Lining);
+            Cuff(5.38+I*4.25,5.93+I*4.25,Radius-.17f,Radius-.22f,Op==2?Lining:Trim);
+        }
+        break;
+    case 3: case 9: case 10: // Overlapping chitin or bark
+        for(int I=0;I<3;++I)
+        {
+            const float Radius=7.4f-.43f*I;
+            Cuff(2.+I*5.5,7.5+I*5.5,Radius,Radius-.86f,I==1?Paint:Skin);
+            Cuff(2.+I*5.5,2.53+I*5.5,Radius+.03f,Radius,Op==3?Tint:Trim);
+        }
+        break;
+    default: // Flared cuffs edged in contrasting silk
+        Cuff(2.2,15,7.,5.84,Paint);
+        Cuff(14.7,18.7,6.4,5.6,Op==8?0xA32748:Trim);
+        Cuff(2.1,2.96,7.1,7.,Op==7?White:Trim);
+        break;
+    }
     Cuff(18.7,19.85,5.63,5.51,Trim);
     Cuff(19.85,21.2,5.5,5.26,Black);
-    for(int I=0;I<4;++I) Cuff(21.46+I*1.48,22.41+I*1.48,5.18f-.17f*I,5.08f-.17f*I,I%2?Black:Rubber);
+    for(int I=0;I<4;++I) Cuff(21.46+I*1.48,22.41+I*1.48,5.18f-.17f*I,5.08f-.17f*I,I%2?Black:Lining);
     // A stamped field badge on the cuff, just inside the player's view.
     const R Tilt(-6.4,0,0);
     auto Stamp=[&](V Offset,V Size,uint32 Dye,double Angle=0.)
@@ -630,21 +674,51 @@ void SleeveMesh(FVMesh& M, uint32 Paint,int32 Op)
     Stamp({0,0,0},{6.46,5.57,.57},Black);
     Stamp({0,0,.29},{5.84,4.97,.23},Paint);
     Stamp({0,0,.43},{5.15,4.31,.17},0x231D35);
-    if(Op==1 || Op==10)
+    // Small heraldry stays in view even when the forearm leaves the frame.
+    switch(Op)
     {
-        Stamp({0,0,.55},{3.4,.94,.19},Tint);
-        Stamp({0,0,.57},{.94,3.4,.19},Tint);
-    }
-    else if(Op==4 || Op==7 || Op==9 || Op==13)
-    {
+    case 0: // Wall
+        for(int I=-1;I<=1;++I) Stamp({.1,I*1.12,.55},{I?2.3:3.4,.79,.19},I?Trim:Tint);
+        break;
+    case 1: // Shield
+        for(double S:{-1.,1.})
+        {
+            Stamp({-.52,.98*S,.55},{2.08,.56,.19},Tint,-5*S);
+            Stamp({.89,.56*S,.55},{1.7,.56,.19},Tint,-43*S);
+        }
+        Stamp({-1.34,0,.55},{.52,2.51,.19},Tint);
+        break;
+    case 2: case 12: // Arrows or a relay bolt
+        if(Op==12)
+        {
+            Stamp({0,0,.55},{.67,2.23,.19},Tint);
+            for(double S:{-1.,1.}) Stamp({.88*S,.17*S,.55},{2.29,.61,.19},Tint,-34);
+        }
+        else
+            for(int I=0;I<2;++I) for(double S:{-1.,1.})
+                Stamp({-1.04+I*1.9,S*.76,.55},{.69,2.05,.17},I?Tint:Trim,36*S);
+        break;
+    case 3: case 10: // Flame or sprout
+        Stamp({-.13,0,.55},{3.37,.68,.19},Tint);
+        for(double S:{-1.,1.}) Stamp({Op==3?.33:-.3,S*.94,.55},{2.01,.77,.19},Trim,(Op==3?38:-38)*S);
+        break;
+    case 6: // Lens
+        Stamp({0,0,.55},{3.46,2.72,.19},Trim);
+        Stamp({0,0,.66},{2.83,2.21,.17},Black);
+        Stamp({0,0,.76},{1.18,1.18,.17},Tint,45);
+        break;
+    case 7: case 11: // Snowflake or compass
+        for(int I=0;I<3;++I) Stamp({0,0,.55},{3.84,.53,.19},Op==7?Tint:Trim,60*I);
+        if(Op==11) Stamp({0,0,.65},{3.21,.78,.17},Tint,-27);
+        break;
+    case 8: case 9: // Wings or paired blades
+        for(double S:{-1.,1.})
+            Stamp({0,1.02*S,.55},{3.41,.82,.19},Tint,(Op==8?-25:22)*S);
+        break;
+    default:
         Stamp({0,0,.55},{2.69,2.69,.17},Trim,45);
         Stamp({0,0,.66},{1.51,1.51,.17},Tint,45);
-    }
-    else
-    {
-        for(int I=0;I<2;++I)
-            for(double S:{-1.,1.})
-                Stamp({-1.04+I*1.9,S*.76,.55},{.69,2.05,.17},I?Tint:Trim,36*S);
+        break;
     }
     for(double S:{-1.,1.})
     {

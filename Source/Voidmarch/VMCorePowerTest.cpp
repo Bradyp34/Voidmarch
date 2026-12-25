@@ -102,7 +102,7 @@ bool VMCore::TestPowers(AVMState& S,AVMPilot& P)
             !A.Freeze && A.Attack>0,TEXT("toxic pin permits attacks")); break;
         case 5: Check(FMath::IsNearlyEqual(A.RecoilTravel.X,-25.,.001) && B.RecoilTravel.X<0 && A.Slow>0,TEXT("pull stops near center")); break;
         case 6: Check(P.Skill==7 && A.Slow>0 && Mob[5].HP==Life,TEXT("one refund per body, even when shooting own core")); break;
-        case 7: Check(P.Kit.HP==49 && P.Guard==2,TEXT("healing and guard")); break;
+        case 7: Check(P.Kit.HP==25 && P.Kit.Barrier==24 && P.Guard==2,TEXT("shield and guard")); break;
         case 8: Check(A.Freeze==2 && !A.Attack && C.Freeze==.5f && C.ControlLock>6,TEXT("interrupt and short boss freeze")); break;
         case 9: Check(A.Freeze==.8f && FMath::IsNearlyEqual(A.RecoilTravel.X,350.,.001) && C.Freeze==.2f,TEXT("repulsion and stun")); break;
         case 10: Check(!Mob[6].Shield && Mob[6].HP<Life && A.HP==Life,TEXT("prefer shield over closer foe")); break;
@@ -130,15 +130,15 @@ bool VMCore::TestPowers(AVMState& S,AVMPilot& P)
     Set(7);
     Core.At=At+FVector(0,-350,0);
     Fire();
-    Check(!Targets.Num() && P.Kit.HP==25 && !P.Guard,TEXT("cover blocks healing"));
+    Check(!Targets.Num() && P.Kit.HP==25 && !P.Kit.Barrier && !P.Guard,TEXT("cover blocks shielding"));
     Core.At=At+FVector(1300,0,0);
     Fire();
-    Check(!Targets.Num() && P.Kit.HP==25 && !P.Guard,TEXT("support range"));
+    Check(!Targets.Num() && P.Kit.HP==25 && !P.Kit.Barrier && !P.Guard,TEXT("support range"));
     Core.At=At;
-    P.Kit.HP=P.Kit.MaxHP()-1;
+    P.Kit.HP=P.Kit.MaxHP()-1; P.Kit.Shield(FVMKit::BarrierCap-1);
     P.Guard=4;
     Fire();
-    Check(P.Kit.HP==P.Kit.MaxHP() && P.Guard==4,TEXT("heal cap and longer guard"));
+    Check(P.Kit.HP==P.Kit.MaxHP()-1 && P.Kit.Barrier==FVMKit::BarrierCap && P.Guard==4,TEXT("shield cap and longer guard"));
     P.Kit.HP=0;
     Fire();
     Check(!P.Kit.HP && !Targets.Num(),TEXT("downed shooter cannot revive"));

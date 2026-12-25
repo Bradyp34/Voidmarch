@@ -52,6 +52,7 @@ void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             Guest.Grenade=Guest.Guard=Captain.Guard=0;
             Guest.Scoped=false;
             Guest.Kit.Payload=1;
+            Captain.Kit.ClearBarrier(); Guest.Kit.ClearBarrier();
             if(T.Round) Guest.Kit.HP=Captain.Kit.HP=10;
             Guest.ForceNetUpdate();
             Captain.ForceNetUpdate();
@@ -86,11 +87,11 @@ void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
             C.Point.ContainsNaN() || C.Point.IsNearlyZero()) return Fail(TEXT("stale or invalid crystal"));
         if(T.Round)
         {
-            // Pilot channels can arrive in either order. Wait for primary healing
+            // Pilot channels can arrive in either order. Wait for the primary shield
             // on both players before another shot can mask its amount.
-            const float Primary=10.f+56.f*Guest.Kit.PowerRoll.Strength();
-            if(!FMath::IsNearlyEqual(Captain.Kit.HP,Primary,.01f) ||
-                !FMath::IsNearlyEqual(Guest.Kit.HP,Primary,.01f)) return;
+            const float Primary=36.f*Guest.Kit.PowerRoll.Strength();
+            if(Captain.Kit.HP!=10 || Guest.Kit.HP!=10 || !FMath::IsNearlyEqual(Captain.Kit.Barrier,Primary,.01f) ||
+                !FMath::IsNearlyEqual(Guest.Kit.Barrier,Primary,.01f)) return;
             if(Captain.Guard>0 || Guest.Guard>0) return Fail(TEXT("guard before release"));
         }
         T.Point=C.Point;
@@ -131,10 +132,10 @@ void VMCoreNetCheck(AVMState& S,AVMPilot& Captain,AVMPilot& Guest)
         return Fail(TEXT("wrong damage attribution"));
     if(T.Round)
     {
-        const float Final=10.f+80.f*Guest.Kit.PowerRoll.Strength();
+        const float Final=60.f*Guest.Kit.PowerRoll.Strength();
         for(auto* P:{&Captain,&Guest})
-            if(P->Guard<=0 || !FMath::IsNearlyEqual(P->Kit.HP,FMath::Min(Final,P->Kit.MaxHP()),.01f))
-                return Fail(TEXT("missing squad healing or guard"));
+            if(P->Guard<=0 || P->Kit.HP!=10 || !FMath::IsNearlyEqual(P->Kit.Barrier,FMath::Min(Final,FVMKit::BarrierCap),.01f))
+                return Fail(TEXT("missing squad shield or guard"));
     }
     // Hold the resulting kits until both peers have validated the receipt.
     if(Host && Guest.Scoped) return;

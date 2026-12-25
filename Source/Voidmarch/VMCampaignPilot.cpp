@@ -315,9 +315,9 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
             PC->InputKey(FInputKeyEventArgs::CreateSimulated(Button,Held?IE_Pressed:IE_Released,Held?1.f:0.f));
     };
     const bool Ready=S->Run.Countdown<=0 && !P->Casting() && P->Swing<=0 && P->Reload<=0;
-    const bool Heal=Ready && P->Kit.MaxHP()-P->Kit.HP>=42;
-    const bool Glyph=Heal && P->Kit.Power==7 && P->Grenade<=0;
-    const bool Restore=Heal && !Glyph && P->Kit.Op==1 && P->Skill<=0;
+    const bool Protect=Ready && Target && Target->Arrival>=1 && P->Kit.Barrier<=8;
+    const bool Glyph=Protect && P->Kit.Power==7 && P->Grenade<=0;
+    const bool PulseReady=Protect && !Glyph && P->Kit.Op==1 && P->Skill<=0;
     // Schedule identical attempts with or without the effect enabled. Allow
     // time to land a follow-up and recover before spending the next primer.
     int Action=0;
@@ -347,15 +347,15 @@ void VMCampaignPilot(AVMState* S,AVMPilot* P,APlayerController* PC,float Dt,int&
         if(!Action && Pulse && !(Partners&(1<<3))) Action=3;
         if(!Action && Cast && !(Partners&(1<<1))) Action=1;
     }
-    const bool Aim=Ready && !Action && (Target || ShootNode) && !Glyph && !Restore && !Task.Melee && !Task.Race && P->Kit.Ammo>0;
+    const bool Aim=Ready && !Action && (Target || ShootNode) && !Glyph && !PulseReady && !Task.Melee && !Task.Race && P->Kit.Ammo>0;
     if(Deep)
     {
         Key(VM::JumpKey,Task.Jump && P->GetCharacterMovement()->IsMovingOnGround());
-        Key(VM::MeleeKey,Action==2 || (Ready && Task.Melee && Aligned && !Glyph && !Restore));
+        Key(VM::MeleeKey,Action==2 || (Ready && Task.Melee && Aligned && !Glyph && !PulseReady));
     }
     Key(VM::CastKey,Glyph || Action==1);
-    Key(VM::SkillKey,Restore || Action==3);
-    Key(VM::ReloadKey,Ready && !Glyph && !Restore && !Task.Melee && P->Kit.Ammo==0);
+    Key(VM::SkillKey,PulseReady || Action==3);
+    Key(VM::ReloadKey,Ready && !Glyph && !PulseReady && !Task.Melee && P->Kit.Ammo==0);
     Key(VM::AimKey,Aim);
     const bool Fire=Aim && (ShootNode || (Target && Target->Arrival>=1)) && Aligned && P->Aim>=1 && P->FireTimer<=0;
     // Count ADS trigger requests with a positive in-game preview, not hits.

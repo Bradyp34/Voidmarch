@@ -84,6 +84,18 @@ bool VMReport::Test(AVMState& S,AVMPilot& P)
     Check(Readable(Shock),TEXT("overload advice"));
 
     auto& K=P.Kit;
+    K.HP=0;
+    K.Shield(75);
+    Check(!K.Barrier && !K.HP,TEXT("a shield cannot revive"));
+    K.HP=K.MaxHP();
+    K.Shield(50);
+    K.AdvanceBarrier(7.5f);
+    Check(K.Barrier==50 && K.BarrierSeconds==1,TEXT("shield can protect an uninjured pilot"));
+    K.Shield(50);
+    Check(K.Barrier==FVMKit::BarrierCap && K.BarrierSeconds==FVMKit::BarrierDuration,
+        TEXT("stack to cap and refresh the timer"));
+    K.AdvanceBarrier(FVMKit::BarrierDuration);
+    Check(!K.Barrier && !K.BarrierSeconds,TEXT("unused protection expires"));
     K.HP=100;
     K.Armor=100;
     K.Relics=1<<5;
@@ -96,8 +108,14 @@ bool VMReport::Test(AVMState& S,AVMPilot& P)
         P.Guard=0;
         P.Wound(Amount,Threat);
     };
-    Hit(100,Bite); // Vanguard takes 84%, then armor halves it.
-    Check(K.HP==58 && K.DamageTaken==42 && P.RecentHits.Num()==1 && P.RecentHits[0].Damage==42,
+    K.Shield(63);
+    P.Guard=0;
+    P.Wound(100,Bite); // Vanguard takes 84%, then armor halves it.
+    Check(FMath::IsNearlyEqual(K.Barrier,21.f) && K.HP==100 && !K.DamageTaken && P.RecentHits.IsEmpty(),
+        TEXT("protection absorbs mitigated damage before HP"));
+    Hit(150,Bite);
+    Check(!K.Barrier && !K.BarrierSeconds,TEXT("the unblocked remainder reaches HP"));
+    Check(FMath::IsNearlyEqual(K.HP,58.f,.001f) && K.DamageTaken==42 && P.RecentHits.Num()==1 && P.RecentHits[0].Damage==42,
         TEXT("passive and armor applied before recording"));
     Hit(20,Hazard);
     Hit(1000,Frost);

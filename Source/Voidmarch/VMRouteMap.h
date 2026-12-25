@@ -11,7 +11,7 @@ namespace VMRouteMap
     }
 
     // Used by the forecast and the authoritative gate. No generation, loot
-    // or encounter RNG on the live state until the host confirms the trip.
+    // or encounter RNG on the live state until the squad commits to the trip.
     inline FVMRun Next(FVMRun R,int32 Slot)
     {
         const int32 Route=R.Path(Slot);

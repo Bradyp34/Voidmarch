@@ -19,7 +19,7 @@ inline constexpr const TCHAR* Blades[]={TEXT("Chainblade"),TEXT("Grav hammer"),T
 // Power IDs are stored in player profiles and suspended expeditions. Append only.
 inline constexpr const TCHAR* Powers[]={
     TEXT("Shatter grenade"),TEXT("Arc grenade"),TEXT("Ember sigil"),TEXT("Cryo prism"),
-    TEXT("Venom bloom"),TEXT("Gravity well"),TEXT("Rift anchor"),TEXT("Mender glyph"),
+    TEXT("Venom bloom"),TEXT("Gravity well"),TEXT("Rift anchor"),TEXT("Aegis glyph"),
     TEXT("Glacier grenade"),TEXT("Singularity grenade"),TEXT("Thunder lance"),TEXT("Solar eruption")
 };
 inline constexpr bool IsGrenade(int32 P){return P==0 || P==1 || P==8 || P==9;}
@@ -55,7 +55,7 @@ inline constexpr FArm Guns[]={
 struct FOperator { const TCHAR* Name; const TCHAR* Trait; const TCHAR* Skill; int32 Gun,Blade,Power; float HP,Speed; };
 inline constexpr FOperator Ops[]={
  {TEXT("Vanguard"),TEXT("Plated kit"),TEXT("Breach pulse"),0,0,0,140,1},
- {TEXT("Mender"),TEXT("Field medic"),TEXT("Restore pulse"),3,1,7,115,1},
+ {TEXT("Mender"),TEXT("First shield"),TEXT("Barrier pulse"),3,1,7,115,1},
  {TEXT("Strider"),TEXT("Light frame"),TEXT("Quick cycle"),2,2,1,100,1.18f},
  {TEXT("Pyre"),TEXT("Heat sink"),TEXT("Ignition rush"),1,0,2,125,1.05f},
  {TEXT("Catalyst"),TEXT("Rift core"),TEXT("Rift sync"),4,4,5,110,1.06f},
@@ -64,7 +64,7 @@ inline constexpr FOperator Ops[]={
  {TEXT("Rime"),TEXT("Insulated"),TEXT("Ice storm"),7,2,1,119,1.08f},
  {TEXT("Vesper"),TEXT("Null cloak"),TEXT("Void pull"),4,4,5,112,1.13f},
  {TEXT("Vector"),TEXT("Synchronized"),TEXT("Surge"),6,2,5,110,1.16f},
- {TEXT("Warden"),TEXT("Field graft"),TEXT("Mending spores"),20,1,4,133,1.03f},
+ {TEXT("Warden"),TEXT("Field graft"),TEXT("Ward spores"),20,1,4,133,1.03f},
  {TEXT("Harrier"),TEXT("Eagle eye"),TEXT("Rapid focus"),13,2,6,109,1.14f},
  {TEXT("Relay"),TEXT("Momentum"),TEXT("Freeze pulse"),8,3,3,105,1.22f},
  {TEXT("Bastion"),TEXT("Heavy rig"),TEXT("Iron tide"),18,1,5,176,.91f}

@@ -96,7 +96,7 @@ void Trigger(AVMPilot& P,int32 Id,FVector At)
         if(Path==Recovery)
         {
             auto* Ally=Patient(P);
-            Ally->Kit.Heal(Picks.Num()*(Rank==2?9.f:5.f));
+            Ally->Kit.Shield(Picks.Num()*(Rank==2?9.f:5.f));
             From=Ally->GetActorLocation();
             if(Ally!=&P) Ally->ForceNetUpdate();
         }

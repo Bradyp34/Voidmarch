@@ -1,6 +1,4 @@
 #include "VMGame.h"
-#include "VMEcho.h"
-#include "VMEchoArt.h"
 #include "VMesh.h"
 #include "VMInk.h"
 #include "Components/DirectionalLightComponent.h"
@@ -471,13 +469,6 @@ void AVMState::RefreshProps()
         {
             Tint=VM::Mint|0xFF000000u;
             Terminal(Model,2,Tint);
-        }
-        else if(Run.Stage==VM::Gate && I==1 && VMEcho::Site(Run))
-        {
-            const R Facing(0,Face.Yaw,0);
-            Tint=VMEchoArt::Shrine(*this,Props->GetRootComponent(),Point,Facing);
-            Spill(Props.Get(),Point+Facing.RotateVector(V(-64,0,135)),Tint,355.f);
-            continue;
         }
         else if(Run.Stage==VM::Gate && I==2)
         {

@@ -40,6 +40,8 @@
 #include "VMArchive.h"
 #include "VMFinds.h"
 #include "VMRouteChart.h"
+#include "VMGate.h"
+#include "Misc/ScopeExit.h"
 #include "VMLobbyPanel.h"
 #include "VMNav.h"
 #include "VMBeast.h"
@@ -64,7 +66,7 @@ namespace
 struct FOperatorCard { const TCHAR* Species; const TCHAR* Action; };
 constexpr FOperatorCard Cards[]={
     {TEXT("Rhino"),TEXT("Blast enemies back and interrupt attacks. Bosses hold their ground.")},
-    {TEXT("Axolotl"),TEXT("Restore 76 HP to the squad and revive downed allies with 3s of guard.")},
+    {TEXT("Axolotl"),TEXT("Give all standing pilots 50 shield for 8s. Shields stack to 75.")},
     {TEXT("Jackal"),TEXT("Refill ammo, stamina and ordnance. Gain overdrive for 7s.")},
     {TEXT("Fire drake"),TEXT("Ignite nearby enemies, refill stamina and gain overdrive for 5s.")},
     {TEXT("Cephalopod"),TEXT("Aim a rift. Each enemy hit cuts 1.5s off ordnance cooldown, up to 6s.")},
@@ -73,7 +75,7 @@ constexpr FOperatorCard Cards[]={
     {TEXT("Snowy owl"),TEXT("Aim an ice storm that damages and slows targets for 2.8s.")},
     {TEXT("Bat"),TEXT("Drag nearby enemies into reach and gain 1.8s of guard.")},
     {TEXT("Mantis"),TEXT("Strike ahead with a shock melee attack and gain 4s of overdrive.")},
-    {TEXT("Grove spirit"),TEXT("Heal the standing squad for 44 HP. Poison nearby enemies.")},
+    {TEXT("Grove spirit"),TEXT("Give all standing pilots 44 shield for 8s. Poison nearby enemies.")},
     {TEXT("Falcon"),TEXT("Refill your magazine. For 8s, aimed shots pierce. Excludes launchers.")},
     {TEXT("Arctic hare"),TEXT("Freeze nearby enemies for 2.25s. Bosses thaw faster.")},
     {TEXT("Stone golem"),TEXT("Crush nearby enemies with a shockwave and guard the squad for 3s.")}
@@ -327,6 +329,27 @@ void AVMHUD::DrawHUD()
         return;
     }
     float NoticeTop=P->Screen?H-90:H-175;
+    // Other full-screen menus can return early. Keep the departure clock
+    // above them while a teammate is shopping or reviewing their build.
+    ON_SCOPE_EXIT
+    {
+        if(R.Stage==Gate && P->Screen!=None && P->Screen!=RouteMap &&
+            P->Screen!=EchoVault && P->Screen!=Departure)
+        {
+            const auto V=VMGate::View(*P);
+            if(V.Ready>0)
+            {
+                const uint32 Tone=V.Seconds?Gold:Ice;
+                Rect(X-219,0,438,32,Ink,.99f);
+                Rect(X-219,30,V.Seconds?438.f*V.Seconds/VMGate::Duration:438.f,2,Tone);
+                const FString Timer=V.Seconds?FString::Printf(TEXT("Leaving in %ds"),V.Seconds):
+                    FString::Printf(TEXT("%d of %d ready"),V.Ready,V.Total);
+                Label(Timer,X-202,4,18,Tone,0,155);
+                Label(V.Choice>=0?TEXT("You are ready"):TEXT("Close menu to join the vote"),
+                    X+202,5,17,Paper,1,239);
+            }
+        }
+    };
     if(P->Screen==None)
     {
         const float Fade=P->Aim;
@@ -335,7 +358,7 @@ void AVMHUD::DrawHUD()
         Incoming.CanCounter=P->CanDash() && !VMRange::Active(*S);
         const bool Mission=R.Stage==Fight && R.Hold();
         const float ExtraRow=Mission && R.Branched()?34.f:0.f;
-        const bool VaultHere=R.Stage==Gate && VMEcho::Site(R);
+        const auto GateView=R.Stage==Gate?VMGate::View(*P):VMGate::FView();
         const bool JunctionHere=VMJunction::Site(R);
         const bool ChargedBoss=VMJunction::Boss(R);
         const bool GridVisible=ChargedBoss && R.GridTime>0 &&
@@ -651,7 +674,6 @@ void AVMHUD::DrawHUD()
             if(BaseNow){C=StationColors[I];Name=Stations[I];}
             else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=R.BonusCache()?TEXT("Bonus cache"):TEXT("Reward cache");}
             else if(R.Stage==Gate && I==0 && R.Cache()){Name=TEXT("Fabricator");C=Mint;}
-            else if(VaultHere && I==1){Name=K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Echo vault");C=VaultColor;}
             else if(R.Stage==Gate && I==2)
             {
                 C=Ship?Gold:Ice;
@@ -667,13 +689,11 @@ void AVMHUD::DrawHUD()
             float A=Q.X,B=Q.Y;
             if(BaseNow && (I==1 || I==4)) B-=53;
             if(!BaseNow && I==0 && R.Stage==Gate) B+=55;
-            if(VaultHere && I==1) B+=54;
             float BoxWidth=FMath::Clamp(float(Name.Len()*9+32),88.f,182.f);
             if(R.Stage==Gate && I>0)
             {
                 A=FMath::Clamp(A,BoxWidth*.5f+5,W-BoxWidth*.5f-5);
                 if(JunctionHere && A-BoxWidth*.5f<448) B=FMath::Max(B,261.f);
-                if(VaultHere && A-BoxWidth*.5f<448) B=FMath::Max(B,I==1?336.f:282.f);
                 if(A-BoxWidth*.5f<372) B=FMath::Max(B,Ship || R.Cache()?256.f:214.f);
                 if(A+BoxWidth*.5f>W-257) B=FMath::Max(B,Fade<.45f?350.f:142.f);
             }
@@ -727,6 +747,8 @@ void AVMHUD::DrawHUD()
                 if(Down) Ally=TEXT("Hold ")+P->Button(UseKey)+TEXT(" to revive");
                 Label(Ally,Q.X,Q.Y,19,Down?Red:Mint,.5f,210,1,true);
                 Bar(Q.X-34,Q.Y+24,68,Friend->Kit.HP/Friend->Kit.MaxHP(),Mint,4);
+                if(!Down && Friend->Kit.Barrier>0)
+                    Bar(Q.X-34,Q.Y+19,68,Friend->Kit.Barrier/FVMKit::BarrierCap,Ice,3);
             }
         }
         const int Pickup=Focus<0?P->NearestDrop():-1;
@@ -836,12 +858,11 @@ void AVMHUD::DrawHUD()
                 }
             }
         }
-        if((R.Stage==Fight && K.EchoTrial>=0) || VaultHere)
+        if(R.Stage==Fight && uint32(K.EchoTrial)<VMEchoPower::Count)
         {
             const bool HiddenHud=Fade>=.98f && P->Reload<=0;
             const float Top=ExtraRow+(HiddenHud?(Mission?119:31):Mission?196:218);
-            const bool Accepted=uint32(K.EchoTrial)<VMEchoPower::Count;
-            const bool Done=Accepted && VMEcho::Complete(R,K);
+            const bool Done=VMEcho::Complete(R,K);
             const uint32 Tint=Done?Mint:VaultColor;
             Field.Plate(32,Top,416,36,Tint,7);
             if(Done)
@@ -850,13 +871,9 @@ void AVMHUD::DrawHUD()
                 Line(50,Top+23,60,Top+12,Mint,2.5f);
             }
             else Diamond(52,Top+18,7,Tint);
-            if(Accepted)
-            {
-                Label(TEXT("TRIAL"),70,Top+9,15,Tint,0,50);
-                Label(VMEchoPower::Info(K.EchoTrial).Name,126,Top+7,18,Paper,0,183);
-                Label(VaultHere?FString(TEXT("Accepted")):VMEcho::Tracker(R,K),433,Top+7,18,Done?Mint:Muted,1,116);
-            }
-            else Label(TEXT("Visit the Echo vault by the exit for a trial."),70,Top+7,17,VaultColor,0,364);
+            Label(TEXT("TRIAL"),70,Top+9,15,Tint,0,50);
+            Label(VMEchoPower::Info(K.EchoTrial).Name,126,Top+7,18,Paper,0,183);
+            Label(VMEcho::Tracker(R,K),433,Top+7,18,Done?Mint:Muted,1,116);
         }
         if(JunctionHere && Fade<.45f && !Large)
         {
@@ -969,7 +986,7 @@ void AVMHUD::DrawHUD()
                 if(!BaseNow && !Mission)
                 {
                     const FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):R.BonusCache()?TEXT("Open bonus cache"):TEXT("Open reward cache")):
-                        R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):
+                        R.Stage==Gate?(Ship?TEXT("Ready up at departure"):TEXT("Ready up at the exit")):
                         R.Boss()?FString(TEXT("Clear the arena")):R.Cache()?FString(TEXT("Secure the depot")):FString(TEXT("Clear the area"));
                     const uint32 Task=R.Stage==Reward?Gold:R.Stage==Gate?Mint:Ice;
                     Field.Plate(32,105,334,38,Task,7);
@@ -1013,24 +1030,30 @@ void AVMHUD::DrawHUD()
             VMFieldPanel::Weapon(*P,W,H,Field,Rect,Line,Label);
         }
         else if(!Large) VMFieldPanel::CounterNotice(*P,H,Field,Rect,Line,Label);
+        if(GateView.Ready>0 && !Large)
+        {
+            const uint32 Tone=GateView.Seconds?Gold:Ice;
+            Field.Plate(X-178,36,356,65,Tone,7);
+            Label(FString::Printf(TEXT("%d of %d ready"),GateView.Ready,GateView.Total),X-158,43,20,Paper,0,142);
+            Label(GateView.Seconds?FString::Printf(TEXT("Leaving in %ds"),GateView.Seconds):
+                FString::Printf(TEXT("Need %d to start"),GateView.Needed),X+156,43,19,Tone,1,160);
+            const bool Shortcut=PadInput?!P->PadBinds.Contains(EKeys::Gamepad_DPad_Right):!P->Binds.Contains(EKeys::Enter);
+            const FString Key=Shortcut?FString(PadInput?TEXT("D-Right"):TEXT("Enter")):P->Button(UseKey);
+            Label(Shortcut || (Focus<0 && P->NearestDrop()<0)?FString::Printf(TEXT("[%s]  %s"),*Key,
+                GateView.Choice>=0?TEXT("Review your vote"):TEXT("Join the vote")):FString(TEXT("Step clear of loot to vote")),
+                X,71,17,Mint,.5f,320);
+        }
         if(Focus>=0 && !Large)
         {
             const bool AtJunction=Focus==VMJunction::FocusId;
             FString Prompt=AtJunction?(R.Junction?TEXT("Review junction"):S->Team().Num()>1?TEXT("Vote on power"):TEXT("Route power")):
                 BaseNow?Stations[Focus]:R.Stage==Reward?TEXT("Open cache"):Focus==0?TEXT("Fabricator"):Ship?TEXT("Extract"):TEXT("Open route map");
-            if(VaultHere && Focus==1) Prompt=K.EchoTrial>=0?TEXT("Review trial"):TEXT("Open Echo vault");
-            const bool ExitGate=Ship && Focus==2;
-            if(ExitGate && CanPush) Prompt=TEXT("Extract or push deeper");
-            const bool Wait=ExitGate && !P->HasAuthority();
+            if(Ship && Focus==2) Prompt=CanPush?TEXT("Vote on departure"):TEXT("Ready to extract");
             const uint32 Tint=AtJunction?GridTint:Ice;
             Field.Plate(X-153,Y+131,306,44,Tint);
-            if(Wait) Label(TEXT("Host chooses departure"),X,Y+140,21,Paper,.5f,285);
-            else
-            {
-                VMFieldPanel::Key(P->Button(UseKey),X-139,Y+142,50,Tint,Rect,Label);
-                Label(Prompt,X-72,Y+140,21,Paper,0,201);
-                UI.Gem(X+137,Y+153,6,Tint,true);
-            }
+            VMFieldPanel::Key(P->Button(UseKey),X-139,Y+142,50,Tint,Rect,Label);
+            Label(Prompt,X-72,Y+140,21,Paper,0,201);
+            UI.Gem(X+137,Y+153,6,Tint,true);
             if(Focus==0 && R.Stage==Gate && R.Cache())
             {
                 Rect(X-153,Y+175,306,29,Ink,.95f);
@@ -1196,12 +1219,6 @@ void AVMHUD::DrawHUD()
                     Label(Stations[I],Q.X,Q.Y-29,16,StationColors[I],.5f,121,1,true);
                 }
                 else if(I==0 && (R.Stage==Reward || (R.Stage==Gate && R.Cache()))) Diamond(Q.X,Q.Y,Large?9:5,Gold);
-                else if(VaultHere && I==1)
-                {
-                    Diamond(Q.X,Q.Y,Large?11:7,VaultColor);
-                    Diamond(Q.X,Q.Y,Large?6:3,VaultColor);
-                    if(Large) Label(TEXT("Echo vault"),Q.X,Q.Y-33,16,VaultColor,.5f);
-                }
                 else if(R.Stage==Gate && I==2) Diamond(Q.X,Q.Y,Large?9:5,Ship?Gold:Ice);
             }
             if(JunctionHere)
@@ -1281,17 +1298,12 @@ void AVMHUD::DrawHUD()
                     Label(TEXT("Cache"),X+213,Row-11,17,Paper);
                     Diamond(X+308,Row,8,Ship?Gold:Ice);
                     Label(Ship?TEXT("Ship"):TEXT("Exit"),X+325,Row-11,17,Paper);
-                    if(VaultHere || JunctionHere)
+                    if(JunctionHere)
                     {
-                        const uint32 Tone=VaultHere?VaultColor:GridTint;
+                        const uint32 Tone=GridTint;
                         const float TagY=CY-HalfH+25;
-                        if(VaultHere)
-                        {
-                            Diamond(X-359,TagY,10,Tone);
-                            Diamond(X-359,TagY,5,Tone);
-                        }
-                        else VMFieldPanel::Glyph(24,X-359,TagY,Tone,Line);
-                        Label(VaultHere?TEXT("Echo vault"):VMJunctionPanel::Name(R.Junction),X-339,TagY-10,16,Tone,0,120,1,true);
+                        VMFieldPanel::Glyph(24,X-359,TagY,Tone,Line);
+                        Label(VMJunctionPanel::Name(R.Junction),X-339,TagY-10,16,Tone,0,120,1,true);
                     }
                 }
             }
@@ -1717,11 +1729,13 @@ void AVMHUD::DrawHUD()
         const bool RelicPack=Page==Backpack && !Section;
         const bool EchoPack=Page==Backpack && Section==P->PageTabs()-1;
         const int Start=P->First;
-        const int Selected=FMath::Clamp(P->Selected,0,FMath::Max(0,Rows-1));
         const bool Splash=Page==Title;
         const bool Departing=Page==VM::Departure;
         const bool Replacing=Page==VM::Restart;
         if(Departing && (!Ship || R.World<0 || R.World>=6)) return;
+        const auto ShipVote=Departing?VMGate::View(*P):VMGate::FView{};
+        const bool ShipReady=ShipVote.Choice>=0;
+        const int Selected=FMath::Clamp(ShipReady?ShipVote.Choice:P->Selected,0,FMath::Max(0,Rows-1));
         const bool HasCheckpoint=R.CanResume && R.SavedWorld>=0 && R.SavedWorld<6;
         constexpr const TCHAR* Titles[]={
             TEXT(""),TEXT("Operators"),TEXT("Armory"),TEXT("Archive"),TEXT("Mission launch"),
@@ -1785,6 +1799,13 @@ void AVMHUD::DrawHUD()
                 Resource(643,170,TEXT("SALVAGE"),K.Money,Gold);
             }
             else if(Page==Shop) Resource(643,170,TEXT("SALVAGE"),K.Money,Gold);
+            else if(ShipVote.Total>1)
+            {
+                Label(FString::Printf(TEXT("%d of %d ready"),ShipVote.Ready,ShipVote.Total),537,41,17,Paper,1,158);
+                for(int I=0;I<ShipVote.Total;++I)
+                    if(I<ShipVote.Ready) UI.Gem(558+25*I,50,8,Mint);
+                    else Diamond(558+25*I,50,6,Muted);
+            }
             else if(Page==Launch || Page==Pause || Departing || Replacing)
             {
                 Label(TEXT("SQUAD"),537,41,16,Muted,1);
@@ -1807,8 +1828,15 @@ void AVMHUD::DrawHUD()
             BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
-        if(Departing) Hint=Tour?TEXT("Planet tour    /    Practice only"):CanPush?
-            TEXT("Extract for points or carry your build to the next world."):TEXT("Final destination    /    Extract to complete the expedition.");
+        if(Departing)
+        {
+            if(ShipReady) Hint=CanPush?TEXT("Unready to change your vote. Closing keeps it."):
+                TEXT("You're ready to extract. You can close this menu.");
+            else if(ShipVote.Total>1) Hint=CanPush?TEXT("Vote to extract or push deeper. Ties favor extraction."):
+                TEXT("Ready up to return to base with your squad.");
+            else Hint=Tour?TEXT("Practice complete. Return to base."):CanPush?
+                TEXT("Extract for points or carry your build to the next world."):TEXT("Extract to complete the expedition.");
+        }
         if(Page==Pause) Hint=BladeRange?TEXT("Blade range paused"):CoreRange?TEXT("Ordnance range paused"):
             VMRange::Enabled(*S)?TEXT("Weapon range paused"):S->Team().Num()>1?TEXT("Squad session    /    Combat continues"):BaseNow?TEXT("Orbital base"):TEXT("Expedition paused");
         if(Page==Records) Hint=FString::Printf(TEXT("%d XP     /     %d %s     /     %d %s"),R.XP,
@@ -1923,6 +1951,7 @@ void AVMHUD::DrawHUD()
                     Label(FString::Printf(TEXT("%d of %.0f HP"),FMath::CeilToInt(Load.HP),Load.MaxHP()),
                         624,Top+6,16,Paper,1,132);
                     Bar(496,Top+32,128,Ratio,Ratio<.3f?Red:Mint,4);
+                    if(Load.Barrier>0) Bar(496,Top+27,128,Load.Barrier/FVMKit::BarrierCap,Ice,3);
                 }
                 else Label(TEXT("Downed"),624,Top+11,19,Red,1,128);
             }
@@ -2294,7 +2323,7 @@ void AVMHUD::DrawHUD()
                     Main=EchoArchive?TEXT("???"):TEXT("No echoes collected");
                     if(EchoArchive) Detail=TEXT("Undiscovered");
                     else if(K.EchoTrial>=0 && R.Stage==Fight) Detail=VMEcho::Tracker(R,K);
-                    else Detail=K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Find an Echo vault");
+                    else Detail=K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Choose a trial at the exit");
                     Tint=Muted;
                 }
             }
@@ -2392,6 +2421,7 @@ void AVMHUD::DrawHUD()
             {
                 const bool Push=I==1 && CanPush;
                 Main=Push?TEXT("Push deeper"):TEXT("Extract");
+                if(ShipVote.Total>1) MainSpace=152;
                 Detail=Push?FString(R.StopName(R.World+1)):Tour?FString(TEXT("Return to base")):
                     FString::Printf(TEXT("Bank +%d points"),R.Payout());
                 Tint=Push?Gold:Mint;
@@ -2405,14 +2435,14 @@ void AVMHUD::DrawHUD()
                         auto Next=R;
                         ++Next.World;
                         Next.Leg=2;
-                        Line1=FString::Printf(TEXT("First objective    /    %s"),*VMObjective::Title(Next));
+                        Line1=FString::Printf(TEXT("First objective    %s"),*VMObjective::Title(Next));
                         Line2=R.ShortVisit()?TEXT("Six rooms. Bosses in rooms 3 and 6."):TEXT("Difficulty resets at landing.");
                         Line3=TEXT("Keep your gear, upgrades and salvage.");
                     }
                     else
                     {
                         Line1=Tour?FString(TEXT("Campaign progress unchanged.")):
-                            FString::Printf(TEXT("Balance after extraction    /    %d points"),R.Points+R.Payout());
+                            FString::Printf(TEXT("Balance after extraction    %d points"),R.Points+R.Payout());
                         Line2=TEXT("Leave run gear and salvage behind.");
                         Line3=Tour?TEXT("Choose another planet to practice."):TEXT("Your next expedition rolls a new route.");
                     }
@@ -2583,7 +2613,7 @@ void AVMHUD::DrawHUD()
                         if(I<7) Service=VMFabricator::Compare(K,I);
                         else Line2=TEXT("Your abilities will be ready immediately.");
                         if(I<5) Line3=FString(TEXT("Equipped    /    "))+K.Arm().Name;
-                        if(I==5) Line3=K.Power==7?TEXT("Does not increase Mender healing."):Powers[K.Power];
+                        if(I==5) Line3=K.Power==7?TEXT("Does not increase Aegis shields."):Powers[K.Power];
                     }
                     else if(O.Trim)
                     {
@@ -2815,6 +2845,22 @@ void AVMHUD::DrawHUD()
                 Dot(77,Top+23,5,Light);
             else Label(FString::Printf(TEXT("%02d"),I-(EchoArchive || (Page==Backpack && Section)?0:Start)+1),77,Top+13,17,On?Light:Muted,.5);
             Label(Main,111,Top+(Splash?7:10),Splash?26:22,On?Paper:Locked?Muted:0xE3E3F3,0,MainSpace);
+            if(ShipVote.Total>1)
+            {
+                Label(Detail,281,Top+13,17,On?Tint:Muted,0,151);
+                if(ShipVote.Choice==I)
+                {
+                    UI.Plate(443,Top+10,98,26,Tint,Tint,5);
+                    Label(CanPush?TEXT("YOUR VOTE"):TEXT("READY"),492,Top+13,16,VMUI::Deep,.5f,89);
+                }
+                if(CanPush)
+                {
+                    const int VotesHere=ShipVote.Votes[I];
+                    Label(FString::Printf(TEXT("%d vote%s"),VotesHere,VotesHere==1?TEXT(""):TEXT("s")),
+                        624,Top+13,17,VotesHere?Paper:Muted,1,74);
+                }
+                continue;
+            }
             if(Page==Keys && P->BindAction(I)<BindCount)
             {
                 const float Cap=FMath::Clamp(Detail.Len()*9.f+24,46.f,193.f);
@@ -2900,9 +2946,9 @@ void AVMHUD::DrawHUD()
             Stat(445,TEXT("RISK ON PUSH"),Loss,Loss?Red:Muted);
             if(CanPush)
             {
-                Label(FString::Printf(TEXT("On %s    /    Extract for +%d or lose %d on a wipe"),
+                Label(FString::Printf(TEXT("On %s, extract for +%d or lose %d on a wipe."),
                     R.StopName(R.World+1),Bonus+R.NextBonus(),Loss),51,428,19,Paper,0,590);
-                Label(FString::Printf(TEXT("Next push    /    +%d%% enemy HP    /    +%d%% spawn rate"),
+                Label(FString::Printf(TEXT("Next push adds %d%% enemy HP and raises spawn rate by %d%%."),
                     (R.Pushes+1)*FVMRun::PushHealthPercent,(R.Pushes+1)*FVMRun::PushPacePercent),51,466,19,Pushing?Gold:Muted,0,590);
             }
             else
@@ -2911,10 +2957,30 @@ void AVMHUD::DrawHUD()
             }
             if(R.ClearedHere)
             {
-                FString Secured=FString::Printf(TEXT("First clear    /    +%d points banked"),FVMRun::FirstClearPoints);
+                FString Secured=FString::Printf(TEXT("First clear    +%d points banked"),FVMRun::FirstClearPoints);
                 if(R.World>=2 && R.World<5) Secured+=FString::Printf(TEXT("    Stop %d open"),R.World+2);
                 Label(Secured,51,506,18,Mint,0,590);
             }
+        }
+        if(ShipVote.Total>1)
+        {
+            const float L=W-477,T=H-512;
+            const bool Running=ShipVote.Seconds>0;
+            const bool Tie=CanPush && ShipVote.Ready && ShipVote.Votes[0]==ShipVote.Votes[1];
+            const uint32 Tone=Running?(ShipVote.Seconds<=3?Red:Gold):Ice;
+            UI.Panel(L,T,428,169,Tone,Line);
+            Label(TEXT("SQUAD DEPARTURE"),L+23,T+17,16,Tone,0,185);
+            if(CanPush && ShipVote.Leader>=0)
+                Label(ShipVote.Leader==1?TEXT("PUSH LEADS"):Tie?TEXT("EXTRACT WINS TIE"):TEXT("EXTRACT LEADS"),
+                    L+405,T+17,16,ShipVote.Leader==1?Gold:Mint,1,182);
+            const FString Countdown=Running?FString::Printf(TEXT("Leaving in %d s"),ShipVote.Seconds):
+                FString::Printf(TEXT("Timer starts at %d ready"),ShipVote.Needed);
+            Label(Countdown,L+22,T+43,29,Paper,0,380);
+            Rect(L+23,T+88,382,4,VMUI::Edge);
+            if(Running) Rect(L+23,T+88,382.f*ShipVote.Seconds/VMGate::Duration,4,Tone);
+            Label(TEXT("Leave immediately when everyone is ready."),L+23,T+103,18,Paper,0,382);
+            Label(ShipReady?TEXT("Unready to withdraw your vote."):CanPush?
+                TEXT("Ready up to cast your vote."):TEXT("Ready up to join the extraction."),L+23,T+132,18,Muted,0,382);
         }
         if(Replacing && HasCheckpoint)
         {
@@ -3303,6 +3369,13 @@ void AVMHUD::DrawHUD()
         }
         else if(P->Rebinding>=0)
             Label(TEXT("Listening for input. Press Esc or Menu to cancel."),50,Bottom+1,19,Gold,0,585);
+        else if(Departing)
+        {
+            if(CanPush && !ShipReady)
+                UI.Key(49,Bottom,151,PadInput?TEXT("D-pad"):TEXT("W  S"),TEXT("Browse"),Rect,Label);
+            UI.Key(204,Bottom,224,PadInput?TEXT("A"):TEXT("Enter"),ShipReady?TEXT("Unready"):TEXT("Ready up"),Rect,Label);
+            UI.Key(485,Bottom,161,PadInput?TEXT("B"):TEXT("Esc  RMB"),ShipReady?TEXT("Close"):TEXT("Back"),Rect,Label);
+        }
         else
         {
             const bool Inspect=(Page==Launch && !Tour && Selected>0 && Selected<6) || ReactionPack || (Page==Archive && Section>=5) ||

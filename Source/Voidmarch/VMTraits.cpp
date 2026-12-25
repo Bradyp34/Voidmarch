@@ -7,7 +7,7 @@ const TCHAR* Description(int32 Op)
 {
     static constexpr const TCHAR* Options[]={
         TEXT("Counterfire   /   1.4s overdrive when hurt"),
-        TEXT("Vital signs   /   weak point kills heal squad 4 HP"),
+        TEXT("Vital signs   /   weak point kills grant 4 squad shield"),
         TEXT("Second wind   /   +16% damage below 40% stamina"),
         TEXT("Kiln   /   fire kills refund 1.25s of ordnance"),
         TEXT("Crossfade   /   +30% void damage vs burning or chilled foes"),
@@ -55,7 +55,7 @@ void Resolve(AVMPilot& P,FVMFoe& F,int32 Element,bool Critical,bool BrokeShield)
     {
     case 1:
         if(Kill && Critical)
-            for(auto* Mate:P.State->Team()) if(Mate->Kit.HP>0) Mate->Kit.Heal(4);
+            for(auto* Mate:P.State->Team()) if(Mate->Kit.HP>0) Mate->Kit.Shield(4);
         break;
     case 3:
         if(Kill && Element==VM::Heat) Refund(P.Grenade,1.25f);

@@ -16,7 +16,7 @@ constexpr FInfo Library[]={
     {TEXT("Cryo Relay"),TEXT("Eye shot"),TEXT("Chill 3 other foes within 5 m for 48 cold."),0x70DAFF},
     {TEXT("Clock Thief"),TEXT("Eye shot"),TEXT("Dash is ready 0.6 s sooner. Grenades and spells, 1 s sooner."),0xB59BFF},
 
-    {TEXT("Siphon Edge"),TEXT("Melee hit"),TEXT("Heal 4 HP. Heal 10 instead from burning or toxic foes."),0xFF6F95},
+    {TEXT("Siphon Edge"),TEXT("Melee hit"),TEXT("Gain 4 shield, or 10 against burning or toxic foes."),0xFF6F95},
     {TEXT("Glass Hammer"),TEXT("Melee hit"),TEXT("Shatter slowed or rooted foes for 120 shock in 3 m."),0x8AFCFF},
     {TEXT("Fault Line"),TEXT("Melee hit"),TEXT("Pierce up to 4 foes in an 8 m line for 80 void."),0xCD93FF},
 
@@ -131,8 +131,8 @@ struct FAction
             P.Grenade=FMath::Max(0.f,P.Grenade-1.f);
             return true;
         case 6:
-            if(!Hit || K.HP>=K.MaxHP()) return false;
-            K.Heal(Hit->Burn>0?10:4);
+            if(!Hit) return false;
+            K.Shield(Hit->Burn>0?10:4);
             return true;
         case 7:
             if(!Hit || !ChilledOrHeld(*Hit)) return false;
@@ -299,7 +299,7 @@ bool Test(AVMPilot& P)
     S.Foes[0].Burn=1;
     const float Before=S.Foes[0].HP;
     Resolve(A,Melee);
-    Check(P.Kit.HP==40 && S.Foes[0].HP<=Before-200 && S.Foes[0].Slow>0,TEXT("root shatter, siphon and void line"));
+    Check(P.Kit.HP==30 && P.Kit.Barrier==10 && S.Foes[0].HP<=Before-200 && S.Foes[0].Slow>0,TEXT("root shatter, siphon and void line"));
 
     Reset(7<<9);
     Resolve(A,Empty);

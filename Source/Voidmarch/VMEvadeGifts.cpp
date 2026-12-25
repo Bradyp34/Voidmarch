@@ -11,14 +11,14 @@ namespace
 {
 constexpr FGift Gifts[]={
     {TEXT("Ram lock"),TEXT("Pin 2 foes within 5 m of your start for 1.6 s."),0xFFBC61},
-    {TEXT("Field stitch"),TEXT("Heal the most wounded pilot within 12 m for 14 HP."),0x71FFC1},
+    {TEXT("Field stitch"),TEXT("Give the most wounded pilot within 12 m 14 shield."),0x71FFC1},
     {TEXT("Fleetfoot"),TEXT("Refill stamina and move 27% faster for 2.5 s."),0xFFE365},
     {TEXT("Cinder trap"),TEXT("Ignite up to 3 foes within 5 m of your start."),0xFF8044},
     {TEXT("Short fuse"),TEXT("Cut ordnance and active cooldowns by 3 s each."),0xD49BFF},
     {TEXT("Supply dome"),TEXT("Refill 25% of each pilot's magazine within 12 m."),0x75DAFF},
     {TEXT("Forked bolt"),TEXT("Shock 2 foes within 20 m for 75 damage each."),0x84AEFF},
     {TEXT("Rimebite"),TEXT("Freeze 1 foe within 20 m for 2 s. Bosses thaw faster."),0xA8F6FF},
-    {TEXT("Stolen breath"),TEXT("Hit a foe within 18 m for 85 void damage. Heal 8 HP."),0xCA91FF},
+    {TEXT("Stolen breath"),TEXT("Hit a foe within 18 m for 85 void damage. Gain 8 shield."),0xCA91FF},
     {TEXT("Jetstream"),TEXT("Pilots within 12 m move 27% faster for 2 s."),0xFFD764},
     {TEXT("Spore trail"),TEXT("Poison up to 4 foes within 3 m of your dash path."),0xB6FF6F},
     {TEXT("Parting shot"),TEXT("Hit the farthest foe within 32 m for 160 damage."),0xFFF297},
@@ -55,7 +55,7 @@ void Aid(AVMPilot& P)
     }
     if(P.Kit.Op==1)
     {
-        Patient->Kit.Heal(14);
+        Patient->Kit.Shield(14);
         Patient->ForceNetUpdate();
     }
 }
@@ -117,7 +117,7 @@ void Counter(AVMPilot& P,int Attacker,FVector Origin)
             break;
         case 8:
             S.DamageFoe(Pick,85*Power,VM::Void,&P);
-            P.Kit.Heal(8);
+            P.Kit.Shield(8);
             break;
         case 10: S.DamageFoe(Pick,40*Power,VM::Toxic,&P); break;
         case 11: S.DamageFoe(Pick,160*Power,VM::Kinetic,&P); break;
@@ -223,7 +223,7 @@ bool RewardTest(AVMPilot& P)
     Check(Mob[0].RootTime==.3f && Mob[2].RootTime==.4f,TEXT("lockout and short boss pin"));
     Prepare(1);
     Reward(P,INDEX_NONE,Origin);
-    Check(K.HP==64,TEXT("solo heal"));
+    Check(K.HP==50 && K.Barrier==14,TEXT("solo shield"));
     Prepare(2);
     Reward(P,INDEX_NONE,Origin);
     Check(P.Energy==1 && P.Rush==2.5f && P.DashCooldown==1,TEXT("sprint recovery without dash reset"));
@@ -253,10 +253,10 @@ bool RewardTest(AVMPilot& P)
     Check(Mob[2].Freeze==.5f,TEXT("shorter boss freeze"));
     Prepare(8);
     Reward(P,4,Origin);
-    Check(K.HP==58 && Mob[0].Slow && Mob[0].HP==915 && Mob[4].HP==1000,TEXT("drain falls back from hidden attacker"));
+    Check(K.HP==50 && K.Barrier==8 && Mob[0].Slow && Mob[0].HP==915 && Mob[4].HP==1000,TEXT("drain falls back from hidden attacker"));
     Mob.Reset();
     Reward(P,4,Origin);
-    Check(K.HP==58,TEXT("no free drain on miss"));
+    Check(K.HP==50 && K.Barrier==8,TEXT("no free drain on miss"));
     Prepare(9);
     P.Rush=4;
     Reward(P,0,Origin);
@@ -302,10 +302,10 @@ bool RewardTest(AVMPilot& P)
         Ally->Kit=FVMKit();
         Ally->Kit.HP=56; // 40% is lower than the Mender's 50/115.
         Reward(P,0,Origin);
-        Check(Ally->Kit.HP==70 && K.HP==50,TEXT("lowest fraction wins"));
-        Ally->Kit.HP=0;
+        Check(Ally->Kit.HP==56 && Ally->Kit.Barrier==14 && K.HP==50,TEXT("lowest fraction wins"));
+        Ally->Kit.HP=0; Ally->Kit.ClearBarrier();
         Reward(P,0,Origin);
-        Check(!Ally->Kit.HP && K.HP==64,TEXT("no resurrection"));
+        Check(!Ally->Kit.HP && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==14,TEXT("no resurrection"));
         Prepare(5);
         Ally->Kit.HP=30;
         Ally->Kit.Ammo=Ally->Kit.MaxAmmo()-1;
@@ -322,11 +322,11 @@ bool RewardTest(AVMPilot& P)
         Prepare(1);
         S.Level.Solids.Add(FBox(Here+FVector(-100,85,-100),Here+FVector(100,95,100)));
         Reward(P,0,Origin);
-        Check(Ally->Kit.HP==30 && K.HP==64,TEXT("support respects cover"));
+        Check(Ally->Kit.HP==30 && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==14,TEXT("support respects cover"));
         Prepare(1);
         Ally->SetActorLocation(Here+FVector(0,1230,0),false,nullptr,ETeleportType::TeleportPhysics);
         Reward(P,0,Origin);
-        Check(Ally->Kit.HP==30 && K.HP==64,TEXT("support radius"));
+        Check(Ally->Kit.HP==30 && !Ally->Kit.Barrier && K.HP==50 && K.Barrier==14,TEXT("support radius"));
     }
     if(Ally) Ally->Destroy();
     UE_LOG(LogTemp,Display,TEXT("VM EVADE GIFTS operators=14 checks=%d errors=%d"),Checks,Errors);

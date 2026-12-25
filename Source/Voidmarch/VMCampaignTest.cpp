@@ -558,7 +558,7 @@ struct FTest
                 {
                     PlaceAt(S,P,Side);
                     if(!P.Near(Side)) return TEXT("side gate out of range");
-                    P.Act(6,Side,FVector::ForwardVector);
+                    P.GateVote(R.Serial,Side==1?0:2,INDEX_NONE);
                     if(R.Stage!=VM::Gate || R.Leg!=Leg || R.Points!=Points) return TEXT("mandatory gate bypass");
                 }
             }
@@ -592,6 +592,17 @@ struct FTest
                 R.Stage!=VM::Gate || R.Leg!=Leg) return TEXT("route map or preview count");
             const FVMLevel Expected=P.RoutePreviews[Slot];
             P.Choose(Slot);
+            if(P.Screen==VM::EchoVault)
+            {
+                const int A=VMEcho::Offer(R,P.Kit,0),B=VMEcho::Offer(R,P.Kit,1);
+                if(A<0 || B<0) return TEXT("missing trial card");
+                constexpr int Priority[]={0,6,1,5,3,4};
+                const int PickTrial=Priority[B/3]>Priority[A/3]?1:0;
+                if(EchoProbe) Trial=PickTrial?B:A;
+                P.Choose(EchoProbe?PickTrial:2);
+                if(P.Kit.EchoTrial!=(EchoProbe?Trial:INDEX_NONE) || P.Screen!=VM::None)
+                    return TEXT("personal gate trial or skip");
+            }
             if(S.Level.Plan!=Expected.Plan || S.Level.Solids!=Expected.Solids || S.Level.Spawns!=Expected.Spawns ||
                 S.Level.Grades!=Expected.Grades || S.Level.Stations!=Expected.Stations) return TEXT("route forecast mismatch");
         }
@@ -789,21 +800,6 @@ struct FTest
             break;
         case EStep::Gate:
             if(R.Stage!=VM::Gate || (Depot() && !At(S,P,*PC,0,Dt))) break;
-            if(EchoProbe && VMEcho::Site(R))
-            {
-                // Walk to each vault and prioritize triggers the existing
-                // rifle-and-heal pilot already uses. No simulated task credit.
-                if(!At(S,P,*PC,1,Dt)) break;
-                P.Interact();
-                if(P.Screen!=VM::EchoVault) return TEXT("trial station inaccessible");
-                constexpr int Priority[]={0,6,1,5,3,4};
-                const int A=VMEcho::Offer(R,P.Kit,0),B=VMEcho::Offer(R,P.Kit,1);
-                if(A<0 || B<0) return TEXT("missing trial card");
-                const int Slot=Priority[B/3]>Priority[A/3]?1:0;
-                Trial=Slot?B:A;
-                P.Choose(Slot);
-                if(P.Kit.EchoTrial!=Trial || P.Screen!=VM::None) return TEXT("trial acceptance");
-            }
             return CheckGate(S,P);
         case EStep::Exit:
             if(At(S,P,*PC,2,Dt)) return Leave(S,P);

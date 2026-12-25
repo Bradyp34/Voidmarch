@@ -432,6 +432,9 @@ bool Test()
     // Captain is slot 1. Only the captain's own discoveries can be
     // reconstructed from a resumed crew's equipment.
     P->Kits[1].FoundUpgrades=1<<5;
+    // A save taken on the same frame as a cast must not bank protection.
+    P->Kits[1].Shield(50);
+    if(P->Kits[1].Barrier!=50) return false;
     P->Kits[1].SkillFeats=6;
     P->Kits[1].TraitFeats=11;
     A.SeenRelics=32;
@@ -441,6 +444,7 @@ bool Test()
         auto* Copy=Slot.Load(Notice);
         return Copy && Notice.IsEmpty()!=Warning && Copy->Crew==P->Crew &&
             Copy->Kits.Num()==2 && Copy->Kits[0].Gun==2 && Copy->Kits[0].Ammo==3 &&
+            !Copy->Kits[1].Barrier && !Copy->Kits[1].BarrierSeconds && !Copy->Kits[1].BarrierTime &&
             Copy->Kits[1].Money==137 && Copy->Timers==P->Timers &&
             Copy->Account.Points==Points && Copy->Checkpoint.World==1 &&
             Copy->Account.VisitVersion==1 && Copy->Checkpoint.VisitVersion==1 &&

@@ -7,6 +7,7 @@
 #include "VMFollow.h"
 #include "VMCrown.h"
 #include "VMRouteMap.h"
+#include "VMGate.h"
 #include "VMEchoLayout.h"
 #include "VMJunctionLayout.h"
 #include "VMConversion.h"
@@ -91,6 +92,8 @@ void AVMPilot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
     DOREPLIFETIME(AVMPilot,Cargo);
     DOREPLIFETIME(AVMPilot,AwakeTime);
     DOREPLIFETIME(AVMPilot,JunctionBallot);
+    DOREPLIFETIME(AVMPilot,GateBallot);
+    DOREPLIFETIME_CONDITION(AVMPilot,GateEcho,COND_OwnerOnly);
     DOREPLIFETIME(AVMPilot,Grenade); DOREPLIFETIME(AVMPilot,Skill);
     DOREPLIFETIME(AVMPilot,ThrowTime);
     DOREPLIFETIME(AVMPilot,TacticalTime); DOREPLIFETIME(AVMPilot,CastPower);
@@ -198,6 +201,8 @@ void AVMPilot::Tick(float Dt)
         }
         LastRoom=State->Seen; LastStage=State->Run.Stage;
     }
+    // A guest can reopen the trial picker while a ready request is in flight.
+    if(Screen==VM::EchoVault && VMGate::View(*this).Choice>=0) Menu(VM::RouteMap);
     if(!SawTitle)
     {
         SawTitle=true;
@@ -385,6 +390,8 @@ void AVMPilot::Drive(float Dt)
     auto Dec=[Dt](float& V){V=FMath::Max(0.f,V-Dt);};
     VMCore::Tick(*this,Dt);
     Dec(DashCooldown); Dec(AwakeTime);
+    if(State->Run.Stage==VM::Fight) Kit.AdvanceBarrier(Dt);
+    else Kit.ClearBarrier();
     Dec(Grenade); Dec(ThrowTime); Dec(TacticalTime); ReleaseSpell(); Dec(Skill); Dec(Buff); Dec(Guard); Dec(Swing); Dec(Rush);
     FireTimer=FMath::Max(-.25f,FireTimer-Dt);
     if(Reload>0)
@@ -507,7 +514,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     if(Back)
     {
         if(VMArmory::Back(*this)) return;
-        if(Screen==VM::Keys) Menu(VM::Settings);
+        if(Screen==VM::EchoVault) Menu(VM::RouteMap);
+        else if(Screen==VM::Keys) Menu(VM::Settings);
         else if(Screen==VM::Squad) Menu(VM::Pause);
         else if(Screen==VM::Settings) Menu(FromPage);
         else if(Screen==VM::JoinLan || Screen==VM::HostLobby) State->Lobby.Back(*this);
@@ -573,7 +581,15 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         {
             const bool Locked=Screen==VM::Junction?State->Run.Junction!=0:Kit.EchoTrial>=0;
             if(Screen==VM::Junction && Locked) Selected=State->Run.Junction-1;
-            if(!Locked)
+            if(Screen==VM::EchoVault && !Locked)
+            {
+                if(Tap(EKeys::Three)){Choose(2);return;}
+                if(Tap(EKeys::One)) Selected=0;
+                else if(Tap(EKeys::Two)) Selected=1;
+                else if(Prev || Tap(EKeys::A) || Step<0) Selected=(Selected+2)%3;
+                else if(NextTab || Tap(EKeys::D) || Step>0) Selected=(Selected+1)%3;
+            }
+            else if(!Locked)
             {
                 if(Prev || Tap(EKeys::A) || Tap(EKeys::One) || Step<0) Selected=0;
                 if(NextTab || Tap(EKeys::D) || Tap(EKeys::Two) || Step>0) Selected=1;
@@ -587,7 +603,8 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             {
                 const FVector2D At((MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405);
                 const int Hit=Screen==VM::Junction?VMJunctionLayout::Hit(At):VMEchoLayout::Hit(At);
-                if(Hit==2) Menu(VM::None);
+                if(Hit==2) Menu(Screen==VM::EchoVault?VM::RouteMap:VM::None);
+                else if(Hit==4 && Screen==VM::EchoVault) Choose(2);
                 else if(Hit==3) Choose(Selected);
                 else if(Hit>=0 && !Locked){Selected=Hit;State->Sound(6,.26f);}
             }
@@ -601,7 +618,9 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             return;
         }
         if((Screen==VM::Loot || Screen==VM::RouteMap) && (NextTab || Prev)) Step=Prev?-1:1;
-        FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
+        const int Vote=Screen==VM::RouteMap || Screen==VM::Departure?VMGate::View(*this).Choice:INDEX_NONE;
+        if(Vote>=0) Selected=Vote;
+        else FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
         if(Step) State->Sound(6,.26f);
         const bool ChangeTab=PageTabs()>1 && (Tap(EKeys::Tab) || Prev || NextTab);
         if(ChangeTab)
@@ -615,6 +634,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
         for(int I=0;I<9;I++) if(Tap(Keys[I]) && I+First<CountNow)
         {
             PadActive=false;
+            if(Vote>=0) return;
             if(Screen==VM::RouteMap) Selected=I; else Choose(I+First);
             return;
         }
@@ -642,7 +662,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
                 // A route stays pinned when the pointer crosses another card on its way to Travel.
                 const FVector2D Chart((MX-VX*.5f)/Scale+720,(MY-VY*.5f)/Scale+405);
                 if(VMRouteMap::Travel(Chart)) Choose(Selected);
-                else if(const int Row=VMRouteMap::Hit(Chart,CountNow); Row!=INDEX_NONE)
+                else if(const int Row=VMRouteMap::Hit(Chart,CountNow); Vote<0 && Row!=INDEX_NONE)
                 {
                     Selected=Row;
                     State->Sound(6,.26f);
@@ -687,6 +707,7 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             if(Screen!=VM::RouteMap && (Inspect?Clicked:Pointing) && Row>=0 && Row<9 && Row+First<Count())
             {
                 PadActive=false;
+                if(Vote>=0 && Row+First!=Vote) return;
                 Selected=Row+First;
                 if(Clicked && Screen==VM::Settings && Panel && VMControls::IsVolume(Selected) &&
                     Next.X>=VMControls::TrackLeft-10 && Next.X<=VMControls::TrackRight+10)
@@ -710,6 +731,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
     }
     if(Kit.HP<=0){Modes.Reset(); View(Dt,0,0);return;}
     if(VMRange::Active(*State) && VMRange::Input(*this,*PC)) return;
+    if(((Tap(EKeys::Enter) && !Binds.Contains(EKeys::Enter)) ||
+        (Tap(EKeys::Gamepad_DPad_Right) && !PadBinds.Contains(EKeys::Gamepad_DPad_Right))) &&
+        VMGate::Invited(*this))
+    {
+        Menu(State->Run.Departure()?VM::Departure:VM::RouteMap);
+        return;
+    }
     if(Pressed(VM::UseKey) && !VMRange::Active(*State)){Interact(); if(LastRoom!=State->Run.Serial) return;}
     if(Screen) return;
     bool Hub=State->Run.Stage==VM::Base;

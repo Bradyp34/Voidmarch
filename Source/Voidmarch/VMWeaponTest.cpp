@@ -166,7 +166,7 @@ bool VMWeaponTest(AVMState* S,AVMPilot* P)
         Cast&=P->Reload>0;
 
         // A long cooldown must not become a second cast when the player
-        // exchanges the Mender glyph for a grenade.
+        // exchanges the Aegis glyph for a grenade.
         P->Grenade=0;
         K.Power=7;
         P->Act(3,0,Axis);

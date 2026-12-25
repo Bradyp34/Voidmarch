@@ -197,17 +197,13 @@ void Accept(AVMPilot& P,int Id)
     if(!P.State || !P.HasAuthority() || !IsId(Id) || P.Kit.HP<=0) return;
     auto& S=*P.State;
     auto& K=P.Kit;
-    if(!Site(S.Run) || !P.Near(1) || K.EchoTrial!=INDEX_NONE ||
+    if(!Site(S.Run) || K.EchoTrial!=INDEX_NONE ||
        (Id!=Offer(S.Run,K,0) && Id!=Offer(S.Run,K,1))) return;
     K.EchoTrial=Id;
     K.EchoProgress=0;
     K.EchoUntil=0;
     K.EchoSeconds=0;
     P.ForceNetUpdate();
-    P.Show(VM::None);
-    P.Tell(FString::Printf(TEXT("Trial accepted    /    %s"),VMEchoPower::Info(Id).Name),13);
-    Flash(P,Id,S.Level.Stations[1]+FVector(0,0,152));
-    S.Save(true);
 }
 
 void Event(AVMPilot& P,int Group)
@@ -356,7 +352,7 @@ bool Test(AVMPilot& P)
     if(Valid(K)) return false;
     using namespace VMEchoLayout;
     return Hit({60,201})==0 && Hit({920,600})==1 && Hit({59,710})==2 &&
-        Hit({1300,713})==3 && Hit({720,520})==-1 && Action({1200,646},1440);
+        Hit({805,737})==4 && Hit({1300,713})==3 && Hit({720,520})==-1 && Action({1200,646},1440);
 }
 #endif
 }

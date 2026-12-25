@@ -22,7 +22,7 @@ struct FProfile
 inline constexpr int32 Mender=7;
 inline constexpr FProfile Profiles[]={
     {428,204},{495,165},{531,172},{520,136},{572,144},{645,104},
-    {736,85},{0,56},{460,132},{670,120},{260,292},{630,124}
+    {736,85},{0,36},{460,132},{670,120},{260,292},{630,124}
 };
 static_assert(UE_ARRAY_COUNT(Profiles)==UE_ARRAY_COUNT(VM::Powers));
 static_assert(VM::PowerElements[Mender]==INDEX_NONE);
