@@ -14,6 +14,8 @@ Take a returning four-player squad from Earth or Luna through the Outer Ruins. A
 - [VOID-80](Verification/VOID-80.md) gives each boss two attack patterns. Check eye visibility, timing and escape routes at each difficulty, especially in a squad with different weapons and network delays.
 - [VOID-81](Verification/VOID-81.md) lets each player awaken one relic at a gate. Track which relics players switch before the final boss, whether they recognize their own effect in co-op and whether the extra power leaves Hard challenging.
 
+- [VOID-82](Verification/VOID-82.md) adds mastery choices after all three columns of a tree are complete. Compare the speed, survivability and unused insight of different builds at each ship.
+
 ## Delivery plan
 
 The issue keys match the project’s Jira board. The dates below are proposed planning windows. They can move as testing reveals the amount of work. The first row records the review of an existing prototype. The rest describe future outcomes.
@@ -26,9 +28,9 @@ The issue keys match the project’s Jira board. The dates below are proposed pl
 | VOID-4 · Campaign variety | 1 Mar – 31 May 2027 | Six distinct destinations, reachable generated terrain and complete unaccelerated runs |
 | VOID-5 · Distribution and extensibility | 1 Jun – 31 Jul 2027 | Clean Windows install, save upgrade, accessibility review and decisions on online play and mod support |
 
-**Current focus · VOID-79 · Class path evolutions**
+**Current focus · VOID-82 · Expedition pacing**
 
-[VOID-79](Verification/VOID-79.md) adds a choice between two evolutions on each of the 28 class paths. Try both options on the same operator. Watch for moments when a different weapon, a teammate’s move or the next encounter changes which one you want.
+Track the first mastery purchase and the last two bosses of each run. Ask whether a different power would have saved the squad. Record time in combat separately from time discussing the next gate. Repeat both landings before tuning difficulty again.
 
 The game starts the squad on Earth or Luna. The first three stops are open from the beginning. A frontier clear opens the next stop. At the ship, the host can extract for points or take the current build deeper. Each squad member keeps their own path and evolution.
 
