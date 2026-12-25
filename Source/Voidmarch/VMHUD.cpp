@@ -332,6 +332,7 @@ void AVMHUD::DrawHUD()
         FAttackArcs Incoming;
         Incoming.CanCounter=P->CanDash() && !VMRange::Active(*S);
         const bool Mission=R.Stage==Fight && R.Hold();
+        const float ExtraRow=Mission && R.Branched()?34.f:0.f;
         const bool VaultHere=R.Stage==Gate && VMEcho::Site(R);
         const bool JunctionHere=VMJunction::Site(R);
         const bool ChargedBoss=VMJunction::Boss(R);
@@ -375,8 +376,11 @@ void AVMHUD::DrawHUD()
                 const bool Ahead=Point(Anchor,Q);
                 const bool Across=Ahead && Q.X>84 && Q.X<W-84;
                 const bool Here=Across && Q.Y>70 && Q.Y<H-60;
-                const FString Caption=FString::Printf(TEXT("%s   %dm"),*Node.Label,FMath::RoundToInt(Range/100.f));
-                const uint32 Tint=Node.Tint;
+                // A marker through solid cover should never read as an open shot.
+                const bool Blocked=Here && VMObjective::Shootable(R) && !S->Clear(P->Origin(),Anchor);
+                const FString Caption=Blocked?Node.Label+TEXT("   Blocked"):
+                    FString::Printf(TEXT("%s   %dm"),*Node.Label,FMath::RoundToInt(Range/100.f));
+                const uint32 Tint=Blocked?Gold:Node.Tint;
                 if(Here)
                 {
                     // A distant marker should never identify the dish a pilot
@@ -403,7 +407,7 @@ void AVMHUD::DrawHUD()
                         B-=39;
                     }
                     B=FMath::Max(10.f,B);
-                    if(Q.X<530) B=FMath::Max(B,JunctionHere && Fade<.45f?(K.EchoTrial>=0?282.f:240.f):K.EchoTrial>=0?240.f:198.f);
+                    if(Q.X<530) B=FMath::Max(B,ExtraRow+(JunctionHere && Fade<.45f?(K.EchoTrial>=0?282.f:240.f):K.EchoTrial>=0?240.f:198.f));
                     if(Q.X>W-328 && B<316) B=316;
                     if(CrownVisible && Q.X>W-397 && B>275 && B<411) Q.X=W-400;
                     if(FollowVisible && Q.X>W-418 && B>H-325 && B<H-207)
@@ -643,7 +647,7 @@ void AVMHUD::DrawHUD()
         {
             uint32 C=Ice; FString Name;
             if(BaseNow){C=StationColors[I];Name=Stations[I];}
-            else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=TEXT("Reward cache");}
+            else if(R.Stage==Reward && I==0 && !K.Claimed){C=Gold;Name=R.BonusCache()?TEXT("Bonus cache"):TEXT("Reward cache");}
             else if(R.Stage==Gate && I==0 && R.Cache()){Name=TEXT("Fabricator");C=Mint;}
             else if(VaultHere && I==1){Name=K.EchoTrial>=0?TEXT("Trial accepted"):TEXT("Echo vault");C=VaultColor;}
             else if(R.Stage==Gate && I==2)
@@ -795,7 +799,7 @@ void AVMHUD::DrawHUD()
             const FString Value=Race?FString::Printf(TEXT("%.1f s"),R.ObjectiveTime):
                 Steps==1?FString::Printf(TEXT("%d%%"),FMath::FloorToInt(R.Charge*100)):
                 FString::Printf(TEXT("%d of %d"),FMath::RoundToInt(R.Charge*Steps),Steps);
-            Field.Plate(32,Top,416,81,Accent,10);
+            Field.Plate(32,Top,416,81+ExtraRow,Accent,10);
             UI.Gem(55,Top+19,11,Accent,true);
             Label(VMObjective::Title(R),75,Top+6,20,Paper,0,208);
             Label(R.Charge>=1?TEXT("Secure"):Race?TEXT("Time left"):TEXT("Progress"),433,Top+8,16,Muted,1,78);
@@ -803,11 +807,36 @@ void AVMHUD::DrawHUD()
             Label(VMObjective::Instruction(S,P),46,Top+33,18,Paper,0,388);
             Bar(46,Top+65,387,R.Charge,Accent,7);
             for(int I=1;I<Steps;++I) Rect(45+387*I/Steps,Top+64,3,9,Ink);
+            if(ExtraRow>0)
+            {
+                const bool Won=R.ObjectiveBonus==FVMRun::EarnedBonus;
+                const bool Miss=R.ObjectiveBonus==FVMRun::MissedBonus;
+                const bool Live=R.ObjectiveBonus==FVMRun::Racing;
+                const float Limit=VMObjective::BonusLimit(R);
+                const uint32 Tone=Won?Mint:Miss?Muted:Gold;
+                const float J=Top+93;
+                if(Won)
+                {
+                    Line(47,J,52,J+5,Tone,3);
+                    Line(52,J+5,61,J-6,Tone,3);
+                }
+                else Diamond(54,J,6,Tone);
+                const FString Note=Won?TEXT("Bonus earned. Choose from six rewards."):
+                    Miss?TEXT("Bonus expired. You keep your progress."):
+                    Live?TEXT("Finish for 3 more choices"):
+                    FString::Printf(TEXT("Finish within %.0f s for 3 more choices"),Limit);
+                Label(Note,71,J-11,17,Tone,0,Live?221:363);
+                if(Live)
+                {
+                    Bar(292,J-2,71,R.BonusTime/Limit,Gold,5);
+                    Label(FString::Printf(TEXT("%.1f s"),R.BonusTime),433,J-12,18,Gold,1,65);
+                }
+            }
         }
         if((R.Stage==Fight && K.EchoTrial>=0) || VaultHere)
         {
             const bool HiddenHud=Fade>=.98f && P->Reload<=0;
-            const float Top=HiddenHud?(Mission?119:31):Mission?196:218;
+            const float Top=ExtraRow+(HiddenHud?(Mission?119:31):Mission?196:218);
             const bool Accepted=uint32(K.EchoTrial)<VMEchoPower::Count;
             const bool Done=Accepted && VMEcho::Complete(R,K);
             const uint32 Tint=Done?Mint:VaultColor;
@@ -828,7 +857,7 @@ void AVMHUD::DrawHUD()
         }
         if(JunctionHere && Fade<.45f && !Large)
         {
-            const float Top=Mission?(K.EchoTrial>=0?238.f:196.f):R.Stage==Gate?177.f:149.f;
+            const float Top=ExtraRow+(Mission?(K.EchoTrial>=0?238.f:196.f):R.Stage==Gate?177.f:149.f);
             Field.Plate(32,Top,416,36,GridTint,7);
             Line(56,Top+7,47,Top+19,GridTint,3);
             Line(47,Top+19,57,Top+17,GridTint,3);
@@ -934,7 +963,7 @@ void AVMHUD::DrawHUD()
                 }
                 if(!BaseNow && !Mission)
                 {
-                    const FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):TEXT("Open reward cache")):
+                    const FString Objective=R.Stage==Reward?(K.Claimed?TEXT("Waiting for squad"):R.BonusCache()?TEXT("Open bonus cache"):TEXT("Open reward cache")):
                         R.Stage==Gate?(Ship?TEXT("Gather at departure"):TEXT("Open the exit map")):
                         R.Boss()?FString(TEXT("Clear the arena")):R.Cache()?FString(TEXT("Secure the depot")):FString(TEXT("Clear the area"));
                     const uint32 Task=R.Stage==Reward?Gold:R.Stage==Gate?Mint:Ice;
@@ -1294,7 +1323,8 @@ void AVMHUD::DrawHUD()
         using VMReward::EKind;
         using VMReward::FCard;
         if(R.Stage!=Reward || K.Claimed) return;
-        const auto Hand=VMReward::Deal(R,K);
+        const bool TwoHands=R.BonusCache();
+        const auto Hand=TwoHands && P->Panel==1?VMReward::BonusHand(R,K):VMReward::Deal(R,K);
         const int ChargedSlot=VMReward::ChargedSlot(R,Hand);
         const int Index=FMath::Clamp(P->Selected,0,2);
         const auto& Pick=Hand[Index];
@@ -1418,6 +1448,23 @@ void AVMHUD::DrawHUD()
         Choice.Spark(Left+224,Y-345,5,Gold);
         Label(FString::Printf(TEXT("%s   ROOM %02d"),R.PlaceName(),R.Leg).ToUpper(),Left+244,Y-358,19,Muted,0,354);
         Label(TEXT("Choose one reward"),Left-3,Y-314,54);
+        if(TwoHands)
+        {
+            // These are two views of a single personal pick.
+            const float Row=Y+VMCacheLayout::TabY;
+            const float Span=VMCacheLayout::TabWidth;
+            for(int Page=0;Page<2;++Page)
+            {
+                const bool On=P->Panel==Page;
+                const float Tab=X+VMCacheLayout::TabX+190*Page;
+                const uint32 Tone=Page?Gold:Ice;
+                Choice.Tile(Tab,Row,Span,VMCacheLayout::TabHeight,On?Tone:VMChoiceUI::Edge,8,On?1.f:.67f);
+                if(Page) Choice.Spark(Tab+27,Row+24,8,On?Ink:Tone);
+                Label(Page?TEXT("Bonus"):TEXT("Standard"),Tab+Span*.5f,Row+9,23,On?Ink:Paper,.5f,123);
+                if(On) Rect(Tab+15,Row+45,Span-30,3,Paper);
+            }
+            Label(TEXT("Objective complete. Pick one of six."),X+80,Row+55,18,Gold,.5f,370);
+        }
         Label(FString(Op.Name),End,Y-354,33,Paper,1,330);
         if(K.Path>=0)
         {
@@ -1640,7 +1687,11 @@ void AVMHUD::DrawHUD()
         if(!PadInput)
         {
             Choice.Key(TEXT("1  2  3"),TEXT("Quick claim"),Left+548,Y+327,85,261);
-            Label(TEXT("Click any reward to claim it."),End,Y+330,19,Muted,1,426);
+            if(!TwoHands) Label(TEXT("Click any reward to claim it."),End,Y+330,19,Muted,1,426);
+        }
+        if(TwoHands)
+        {
+            Choice.Key(PadInput?TEXT("LB   RB"):TEXT("TAB"),TEXT("Switch rewards"),End-273,Y+327,95,273);
         }
         return;
     }

@@ -264,6 +264,14 @@ struct FVMRun
     UPROPERTY() int32 ObjectiveStep=0;
     UPROPERTY() int32 ObjectiveMask=0;
     UPROPERTY() float ObjectiveTime=0;
+    // Independent of the capture/contest clock. A lost bonus never resets the mission.
+    static constexpr int32 Waiting=0, Racing=1, EarnedBonus=2, MissedBonus=3;
+    UPROPERTY() int32 ObjectiveBonus=0;
+    UPROPERTY() float BonusTime=0;
+    bool BonusCache() const
+    {
+        return Stage==VM::Reward && Branched() && Hold() && Charge>=1 && ObjectiveBonus==EarnedBonus;
+    }
     UPROPERTY() float ArenaTime=0;
     UPROPERTY() int32 ArenaCycle=0;
     UPROPERTY() int32 ArenaPhase=0;
@@ -274,6 +282,8 @@ struct FVMRun
         GridPoint=FVector::ZeroVector;
         GridStrike=0;
         if(Destination()!=0 || (Leg!=2 && Leg!=3)) Junction=0;
+        ObjectiveBonus=Waiting;
+        BonusTime=0;
         Charge=ObjectiveTime=ArenaTime=0;
         ObjectiveStep=ObjectiveMask=ArenaCycle=ArenaPhase=0;
         ArenaPoint=FVector::ZeroVector;

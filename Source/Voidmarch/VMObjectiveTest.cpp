@@ -278,7 +278,11 @@ bool Test(AVMState* S,AVMPilot* P)
             {
                 for(const auto& N:Points) if(N.Active) Strike(P,N);
                 if(R.ObjectiveStep!=1) return false;
-                for(const auto& N:Nodes(S)) if(!N.Complete && !N.Active) Strike(P,N);
+                for(const auto& N:Nodes(S)) if(!N.Complete && !N.Active)
+                {
+                    if(!BlocksShot(R,N)) return false;
+                    Strike(P,N);
+                }
                 if(R.ObjectiveStep!=0 || R.Charge!=0 || R.ObjectiveMask) return false;
             }
         }
@@ -359,13 +363,31 @@ bool Test(AVMState* S,AVMPilot* P)
             {
                 Strike(P,Points[0]);
                 Strike(P,Points[0]);
-                if(R.ObjectiveStep!=1 || R.ObjectiveTime<=0) return false;
-                Step(S,R.ObjectiveTime+.1f);
-                if(R.ObjectiveMask || R.Charge!=0 || R.ObjectiveStep) return false;
+                if(R.ObjectiveStep!=1 || R.BonusTime!=BonusLimit(R) || R.ObjectiveBonus!=FVMRun::Racing) return false;
+                if(BlocksShot(R,Nodes(S)[0]) || BlocksShot(R,Nodes(S)[2])==Alt) return false;
+                Step(S,R.BonusTime-.2f);
+                Strike(P,Nodes(S)[1]);
+                if(R.BonusTime>.21f || R.ObjectiveStep!=2) return false;
+                Step(S,.25f);
+                if(R.ObjectiveMask!=3 || R.Charge!=2.f/3 || R.ObjectiveBonus!=FVMRun::MissedBonus) return false;
+                Strike(P,Nodes(S)[2]);
+                R.Stage=VM::Reward;
+                if(R.Charge!=1 || R.BonusTime!=0 || R.BonusCache()) return false;
+                R.Stage=VM::Fight;
+                R.ResetEncounter();
+                if(R.ObjectiveBonus!=FVMRun::Waiting) return false;
+                if(Alt)
+                {
+                    Strike(P,Points[1]);
+                    if(R.ObjectiveStep || R.BonusTime>0) return false;
+                }
                 for(int I=0;I<3;++I) Strike(P,Nodes(S)[I]);
-                if(R.ObjectiveTime!=0) return false;
+                if(R.BonusTime!=0 || R.ObjectiveBonus!=FVMRun::EarnedBonus) return false;
             }
             if(R.Charge!=1 || R.ObjectiveStep!=Steps(R) || R.ObjectiveMask!=(Dest==8?15:7)) return false;
+            R.Stage=VM::Reward;
+            if(!R.BonusCache()) return false;
+            R.Stage=VM::Fight;
             ++Layouts;
         }
         return true;

@@ -201,20 +201,26 @@ GUN CONVERSIONS
 Use E or controller Y at a cleared depot. Press Tab or RB twice to reach Conversions. Highlight a pattern and use Enter or A. Each pilot can fit any of the three patterns for free or choose Standard for full direct damage. The conversion stays with you across gun swaps until you change it or the run ends.
 Bank shot reflects off one surface. Aim down sights and look for a green diamond for a hit or a gold one for a weak point. Fork shot hits up to two more visible enemies within 12 m. Aftershock rewards two body hits or two weak hits on one enemy within 2.4 seconds. Fire in combat to record the pattern under Archive > Mods.
 
+PLANET OBJECTIVES
 Complete the marked objective in room 2. Hold Tab for locations. Each destination has two bosses, one in room 3 and another in room 6. Watch the red arc for incoming attacks and the ground markings for special attacks. Your objective can change between visits.
 
 Earth           Keep the vault clear for six seconds. Step away from thorns.
 Luna            Shoot the gold dish cores. Jump at impact or escape the quake.
 Mars            Carry cells to the furnace. Crouch or take cover from flares.
 Europa          Melee the ice anchors. Move inside or outside the ice ring.
-Asteroid Belt   Race through rings 1-3. Dodge the meteor and its fragments.
+Asteroid Belt   Follow the lit rings, or collect ore in any order. Dodge the meteor and its fragments.
 Outer Ruins     Shoot runes in order. Move between the arms of the cross.
 Deimos          Jump inside the purple rings. Follow the lights if an order is marked.
 Io              Enter the glowing vent, then get everyone out of the red ring.
 Titan           Collect the green samples, then hold the gold purifier.
-Neptune         Shoot the rods before time runs out. Watch for the next lit target.
+Neptune         Shoot the glowing cores. If only one is lit, follow the lights. Move around cover if a marker says Blocked.
 
-Open the chest with E. Inspect the three choices with the arrows or W/S. Press Enter, click or use 1-3 to claim one. Replaced gear falls beside the chest. Grab an upgrade or relic to keep your loadout. Upgrades from a depot raise future upgrade costs.
+BONUS CACHE
+The first successful objective action starts a squad timer. Finish in time to reveal three more reward options for each pilot. You can finish off the remaining enemies at your own pace. If time runs out, the regular cache stays available and you keep your progress on the course. Wrong runes still reset the cipher.
+
+In the cache, press Tab, use LB or RB, or click Standard or Bonus to compare both sets as often as you like. Everyone keeps one item from either set. Your choice never takes an item away from another player.
+
+Open the chest with E. Inspect the choices with the arrows or W/S. Press Enter, click or use 1-3 to claim one. Replaced gear falls beside the chest. Grab an upgrade or relic to keep your loadout. Upgrades from a depot raise future upgrade costs.
 
 Starting gear is plain. Guns, blades, grenades and spells from enemies or chests have a level and two rolled stats. Even two Shatter grenades can play differently. Root stops movement while stun interrupts attacks. Bosses recover sooner. Press I to compare your equipment. Try Glacier or Singularity for crowd control, Thunder lance for a precise strike or Solar eruption to punish burning targets.
 

@@ -3,6 +3,7 @@
 #include "VMVisit.h"
 #include "VMesh.h"
 #include "VMInk.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace VMObjective
 {
@@ -154,22 +155,82 @@ void Anchor(FVMesh& M,V Center,float Radius,uint32 C)
     }
 }
 
-void Hoop(FVMesh& M,float Radius,uint32 C)
+// Build a folded strip around the gate axis. Only the ends need caps.
+// A thick outer rim remains visible even when approached edge-on.
+void GateBand(FVMesh& M,double Height,double Begin,double End,double Inner,double Outer,
+              double HalfDepth,int Segments,uint32 C)
 {
-    const float R=FMath::Max(121.f,Radius);
-    auto Arc=[R](float A,float Scale){V D=Radial(A,R*Scale);return V(0,D.X,D.Y+R);};
-    for(int I=0;I<24;I++)
+    auto At=[&](double A,double R,double X)
     {
-        M.Tube(Arc(I*15,1),Arc(I*15+14,1),10,10,I%3?Hull:Alloy,6);
-        M.Tube(Arc(I*15,.92),Arc(I*15+14,.92),4,4,C,6);
-        if(I%3==0) M.Tube(Arc(I*15,1.05),Arc(I*15+7,1.05),6,6,C,6);
+        const V D=Radial(A,R);
+        return V(X,D.X,D.Y+Height);
+    };
+    for(int I=0;I<Segments;++I)
+    {
+        const double A=FMath::Lerp(Begin,End,double(I)/Segments);
+        const double B=FMath::Lerp(Begin,End,double(I+1)/Segments);
+        const V P=At(A,Inner,-HalfDepth),Q=At(A,Outer,-HalfDepth);
+        const V U=At(B,Inner,-HalfDepth),W=At(B,Outer,-HalfDepth);
+        const V X(2*HalfDepth,0,0);
+        M.Quad(P,U,W,Q,C);
+        M.Quad(P+X,Q+X,W+X,U+X,C);
+        M.Quad(Q,W,W+X,Q+X,C);
+        M.Quad(P,P+X,U+X,U,C);
+        if(!I) M.Quad(P,Q,Q+X,P+X,C);
+        if(I+1==Segments) M.Quad(U,U+X,W+X,W,C);
     }
-    for(int Sign:{-1,1})
+}
+
+void Hoop(FVMesh& M,float Radius,uint32 C,int Number,bool Live,bool Ore)
+{
+    const double R=FMath::Max(121.f,Radius);
+    const uint32 Paint=Live?(Ore?0xDE6334:0xF79830):0x485475;
+    // Powder-coated pylons, racing stripes and a clear, full-width lane.
+    for(int Side:{-1,1})
     {
-        V Foot(0,Sign*R*.91,0);
-        M.Box(Foot+Up(13),V(76,46,32),Hull);
-        M.Tube(Foot,Foot+Up(R*.7),11,5,Ceramic,6);
-        M.Tube(Foot+Up(22),Foot+Up(52),13,13,C,6);
+        const V Foot(0,Side*(R-6),0);
+        M.Box(Foot+Up(9),V(92,44,27),Hull);
+        M.Box(Foot+Up(24),V(76,39,9),Alloy);
+        const V A=Foot+Up(28),B=A+V(0,Side*26,65),D=Foot+Up(R);
+        M.Tube(A,B,21,16,Paint,6);
+        M.Tube(B,D,16,12,Hull,6);
+        for(int I=0;I<Number;++I)
+        {
+            const V Mark=FMath::Lerp(A,B,.25+.2*I);
+            M.Tube(Mark,Mark+(B-A)*.094,22,22,Live?White:C,6);
+        }
+        // Split vanes catch the eye from the side. Their points face the
+        // playable opening on both approach and return.
+        if(Live) for(int Face:{-1,1})
+        {
+            const V Nose=D+V(Face*22,-Side*17,0);
+            for(int Dir:{-1,1})
+            {
+                const V Fin=Nose+V(Face*18,Side*44,Dir*37);
+                M.Tube(Fin,Nose,9,7,Hull,4);
+                M.Tube(Fin+V(Face*7,0,0),Nose+V(Face*7,0,0),7,4,C,4);
+            }
+        }
+    }
+    for(int I=0;I<12;++I)
+    {
+        const int A=I*30;
+        GateBand(M,R,A+1,A+29,R-8,R+9,14,3,I%3?Hull:Paint);
+        if(!Live) continue;
+        GateBand(M,R,A+1,A+29,R-14,R-8,15,3,C);
+        if(I<6)
+        {
+            GateBand(M,R,A+4,A+15,R+9,R+16,15,2,Ceramic);
+            GateBand(M,R,A+17,A+23,R+9,R+16,15,1,Paint);
+        }
+    }
+    if(!Live) return;
+    // Tall bars on the crest mirror the gate number printed on each leg.
+    for(int I=0;I<Number;++I)
+    {
+        const double Angle=90.+(I-(Number-1)*.5)*8;
+        GateBand(M,R,Angle-3,Angle+3,R+16,R+42,13,1,Hull);
+        GateBand(M,R,Angle-2,Angle+2,R+22,R+39,14,1,C);
     }
 }
 
@@ -280,25 +341,92 @@ void Condenser(FVMesh& M,uint32 C,bool Purifier,int Samples)
     }
 }
 
-void StormRod(FVMesh& M,V Mid,float Radius,uint32 C)
+void StormRod(FVMesh& M,V Mid,float Radius,uint32 C,int Number,bool Live)
 {
-    M.Tube(Up(-5),Up(24),69,34,Hull,6);
-    M.Tube(Up(24),Mid-Up(44),18,7,Alloy,8);
-    for(int I=0;I<5;++I)
-        M.Tube(Up(28+17*I),Up(38+17*I),33-I*3,27-I*3,I%2?C:Ceramic,7);
-    M.Oval(Mid,V(Radius),C,FRotator::ZeroRotator,10,6);
-    for(int Sign:{-1,1})
+    // A lightning bottle suspended above a three-prong induction coil.
+    // Keep even the raised jaws below the centre of the real hit sphere.
+    const uint32 Copper=Live?0xE88644:0x685662;
+    const uint32 Insulator=Live?Ceramic:Alloy;
+    M.Tube(Up(-7),Up(17),67,56,Hull,9);
+    M.Tube(Up(17),Up(23),56,56,C,9);
+    M.Tube(Up(23),Up(36),56,28,Alloy,9);
+    M.Tube(Up(36),Up(108),20,14,Hull,8);
+    for(int I=0;I<3;++I)
     {
-        const V A(0,Sign*90,92);
-        const V B(0,Sign*110,211);
-        M.Tube(Up(17),A,10,13,Hull,6);
-        M.Tube(A,B,12,4,Ceramic,6);
-        M.Tube(B,B+Up(20),5,1,C,5);
-        const V Fork=B+V(0,-Sign*31,-31);
-        M.Tube(B,Fork,3,3,C,4);
-        M.Tube(Fork,Fork+Up(20),4,2,C,4);
-        M.Tube(Fork+Up(20),Mid,2,5,C,4);
+        const double H=42+18*I;
+        M.Tube(Up(H),Up(H+11),29,23,Copper,9);
+        M.Tube(Up(H+11),Up(H+16),22,20,I<Number?C:Hull,9);
     }
+    M.Tube(Up(100),Up(114),20,34,Insulator,9);
+    M.Tube(Up(114),Up(120),34,30,C,9);
+    for(int I=0;I<3;++I)
+    {
+        const double A=120*I;
+        const V Knee=Radial(A,85,78);
+        const V Claw=Radial(A,Live?92:59,Live?150:129);
+        M.Tube(Radial(A,38,20),Knee,17,11,Hull,6);
+        M.Tube(Knee,Claw,14,10,Insulator,5);
+        M.Tube(Claw,Claw+Up(8),12,11,Copper,6);
+        M.Tube(Claw+Up(8),Claw+Up(22),9,3,C,6);
+        if(Live)
+        {
+            const V Tip=Claw+Up(22),Bend=Radial(A+5,71,191),Arc=Radial(A-5,71,182);
+            M.Tube(Tip,Bend,2,3,C,4);
+            M.Tube(Bend,Arc,3,2,White,4);
+            M.Tube(Arc,Mid+Radial(A,Radius-6,15),2,4,C,4);
+        }
+    }
+    M.Oval(Mid,V(Radius),Live?C:0x303755,FRotator::ZeroRotator,14,8);
+    if(!Live)
+    {
+        // Locked rods keep their collision silhouette, with a dark shutter
+        // and matte horizontal bands instead of a bright shootable badge.
+        M.Tube(Mid-Up(8),Mid+Up(8),Radius+1,Radius+1,C,12);
+        for(int Side:{-1,1})
+            M.Tube(Mid+Up(Side*30),Mid+Up(Side*38),Radius*.86f,Radius*.72f,Alloy,12);
+    }
+}
+
+// Faces the viewer from the near pole of the sphere. The bright margin
+// still belongs to the target, so hitting the symbol or its rim counts.
+void Bolt(FVMesh& M,double Radius,uint32 Tint)
+{
+    const V Front(-Radius,0,0);
+    M.Tube(Front+V(7,0,0),Front-V(1,0,0),Radius*.74,Radius*.67,0x1C4077,12);
+    M.Tube(Front-V(1,0,0),Front-V(2,0,0),Radius*.61,Radius*.61,Hull,12);
+    const V Center=Front-V(4,0,0);
+    const V A=Center+V(0,12,27),B=Center+V(0,-12,0);
+    const V D=Center+V(0,12,0),E=Center+V(0,-12,-27);
+    M.Tube(A,B,1,7,White,5);
+    M.Tube(B,D,5,5,White,5);
+    M.Tube(D,E,7,1,White,5);
+    for(int J=0;J<4;++J)
+    {
+        const V P=Radial(J*90,Radius+7);
+        for(int Side:{-1,1})
+        {
+            const V Q=Radial(J*90+Side*13,Radius+23);
+            M.Tube(V(0,Q.X,Q.Y),V(0,P.X,P.Y),2,5,Tint,4);
+        }
+    }
+}
+
+void Secured(FVMesh& M,uint32 C)
+{
+    // The raised assembly retracts into a low beacon after the last hit.
+    // Four check marks stay readable from the next approach.
+    M.Tube(Up(-6),Up(9),53,47,Hull,12);
+    M.Tube(Up(9),Up(13),47,43,C,12);
+    M.Tube(Up(13),Up(16),41,39,Alloy,12);
+    M.Tube(Up(16),Up(18),36,34,Hull,12);
+    for(int I=0;I<4;++I)
+    {
+        const V Out=Radial(I*90,1),Side=Radial(I*90+90,1);
+        const V Tip=Out*27+Up(19)-Side*2;
+        M.Tube(Tip,Tip-Out*6-Side*6,2,2,C,4);
+        M.Tube(Tip,Tip-Out*13+Side*13,2,2,C,4);
+    }
+    M.Tube(Up(18),Up(21),8,6,C,8);
 }
 
 void Footprint(FVMesh& M,const FVMLevel& Level,const FNode& Node)
@@ -361,6 +489,9 @@ void Render(AVMState* S,float Dt)
     FVisual& View=*S->ObjectiveView;
     View.Age+=Dt;
     const bool Alt=VMVisit::Alternate(R);
+    const bool HasTarget=Shootable(R) || R.Destination()==3;
+    const auto* Viewer=HasTarget?Cast<AVMPilot>(UGameplayStatics::GetPlayerPawn(S,0)):nullptr;
+    const V Eye=Viewer?Viewer->Origin():S->Level.Start;
     for(int I=0;I<Markers.Num();I++)
     {
         const auto& Node=Markers[I];
@@ -369,7 +500,10 @@ void Render(AVMState* S,float Dt)
         const bool Live=Node.Active && !Node.Complete;
         const float Progress=Alt?FMath::Clamp(R.Charge*3-Node.Id,0.f,1.f):R.Charge;
         const int Units=R.Destination()==0?FMath::FloorToInt(Progress*20):R.ObjectiveStep;
-        const int Key=Units*32+int(Node.Tint==VM::Red)*16+Node.Id*4+int(Node.Complete)*2+int(Live);
+        // Advancing a gate or rod changes only the previous and next props.
+        // Avoid uploading the remaining untouched geometry on every hit.
+        const int Phase=R.Destination()==4 || R.Destination()==9?0:Units;
+        const int Key=Phase*32+int(Node.Tint==VM::Red)*16+Node.Id*4+int(Node.Complete)*2+int(Live);
         if(Part.Appearance!=Key || !Part.Body.IsValid())
         {
             Part.Appearance=Key;
@@ -381,9 +515,7 @@ void Render(AVMState* S,float Dt)
             if(Node.Complete && R.Destination()!=0 && !(R.Destination()==2 && Node.Id>=2))
             {
                 // Leave a low confirmation plate, never an intact false target.
-                Model.Tube(Up(-3),Up(9),44,34,Hull,8);
-                Model.Tube(Up(9),Up(13),34,32,Tint,8);
-                Model.Tube(Up(13),Up(16),24,24,Alloy,8);
+                Secured(Model,Tint);
             }
             else switch(R.Destination())
             {
@@ -404,7 +536,7 @@ void Render(AVMState* S,float Dt)
                     }
                     break;
                 case 4:
-                    Hoop(Model,Node.Radius,Tint);
+                    Hoop(Model,Node.Radius,Tint,I+1,Live,Alt);
                     if(Alt) for(int J=-1;J<=1;++J)
                     {
                         const V Vein(0,48*J,Node.Radius-29*FMath::Abs(J));
@@ -424,7 +556,7 @@ void Render(AVMState* S,float Dt)
                 case 6: GravityWell(Model,Tint); break;
                 case 7: Vent(Model,Tint,Node.Tint==VM::Red); break;
                 case 8: Condenser(Model,Tint,Node.Id==3,Units); break;
-                case 9: StormRod(Model,Target,Node.Radius,Tint); break;
+                case 9: StormRod(Model,Target,Node.Radius,Tint,I+1,Live); break;
             }
             // Only run when a model changes. The thin, moving compass and
             // the ground marks are separate meshes with no reverse shell.
@@ -437,8 +569,9 @@ void Render(AVMState* S,float Dt)
             if(Live)
             {
                 FVMesh Cue;
-                if((!Shootable(R) && R.Destination()!=3) || Node.Halo>0)
+                if(!HasTarget || Node.Halo>0)
                     Footprint(Cue,S->Level,Node);
+                else if(R.Destination()==9) Bolt(Cue,Node.Radius,Tint);
                 else
                 {
                     // Four bright inward brackets leave the hit sphere clear.
@@ -453,10 +586,14 @@ void Render(AVMState* S,float Dt)
                 Part.Compass->SetRelativeLocation(Node.Pos);
             }
         }
-        if(Part.Compass.IsValid() && Node.Halo<=0 && (Shootable(R) || R.Destination()==3))
+        if(Part.Compass.IsValid() && Node.Halo<=0 && HasTarget)
         {
-            FRotator Spin=Part.Body->GetRelativeRotation();
-            Spin.Roll=View.Age*32;
+            const V Direction=Node.Pos+Target-Eye;
+            const bool Visible=Direction.SizeSquared()>FMath::Square(Node.Radius+15.f);
+            if(Part.Compass->IsVisible()!=Visible) Part.Compass->SetVisibility(Visible);
+            if(!Visible) continue;
+            FRotator Spin=Direction.Rotation();
+            if(R.Destination()!=9 && (!Viewer || Viewer->Shake>0)) Spin.Roll=View.Age*32;
             Part.Compass->SetRelativeLocationAndRotation(Node.Pos+Target,Spin);
         }
     }

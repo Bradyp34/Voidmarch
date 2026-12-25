@@ -83,6 +83,11 @@ int Pick(const FVMRun& R,const FVMKit& K,const VMReward::FHand& Cards)
     return Best;
 }
 
+bool Prefer(const FVMRun& R,const FVMKit& K,const VMReward::FCard& Next,const VMReward::FCard& Current)
+{
+    return Score(R,K,Next)>Score(R,K,Current);
+}
+
 void Spend(AVMPilot& P)
 {
     if(!P.State || !P.State->Test || !P.HasAuthority() || P.GetNetMode()!=NM_Standalone) return;

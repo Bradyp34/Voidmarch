@@ -2,7 +2,9 @@
 #if !UE_BUILD_SHIPPING
 #include "Engine/Engine.h"
 #include "VMArena.h"
+#include "VMBuild.h"
 #include "VMObjective.h"
+#include "VMReward.h"
 
 // Disposable worlds only (-VMPlanetTest -VMNetCheck). A guest acknowledges each
 // observed milestone with one reliable ADS press. The host releases it before
@@ -10,9 +12,9 @@
 // No test-only RPC or client permission is added to a normal game.
 void VMPlanetTest(AVMState* S,float Dt)
 {
-    enum ECheck { Blocked, Restored, Wiped, Objective, First, Depot, Hunt, Final, Extract };
+    enum ECheck { Blocked, Restored, Wiped, Objective, CachePick, First, Depot, Hunt, Final, Extract };
     static const TCHAR* Names[]={TEXT("blocked"),TEXT("restored"),TEXT("wiped"),TEXT("objective"),
-        TEXT("boss3"),TEXT("depot4"),TEXT("hunt5"),TEXT("boss6"),TEXT("extracted")};
+        TEXT("cache"),TEXT("boss3"),TEXT("depot4"),TEXT("hunt5"),TEXT("boss6"),TEXT("extracted")};
     static_assert(UE_ARRAY_COUNT(Names)==Extract+1);
     struct FProgress
     {
@@ -20,6 +22,8 @@ void VMPlanetTest(AVMState* S,float Dt)
         int32 World=0,Step=Blocked,Room=0,Layout=0,LastSerial=INDEX_NONE;
         float Wait=0;
         bool Ready=false;
+        bool Requested=false;
+        FVMKit Expected,GuestKit;
     };
     static FProgress T;
     if(T.State.Get()!=S){ T=FProgress(); T.State=S; }
@@ -97,6 +101,53 @@ void VMPlanetTest(AVMState* S,float Dt)
     if(Host && T.Step==Blocked && (R.Stage!=VM::Fight || !R.Hold() || R.Charge>=1))
     {Fail(TEXT("premature objective clear"));return;}
 
+    // The previous milestone confirms a real objective clear to both peers.
+    // Alternate which pilot opens the bonus page. Both take the same index
+    // so ignoring the page or applying both requests changes the expected kit.
+    if(T.Step==CachePick && !T.Requested)
+    {
+        if(!R.BonusCache() || R.BonusTime!=0) return Fail(TEXT("missing earned bonus"));
+        const int Slot=T.World%3;
+        const bool Extra=bool(T.World%2)==Host;
+        if(Host)
+        {
+            for(int I=0;I<Crew.Num();++I)
+            {
+                auto* P=Crew[I];
+                P->SetActorLocation(S->Level.Stations[0]+FVector(-115,I*96,94),false,nullptr,ETeleportType::TeleportPhysics);
+                if(!P->Near(0) || P->Kit.Claimed) return Fail(TEXT("cache staging"));
+            }
+        }
+        else if(!Remote->Kit.Claimed) return; // Wait for the host's independent pick.
+        auto Predict=[&](AVMPilot* P,bool Bonus,FVMKit& Out)
+        {
+            const auto View=P->ViewRun();
+            Out=P->Kit;
+            const auto Base=VMReward::Deal(View,Out);
+            const auto Other=VMReward::BonusHand(View,Out);
+            if(Out.Claimed || Base[Slot]==Other[Slot] || !VMReward::Apply(Bonus?Other[Slot]:Base[Slot],Out))
+                return false;
+            int Seen=INDEX_NONE;
+            for(const auto& Card:Base) if(Card.Kind==VMReward::EKind::Surge) Seen=Card.Id;
+            VMBuild::Earn(View,Out,Seen);
+            Out.Claimed=true;
+            Out.Ammo=Out.MaxAmmo();
+            return Out.Insights==P->Kit.Insights+R.InsightPay();
+        };
+        if(!Predict(Local,Extra,T.Expected) || (Host && Remote && !Predict(Remote,!Extra,T.GuestKit)))
+            return Fail(TEXT("invalid cache hand"));
+        auto Request=[&](bool Bonus){
+            Local->Act(Bonus?97:10+VM::Loot,Bonus?4*R.Serial+Slot:Slot,FVector::ForwardVector);
+        };
+        Local->Act(97,4*(R.Serial-1)+(Slot+1)%3,FVector::ForwardVector);
+        Request(Extra);
+        Request(!Extra);
+        T.Requested=true;
+        if(Host && (!Local->Kit.Claimed || (Remote && Remote->Kit.Claimed)))
+            return Fail(TEXT("personal claim leaked"));
+        return;
+    }
+
     // After a confirmed clear, take a real card and gather at the middle gate.
     // Wait for both peers to observe the depot and hunt before claiming.
     const bool WaitingReward=(T.Step==Depot && R.Leg==4) || (T.Step==Hunt && R.Leg==5);
@@ -133,13 +184,21 @@ void VMPlanetTest(AVMState* S,float Dt)
     case Restored:
         Reached=R.Serial!=T.Room && R.Layout()==T.Layout && R.Leg==2 && R.Stage==VM::Fight &&
             R.CanResume && R.SavedCount==Crew.Num() && R.Remaining>0 && R.Kills==0 &&
-            R.ObjectiveStep==0 && R.ObjectiveMask==0 && R.ObjectiveTime==0 && R.Charge==0;
+            R.ObjectiveStep==0 && R.ObjectiveMask==0 && R.ObjectiveTime==0 && R.Charge==0 &&
+            R.ObjectiveBonus==FVMRun::Waiting && R.BonusTime==0;
         break;
     case Wiped:
         Reached=R.Stage==VM::Lost && !R.CanResume && R.Leg==2;
         break;
     case Objective:
         Reached=R.Leg==2 && R.Stage==VM::Reward && R.Charge>=1 && R.Remaining==0;
+        T.Requested=false;
+        break;
+    case CachePick:
+        Reached=R.Leg==2 && R.Stage==VM::Gate && Local->Kit.Claimed && (!Remote || Remote->Kit.Claimed);
+        if(Reached && (R.BonusCache() || !FVMKit::StaticStruct()->CompareScriptStruct(&T.Expected,&Local->Kit,0) ||
+            (Host && Remote && !FVMKit::StaticStruct()->CompareScriptStruct(&T.GuestKit,&Remote->Kit,0))))
+            return Fail(TEXT("wrong page, stale request or duplicate claim"));
         break;
     case Depot:
         Reached=WaitingReward && R.Cache() && R.Danger()==0 && R.Stage==VM::Reward && R.Remaining==0;
@@ -168,6 +227,9 @@ void VMPlanetTest(AVMState* S,float Dt)
     }
     if(Host && Remote && !Remote->Scoped) return;
     if(Host && Remote) Remote->Scoped=false;
+    if(T.Step==CachePick)
+        UE_LOG(LogTemp,Display,TEXT("VM PLANET CACHE %s world=%d bonus=%d slot=%d claims=1 insight=%d"),
+            Role,T.World,int(bool(T.World%2)==Host),T.World%3,R.InsightPay());
     UE_LOG(LogTemp,Display,TEXT("VM PLANET CHECK %s world=%d check=%s layout=%d"),
         Role,T.World,Names[T.Step],R.Layout());
     if(Host)

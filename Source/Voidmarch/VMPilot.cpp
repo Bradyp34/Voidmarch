@@ -591,6 +591,13 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             }
             return;
         }
+        const bool ExtraHand=Screen==VM::Loot && State->Run.BonusCache();
+        if(ExtraHand && (Tap(EKeys::Tab) || Tap(EKeys::Gamepad_LeftShoulder) || Tap(EKeys::Gamepad_RightShoulder)))
+        {
+            Panel=1-Panel;
+            State->Sound(6,.34f);
+            return;
+        }
         if((Screen==VM::Loot || Screen==VM::RouteMap) && (NextTab || Prev)) Step=Prev?-1:1;
         FVMMenuPointer::Navigate(CountNow,Step,Wheel,First,Selected);
         if(Step) State->Sound(6,.26f);
@@ -618,6 +625,16 @@ void AVMPilot::ReadInput(float Dt,APlayerController* PC)
             FVector2D Next(MX/Scale,MY/Scale);
             const bool Clicked=Tap(EKeys::LeftMouseButton);
             const bool Pointing=MenuPointer.Hover(Next,Dt,Step!=0,Clicked,Wheel!=0);
+            if(ExtraHand && Clicked)
+            {
+                const int Tab=VMCacheLayout::PageAt((MX-VX*.5f)/Scale,(MY-VY*.5f)/Scale);
+                if(Tab!=INDEX_NONE)
+                {
+                    Panel=Tab;
+                    State->Sound(6,.34f);
+                    return;
+                }
+            }
             if(Screen==VM::RouteMap && Clicked)
             {
                 // A route stays pinned when the pointer crosses another card on its way to Travel.

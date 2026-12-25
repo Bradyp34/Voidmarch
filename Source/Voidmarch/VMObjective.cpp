@@ -54,6 +54,24 @@ FVector Flank(const FVMLevel& L,FVector Ideal,FVector Previous)
     return Result;
 }
 
+// The race starts once, on the first productive action. Losing a cell
+// or missing a rune never refreshes the clock.
+void Progress(AVMState* S)
+{
+    auto& R=S->Run;
+    if(!R.Branched() || R.ObjectiveBonus>=FVMRun::EarnedBonus) return;
+    if(R.ObjectiveBonus==FVMRun::Waiting)
+    {
+        R.BonusTime=BonusLimit(R);
+        R.ObjectiveBonus=FVMRun::Racing;
+        S->ForceNetUpdate();
+    }
+    if(R.Charge<1) return;
+    R.ObjectiveBonus=FVMRun::EarnedBonus;
+    R.BonusTime=0;
+    S->ForceNetUpdate();
+}
+
 void Credit(AVMState* S,const FNode& Node)
 {
     FVMRun& R=S->Run;
@@ -63,6 +81,7 @@ void Credit(AVMState* S,const FNode& Node)
     if(R.Destination()==5 && R.ObjectiveStep==3 && VMVisit::Alternate(R)) R.ObjectiveMask=1<<Node.Id;
     R.Charge=float(R.ObjectiveStep)/Steps(R);
     if(R.Charge>=1) R.ObjectiveTime=0;
+    Progress(S);
     const FVector C=Center(R,Node);
     S->FX(C,C,Node.Tint,120,R.Charge>=1?13:5);
     S->ForceNetUpdate();
@@ -120,6 +139,24 @@ bool Shootable(const FVMRun& R)
 {
     const int32 Id=R.Destination();
     return Id==1 || Id==5 || Id==9;
+}
+
+bool BlocksShot(const FVMRun& R,const FNode& Node)
+{
+    // Unpowered rods are transparent to bullets. Wrong cipher symbols
+    // remain valid contacts so the player still has to read the sequence.
+    return !Node.Complete && (R.Destination()!=9 || Node.Active);
+}
+
+float BonusLimit(const FVMRun& R)
+{
+    // Measured from first contact, allowing more time for longer routes.
+    constexpr float Limits[][2]={
+        {10,24},{10,19},{37,34},{18,21},{19,16},
+        {11,17},{19,22},{19,19},{25,25},{18,22}
+    };
+    static_assert(UE_ARRAY_COUNT(Limits)==VMTravel::Count);
+    return Limits[FMath::Clamp(R.Destination(),0,VMTravel::Count-1)][int(VMVisit::Alternate(R))];
 }
 
 bool InRange(const AVMPilot* P,const FNode& Node)
@@ -256,7 +293,7 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
 {
     const auto& R=S->Run;
     const int32 N=R.ObjectiveStep;
-    if(R.Charge>=1) return R.Remaining>0?TEXT("Secured  /  Clear remaining hostiles"):TEXT("Secured");
+    if(R.Charge>=1) return R.Remaining>0?TEXT("Finish off the remaining enemies."):TEXT("Secured");
     const bool Alt=VMVisit::Alternate(R);
     if(R.Destination()==0)
     {
@@ -264,10 +301,10 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
         const float Seconds=FMath::Max(.1f,Blocked?R.ObjectiveTime:CaptureLeft(R,Alt));
         if(Alt)
         {
-            if(Blocked) return FString::Printf(TEXT("Relay %d/3  /  Freeze or kill foes  /  %.1f s"),N+1,Seconds);
+            if(Blocked) return FString::Printf(TEXT("Freeze or kill foes on relay %d. %.1f s left."),N+1,Seconds);
             return FString::Printf(TEXT("Hold relay %d/3 for %.1f s"),N+1,Seconds);
         }
-        if(Blocked) return FString::Printf(TEXT("Freeze or kill foes in the ring  /  %.1f s"),Seconds);
+        if(Blocked) return FString::Printf(TEXT("Freeze or kill foes in the ring. %.1f s left."),Seconds);
         return FString::Printf(TEXT("Stay in the ring for %.1f s"),Seconds);
     }
     switch(R.Destination())
@@ -277,8 +314,8 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
     case 8: return N<3?TEXT("Run through the green sample pods."):
         FString::Printf(TEXT("Hold the gold purifier for %.1f s."),FMath::Max(.1f,16.f*(1-R.Charge)));
     case 9:
-        if(N==0) return Alt?TEXT("Shoot the lit rod to start the timer."):TEXT("Shoot any rod to start the timer.");
-        return Alt?TEXT("Shoot the lit rods in order."):TEXT("Shoot the other rods before time runs out.");
+        return Alt?FString::Printf(TEXT("Shoot the glowing core on rod %d."),N+1):
+            N==2?TEXT("Shoot the last glowing core."):TEXT("Shoot all three glowing cores in any order.");
     }
     if(Alt)
     {
@@ -294,21 +331,23 @@ FString Instruction(const AVMState* S,const AVMPilot* P)
                 return TEXT("Escort your crew to the marked sinks");
             return TEXT("Take a cell from the central depot");
         case 3: return FString::Printf(TEXT("[%s] Melee lit anchor %d of 3"),*P->Button(VM::MeleeKey),N+1);
-        case 4: return TEXT("Pass through all three ore rings  /  Any order");
+        case 4: return TEXT("Run through the ore rings in any order.");
         case 5: return FString::Printf(TEXT("Shoot %s  /  %s > %s > %s > %s > %s"),Runes[Rune(R,N)],
             Runes[Rune(R,0)],Runes[Rune(R,1)],Runes[Rune(R,2)],Runes[Rune(R,3)],Runes[Rune(R,4)]);
         }
     }
     switch(R.Destination())
     {
-    case 1: return FString::Printf(TEXT("Shoot the gold dish cores  /  %d of 3"),N);
+    case 1: return FString::Printf(TEXT("Shoot the gold dish cores. %d of 3 hit."),N);
     case 2:
-        if(P->Cargo>=0) return FString::Printf(TEXT("Carry cell %s into the furnace ring"),P->Cargo?TEXT("B"):TEXT("A"));
+        if(P->Cargo>=0) return FString::Printf(TEXT("Carry cell %s into the furnace ring."),P->Cargo?TEXT("B"):TEXT("A"));
         if(!Nodes(S).ContainsByPredicate([](const FNode& Node){return Node.Id<2 && Node.Active;}))
             return TEXT("Escort your crew to the furnace");
-        return FString::Printf(TEXT("Walk into a coolant cell  /  %d of 2 delivered"),N);
-    case 3: return FString::Printf(TEXT("[%s] Melee the ice anchors  /  %d of 3"),*P->Button(VM::MeleeKey),N);
-    case 4: return N?FString::Printf(TEXT("Cross ring %d of 3 before time runs out"),N+1):TEXT("Enter ring 1 to start the timed run");
+        return FString::Printf(TEXT("Pick up a coolant cell. %d of 2 delivered."),N);
+    case 3: return FString::Printf(TEXT("[%s] Smash the ice anchors. %d of 3 broken."),*P->Button(VM::MeleeKey),N);
+    case 4:
+        if(R.Branched()) return FString::Printf(TEXT("Run through ring %d of 3."),N+1);
+        return N?FString::Printf(TEXT("Cross ring %d of 3 before time runs out"),N+1):TEXT("Enter ring 1 to start the timed run");
     case 5: return FString::Printf(TEXT("Shoot %s  /  %s > %s > %s"),Runes[Rune(R,N)],
         Runes[Rune(R,0)],Runes[Rune(R,1)],Runes[Rune(R,2)]);
     }
@@ -324,14 +363,13 @@ void Strike(AVMPilot* P,const FNode& Target)
     if(!InRange(P,Target) || (R.Destination()==3 && VMVisit::Alternate(R) && Target.Id!=R.ObjectiveStep)) return;
     if(R.Destination()==5 && Target.Id!=Rune(R,R.ObjectiveStep))
     {
-        Restart(S,TEXT("Wrong rune  /  Sequence reset"));
+        Restart(S,TEXT("Wrong rune. Start the sequence again."));
         return;
     }
     if(R.Destination()==9)
     {
         if(!Target.Active || (VMVisit::Alternate(R) && Target.Id!=R.ObjectiveStep)) return;
-        if(!R.ObjectiveStep) R.ObjectiveTime=VMVisit::Alternate(R)?22.f:18.f;
-        else if(R.ObjectiveTime<=0) return;
+        // Missing the bonus leaves the circuit charged.
     }
     if(Shootable(R) || R.Destination()==3) Credit(S,Target);
 }
@@ -355,12 +393,16 @@ void Step(AVMState* S,float Dt)
     FVMRun& R=S->Run;
     if(!S->HasAuthority() || !Live(R)) return;
     const int32 Dest=R.Destination();
-    if(Dest==9)
+    if(R.ObjectiveBonus==FVMRun::Racing)
     {
-        if(R.ObjectiveStep && (R.ObjectiveTime-=Dt)<=0)
-            Restart(S,TEXT("Charge lost. Shoot a rod to try again."));
-        return;
+        R.BonusTime=FMath::Max(0.f,R.BonusTime-Dt);
+        if(R.BonusTime<=0)
+        {
+            R.ObjectiveBonus=FVMRun::MissedBonus;
+            S->ForceNetUpdate();
+        }
     }
+    if(Dest==9) return;
     if(Dest!=0 && Dest!=2 && Dest!=4 && Dest!=6 && Dest!=7 && Dest!=8) return;
     const auto Points=Nodes(S);
     if(Points.IsEmpty()) return;
@@ -396,6 +438,7 @@ void Step(AVMState* S,float Dt)
         {
             ++R.ObjectiveStep;
             R.Charge=float(R.ObjectiveStep)/Steps(R);
+            Progress(S);
             S->FX(N.Pos,N.Pos,0xFF5C31,195,5);
             S->ForceNetUpdate();
         }
@@ -432,6 +475,7 @@ void Step(AVMState* S,float Dt)
             // than one relay per tick by standing at all three in advance.
             const float Goal=CaptureGoal(R,Alt);
             R.Charge=FMath::Min(Goal,R.Charge+Dt/CaptureDuration(Alt));
+            Progress(S);
             if(R.Charge>=Goal)
             {
                 ++R.ObjectiveStep;
@@ -472,8 +516,9 @@ void Step(AVMState* S,float Dt)
                 if((Busy&(1<<I)) || !Inside(Points[I],P)) continue;
                 Busy|=1<<I;
                 P->Cargo=I;
-                P->Tell(Alt?(I?TEXT("Cell B  /  Find gold sink B"):TEXT("Cell A  /  Find blue sink A")):
-                    TEXT("Coolant acquired  /  Return to furnace"),5);
+                Progress(S);
+                P->Tell(Alt?(I?TEXT("Take cell B to the gold sink."):TEXT("Take cell A to the blue sink.")):
+                    TEXT("Take the coolant to the furnace."),5);
                 break;
             }
         }
@@ -485,17 +530,17 @@ void Step(AVMState* S,float Dt)
             if(N.Active && Team.ContainsByPredicate([&](const AVMPilot* P){return Inside(N,P);})) Credit(S,N);
         return;
     }
-    if(R.ObjectiveStep>0)
+    if(!R.Branched() && R.ObjectiveStep>0)
     {
         R.ObjectiveTime-=Dt;
-        if(R.ObjectiveTime<=0) { Restart(S,TEXT("Time expired  /  Return to ring 1")); return; }
+        if(R.ObjectiveTime<=0) { Restart(S,TEXT("Time expired. Return to ring 1.")); return; }
     }
     const auto& Next=Points[R.ObjectiveStep];
     for(auto* P:Team) if(Inside(Next,P))
     {
         // Any crewmate can take the next ring. Allow extra time for detours
         // through generated walls, then shorten the window later in the run.
-        if(!R.ObjectiveStep)
+        if(!R.Branched() && !R.ObjectiveStep)
         {
             const double Distance=FVector::Dist2D(Next.Pos,Points[1].Pos)+FVector::Dist2D(Points[1].Pos,Points[2].Pos);
             R.ObjectiveTime=FMath::CeilToFloat(Distance/600.)+8-R.Leg/4;

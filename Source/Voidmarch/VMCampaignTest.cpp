@@ -409,7 +409,7 @@ struct FTest
         P.Interact();
         Offers=3;
         if(P.Screen!=VM::Loot || P.Count()!=Offers) return TEXT("reward menu size");
-        const auto Hand=Deal(S.Run,P.Kit);
+        auto Hand=Deal(S.Run,P.Kit);
         if(Diversion>=0 && Leg==3)
         {
             const int Slot=ChargedSlot(S.Run,Hand);
@@ -451,6 +451,23 @@ struct FTest
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
         if(Combat && !Paths) Pick=Keep;
         if(Invest) Pick=VMDeepBuild::Pick(S.Run,P.Kit,Hand);
+        if(Deep && S.Run.Hold())
+        {
+            const bool Draft=Invest && FParse::Param(FCommandLine::Get(),TEXT("VMBonusPilot"));
+            if(Draft && S.Run.BonusCache())
+            {
+                const auto Extra=BonusHand(S.Run,P.Kit);
+                const int OtherPick=VMDeepBuild::Pick(S.Run,P.Kit,Extra);
+                if(VMDeepBuild::Prefer(S.Run,P.Kit,Extra[OtherPick],Hand[Pick]))
+                {
+                    Hand=Extra;
+                    Pick=OtherPick;
+                    P.Panel=1;
+                }
+            }
+            UE_LOG(LogTemp,Display,TEXT("VM DEEP OBJECTIVE world=%d dest=%d earned=%d page=%d"),
+                World,S.Run.Destination(),int(S.Run.BonusCache()),P.Panel);
+        }
         if(Pick<0 || Pick>=Offers) return TEXT("invalid cache choice");
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];

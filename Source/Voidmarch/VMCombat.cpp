@@ -354,7 +354,7 @@ void AVMPilot::Shoot(FVector D)
         const VMObjective::FNode* Target=nullptr;
         for(const auto& Node:Targets)
         {
-            if(Node.Complete) continue;
+            if(!VMObjective::BlocksShot(Run,Node)) continue;
             const FVector At=VMObjective::Center(Run,Node);
             // Nonblocking props can enclose the camera. Never catch an
             // outbound shot at distance zero while the pilot looks away.

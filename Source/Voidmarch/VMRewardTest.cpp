@@ -9,17 +9,18 @@
 
 namespace
 {
-bool TestRouteRewards()
+bool HighRoll(int32 Code)
 {
-    using namespace VMReward;
     // Minimum top-quarter values for power, radius, root, stun, cooldown,
     // speed, stability, loading and capacity, in their serialized units.
     constexpr int Floor[]={0,15,27,16,8,20,10,22,22,27};
-    auto HighRoll=[&](int32 Code)
-    {
-        const int Stat=Code/100;
-        return Stat>0 && Stat<int(UE_ARRAY_COUNT(Floor)) && Code%100>=Floor[Stat];
-    };
+    const int Stat=Code/100;
+    return Stat>0 && Stat<int(UE_ARRAY_COUNT(Floor)) && Code%100>=Floor[Stat];
+}
+
+bool TestRouteRewards()
+{
+    using namespace VMReward;
     int Hands=0,Elite=0,Stacked=0,Slots=0,Kinds=0,Surges[3]={},Pairs[3]={};
     for(int Sample=0;Sample<192;++Sample)
     {
@@ -109,6 +110,97 @@ bool TestRouteRewards()
         Surges[0]<Surges[1] && Surges[1]<Surges[2] && Pairs[0]<Pairs[1] && Pairs[1]<Pairs[2];
 }
 
+bool TestBonusHand()
+{
+    using namespace VMReward;
+    int Hands=0,Worlds=0,Elite=0,Slots=0,Types=0,Artifacts=0;
+    for(int Op=0;Op<int(UE_ARRAY_COUNT(VM::Ops));++Op)
+    for(int Depth=0;Depth<VMTravel::Stops;++Depth)
+    for(int Rank=0;Rank<3;++Rank)
+    for(int State=0;State<4;++State)
+    {
+        FVMRun R;
+        R.Stage=VM::Reward; R.World=Depth; R.Leg=2; R.Route=Rank;
+        R.Seed=481537+137*Hands;
+        R.VisitVersion=FVMRun::CurrentVisit;
+        R.Itinerary=VMTravel::Roll(R.Seed);
+        R.ChoiceBits=(Rank+1)<<2;
+        R.Charge=1;
+        FVMKit K;
+        K.Op=Op; K.Gun=VM::Ops[Op].Gun; K.Blade=VM::Ops[Op].Blade; K.Power=VM::Ops[Op].Power;
+        if(State&1)
+        {
+            R.XP=900; R.ClearMask=7;
+            R.GunMask=(1<<UE_ARRAY_COUNT(VM::Guns))-1;
+            R.PowerMask=(1<<UE_ARRAY_COUNT(VM::Powers))-1;
+            R.BladeMask=(1<<UE_ARRAY_COUNT(VM::Blades))-1;
+            K.Power=7;
+        }
+        if(State&2){K.Relics=(1<<UE_ARRAY_COUNT(VM::Artifacts))-1; K.Surges=7;}
+        auto OrdinaryOnly=[&]()
+        {
+            if(R.BonusCache()) return false;
+            const auto A=Deal(R,K),B=BonusHand(R,K);
+            for(int I=0;I<3;++I) if(A[I]!=B[I]) return false;
+            return true;
+        };
+        R.ObjectiveBonus=FVMRun::MissedBonus;
+        if(!OrdinaryOnly()) return false;
+        const auto Original=Deal(R,K);
+        R.ObjectiveBonus=FVMRun::EarnedBonus;
+        R.Leg=3;
+        if(!OrdinaryOnly()) return false;
+        R.Leg=2;
+        R.Stage=VM::Fight;
+        if(!OrdinaryOnly()) return false;
+        R.Stage=VM::Reward;
+        if(!R.BonusCache()) return false;
+        const auto A=BonusHand(R,K),Standard=Deal(R,K),B=BonusHand(R,K);
+        const int Featured=BonusSlot(R,A);
+        if((Featured>=0)!=(Rank>0) || Featured>2 || ChargedSlot(R,A)!=INDEX_NONE) return false;
+        int Gear=0,Keep=0;
+        for(int I=0;I<3;++I)
+        {
+            const auto& C=A[I];
+            auto Copy=K;
+            if(Original[I]!=Standard[I] || C!=B[I] || C.Kind==A[(I+1)%3].Kind ||
+                !Apply(C,Copy) || Copy.Money!=K.Money || Copy.Surges!=K.Surges) return false;
+            for(const auto& D:Standard) if(C.Kind==D.Kind && C.Id==D.Id) return false;
+            if(C.Kind==EKind::Upgrade)
+            {
+                if(C.Tier!=(Rank==2?2:1) || (C.Id==5 && K.Power==7)) return false;
+                ++Keep;
+            }
+            else if(C.Kind==EKind::Artifact)
+            {
+                if(K.Has(C.Id) || !Copy.Has(C.Id)) return false;
+                ++Artifacts;
+            }
+            else
+            {
+                const bool Gun=C.Kind==EKind::Gun,Blade=C.Kind==EKind::Melee;
+                if(!VMArchive::MayDrop(R,Gun?1:Blade?3:2,C.Id) || C.Id==(Gun?K.Gun:Blade?K.Blade:K.Power) ||
+                    C.Roll.Level!=VMPressure::GunTier(R)+(I==Featured?Rank:0)) return false;
+                ++Gear;
+                if(I==Featured && Rank==2)
+                {
+                    if(!HighRoll(C.Roll.First) || !HighRoll(C.Roll.Second)) return false;
+                    Slots|=1<<I;
+                    Types|=1<<int(C.Kind);
+                    ++Elite;
+                }
+            }
+        }
+        if(!Gear || Keep!=1) return false;
+        Worlds|=1<<R.Destination();
+        ++Hands;
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM BONUS CACHE hands=%d elite=%d artifacts=%d destinations=%x slots=%d kinds=%x"),
+        Hands,Elite,Artifacts,Worlds,Slots,Types);
+    constexpr int All=(1<<int(EKind::Gun))|(1<<int(EKind::Melee))|(1<<int(EKind::Grenade))|(1<<int(EKind::Spell));
+    return Elite*3==Hands && Slots==7 && Types==All && Artifacts>0 && Worlds==VMTravel::Mask;
+}
+
 bool TestOverloadCache()
 {
     using namespace VMReward;
@@ -190,7 +282,7 @@ bool TestOverloadCache()
 
 bool VMReward::Test()
 {
-    if(!TestOverloadCache() || !TestRouteRewards()) return false;
+    if(!TestOverloadCache() || !TestRouteRewards() || !TestBonusHand()) return false;
     int SlotMasks[int(EKind::Surge)+1]={};
     int Hands=0,NoGuns=0;
     for(int Op=0;Op<int(UE_ARRAY_COUNT(VM::Ops));++Op)

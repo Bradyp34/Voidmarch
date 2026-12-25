@@ -174,6 +174,79 @@ FHand Deal(const FVMRun& R,const FVMKit& K)
     return Cards;
 }
 
+FHand BonusHand(const FVMRun& R,const FVMKit& K)
+{
+    const FHand Primary=Deal(R,K);
+    if(!R.BonusCache()) return Primary;
+
+    // A second deterministic stream keeps the original picks intact. Exclude
+    // the item itself, even if a different prefix or affix pair would fit.
+    FRandomStream Roll(int32(uint32(R.Layout())^0x69151347u^uint32(K.Op+1)*0x39e7df23u));
+    auto Offered=[&](EKind Kind,int Id)
+    {
+        for(const auto& Card:Primary) if(Card.Kind==Kind && Card.Id==Id) return true;
+        return false;
+    };
+    TArray<int,TInlineAllocator<24>> Pool;
+    auto Draw=[&](){return Pool[Roll.RandRange(0,Pool.Num()-1)];};
+    FHand Cards;
+    // A permanent stat increase leaves the current equipment and Surges alone.
+    for(int Id=0;Id<int(UE_ARRAY_COUNT(Amount));++Id)
+        if(!(Id==5 && K.Power==7) && !Offered(EKind::Upgrade,Id)) Pool.Add(Id);
+    Cards[0]={EKind::Upgrade,Draw(),0,VMPressure::Hard(R)?2:1};
+
+    // Draw categories first so the larger gun catalog has no extra weight.
+    // Prefer slots the normal page missed. The starter pools alone leave
+    // more than two legal categories after excluding currently equipped gear.
+    TArray<FCard,TInlineAllocator<4>> Gear;
+    int Fresh=0;
+    for(EKind Kind:{EKind::Gun,EKind::Grenade,EKind::Spell,EKind::Melee})
+    {
+        Pool.Reset();
+        const bool Gun=Kind==EKind::Gun,Blade=Kind==EKind::Melee;
+        const int Book=Gun?1:Blade?3:2;
+        const int Current=Gun?K.Gun:Blade?K.Blade:K.Power;
+        const int Count=Gun?UE_ARRAY_COUNT(VM::Guns):Blade?UE_ARRAY_COUNT(VM::Blades):UE_ARRAY_COUNT(VM::Powers);
+        for(int Id=0;Id<Count;++Id)
+        {
+            if(Book==2 && VM::IsGrenade(Id)!=(Kind==EKind::Grenade)) continue;
+            if(Id!=Current && VMArchive::MayDrop(R,Book,Id) && !Offered(Kind,Id)) Pool.Add(Id);
+        }
+        if(Pool.IsEmpty()) continue;
+        Gear.Add(FCard{Kind,Draw()});
+        bool Seen=false;
+        for(const auto& Card:Primary) Seen|=Card.Kind==Kind;
+        if(!Seen){Swap(Gear[Fresh],Gear.Last());++Fresh;}
+    }
+    auto DrawGear=[&]()
+    {
+        const int Index=Roll.RandRange(0,(Fresh?Fresh:Gear.Num())-1);
+        FCard Card=Gear[Index];
+        Gear.RemoveAt(Index);
+        if(Fresh) --Fresh;
+        const bool Gun=Card.Kind==EKind::Gun;
+        const auto Slot=Gun?VMGear::Firearm:Card.Kind==EKind::Melee?VMGear::Melee:VMGear::Ordnance;
+        Card.Mod=Gun?Roll.RandRange(1,5):0;
+        Card.Tier=VMPressure::GunTier(R);
+        Card.Roll=FVMRoll::Make(Roll,Slot,Card.Id,Card.Tier);
+        return Card;
+    };
+    Cards[1]=DrawGear();
+    Pool.Reset();
+    for(int Id=0;Id<int(UE_ARRAY_COUNT(VM::Artifacts));++Id)
+        if(!K.Has(Id) && !Offered(EKind::Artifact,Id)) Pool.Add(Id);
+    Cards[2]=!Pool.IsEmpty() && Roll.FRand()<.34f?FCard{EKind::Artifact,Draw()}:DrawGear();
+    for(int I=2;I>0;--I) Swap(Cards[I],Cards[Roll.RandRange(0,I)]);
+    const int Bonus=RouteBonus(R);
+    if(Bonus>0)
+    {
+        auto& GearCard=Cards[FirstGear(Cards)];
+        GearCard.Tier=GearCard.Roll.Level=FMath::Min(16,GearCard.Tier+Bonus);
+        if(Bonus==2) GearCard.Roll.PromoteAffixes();
+    }
+    return Cards;
+}
+
 int BonusSlot(const FVMRun& R,const FHand& Cards)
 {
     return RouteBonus(R)?FirstGear(Cards):INDEX_NONE;
