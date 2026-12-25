@@ -16,7 +16,7 @@ while(!(Test-Path $ServerLog) -or !(Select-String -Path $ServerLog -Pattern 'lis
 }
 $Guest=Start-Process -FilePath $Game -ArgumentList "127.0.0.1:17991 -seconds=35 $Flags -UserDir=""$Root\Saved\SquadGuest"" -abslog=""$ClientLog""" -WindowStyle Hidden -PassThru
 if(!$Guest.WaitForExit(150000) -or !$Server.WaitForExit(150000)){throw "Squad check timed out. Inspect $ClientLog and $ServerLog"}
-if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE) FAIL' -Quiet)){
+if($Guest.ExitCode -or $Server.ExitCode -or (Select-String -Path $ClientLog,$ServerLog -Pattern 'Fatal error|Error:|VM (VIEW|SQUAD|CREW|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY) FAIL' -Quiet)){
     throw "Squad check reported errors. Inspect $ClientLog and $ServerLog"
 }
 foreach($Marker in 'Join succeeded','VM VIEW PASS host','VM SQUAD PASS host','VM DASH PASS host','VM CREW PASS','VM CACHE PASS host','VM ECHO PASS host'){
@@ -163,9 +163,18 @@ foreach($Peer in 'host','guest'){
        $Burst[0].LineNumber -le $Picked[0].LineNumber){
         throw "Expected distinct relics at the gate, both denied changes and one Carapace burst credited only to the guest. Inspect $Log"
     }
+    $First=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY FIRST $Peer room=$Room guest=3 rank=1 insight=10\b")
+    $Ranked=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY GATE $Peer room=$Room choices=1/3 ranks=1/2 insight=10/0 stale=blocked\b")
+    $Drain=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY PASS $Peer room=$Room combat=blocked effects=0/300 heal=27/0 hp=57 local=$LocalFlash\b")
+    $Refund=@(Select-String -LiteralPath $Log -Pattern "VM MASTERY DASH $Peer room=$Room refunded=1\b")
+    if($Refund.Count -ne 1 -or $First.Count -ne 1 -or $Ranked.Count -ne 1 -or $Drain.Count -ne 1 -or
+       $First[0].LineNumber -le $Burst[0].LineNumber -or $Ranked[0].LineNumber -le $First[0].LineNumber -or
+       $Drain[0].LineNumber -le $Ranked[0].LineNumber){
+        throw "Expected distinct mastery purchases, rejection of stale and in-combat requests, and one guest drain healing the host. Inspect $Log"
+    }
 }
 # Refresh the checked-in summary only on success. Keep full diagnostics local.
-$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE) PASS|Welcomed by server|LogExit: Exiting' |
+$Report=Select-String -Path $ClientLog,$ServerLog -Pattern 'VM (VIEW|SQUAD|CREW|CACHE|DASH|INSPECT|ECHO|JUNCTION|CONVERSION|PAIR|REACTION|FOLLOW|CROWN|HIT|TRAIT|CORE|BLADE|RUPTURE|AWAKE|MASTERY) PASS|Welcomed by server|LogExit: Exiting' |
     ForEach-Object { $_.Line -replace '^\[.+?\]\[ *[0-9]+\]','' }
 $Report | Set-Content -LiteralPath "$Root\Verification\Squad check.txt" -Encoding UTF8
 $Report

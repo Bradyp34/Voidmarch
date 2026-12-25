@@ -1,4 +1,5 @@
 #include "VMGame.h"
+#include "VMMasteryPractice.h"
 #include "VMRupture.h"
 #include "VMControls.h"
 #include "VMInterface.h"
@@ -179,6 +180,7 @@ void AVMHUD::DrawHUD()
     const bool ReactionTour=VMReaction::Practice(*S);
     const bool ClassTour=VMFollow::Practice(*S);
     const bool BossTour=VMRupture::Practice(*S);
+    const bool MasteryTour=VMMastery::Practice(*S);
     const bool RelicTour=VMAwaken::Practice(*S);
     const bool HuntTour=VMCrown::Practice(*S);
     const bool CoreRange=VMCore::Practice(*S);
@@ -846,8 +848,21 @@ void AVMHUD::DrawHUD()
         const bool SurgeShown=!Large && !BaseNow && K.HP>0 && P->SurgeRoom==R.Serial && P->SurgeFlash>=0 &&
             P->SurgeFlash<VMSurge::Count && P->SurgeUntil>GetWorld()->GetTimeSeconds();
         // Keep the relic in one place even when all three echoes trigger.
-        const float RelicHeight=!Large && K.HP>0 && (R.Stage==Fight || (R.Stage==Gate && Fade<.45f))?
+        float RelicHeight=!Large && K.HP>0 && (R.Stage==Fight || (R.Stage==Gate && Fade<.45f))?
             VMAwakenPanel::Field(*P,R,H,Field,Rect,Line,Label):0.f;
+        if(!Large && R.Stage==Fight && K.HP>0 && P->MasteryFlash>0 && P->MasteryLast>=1 && P->MasteryLast<=3)
+        {
+            constexpr uint32 Tones[]={0xFF9365,0x75D6FF,0x91F1AD};
+            const int Which=P->MasteryLast;
+            const float Top=H-294-RelicHeight;
+            const uint32 Tint=Tones[Which-1];
+            Field.Plate(32,Top,278,30,Tint,7);
+            Diamond(54,Top+15,7,Tint);
+            Label(VMBuild::MasteryName(Which),74,Top+4,17,Tint,0,142);
+            Label(TEXT("MASTERY"),297,Top+5,15,Paper,1,74);
+            Rect(36,Top+28,266*FMath::Min(1.f,P->MasteryFlash/1.35f),2,Tint);
+            RelicHeight+=34;
+        }
         const float NoticeHeight=RelicHeight+(ComboShown?56.f:SurgeShown?38.f:0.f);
         if(R.Stage==Fight && K.HP>0 && P->EchoRoom==R.Serial)
         {
@@ -928,7 +943,7 @@ void AVMHUD::DrawHUD()
                         Brief(Next.Hold()?VMObjective::Title(Next):Next.Boss()?FString(TEXT("Boss ahead")):FString(TEXT("Depot raid ahead")),
                             Choose && Span>1?FString::Printf(TEXT("Difficulty locks for %d rooms."),Span):FString(),Gold);
                     }
-                    if(R.Stage==Fight && VMVisit::Patrol(R)!=VMVisit::EPatrol::None)
+                    if(R.Stage==Fight && S->Foes.Num()>2 && VMVisit::Patrol(R)!=VMVisit::EPatrol::None)
                         Brief(TEXT("Extra patrol"),TEXT("Clear the room for bonus salvage."),Gold);
                     if(Ship && !Tour)
                         Brief(FString::Printf(TEXT("Extract to bank %d points"),R.Payout()),
@@ -1658,7 +1673,7 @@ void AVMHUD::DrawHUD()
             for(int I=0;I<76;++I)
                 Rect(521+4*I,0,4.25f,H,VMUI::Deep,1.f-FMath::SmoothStep(0.f,75.f,float(I)));
             UI.Sky(505,H,true,Line);
-            Label(RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
+            Label(MasteryTour?TEXT("MASTERY PRACTICE"):RelicTour?TEXT("RELIC PRACTICE"):BladeRange?TEXT("BLADE RANGE"):CoreRange?TEXT("ORDNANCE RANGE"):
                 TEXT("S O L A R    E X P E D I T I O N"),183,49,17,Gold,0,445);
             Label(TEXT("VOIDMARCH"),173,73,85,Paper,0,470);
             Line(180,169,555,169,Ice,2,.85f);
@@ -1710,7 +1725,7 @@ void AVMHUD::DrawHUD()
         FString Hint;
         if(Page==ReviewCrew) Hint=Changed?TEXT("Squad changed. Return to Mission launch."):
             FString::Printf(TEXT("%d of %d saved profiles are here, including the host."),Review.Slots.Num(),R.SavedCount);
-        if(Page==Launch) Hint=RelicTour?TEXT("The first relic in each pair starts awakened."):
+        if(Page==Launch) Hint=MasteryTour?TEXT("Choose a rank 1 mastery to try in the next fight."):RelicTour?TEXT("The first relic in each pair starts awakened."):
             BossTour?TEXT("Solo boss practice. The game rolls one opponent at this stop."):HuntTour?TEXT("Crown hunts    /    Choose an elite to fight"):ClassTour?TEXT("Try a base move or a fully evolved follow-up."):ReactionTour?TEXT("Reaction practice    /    Try each loadout in room 2"):ComboTour?TEXT("Surge practice    /    Start at room 5    /    No campaign saves"):Tour?TEXT("Planet tour    /    Start at room 2    /    No campaign saves"):
             P->HasAuthority()?TEXT("Your route is rolled at launch. Inspect each stop below."):TEXT("The host launches the expedition. Preview your route.");
         if(Replacing) Hint=TEXT("Starting over ends the suspended expedition.");
@@ -2327,6 +2342,16 @@ void AVMHUD::DrawHUD()
             }
             if(Page==Launch)
             {
+                if(MasteryTour && I<6)
+                {
+                    if(!Visible) continue;
+                    const uint32 Tone=VMMastery::PracticeColor(I);
+                    UI.Row(48,Top,595,46,On,Tone,Line);
+                    UI.Gem(79,Top+23,8,Tone,On);
+                    Label(VMBuild::MasteryName(I%3+1),104,Top+9,22,Paper,0,301);
+                    Label(I<3?TEXT("Class"):TEXT("Arc spool"),623,Top+11,19,Tone,1,175);
+                    continue;
+                }
                 if(RelicTour && I<6)
                 {
                     if(!Visible) continue;
@@ -2339,7 +2364,7 @@ void AVMHUD::DrawHUD()
                         VMAwakenPanel::Glyph(Id,Left,Top+23,1.13f,Relic.Color,Line);
                         Label(Relic.Name,Left+25,Top+10,22,J?Muted:Paper,0,159);
                     }
-                    Label(Worlds[I],623,Top+12,18,On?Gold:Muted,1,101);
+                    Label(FString::Printf(TEXT("Stop %02d"),I+1),623,Top+12,18,On?Gold:Muted,1,101);
                     continue;
                 }
                 if(I==6)
@@ -2650,7 +2675,7 @@ void AVMHUD::DrawHUD()
                 Detail=Choice.Action;
                 MainSpace=VMBuild::Tree(K,Section)<0?343:243;
                 Locked=!Choice.Active && !Choice.Ready;
-                Tint=Choice.Active?Mint:VMBuild::Tree(K,Section)<0?Gold:Ice;
+                Tint=Choice.Specialize?Gold:Choice.Active?Mint:VMBuild::Tree(K,Section)<0?Gold:Ice;
             }
             if(RelicPack)
             {
@@ -2817,7 +2842,20 @@ void AVMHUD::DrawHUD()
                 Label(FString::Printf(TEXT("Ship bonus    /    Keep %d points    /    Lose %d"),R.Stake/2,(R.Stake+1)/2),51,476,20,Gold,0,590);
             Label(TEXT("Banked points and unlocked worlds stay yours."),51,514,19,Mint,0,590);
         }
-        if(Splash && RelicTour)
+        if(Splash && MasteryTour)
+        {
+            Label(TEXT("TRY A MASTERY"),49,486,17,Gold);
+            Label(TEXT("Solo practice"),641,486,17,Muted,1);
+            for(int I=0;I<3;++I)
+            {
+                const float Left=49+I*201;
+                UI.Plate(Left,520,190,52,VMUI::Slate,VMUI::Deep,9);
+                Label(VMBuild::MasteryName(I+1),Left+95,532,20,VMMastery::PracticeColor(I),.5f,171);
+            }
+            Label(TEXT("Choose a class or Arc spool mastery at Mission launch."),49,597,20,Paper,0,590);
+            Label(TEXT("Campaign saves are off during practice."),49,631,18,Muted,0,590);
+        }
+        else if(Splash && RelicTour)
         {
             Label(TEXT("AWAKEN A RELIC"),49,486,17,Gold);
             Label(TEXT("Solo practice"),641,486,17,Muted,1);
@@ -2876,7 +2914,7 @@ void AVMHUD::DrawHUD()
                     L,Mid+33,16,Open?Paper:Muted,.5f,95);
             }
         }
-        if(Splash && !CoreRange && !BladeRange && !RelicTour)
+        if(Splash && !CoreRange && !BladeRange && !RelicTour && !MasteryTour)
         {
             if(HasCheckpoint)
                 Label(FString::Printf(TEXT("Checkpoint available    %s    Room %d"),R.StopName(R.SavedWorld),R.SavedLeg),49,614,19,Mint);
@@ -3000,6 +3038,8 @@ void AVMHUD::DrawHUD()
             Spec(TEXT("GEAR"),Line2,157,Paper);
             Spec(TEXT("PATHS"),Line3,185,Gold);
         }
+        else if(Page==Launch && MasteryTour && Selected<6)
+            VMMastery::PracticePanel(Selected,W,H,UI,Line,Label);
         else if(Page==Launch && RelicTour && Selected<6)
             VMAwakenPanel::Practice(Selected,W,H,UI,Line,Label);
         else if(Page==Launch && !Tour)
@@ -3097,7 +3137,7 @@ void AVMHUD::DrawHUD()
         }
         else if(Page==Launch)
         {
-            if(RelicTour && Selected<6)
+            if((RelicTour || MasteryTour) && Selected<6)
             {
                 Label(TEXT("Start at the gate. Use the exit map to enter room 5."),51,619,19,Paper,0,590);
                 Label(TEXT("Practice only. Your campaign is unchanged."),51,659,17,Ice,0,590);

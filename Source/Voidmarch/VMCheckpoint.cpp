@@ -32,7 +32,9 @@ constexpr uint32 Magic=0x50434D56; // VMCP
 // v5 persists a host itinerary and independent discovery for each pilot.
 // v6 adds a permanent-for-this-run choice to each pilot's kit.
 // v7 stores each pilot's awakened relic. The encounter schedule stays unchanged.
-constexpr uint32 Version=7;
+// Older builds reject mastered trees. Keep them from treating a newer
+// save as corruption and silently loading an earlier autosave.
+constexpr uint32 Version=8;
 constexpr int32 HeaderSize=16;
 constexpr int32 MaxBytes=4*1024*1024;
 
@@ -484,6 +486,19 @@ bool Test()
         if(Valid(*P)) return false;
         P->Kits=Kits;
     }
+    {
+        const auto Kits=P->Kits;
+        auto& K=P->Kits[0];
+        K.Growth[0]=(1<<0)|(1<<1)|(1<<3)|(1<<7)|(1<<8)|(1<<11)|(1<<14)|(1<<15)|(1<<18)|(3<<21)|(1<<23);
+        TArray<uint8> Mastered;
+        UVMProfile* Loaded=nullptr;
+        if(!Encode(P,Mastered) || Decode(Mastered,Loaded)!=EStatus::Good || Loaded->Kits.Num()!=2 ||
+            VMBuild::Mastery(Loaded->Kits[0],0)!=3 || VMBuild::Rank(Loaded->Kits[0],0)!=2 ||
+            VMBuild::Mastery(Loaded->Kits[1],0)) return false;
+        K.Growth[0]&=~(1<<18);
+        if(Valid(*P)) return false;
+        P->Kits=Kits;
+    }
     // Relic ownership and awakening are personal, including the legacy solo kit.
     {
         const auto Kits=P->Kits;
@@ -652,6 +667,7 @@ bool TestLegacy(AVMState& S)
     const bool Linear=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointLinear"));
     const bool Paths=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointPaths"));
     const bool Evolved=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointEvolved"));
+    const bool Awake=FParse::Param(FCommandLine::Get(),TEXT("VMCheckpointAwake"));
     auto Progress=[V2,Linear,Paths](const FVMRun& R)
     {
         return R.Itinerary==(Paths?VMTravel::Roll(481537):0) && R.VisitVersion==(Paths?7:Linear?6:0) &&
@@ -673,7 +689,7 @@ bool TestLegacy(AVMState& S)
         return false;
     const FVMKit Kit=P->Kits[0];
     if(Kit.Op!=1 || Kit.Gun!=2 || Kit.Ammo!=3 || Kit.HP!=93 || Kit.Money!=137 ||
-        Kit.Relics!=17 || Kit.Awakened || !Kit.Claimed || Kit.Path!=(Paths?1:-1) || Kit.Rank!=(Paths?2:0) ||
+        Kit.Relics!=17 || Kit.Awakened!=(Awake?5:0) || (Awake && Kit.Insights!=9) || !Kit.Claimed || Kit.Path!=(Paths?1:-1) || Kit.Rank!=(Paths?2:0) ||
         Kit.Evolution!=(Evolved?2:0)) return false;
     const FVector Timers=P->Timers[0];
     auto Drop=P->Field[0];

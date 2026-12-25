@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Build for the last two bosses · VOID-82
+
+Each stop has six rooms. Choose the risk for rooms 2–4 after landing and for rooms 5–6 after the depot. Look for a boss in rooms 3 and 6. Take your time with the cache and the bag. Threat only rises during combat.
+
+Finish one path in each of the three columns of a class or Surge tree. At a gate, open the bag with **I** or **D-pad up**. Pick one gold end node again to spend seven insight on a mastery. Upgrade it for ten more. Try **Sundering bolt** for single-target damage, **Flash step** for another dash and ammunition, or **Soul tether** for squad healing.
+
+Use **Mastery practice.cmd** to try each power on a separate profile. [Practice guide and expedition results](Verification/VOID-82.md)
+
 ## Awaken a relic · VOID-81
 
 When the squad finishes claiming rewards, open the bag with **I** or **D-pad up**. Choose an owned relic and confirm. You keep all your passive bonuses and can switch one awakened power for free at each gate. Each pilot decides independently.

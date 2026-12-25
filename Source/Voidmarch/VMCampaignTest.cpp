@@ -4,6 +4,7 @@
 #include "VMVisit.h"
 #if !UE_BUILD_SHIPPING
 #include "VMReward.h"
+#include "VMDeepBuild.h"
 #include "VMEcho.h"
 #include "VMCrown.h"
 #include "VMJunction.h"
@@ -115,6 +116,10 @@ struct FTest
 {
     FConversionProbe Conversion;
     const bool Combat=FParse::Param(FCommandLine::Get(),TEXT("VMCampaignCombat"));
+    const bool Deep=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMDeepRun"));
+    const bool Invest=Deep && FParse::Param(FCommandLine::Get(),TEXT("VMInvest"));
+    int32 Taken=0,Shots=0,Dealt=0,Other=0;
+    int32 BossStart=INDEX_NONE;
     const bool EchoProbe=Combat && FParse::Param(FCommandLine::Get(),TEXT("VMEchoProbe"));
     int Diversion=INDEX_NONE;
     bool VisitedJunction=false;
@@ -129,7 +134,7 @@ struct FTest
     int Seed=0,Plan=0,World=0,Leg=1,Rooms=0,Reloads=0;
     EStep Step=EStep::Roster;
     int Frames=0,Enemies=0,Kills=0,BossMask=0,Credits=0,XP=0,Points=0;
-    int Before=0,Pick=0,Offers=0,Spent=0,EntryTime=0;
+    int Before=0,Pick=0,Offers=0,Spent=0,EntryTime=0,CombatEnd=0;
     int Arrivals=0,LastSpawnFrame=0;
     bool ShieldRelic=false;
     FString Reward;
@@ -269,6 +274,11 @@ struct FTest
             (S.Level.Plan==EVMPlan::Pit || S.Level.Plan==EVMPlan::Colonnade)!=Boss())
             return TEXT("objective and terrain disagree");
         if(!Combat && (Leg==2 || Leg==6) && !Restore(S,P,false)) return TEXT("fight checkpoint reload");
+        BossStart=INDEX_NONE;
+        Taken=P.Kit.DamageTaken;
+        Shots=P.Kit.Shots;
+        Dealt=P.Kit.DamageDone;
+        Other=P.Kit.Output.Effects;
         Before=Credits;
         Spent=0;
         Arrivals=LastSpawnFrame=0;
@@ -317,7 +327,8 @@ struct FTest
     const TCHAR* Cleared(AVMState& S,AVMPilot& P,APlayerController& PC)
     {
         const auto& R=S.Run;
-        if(Combat && (P.Kit.DamageTaken<=0 || Arrivals!=S.SpawnIndex))
+        CombatEnd=R.Elapsed;
+        if(Combat && ((!Deep && P.Kit.DamageTaken<=0) || Arrivals!=S.SpawnIndex))
             return TEXT("combat did not exercise damage and every arrival");
         if(Conversion.Enabled() && !Conversion.Cleared(S,P)) return TEXT("conversion discovery or pending strike");
         if(R.Stage!=VM::Reward || (!Mission() && (S.SpawnIndex!=Enemies || S.Foes.Num()!=Enemies)) ||
@@ -346,6 +357,13 @@ struct FTest
             }
             if(Seen!=int(Path()>0) || VMCrown::Active(S)!=Id) return TEXT("wrong elite count or stolen power");
             if(HuntProbe) UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN HUNT leg=%d crown=%s"),Leg,VMCrown::Info(Id).Name);
+        }
+        if(Deep)
+        {
+            const auto& K=P.Kit;
+            UE_LOG(LogTemp,Display,TEXT("VM DEEP ROOM world=%d destination=%d leg=%d seconds=%d shots=%d damage=%d effects=%d taken=%d hp=%.0f max=%.0f risk=%d"),
+                World,R.Destination(),Leg,R.Elapsed-EntryTime,K.Shots-Shots,K.DamageDone-Dealt,K.Output.Effects-Other,
+                K.DamageTaken-Taken,K.HP,K.MaxHP(),Danger());
         }
         Kills+=S.SpawnIndex;
         if(R.Kills!=Kills || P.Kit.Frags!=Kills) return TEXT("elimination totals");
@@ -432,6 +450,8 @@ struct FTest
         if(Paths!=(Boss() && P.Kit.Rank<3?(P.Kit.Evolution?1:2):0)) return TEXT("missing specialization");
         if(!Paths && Keep<0) return TEXT("forced equipment swap");
         if(Combat && !Paths) Pick=Keep;
+        if(Invest) Pick=VMDeepBuild::Pick(S.Run,P.Kit,Hand);
+        if(Pick<0 || Pick>=Offers) return TEXT("invalid cache choice");
         auto Expected=P.Kit;
         const auto& C=Hand[Pick];
         if(!Apply(C,Expected)) return TEXT("unusable card");
@@ -516,6 +536,13 @@ struct FTest
                 }
             }
         }
+        if(Invest)
+        {
+            const int Balance=P.Kit.Money;
+            VMDeepBuild::Spend(P);
+            if(P.Kit.Money!=Balance || !VMBuild::Valid(P.Kit) || P.Screen!=VM::None)
+                return TEXT("invalid growth purchase");
+        }
         Next(EStep::Exit);
         return nullptr;
     }
@@ -528,7 +555,7 @@ struct FTest
         const int Layout=R.Layout();
         const int PriorSeconds=R.PriorSeconds,PriorKills=R.PriorKills;
         const int Payout=(World+1)*(World+3); // 3, then 3+5, then 3+5+7, ...
-        const bool Push=Leg==RoomTotal && !Combat && World<5;
+        const bool Push=Leg==RoomTotal && (!Combat || Deep) && World<5;
         const auto BeforeGate=P.Kit;
         P.Interact();
         if(Leg<RoomTotal)
@@ -588,7 +615,7 @@ struct FTest
         UE_LOG(LogTemp,Display,TEXT("VM CAMPAIGN %s seed=%d gates=%s world=%d kills=%d salvage=%d xp=%d points=%d shots=%d taken=%d seconds=%d resume=%d stake=%d"),
             Push?TEXT("PUSH"):TEXT("EXTRACT"),Seed,Gates(),World,Kills,Credits,XP,Points,BeforeGate.Shots,BeforeGate.DamageTaken,Seconds,int(R.CanResume),R.Stake);
         if(Conversion.Enabled() && !Conversion.Extracted(S,P)) return TEXT("conversion cleanup or archive");
-        if(Combat) { Next(EStep::Done); return nullptr; }
+        if(Combat && !Push) { Next(EStep::Done); return nullptr; }
         if(Push)
         {
             auto Carry=BeforeGate;
@@ -599,7 +626,7 @@ struct FTest
             Carry.BladeKills=Carry.AirCritKills=Carry.PrecisionKills=Carry.HeatKills=Carry.SkillFeats=Carry.TraitFeats=0;
             if(R.ChoiceBits || R.Elapsed || !FVMKit::StaticStruct()->CompareScriptStruct(&P.Kit,&Carry,0))
                 return TEXT("push changed the build or retained prior sector stats");
-            if(!Restore(S,P,true)) return TEXT("pushed checkpoint reload");
+            if(!Combat && !Restore(S,P,true)) return TEXT("pushed checkpoint reload");
             ++World;
             Leg=1;
             Kills=BossMask=0;
@@ -621,7 +648,7 @@ struct FTest
 
     const TCHAR* Tick(AVMState& S,float Dt)
     {
-        if(++Frames>(Combat?10800:1200)) return TEXT("step timeout");
+        if(++Frames>(Deep?18000:Combat?10800:1200)) return TEXT("step timeout");
         if(S.GetNetMode()!=NM_Standalone) return TEXT("solo test required");
         auto Team=S.Team();
         if(Team.Num()!=1) return nullptr;
@@ -632,6 +659,8 @@ struct FTest
         auto& R=S.Run;
         if(R.Stage==VM::Lost) return TEXT("squad wipe");
         if(P.LastRoom!=R.Serial || P.LastStage!=R.Stage) return nullptr;
+        if(Deep && (Step==EStep::Chest || Step==EStep::Gate || Step==EStep::Exit) && R.Elapsed!=CombatEnd)
+            return TEXT("threat rose while shopping");
         switch(Step)
         {
         case EStep::Roster:
@@ -662,11 +691,25 @@ struct FTest
             P.Interact(); P.Choose(0);
             return Entry(S,P);
         case EStep::Fight:
+            if(Deep && Boss() && !S.Foes.IsEmpty())
+            {
+                if(BossStart==INDEX_NONE && S.Foes[0].HP>0) BossStart=Frames;
+                if(BossStart>0 && S.Foes[0].HP<=0)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("VM DEEP BOSS world=%d leg=%d hp=%.0f seconds=%.1f"),World,Leg,S.Foes[0].MaxHP,(Frames-BossStart)*Dt);
+                    BossStart=0;
+                }
+            }
             if(R.Stage!=VM::Fight) return Cleared(S,P,*PC);
             if(!Combat) { FastFight(S,P); break; }
+            if(Deep && Frames%1800==0)
+                UE_LOG(LogTemp,Display,TEXT("VM DEEP FIGHT world=%d leg=%d pos=%s step=%d progress=%.2f band=%d hp=%.0f shots=%d remaining=%d"),
+                    World,Leg,*P.GetActorLocation().ToString(),R.ObjectiveStep,R.Charge,R.WaveBand,P.Kit.HP,P.Kit.Shots,R.Remaining);
             if(!R.WaveBand && (S.SpawnIndex || !S.Foes.IsEmpty()))
                 return TEXT("hostiles before leaving spawn");
-            if(Frames*Dt>2.f && P.Guard>(ShieldRelic?3.f:.35f))
+            // The deeper builds can earn guard from awakened relics, surges and class effects.
+            if(Deep && P.Guard>8.501f) return TEXT("guard outside combat limits");
+            if(!Deep && Frames*Dt>2.f && P.Guard>(ShieldRelic?3.f:.35f))
             {
                 // The reload and campaign ticks can run one frame apart. Only
                 // accept the remaining guard from a real Bastion activation.
@@ -676,7 +719,7 @@ struct FTest
                     P.Guard>1.6f || P.Guard+Age>1.6f+Dt+.001f)
                     return TEXT("unexpected protection");
             }
-            if(Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
+            if(!Deep && Leg==1 && P.Kit.DamageTaken==0 && R.Elapsed>45)
                 return TEXT("opening wave never wounded the pilot");
             if(S.SpawnIndex!=Arrivals)
             {
@@ -753,6 +796,17 @@ void VMCampaignTest(AVMState* S,float Dt)
     const auto Memory=FPlatformMemory::GetStats();
     UE_LOG(LogTemp,Display,TEXT("VM TEST process peak working set %.0f MiB, peak commit %.0f MiB"),
         Memory.PeakUsedPhysical/1048576.,Memory.PeakUsedVirtual/1048576.);
+    if(Test.Deep && (!Error || FCString::Strcmp(Error,TEXT("squad wipe"))==0))
+    {
+        UE_LOG(LogTemp,Display,TEXT("VM DEEP END result=%s invested=%d rooms=%d world=%d leg=%d seconds=%d"),
+            Error?TEXT("wipe"):TEXT("extract"),int(Test.Invest),Test.Rooms,Test.World,Test.Leg,S->Run.PriorSeconds+S->Run.Elapsed);
+        if(Error)
+        {
+            S->Test=false;
+            FPlatformMisc::RequestExitWithStatus(false,0);
+            return;
+        }
+    }
     if((Test.HardProbe || Test.MediumProbe) && Error && FCString::Strcmp(Error,TEXT("squad wipe"))==0)
     {
         UE_LOG(LogTemp,Display,TEXT("VM %s PROBE wipe seed=%d leg=%d rooms=%d kills=%d remaining=%d"),

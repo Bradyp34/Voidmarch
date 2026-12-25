@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Development playtest · Masteries and expedition pacing
+
+- [VOID-82](Verification/VOID-82.md) adds two ranks of mastery to each completed class and Surge tree. Choose extra damage, an instant dash and magazine refill, or healing for the most wounded nearby pilot. Each tree recharges independently.
+- The threat clock pauses at the cache and gate. A slow purchase or a squad discussion no longer increases the next encounter's difficulty.
+- Repeated hits keep fire and toxin ticking. Frozen enemies take periodic damage. A finishing tick still counts toward kill perks.
+- Open **Mastery practice.cmd** for six sample builds on a separate profile. Keep LAN players on the same version. Existing runs retain their earlier route and earned perks.
+
 ### Development playtest · Relic awakenings
 
 - [VOID-81](Verification/VOID-81.md) adds a second effect to each of the twelve relics. Awaken one in the bag after the squad claims rewards. Switch for free between fights. Each pilot keeps their own choice.

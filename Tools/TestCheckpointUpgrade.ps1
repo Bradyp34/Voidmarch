@@ -14,10 +14,11 @@ param(
     [switch]$BeforeBlades,
     [switch]$BeforeDestinations,
     [switch]$BeforeEvolutions,
-    [switch]$BeforeAwakening
+    [switch]$BeforeAwakening,
+    [switch]$BeforeMastery
 )
 $ErrorActionPreference='Stop'
-if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores,$BeforeBlades,$BeforeDestinations,$BeforeEvolutions,$BeforeAwakening).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
+if(@($VersionOne,$VersionTwo,$VersionThree,$EchoBuild,$BeforeReports,$BeforeCores,$BeforeBlades,$BeforeDestinations,$BeforeEvolutions,$BeforeAwakening,$BeforeMastery).Where({$_}).Count -gt 1){throw 'Select a single previous save version.'}
 $Root=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $Token=[guid]::NewGuid().ToString('N')
 $Run="$Root\Saved\CheckpointUpgrade\$Token"
@@ -42,7 +43,7 @@ function Invoke-CheckpointGame([string]$Exe,[string]$Name,[string]$Extra){
 # advances to Gate on its own and snapshots the real participant, timers,
 # inventory and floor item. Schema 2 also carries the first Earth push.
 # A v3 or v4 profile resuming a pre-v3 expedition legitimately carries VisitVersion=0.
-$HasPaths=$BeforeEvolutions -or $BeforeAwakening
+$HasPaths=$BeforeEvolutions -or $BeforeAwakening -or $BeforeMastery
 $HasStake=$VersionTwo -or $VersionThree -or $EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations -or $HasPaths
 $Progress=if($HasStake){'Furthest=2,ClearMask=1,Stake=3,Pushes=1,PriorKills=118,PriorSeconds=443'}else{'Furthest=1'}
 $EchoKit=if($BeforeBlades){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=740,Melee=160,Ordnance=600,Cores=1,CoreDamage=240)'}elseif($BeforeCores){',EchoBank=12,Echoes=8,DamageDone=1500,Output=(Gun=900,Ordnance=600)'}elseif($BeforeReports){',EchoBank=12,Echoes=8,DamageDone=1500'}elseif($EchoBuild){',EchoBank=12,Echoes=8'}else{''}
@@ -51,7 +52,8 @@ if($HasPaths){
     # 481537 takes Earth, Mars, Europa, the Belt, Neptune and the Ruins.
     $Progress+=',VisitVersion=7,Itinerary=5849888,Visited=5,Conquered=1,ChoiceBits=520'
     $EchoKit+=',Path=1,Rank=2'
-    if($BeforeAwakening){$EchoKit+=',Evolution=2'}
+    if($BeforeAwakening -or $BeforeMastery){$EchoKit+=',Evolution=2'}
+    if($BeforeMastery){$EchoKit+=',Awakened=5,Insights=9'}
 }
 $Route=if($BeforeDestinations -or $HasPaths){1}else{4}
 $Commands=@(
@@ -72,12 +74,15 @@ $Source="$Run\Legacy\Saved_$Token\SaveGames\Voidmarch_1.sav"
 $Bytes=[IO.File]::ReadAllBytes($Source)
 $Raw=[Text.Encoding]::ASCII.GetString($Bytes)
 if($VersionOne -or $HasStake){
-    $Schema=if($BeforeAwakening){6}elseif($BeforeEvolutions){5}elseif($EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
+    $Schema=if($BeforeMastery){7}elseif($BeforeAwakening){6}elseif($BeforeEvolutions){5}elseif($EchoBuild -or $BeforeReports -or $BeforeCores -or $BeforeBlades -or $BeforeDestinations){4}elseif($VersionThree){3}elseif($VersionTwo){2}else{1}
     if($Bytes.Length -le 20 -or !$Raw.StartsWith('VMCP') -or [BitConverter]::ToUInt32($Bytes,4) -ne $Schema -or
         $Raw.Substring(16,4) -cne 'GVAS' -or ($Schema -lt 3 -and $Raw -match 'VisitVersion\x00')){
         throw "Expected a version $Schema checkpoint. See $Run\Legacy.log"
     }
     # A default-valued junction is omitted from some saves. Check the kit fields we set.
+    if($BeforeMastery -and ($Raw -notmatch 'Awakened\x00' -or $Raw -notmatch 'Insights\x00')){
+        throw 'Use the VOID-81 build with an awakened relic and unspent insight.'
+    }
     if($BeforeAwakening -and ($Raw -notmatch 'Evolution\x00' -or $Raw -match 'Awakened\x00')){
         throw 'Use the VOID-80 build to generate an expedition with an evolved path and passive relics.'
     }
@@ -115,7 +120,8 @@ $Checks='-VMVerify -VMCheckpointFixture'
 if($HasStake){$Checks+=' -VMCheckpointV2'}
 if($BeforeDestinations){$Checks+=' -VMCheckpointLinear'}
 if($HasPaths){$Checks+=' -VMCheckpointPaths'}
-if($BeforeAwakening){$Checks+=' -VMCheckpointEvolved'}
+if($BeforeAwakening -or $BeforeMastery){$Checks+=' -VMCheckpointEvolved'}
+if($BeforeMastery){$Checks+=' -VMCheckpointAwake'}
 $Result=Invoke-CheckpointGame $GameExe 'Candidate' $Checks
 if($Result -notmatch 'VM CHECKPOINT LEGACY PASS'){throw "Checkpoint upgrade failed. See $Run\Candidate.log"}
 if((Get-FileHash -LiteralPath $Source).Hash -ne (Get-FileHash -LiteralPath $Target).Hash){

@@ -236,7 +236,7 @@ void Practice(int World,float W,float H,const VMUI::FBrush& UI,const L& Line,con
     const float X=(W+694)*.5f-304,Y=H*.5f-242;
     UI.Panel(X,Y,608,484,Gold,Line);
     Label(TEXT("RELIC PRACTICE"),X+24,Y+19,17,Gold);
-    Label(Worlds[World],X+584,Y+14,22,Paper,1,252);
+    Label(VMTravel::PoolName(World),X+584,Y+14,22,Paper,1,252);
     Label(TEXT("You start with all 12 relics and their passive effects."),X+24,Y+54,19,Paper,0,552);
     for(int I=0;I<2;++I)
     {

@@ -1,4 +1,5 @@
 #include "VMBuild.h"
+#include "VMMastery.h"
 #include "VMPair.h"
 #include "VMGame.h"
 #include "VMTalents.h"
@@ -64,6 +65,13 @@ bool Equipped(const FVMKit& K,int32 Id)
 {
     return Id==Class?K.Path>=0:VMSurge::Owned(K,Id);
 }
+// Bits 0..20 remain the original tree. Two bits choose a column and one
+// stores its second rank. A reset or exchange refunds the whole investment.
+constexpr int BranchMask=(1<<Nodes)-1,Upgrade=1<<23;
+constexpr int MasterCost[]={7,10};
+int Focus(int M){return (M>>21)&3;}
+int Level(int M){return Focus(M)?1+int(bool(M&Upgrade)):0;}
+bool Finished(int M){return Spent(M&BranchMask)==12;}
 struct FTrade {int32 Out,In;};
 TArray<FTrade> Choices(const FVMRun& R,const FVMKit& K)
 {
@@ -111,6 +119,15 @@ bool Apply(const FVMRun& R,FVMKit& K,int Code)
         K.ShopSpent+=ResetPrice;
         return true;
     }
+    if(Node>=FirstMastery && Node<FirstMastery+6)
+    {
+        const int M=Mask(K,Id),Path=(Node-FirstMastery)%3+1;
+        const int Stage=Level(M);
+        if(!Finished(M) || Stage!=(Node-FirstMastery)/3 || (Stage && Focus(M)!=Path) || K.Insights<MasterCost[Stage]) return false;
+        K.Growth[Id]|=Stage?Upgrade:Path<<21;
+        K.Insights-=MasterCost[Stage];
+        return true;
+    }
     if(!Open(Mask(K,Id),Node) || K.Insights<Cost(Node)) return false;
     if(K.Growth.IsEmpty()) K.Growth.SetNumZeroed(Class+1);
     if(!K.Growth.IsValidIndex(Id)) return false;
@@ -122,13 +139,26 @@ bool Apply(const FVMRun& R,FVMKit& K,int Code)
 int32 Parent(int32 N){return N%7==0?INDEX_NONE:N-N%7+(N%7-1)/2;}
 int32 Spent(int32 M)
 {
-    int Total=0;
+    int Total=Focus(M)?MasterCost[0]+((M&Upgrade)?MasterCost[1]:0):0;
     for(int I=0;I<Nodes;++I) if(M&(1<<I)) Total+=Cost(I);
     return Total;
 }
 bool Has(const FVMKit& K,int32 Id,int32 Node)
 {
     return Node>=0 && Node<Nodes && (Mask(K,Id)&(1<<Node));
+}
+int32 Mastery(const FVMKit& K,int32 Id){return Focus(Mask(K,Id));}
+int32 Rank(const FVMKit& K,int32 Id){return Level(Mask(K,Id));}
+const TCHAR* MasteryName(int32 Path)
+{
+    constexpr const TCHAR* Labels[]={TEXT(""),TEXT("Sundering bolt"),TEXT("Flash step"),TEXT("Soul tether")};
+    return Labels[FMath::Clamp(Path,0,3)];
+}
+FString MasteryEffect(int32 Path,int32 Stage)
+{
+    if(Path==1) return FString::Printf(TEXT("Strike the strongest visible foe within 14 m for %d damage."),Stage==2?420:240);
+    if(Path==2) return FString::Printf(TEXT("Refresh your dash and refill %d%% of your magazine."),Stage==2?50:25);
+    return FString::Printf(TEXT("Drain up to 3 foes for %d each. Heal %d HP per hit."),Stage==2?100:60,Stage==2?9:5);
 }
 bool Valid(const FVMKit& K)
 {
@@ -139,7 +169,8 @@ bool Valid(const FVMKit& K)
     for(int Id=0;Id<K.Growth.Num();++Id)
     {
         const int M=Mask(K,Id);
-        if(M<0 || M>=(1<<Nodes) || (M && !Equipped(K,Id))) return false;
+        if(M<0 || M>=(1<<24) || (M && !Equipped(K,Id)) ||
+            ((M&Upgrade) && !Focus(M)) || (Focus(M) && !Finished(M))) return false;
         for(int I=0;I<Nodes;++I) if((M&(1<<I)) && !Open(M&~(1<<I),I)) return false;
     }
     return true;
@@ -231,7 +262,7 @@ FOption Option(const FVMRun& R,const FVMKit& K,int32 Panel,int32 Row)
         {
             const int Path=Row==3?K.Path:1-K.Path;
             const int Rank=Row==3?K.Rank+1:1;
-            O.Name=FString(Row==3?TEXT("Master   /   "):TEXT("Learn passive   /   "))+VMTalents::Name(K.Op,Path);
+            O.Name=FString(Row==3?TEXT("Master    "):TEXT("Learn    "))+VMTalents::Name(K.Op,Path);
             O.Detail=FString::Printf(TEXT("Rank %d   /   %s"),Rank,*VMTalents::Benefit(K.Op,Path,Rank));
         }
         if(!Row && Id==Class) O.Detail=TEXT("Your active releases a 130 damage shock burst.");
@@ -240,6 +271,24 @@ FOption Option(const FVMRun& R,const FVMKit& K,int32 Panel,int32 Row)
         O.Action=O.Active?FString(TEXT("Active")):Open(Mask(K,Id),Row)?
             FString::Printf(TEXT("%d insight"),Cost(Row)):Sibling(Row)>=0 && Has(K,Id,Sibling(Row))?
             FString(TEXT("Other path")):FString(TEXT("Needs "))+TreeNodes[Parent(Row)].Name;
+    }
+    // A completed column keeps its final perk. Pick its lit end node
+    // again once every column is complete to specialize this tree.
+    if(Id>=0 && O.Active && Row%7>=3 && Finished(Mask(K,Id)))
+    {
+        const int Path=Row/7+1,Chosen=Mastery(K,Id),Stage=Rank(K,Id);
+        if(!Chosen || Chosen==Path)
+        {
+            O.Perk=MoveTemp(O.Name); O.PerkHelp=MoveTemp(O.Detail);
+            O.Specialize=Path;
+            O.Name=MasteryName(Path);
+            O.DisplayRank=FMath::Clamp(Stage+int(R.Stage==VM::Gate),1,2);
+            O.Detail=MasteryEffect(Path,O.DisplayRank);
+            O.Action=Stage==2?TEXT("Max rank"):FString::Printf(TEXT("%s    %d insight"),Stage?TEXT("Rank 2"):TEXT("Master"),MasterCost[Stage]);
+            if(R.Stage!=VM::Gate) O.Action=Stage?FString::Printf(TEXT("Rank %d equipped"),Stage):TEXT("Master at a gate");
+            O.Code=Stage==2?INDEX_NONE:Id*32+FirstMastery+Path-1+3*Stage;
+            O.Ready=Stage<2 && K.Insights>=MasterCost[Stage];
+        }
     }
     O.Ready&=R.Stage==VM::Gate && K.HP>0;
     return O;
@@ -259,6 +308,11 @@ void Choose(AVMPilot& P,int32 Code)
     P.ForceNetUpdate();
     const int Returned=P.Kit.Insights-Prior;
     FString Message=Code>=1000?TEXT("Surge equipped"):Code%32==Refund?TEXT("Tree reset"):TEXT("Branch learned");
+    if(Code<1000 && Code%32>=FirstMastery)
+    {
+        const int TreeId=Code/32;
+        Message=FString::Printf(TEXT("%s    Rank %d"),MasteryName(Mastery(P.Kit,TreeId)),Rank(P.Kit,TreeId));
+    }
     if(Code>=1000)
     {
         P.Combo={};
@@ -341,6 +395,7 @@ void Activate(AVMPilot& P,int32 Id,FVector At)
     if(On(16)) P.Skill=FMath::Max(0.f,P.Skill-1.25f);
     if(On(18) && K.HP<K.MaxHP()*.5f){K.Heal(9);P.Guard=FMath::Max(.4f,P.Guard);}
     if(On(15)) K.Heal(3);
+    VMMastery::Trigger(P,Id,At);
 }
 
 #if !UE_BUILD_SHIPPING
@@ -374,6 +429,28 @@ bool Test()
         }
         if(K.Insights || !Apply(R,K,32*Id+Refund) || K.Money || K.Insights!=4 || !Valid(K)) return false;
     }
+    // Try every mastery on every tree, including hostile or delayed requests
+    // for the other branch and a stale duplicate rank-one purchase.
+    for(int Id=0;Id<=Class;++Id) for(int Path=0;Path<3;++Path)
+    {
+        FVMKit Hero;
+        Hero.Path=0; Hero.Rank=1;
+        if(Id<Class) Hero.Surges=1<<Id;
+        Hero.Insights=29; Hero.Money=ResetPrice;
+        const int Start=Id*32+FirstMastery+Path;
+        if(Apply(R,Hero,Start)) return false;
+        for(int N:{0,1,3,7,8,11,14,15,18}) if(!Apply(R,Hero,Id*32+N)) return false;
+        if(!Valid(Hero) || Apply(R,Hero,Start+3) || !Apply(R,Hero,Start) || !Valid(Hero) ||
+           Apply(R,Hero,Start) || Apply(R,Hero,Id*32+FirstMastery+3+(Path+1)%3) ||
+           Hero.Insights!=10 || Rank(Hero,Id)!=1 || Mastery(Hero,Id)!=Path+1) return false;
+        R.Stage=VM::Fight;
+        if(Apply(R,Hero,Start+3)) return false;
+        R.Stage=VM::Gate;
+        if(!Apply(R,Hero,Start+3) || Hero.Insights || !Valid(Hero) || Rank(Hero,Id)!=2 ||
+            Spent(Hero.Growth[Id])!=29 || Apply(R,Hero,Start+3) || !Apply(R,Hero,Id*32+Refund) ||
+            Hero.Insights!=29 || Hero.Money || Mastery(Hero,Id) || !Valid(Hero)) return false;
+    }
+    UE_LOG(LogTemp,Display,TEXT("VM MASTERY PURCHASE trees=13 choices=39 refunds=39"));
     K.Growth[Class]=1<<3;
     if(Valid(K)) return false;
     K=FVMKit();

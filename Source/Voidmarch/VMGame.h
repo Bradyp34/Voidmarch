@@ -32,6 +32,7 @@ class AVMPilot;
 namespace VMCrown { struct FVisual; }
 namespace VMRupture { struct FVisual; }
 namespace VMAwaken { struct FVisual; }
+namespace VMMastery { struct FView; }
 namespace VMFieldAudio { struct FMixer; }
 namespace VMImpact { struct FPool; }
 namespace VMObjective { struct FVisual; }
@@ -450,6 +451,8 @@ struct FVMFoe
     TWeakObjectPtr<AVMPilot> PrimedBy;
     TWeakObjectPtr<AVMPilot> Instigator;
     float Wait=0, Slow=0, Burn=0, PathTime=0, Freeze=0;
+    // Host-only countdown. Refreshing a status never delays its next pulse.
+    float BurnTick=0,BurnDamage=3;
     float RootTime=0, ControlLock=0;
     // Host integrates a short push along walkable ground. Peers receive Pos.
     FVector RecoilTravel=FVector::ZeroVector;
@@ -544,6 +547,10 @@ public:
     TSharedPtr<VMObjective::FVisual> ObjectiveView;
     TSharedPtr<VMArena::FVisual> ArenaView;
     TSharedPtr<VMRupture::FVisual> RuptureView;
+    TSharedPtr<VMMastery::FView> MasteryView;
+    UPROPERTY() TArray<TObjectPtr<USoundWave>> MasterySounds;
+    UFUNCTION(NetMulticast,Reliable) void MasteryBurst(int32 Room,AVMPilot* Pilot,int32 Path,int32 Rank,
+        FVector_NetQuantize10 From,FVector_NetQuantize10 At,const TArray<FVector>& Targets);
     TSharedPtr<VMAwaken::FVisual> AwakeView;
     UPROPERTY() TArray<TObjectPtr<USoundWave>> AwakeSounds;
     UFUNCTION(NetMulticast,Unreliable) void AwakeBurst(int32 Room,AVMPilot* Pilot,int32 Id,
@@ -742,6 +749,9 @@ public:
     bool StruckSeal=false;
     bool Proc=false;
     TArray<double> LastGrowth;
+    TArray<float> LastMastery;
+    float MasteryFlash=0;
+    int32 MasteryLast=INDEX_NONE;
     TArray<double> EchoTimers;
     TArray<double> EchoFeedback;
     int32 EchoRoom=INDEX_NONE;

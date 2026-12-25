@@ -42,6 +42,8 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
         if(const int Branch=Path?VMEvolution::Choice(K):0)
             Hint=FString::Printf(TEXT("Rank %d    %s activates with your follow-up."),K.Rank,VMEvolution::Info(VMFollow::IdFor(K),Branch,K.Rank).Name);
         Title(Name,Hint,Accent);
+        const int Chosen=Mastery(K,Id),Level=Rank(K,Id);
+        const bool Full=K.Growth.IsValidIndex(Id) && Spent(K.Growth[Id])>=12;
         constexpr uint32 Colors[]={0xFF9365,0x75D6FF,0x91F1AD};
         constexpr const TCHAR* Columns[]={TEXT("IMPACT"),TEXT("MOBILITY"),TEXT("RECOVERY")};
         for(int Branch=0;Branch<3;++Branch)
@@ -52,7 +54,8 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
             UI.Plate(X-88,185,176,36,UI.Contrast?0:0x313349,UI.Contrast?0:0x212439,8);
             UI.Gem(X-72,203,5,Tint,true);
             UI.Gem(X+72,203,5,Tint,true);
-            Label(Columns[Branch],X,192,17,Tint,.5f,126);
+            const bool Crown=Chosen==Branch+1;
+            Label(Full && (!Chosen || Crown)?MasteryName(Branch+1):Columns[Branch],X,192,17,Crown?Gold:Tint,.5f,126);
             auto Point=[&](int N){return Position(Width,7*Branch+N);};
             for(int J=1;J<7;++J)
             {
@@ -71,10 +74,17 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
                 const bool Focused=I==Selection;
                 const float Radius=J==0?20:17;
                 const uint32 Border=UI.Contrast?Paper:Focused?Gold:Live?Tint:0x76788D;
+                if(Full && Live && J>=3 && (!Chosen || Crown))
+                {
+                    const float Z=A.Y-28;
+                    for(int N=0;N<FMath::Max(1,Level);++N)
+                        UI.Gem(A.X+(Level==2?N*13-6.5f:0),Z,6,Gold,Crown);
+                    Line(A.X-Radius+1,A.Y+Radius+6,A.X+Radius-1,A.Y+Radius+6,Gold,3);
+                }
                 if(Focused)
                 {
                     UI.Plate(A.X-Radius-3,A.Y-Radius-3,2*Radius+6,2*Radius+6,Border,Paper,10);
-                    UI.Gem(A.X,A.Y-Radius-7,6+UI.Beat,Gold,true);
+                    if(!(Full && Live && J>=3)) UI.Gem(A.X,A.Y-Radius-7,6+UI.Beat,Gold,true);
                 }
                 UI.Plate(A.X-Radius,A.Y-Radius,2*Radius,2*Radius,Focused?Ink:Border,Focused?Ink:Border,8);
                 const float Q=Radius-2;
@@ -89,12 +99,24 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
                 }
             }
         }
-        Label(TEXT("Start at the top. Choose one side of each fork."),Mid,458,17,Muted,.5f,565);
+        const FString Status=Chosen?FString::Printf(TEXT("%s    Rank %d     Reset this tree to change mastery."),MasteryName(Chosen),Level):
+            Full?FString(TEXT("Select a gold end node to master one branch. Keep all perks.")):
+            FString(TEXT("Finish all three columns to unlock a mastery for this tree."));
+        Label(Status,Mid,458,17,Full?Gold:Muted,.5f,565);
         const uint32 FocusTone=Selection>=0 && Selection<Nodes?Colors[Selection/7]:Gold;
         UI.Gem(Left+40,534,10,FocusTone,true);
-        Label(O.Name,Left+62,514,29,Paper,0,529);
+        const FString TitleText=O.Specialize?O.Name+FString::Printf(TEXT("    Rank %d"),O.DisplayRank):O.Name;
+        Label(TitleText,Left+62,514,29,Paper,0,O.Specialize?318:529);
         Label(O.Detail,Left+28,560,20,FocusTone,0,564);
-        Label(Path?TEXT("Resetting this tree keeps your class path and evolution."):
+        if(O.Specialize)
+        {
+            const int NewRank=O.DisplayRank;
+            const FString When=Path?TEXT("On active ability"):TEXT("On surge");
+            Label(When+FString::Printf(TEXT("    %d s cooldown"),O.Specialize==2 && NewRank==1?6:4),Left+598,525,16,Gold,1,256);
+            if(O.Specialize==3) Label(TEXT("Heals the most wounded nearby pilot, including you."),Left+28,585,17,Paper,0,569);
+            Label(FString::Printf(TEXT("Keeps %s    %s"),*O.Perk,*O.PerkHelp),Left+28,O.Specialize==3?610:604,17,Muted,0,569);
+        }
+        else Label(Path?TEXT("Resetting this tree keeps your class path and evolution."):
             TEXT("Effects recharge in 1.5 s. Reset this tree to change paths."),Left+28,604,17,Muted,0,569);
     }
     else
@@ -137,6 +159,8 @@ void Draw(const AVMPilot& P,float Width,int Selection,const auto& UI,const R& Re
     }
     const FString Action=Session.Stage!=VM::Gate?FString(TEXT("Spend after everyone claims the cache")):
         Price>K.Money?FString::Printf(TEXT("Need %d more salvage"),Price-K.Money):
+        O.Specialize && O.Ready?FString::Printf(TEXT("%s for %d insight"),Rank(K,Id)?TEXT("Upgrade to rank 2"):TEXT("Choose mastery"),Rank(K,Id)?10:7):
+        O.Specialize && Rank(K,Id)<2?FString::Printf(TEXT("Need %d more insight"),(Rank(K,Id)?10:7)-K.Insights):
         O.Ready?FString(TEXT("Spend "))+O.Action:O.Action.IsEmpty()?O.Name:O.Action;
     Label(Action,Mid,656,20,O.Ready?Ink:Paper,.5f,O.Ready?381:551);
 }
