@@ -10,6 +10,8 @@ Take a returning four-player squad from Earth or Luna through the Outer Ruins. A
 
 - [VOID-77](Verification/VOID-77.md) tests six rooms per planet across six stops. Compare the danger, time to clear and value of the reward on each route with the same squad.
 - [VOID-78](Verification/VOID-78.md) rolls six stops from ten destinations. Test whether the new encounters change your tactics, whether first clears are clear in the atlas, and whether each squad member resumes on the same route. Compare repeat visits on different difficulties.
+- [VOID-79](Verification/VOID-79.md) introduces class evolutions. Compare how often people take the second move upgrade over an elite item and whether it changes how they fight.
+- [VOID-80](Verification/VOID-80.md) gives each boss two attack patterns. Check eye visibility, timing and escape routes at each difficulty, especially in a squad with different weapons and network delays.
 
 ## Delivery plan
 

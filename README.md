@@ -8,6 +8,14 @@ Choose an operator at the orbital base. Launch on Earth or Luna, then decide aft
 
 ![Aiming down a rifle sight at the exposed core of a Fen Prowler on Earth](Verification/04-ADS.png)
 
+## Interrupt a boss · VOID-80
+
+Each destination has six rooms. Choose your risk after rooms 1 and 4. The gate shows a reward tier and how long your choice lasts. Find out who you’re fighting in the room and what you’ve earned at the cache.
+
+Bosses in rooms 3 and 6 can charge an attack twice. Shoot the glowing eye or land melee hits to empty the gold segments. Breaking the charge stops the attack and gives the squad a short damage bonus. You can also dash out of the marked area. Watch where the next wave will land.
+
+Open **Boss practice.cmd** and choose a stop at Mission launch for a solo fight on a separate profile. [Playtest guide and verification](Verification/VOID-80.md)
+
 ## Evolve your class move · VOID-79
 
 Every operator has two paths. The first time you take a path from a boss cache, it adds a follow-up to your active. The second time, choose one of two new effects. The third pick upgrades the effect you chose and raises your path’s passive to rank 3. You can always take another reward and wait until the next boss to decide.
